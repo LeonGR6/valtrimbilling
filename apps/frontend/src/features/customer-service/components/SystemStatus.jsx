@@ -10,6 +10,7 @@ import {
   failedEmailDays, failedEmailText, lateTaskImpact, lateTaskText, systemStatus,
 } from '../utils/automationHealth.js'
 import EmailAutomationStatus from './EmailAutomationStatus.jsx'
+import ResendReminderButton from './ResendReminderButton.jsx'
 
 const icons = {
   success: <CheckCircleOutlineRoundedIcon />,
@@ -108,10 +109,11 @@ export default function SystemStatus({ requests, onOpenRequest }) {
                 {status.emails.map((email) => {
                   const request = requestById.get(String(email.requestId))
                   return (
-                    <Stack key={email.id} direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                    <Stack key={email.id} direction="row" spacing={1} sx={{ alignItems: 'flex-start' }}>
                       <Typography variant="body2" sx={{ flex: 1, minWidth: 0 }}>
                         {failedEmailText(email, request?.requestNumber)}
                       </Typography>
+                      {email.deliveryId && <ResendReminderButton deliveryId={email.deliveryId} />}
                       {request && (
                         <Button size="small" onClick={() => { close(); onOpenRequest(request) }}
                           aria-label={`Open ${request.requestNumber}`}>

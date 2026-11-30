@@ -40,19 +40,27 @@ export function reminderCutoff(now: Date) {
   return new Date(now.getTime() - REMINDER_AFTER_HOURS * 3_600_000);
 }
 
+// The offered days that have not started, as the reminder lists them.
+export function upcomingReminderOptions(
+  options: ReminderProposalRow["service_proposal_options"],
+  now: Date,
+): DueReminder["options"] {
+  return [...(options ?? [])]
+    .filter((option) => Date.parse(option.window_starts_at) > now.getTime())
+    .sort((left, right) => left.option_number - right.option_number)
+    .map((option) => {
+      const window = californiaClockAt(new Date(option.window_starts_at));
+      return { number: option.option_number, date: window.date, windowStart: window.time };
+    });
+}
+
 // Only from 8:00 AM to 6:00 PM in California: one due at night goes out at 8:00 AM.
 export function dueReminders(rows: ReminderProposalRow[], now: Date): DueReminder[] {
   if (!withinCustomerServiceEmailHours(now)) return [];
   const cutoff = reminderCutoff(now).getTime();
   return rows.flatMap((row) => {
     if (row.status !== "SENT" || row.reminder_sent_at || Date.parse(row.sent_at) > cutoff) return [];
-    const options = [...(row.service_proposal_options ?? [])]
-      .filter((option) => Date.parse(option.window_starts_at) > now.getTime())
-      .sort((left, right) => left.option_number - right.option_number)
-      .map((option) => {
-        const window = californiaClockAt(new Date(option.window_starts_at));
-        return { number: option.option_number, date: window.date, windowStart: window.time };
-      });
+    const options = upcomingReminderOptions(row.service_proposal_options, now);
     if (!options.length) return [];
     return [{
       proposalId: row.id,

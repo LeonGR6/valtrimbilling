@@ -458,6 +458,11 @@ verify_jwt = false
 [functions.customer-service-visit-reminders]
 verify_jwt = false
 
+# Resend a failed automatic reminder or coordinator notice from Customer Service (plan v2
+# step 1.3). Signed-in ADMIN or SCHEDULING users only; the function checks the role.
+[functions.customer-service-resend-reminder]
+verify_jwt = true
+
 # The customer's page for a proposal (step B5). No sign-in: the signed token in the
 # link is the credential, and it only works while the proposal waits for an answer.
 [functions.customer-service-proposal-response]

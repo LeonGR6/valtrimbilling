@@ -9,6 +9,7 @@ import {
   prepareConfirmation,
   prepareVisitChange,
   sendFailureIsCertain,
+  sendFailureIsTemporary,
   type VisitChange,
 } from "./customerServiceConfirmationEmail.ts";
 import { prepareCoordinatorNotice } from "./customerServiceCoordinatorNotices.ts";
@@ -189,7 +190,8 @@ export type CustomerEmail = {
 
 // Sends one email from the coordinator's mailbox and records the attempt in
 // service_communications. It never throws: the caller decides what a failure means.
-// actor.id is who sent it; null for an automatic reminder (step B7).
+// actor.id is who sent it; null for an automatic reminder (step B7). retryable: the
+// failure usually passes and nothing was sent (plan v2 step 1.3).
 export async function deliverCustomerEmail({ admin, actor, requestId, appointmentId = null, type, email, metadata = {} }: {
   admin: AdminClient;
   actor: { id: string | null; email: string };
@@ -198,8 +200,8 @@ export async function deliverCustomerEmail({ admin, actor, requestId, appointmen
   type: "CUSTOMER_CONFIRMATION" | "APPOINTMENT_PROPOSAL" | "REMINDER" | "COORDINATOR_NOTICE" | "VISIT_MOVED" | "VISIT_CANCELLED";
   email: CustomerEmail;
   metadata?: Record<string, unknown>;
-}): Promise<{ sent: true } | { sent: false; certain: boolean; message: string }> {
-  let failure: { certain: boolean; message: string } | null = null;
+}): Promise<{ sent: true } | { sent: false; certain: boolean; retryable: boolean; message: string }> {
+  let failure: { certain: boolean; retryable: boolean; message: string } | null = null;
   try {
     const graph = createCustomerServiceMicrosoftGraph({
       tenantId: Deno.env.get("MS365_TENANT_ID") ?? "",
@@ -215,7 +217,11 @@ export async function deliverCustomerEmail({ admin, actor, requestId, appointmen
     });
   } catch (error) {
     console.error(`Customer Service ${type} email failed.`, error instanceof Error ? error.message : error);
-    failure = { certain: sendFailureIsCertain(error), message: confirmationFailureMessage(error, actor.email) };
+    failure = {
+      certain: sendFailureIsCertain(error),
+      retryable: sendFailureIsTemporary(error),
+      message: confirmationFailureMessage(error, actor.email),
+    };
   }
 
   const { error: recordError } = await admin.from("service_communications").insert({
@@ -242,19 +248,23 @@ export async function deliverCustomerEmail({ admin, actor, requestId, appointmen
 }
 
 // A notice to the coordinator who sent a proposal (decided 23 Nov 2026), from and to
-// their own mailbox, recorded like the customer emails. It never throws.
-export async function notifyCoordinator({ admin, mailbox, requestId, email, metadata = {} }: {
+// their own mailbox, recorded like the customer emails. It never throws. actorId: who
+// resent it from Customer Service; null when the system sends it.
+export async function notifyCoordinator({ admin, mailbox, requestId, email, metadata = {}, actorId = null }: {
   admin: AdminClient;
   mailbox: string;
   requestId: number;
   email: { subject: string; text: string; html: string };
   metadata?: Record<string, unknown>;
+  actorId?: string | null;
 }) {
   const prepared = prepareCoordinatorNotice({ mailbox, email, delivery: await customerEmailDeliveryFromEnv(admin) });
-  if (!prepared) return { sent: false as const, certain: true, message: "Emails are turned off." };
+  if (!prepared) {
+    return { sent: false as const, certain: true, retryable: false, message: "Emails are turned off." };
+  }
   return await deliverCustomerEmail({
     admin,
-    actor: { id: null, email: mailbox },
+    actor: { id: actorId, email: mailbox },
     requestId,
     type: "COORDINATOR_NOTICE",
     email: prepared,

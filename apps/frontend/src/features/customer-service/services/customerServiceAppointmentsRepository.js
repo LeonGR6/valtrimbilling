@@ -36,9 +36,10 @@ const SETTINGS_COLUMNS = [
 // superintendent). They only add notes on screen, so a failure to read them never
 // blocks the schedule.
 async function loadProposalFollowUps(client, proposals) {
-  const requestIds = [...new Set(proposals.filter((row) => row.status === 'SENT').map((row) => row.request_id))]
-  if (!requestIds.length) return { reminders: [], builderContacts: [] }
-  const [reminders, contacts] = await Promise.all([
+  const waiting = proposals.filter((row) => row.status === 'SENT')
+  const requestIds = [...new Set(waiting.map((row) => row.request_id))]
+  if (!requestIds.length) return { reminders: [], builderContacts: [], reminderDeliveries: [] }
+  const [reminders, contacts, deliveries] = await Promise.all([
     client.from('service_communications')
       .select('request_id, status, occurred_at, error_message, metadata')
       .eq('communication_type', 'REMINDER')
@@ -46,8 +47,17 @@ async function loadProposalFollowUps(client, proposals) {
     client.from('service_requests')
       .select('id, service_properties(jobs(builders(name), superintendent:builder_contacts!jobs_superintendent_id_builder_id_superintendent_type_fkey(name, phone, office_phone, email)))')
       .in('id', requestIds),
+    // A reminder waiting for its retry after a passing error (plan v2 step 1.3).
+    client.from('service_reminder_deliveries')
+      .select('target_id, status, next_attempt_at')
+      .eq('kind', 'PROPOSAL_REMINDER')
+      .in('target_id', waiting.map((row) => row.id)),
   ])
-  return { reminders: reminders.error ? [] : reminders.data, builderContacts: contacts.error ? [] : contacts.data }
+  return {
+    reminders: reminders.error ? [] : reminders.data,
+    builderContacts: contacts.error ? [] : contacts.data,
+    reminderDeliveries: deliveries.error ? [] : deliveries.data,
+  }
 }
 
 // The days Valtrim is closed (service_holidays, 24 Nov 2026), for Calendar and the business
@@ -168,6 +178,17 @@ export function cancelCustomerServiceVisit(payload) {
 
 export function closeCustomerServiceRequest(payload) {
   return invokeAppointments({ action: 'close', ...payload }, 'The request could not be closed.')
+}
+
+// Resend (plan v2 step 1.3): one more attempt for an automatic reminder or coordinator
+// notice that failed. Answers { status: 'SENT' | 'FAILED', message }.
+export async function resendCustomerServiceReminder(deliveryId) {
+  const client = await requireSupabase()
+  const { data, error } = await client.functions.invoke('customer-service-resend-reminder', { body: { deliveryId } })
+  if (error || data?.error) {
+    throw new Error(await functionErrorMessage(error, data, 'The email could not be resent.'), { cause: error })
+  }
+  return data
 }
 
 // Proposals (block B, steps B4 path b and B6). The Edge Function revalidates capacity,

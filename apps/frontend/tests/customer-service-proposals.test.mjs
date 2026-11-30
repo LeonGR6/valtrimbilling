@@ -167,10 +167,19 @@ test('each waiting proposal gets its last reminder attempt and its Builder conta
       } } },
     }],
   })
-  assert.deepEqual(request.latestProposal.reminder, { status: 'SENT', at: '2026-11-20T15:15:00Z', message: '' })
+  assert.deepEqual(request.latestProposal.reminder, { status: 'SENT', at: '2026-11-20T15:15:00Z', message: '', retryAt: null })
   assert.deepEqual(request.latestProposal.builderContact, {
     builderName: 'Harmony Builder', name: 'Sam Super', phone: '9515550100', officePhone: '', email: 'sam@example.com',
   })
+  // A reminder that failed with a passing error shows when it is tried again (plan v2 step 1.3).
+  const [retrying] = applyAppointmentsToRequests([{ id: 20 }], [], [], [holdRow()], [proposalRow()], {
+    reminders: [{ request_id: 20, status: 'FAILED', occurred_at: '2026-11-20T15:00:00Z', error_message: 'Busy', metadata: { proposalId: 30 } }],
+    reminderDeliveries: [{ target_id: 30, status: 'RETRY', next_attempt_at: '2026-11-20T15:15:00Z' }],
+  })
+  assert.equal(retrying.latestProposal.reminder.retryAt, '2026-11-20T15:15:00Z')
+  assert.deepEqual(proposalFollowUp({ sentAt: '2026-11-19T15:00:00Z', reminder: retrying.latestProposal.reminder },
+    new Date('2026-11-20T15:05:00Z')).reminder,
+  { severity: 'info', text: 'The reminder email failed: Busy It is tried again Fri, Nov 20, 7:15 AM.' })
   const [bare] = applyAppointmentsToRequests([{ id: 20 }], [], [], [], [proposalRow()])
   assert.equal(bare.latestProposal.reminder, null)
   assert.equal(bare.latestProposal.builderContact, null)

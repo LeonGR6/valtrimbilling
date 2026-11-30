@@ -1,0 +1,120 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  automationTasks,
+  failedEmailLabel,
+  failedEmailsOfRequest,
+  failedEmailText,
+  lateAutomationTasks,
+  lateTaskText,
+  toFailedEmails,
+} from '../src/features/customer-service/utils/automationHealth.js'
+import { loadAutomationHealth } from '../src/features/customer-service/services/customerServiceAutomationHealth.js'
+
+// Mon, Nov 30 2026, 4:00 PM in California.
+const now = new Date('2026-12-01T00:00:00Z')
+const minutesAgo = (minutes) => new Date(now.getTime() - minutes * 60_000).toISOString()
+const run = (job, values = {}) => ({
+  job, last_success_at: null, last_failure_at: null, last_error: null, created_at: '2026-11-27T20:00:00Z', ...values,
+})
+
+test('each task is late only after its margin without a good run (P1)', () => {
+  const lateJobs = (runs) => lateAutomationTasks(runs, now).map((task) => task.job)
+  assert.deepEqual(lateJobs([
+    run('APPOINTMENT_TRANSITIONS', { last_success_at: minutesAgo(10) }),
+    run('EMAIL_PHOTOS', { last_success_at: minutesAgo(30) }),
+    run('PROPOSAL_REMINDERS', { last_success_at: minutesAgo(45) }),
+    run('VISIT_REMINDERS', { last_success_at: minutesAgo(44) }),
+    run('TRAVEL_CHECK', { last_success_at: minutesAgo(26 * 60) }),
+  ]), [])
+  assert.deepEqual(lateJobs([
+    run('APPOINTMENT_TRANSITIONS', { last_success_at: minutesAgo(11) }),
+    run('EMAIL_PHOTOS', { last_success_at: minutesAgo(31) }),
+    run('PROPOSAL_REMINDERS', { last_success_at: minutesAgo(46) }),
+    run('VISIT_REMINDERS', { last_success_at: minutesAgo(46) }),
+    run('TRAVEL_CHECK', { last_success_at: minutesAgo(26 * 60 + 1) }),
+  ]), ['APPOINTMENT_TRANSITIONS', 'EMAIL_PHOTOS', 'PROPOSAL_REMINDERS', 'VISIT_REMINDERS', 'TRAVEL_CHECK'])
+  assert.deepEqual(Object.keys(automationTasks).sort(),
+    ['APPOINTMENT_TRANSITIONS', 'EMAIL_PHOTOS', 'PROPOSAL_REMINDERS', 'TRAVEL_CHECK', 'VISIT_REMINDERS'])
+})
+
+test('a task that never ran counts from when its monitoring started', () => {
+  assert.deepEqual(lateAutomationTasks([run('TRAVEL_CHECK', { created_at: minutesAgo(60) })], now), [])
+  const [late] = lateAutomationTasks([run('VISIT_REMINDERS', { created_at: minutesAgo(60) })], now)
+  assert.equal(late.lastSuccessAt, null)
+  assert.equal(lateTaskText(late),
+    'Visit reminders: no good run recorded yet; it runs every 15 minutes. No error was recorded, so the task may not be starting.')
+  // Unknown tasks and rows without times are left out.
+  assert.deepEqual(lateAutomationTasks([run('OLD_TASK'), run('EMAIL_PHOTOS', { created_at: null })], now), [])
+})
+
+test('the last error shows only when it came after the last good run', () => {
+  const [late] = lateAutomationTasks([run('VISIT_REMINDERS', {
+    last_success_at: '2026-11-30T23:00:00Z', last_failure_at: '2026-11-30T23:15:00Z',
+    last_error: 'Microsoft 365 answered AUTH_FAILED.',
+  })], new Date('2026-11-30T23:46:00Z'))
+  assert.equal(lateTaskText(late), 'Visit reminders: last good run Mon, Nov 30, 3:00 PM; it runs every 15 minutes. '
+    + 'Last error (Mon, Nov 30, 3:15 PM): Microsoft 365 answered AUTH_FAILED.')
+
+  const [stale] = lateAutomationTasks([run('APPOINTMENT_TRANSITIONS', {
+    last_success_at: minutesAgo(20), last_failure_at: minutesAgo(90), last_error: 'An old error that was followed by good runs.',
+  })], now)
+  assert.equal(stale.error, null)
+})
+
+test('failed emails say what they were', () => {
+  assert.equal(failedEmailLabel('REMINDER', 'VISIT'), 'Visit reminder')
+  assert.equal(failedEmailLabel('REMINDER', null), 'Proposal reminder')
+  assert.equal(failedEmailLabel('COORDINATOR_NOTICE', 'BUILDER_CALL'), 'Call-the-Builder notice to the coordinator')
+  assert.equal(failedEmailLabel('COORDINATOR_NOTICE', 'DAYS_PASSED'), 'Days passed notice to the coordinator')
+  assert.equal(failedEmailLabel('CUSTOMER_CONFIRMATION', null), 'Confirmation to the customer')
+  assert.equal(failedEmailLabel('SOMETHING_NEW', null), 'Email')
+
+  const emails = toFailedEmails([
+    { id: 9, request_id: 3404, communication_type: 'REMINDER', kind: 'VISIT', occurred_at: '2026-11-30T23:00:00Z',
+      error_message: 'Microsoft 365 rejected the email. Check the customer\'s email address.' },
+    { id: 8, request_id: 2022, communication_type: 'CUSTOMER_CONFIRMATION', kind: null, occurred_at: '2026-11-29T18:30:00Z',
+      error_message: null },
+  ])
+  assert.equal(failedEmailText(emails[0], 'CS-3404'), 'CS-3404: Visit reminder failed Mon, Nov 30, 3:00 PM. '
+    + 'Microsoft 365 rejected the email. Check the customer\'s email address.')
+  assert.equal(failedEmailText(emails[1]), 'Confirmation to the customer failed Sun, Nov 29, 10:30 AM.')
+  assert.deepEqual(failedEmailsOfRequest(emails, '3404').map((email) => email.id), [9])
+  assert.deepEqual(failedEmailsOfRequest(emails, 1), [])
+})
+
+test('the monitor reads the runs and only the automatic emails that failed in the last 7 days', async () => {
+  const calls = []
+  const query = (table, data, error = null) => {
+    const chain = {
+      select: (columns) => { calls.push([table, 'select', columns]); return chain },
+      eq: (...args) => { calls.push([table, 'eq', ...args]); return chain },
+      is: (...args) => { calls.push([table, 'is', ...args]); return chain },
+      gte: (...args) => { calls.push([table, 'gte', ...args]); return chain },
+      order: (...args) => { calls.push([table, 'order', ...args]); return chain },
+      limit: (...args) => { calls.push([table, 'limit', ...args]); return chain },
+      then: (resolve) => resolve({ data, error }),
+    }
+    return chain
+  }
+  const client = {
+    from: (table) => query(table, table === 'service_automation_runs'
+      ? [run('EMAIL_PHOTOS', { last_success_at: minutesAgo(1) })]
+      : [{ id: 9, request_id: 3404, communication_type: 'REMINDER', kind: 'VISIT', occurred_at: minutesAgo(5), error_message: 'x' }]),
+  }
+  const health = await loadAutomationHealth(client, now)
+  assert.equal(health.runs.length, 1)
+  assert.deepEqual(health.failedEmails.map((email) => email.label), ['Visit reminder'])
+  const emailCalls = calls.filter(([table]) => table === 'service_communications').map(([, ...rest]) => rest)
+  assert.deepEqual(emailCalls.slice(1), [
+    ['eq', 'status', 'FAILED'],
+    ['is', 'created_by', null],
+    ['gte', 'occurred_at', '2026-11-24T00:00:00.000Z'],
+    ['order', 'occurred_at', { ascending: false }],
+    ['limit', 50],
+  ])
+  assert.equal(emailCalls[0][1].includes('text'), false)
+
+  const failing = { from: (table) => query(table, null, new Error('denied')) }
+  await assert.rejects(loadAutomationHealth(failing, now), /denied/)
+})

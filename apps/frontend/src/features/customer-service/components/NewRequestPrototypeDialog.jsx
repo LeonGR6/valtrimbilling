@@ -119,6 +119,7 @@ import {
 import { createCustomerServiceSubmissionKey } from '../utils/customerServiceIntake.js'
 import { communityAliasOffer, extractedSourceProperty } from '../utils/communityAliasOffer.js'
 import { searchCatalogOptions } from '../utils/catalogSearch.js'
+import { failedEmailDays, failedEmailText } from '../utils/automationHealth.js'
 import { readImportedProperty } from '../services/customerServiceImportProperty.js'
 import {
   buildRequestReviewSummary,
@@ -489,6 +490,8 @@ export default function NewRequestPrototypeDialog({
   onOpenProposal,
   // Close request (decision D2, Reschedule block): given only when the request can close.
   onCloseRequest,
+  // Automatic emails of this request that failed in the last 7 days (monitoring, M3).
+  failedEmails = [],
   readOnly = false,
 }) {
   const fullScreen = useMediaQuery((theme) => theme.breakpoints.down('sm'))
@@ -1391,6 +1394,19 @@ export default function NewRequestPrototypeDialog({
             <Alert severity="warning" variant="outlined">
               The target date has passed. This is an overdue alert, not a change to the request's workflow stage.
               {workflowStage === 'OVERDUE' && ' This older record needs its original workflow stage reviewed.'}
+            </Alert>
+          )}
+          {isReadOnlyMode && failedEmails.length > 0 && (
+            <Alert severity="warning" variant="outlined">
+              <Typography variant="body2" fontWeight={700}>
+                {failedEmails.length === 1 ? 'An automatic email' : `${failedEmails.length} automatic emails`}
+                {` of this request failed in the last ${failedEmailDays} days. Tell the person by phone if they still need it.`}
+              </Typography>
+              <Box component="ul" sx={{ my: 0.5, pl: 2.5 }}>
+                {failedEmails.map((email) => (
+                  <Typography component="li" variant="body2" key={email.id}>{failedEmailText(email)}</Typography>
+                ))}
+              </Box>
             </Alert>
           )}
           {isReadOnlyMode && onViewSource && (

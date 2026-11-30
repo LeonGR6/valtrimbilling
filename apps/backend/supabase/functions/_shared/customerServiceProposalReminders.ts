@@ -4,7 +4,11 @@
 // window has not started; when every day has started nothing is sent and the screen asks
 // for a new proposal (decision 6). These helpers pick the proposals and build the email;
 // the Edge Function customer-service-proposal-reminders claims and sends them.
-import type { ConfirmationRequest, CustomerEmailDelivery } from "./customerServiceConfirmationEmail.ts";
+import {
+  type ConfirmationRequest,
+  type CustomerEmailDelivery,
+  emailsOffMessage,
+} from "./customerServiceConfirmationEmail.ts";
 import { mailingAddress, reminderEmail } from "./customerServiceEmailTemplates.mjs";
 import { serviceWorkTypeLabel } from "./customerServicePlanning.mjs";
 import { californiaClockAt, withinCustomerServiceEmailHours } from "./customerServiceScheduling.mjs";
@@ -73,7 +77,9 @@ export function prepareReminder({ request, options, delivery, links = null }: {
 }): PreparedReminder {
   const customerEmail = request.homeowner_email?.trim() ?? "";
   if (!customerEmail) return { send: false, message: "The request has no customer email." };
-  if (delivery.mode === "OFF") return { send: false, message: "Customer emails are turned off on the server." };
+  if (delivery.mode === "OFF") {
+    return { send: false, message: emailsOffMessage(delivery, "Customer emails are turned off on the server.") };
+  }
   const property = request.service_properties;
   const email = reminderEmail({
     folio: request.folio,

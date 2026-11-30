@@ -26,6 +26,12 @@ Cómo se decide a quién va un correo:
 - Si existe `CUSTOMER_SERVICE_TEST_RECIPIENT`, el correo va a ese buzón, aunque también esté `LIVE`.
 - Si no existe, el correo va al cliente solo cuando `CUSTOMER_SERVICE_CUSTOMER_EMAILS=LIVE`.
 - Sin ninguno de los dos, no sale ningún correo.
+- **Candados (27 nov 2026):** con `LIVE`, el servidor además revisa dos cosas. Si alguna falla, no sale
+  ningún correo (ni al cliente ni los avisos internos) y el aviso de la app dice cuál falta:
+  - `CUSTOMER_SERVICE_PUBLIC_APP_URL` es `https` y no es `localhost` (ni `127.0.0.1` ni `.local`);
+  - `test_mode` está apagado en la base. Si no se puede leer, cuenta como encendido.
+
+  Así no puede salir un correo real con botones rotos, ni con "Cancel proposal" todavía disponible.
 
 ## Antes de empezar
 
@@ -37,6 +43,18 @@ Cómo se decide a quién va un correo:
       (`20261020210000`, `20261106150000`, `20261109150000`, `20261110160000`, `20261112140000`) se
       marcan como aplicadas con `supabase migration repair --status applied <versión>`, sin correrlas.
 - [ ] **Usuarios reales** (Anelda y quien programe) con rol `ADMIN` o `SCHEDULING`.
+- [ ] **Las tareas automáticas corren** (monitoreo, 30 nov 2026). Cada función de cron registra su
+      última corrida buena o su último error en `valtrim.service_automation_runs`. Customer Service
+      muestra un aviso rojo, "A scheduled task is late", si una pasa su margen sin correr bien: 10 min
+      Working/Completed, 30 min fotos, 45 min recordatorios y 26 h tráfico.
+  - Un día después de desplegar, las cinco filas deben tener `last_success_at` reciente y la app no debe
+    mostrar el aviso. Tráfico corre una vez al día, a las 00:00 UTC.
+
+```sql
+select job, last_success_at, last_result, last_failure_at, last_error
+from valtrim.service_automation_runs
+order by job;
+```
 - [ ] **Prueba de punta a punta en modo de prueba**, en el proyecto de producción: invitación, página
       del cliente, confirmación, recordatorios y avisos, todo llegando al buzón de prueba.
 - [ ] **Revisar lo que está pendiente de enviar.** Al activar LIVE, las propuestas enviadas reciben su
@@ -92,6 +110,8 @@ que apunten a `localhost`.
    ```
 
    Los secretos se leen en cada llamada, así que no hace falta volver a desplegar las funciones.
+   Si los pasos 1 o 2 quedaron mal, los candados detienen el envío. Por ejemplo, el aviso de "Send to
+   customer" dirá "Customer emails are blocked: …".
 
 ## Comprobar
 
@@ -101,6 +121,9 @@ que apunten a `localhost`.
 - [ ] En la app, el aviso después de enviar ya no dice "(test inbox)".
 - [ ] En Proposal Workspace ya no aparece "Cancel proposal". "Move visit" y "Cancel visit" siguen en el
       Calendar: son de uso normal.
+- [ ] Una hora después, Customer Service no muestra el aviso rojo de tareas atrasadas ni el amarillo de
+      correos automáticos fallidos. Si sale el amarillo, cada correo tiene "Open" para ver la request y
+      avisarle al cliente por teléfono.
 
 ## Si hay que volver al modo de prueba
 

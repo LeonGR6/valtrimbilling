@@ -8,11 +8,11 @@
 // attempt each: a failure is recorded in service_communications and shown on screen.
 // Each run is recorded in service_automation_runs (monitoring, M2).
 //
-// No caller credential is required, like the travel check: the time comes from the
-// server clock and each email can be sent once, so any caller can at most send emails
-// that are already due.
+// Only pg_cron runs it (plan v2 step 1.5, 30 Nov 2026): each call carries a single-use pass
+// for this task, valid for 3 minutes. A call without a valid one gets 401 and does nothing.
 import { json } from "../_shared/cors.ts";
 import { runAutomation } from "../_shared/customerServiceAutomationRuns.ts";
+import { refuseUnscheduledCall } from "../_shared/customerServiceScheduledCall.ts";
 import {
   type AdminClient,
   customerEmailDeliveryFromEnv,
@@ -154,6 +154,8 @@ async function sendNotices(admin: AdminClient, now: Date) {
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "Use POST." }, 405);
   const admin = serviceClient();
+  const refused = await refuseUnscheduledCall(admin, "PROPOSAL_REMINDERS", req);
+  if (refused) return refused;
   const run = await runAutomation({
     admin,
     job: "PROPOSAL_REMINDERS",

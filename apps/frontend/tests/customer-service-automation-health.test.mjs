@@ -6,6 +6,7 @@ import {
   failedEmailsOfRequest,
   failedEmailText,
   lateAutomationTasks,
+  lateTaskImpact,
   lateTaskText,
   toFailedEmails,
 } from '../src/features/customer-service/utils/automationHealth.js'
@@ -42,6 +43,9 @@ test('a task that never ran counts from when its monitoring started', () => {
   assert.deepEqual(lateAutomationTasks([run('TRAVEL_CHECK', { created_at: minutesAgo(60) })], now), [])
   const [late] = lateAutomationTasks([run('VISIT_REMINDERS', { created_at: minutesAgo(60) })], now)
   assert.equal(late.lastSuccessAt, null)
+  // The coordinator reads first what stops happening; the detail stays under Details.
+  assert.equal(lateTaskImpact(late), 'Visit reminders: customers are not getting the reminder of their visit.')
+  assert.ok(Object.values(automationTasks).every((task) => task.impact && !task.impact.endsWith('.')))
   assert.equal(lateTaskText(late),
     'Visit reminders: no good run recorded yet; it runs every 15 minutes. No error was recorded, so the task may not be starting.')
   // Unknown tasks and rows without times are left out.

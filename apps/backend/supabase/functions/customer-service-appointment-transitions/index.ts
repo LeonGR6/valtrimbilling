@@ -2,15 +2,15 @@
 // window starts and COMPLETED when it ends (approved 2026-11-05). pg_cron calls
 // this every minute. Each run is recorded in service_automation_runs (monitoring, M2).
 //
-// No caller credential is required: the outcome depends only on the server clock
-// and the stored appointments, the work is idempotent, and the RPC moves states
-// forward only after re-checking each window against the database clock.
+// Only pg_cron runs it (plan v2 step 1.5, 30 Nov 2026): each call carries a single-use pass
+// for this task, valid for 3 minutes. A call without a valid one gets 401 and does nothing.
 import { json } from "../_shared/cors.ts";
 import {
   type TransitionCandidate,
   dueAppointmentTransitions,
 } from "../_shared/customerServiceAppointmentTransitions.ts";
 import { runAutomation } from "../_shared/customerServiceAutomationRuns.ts";
+import { refuseUnscheduledCall } from "../_shared/customerServiceScheduledCall.ts";
 import { serviceClient } from "../_shared/supabase.ts";
 
 type Admin = ReturnType<typeof serviceClient>;
@@ -37,6 +37,8 @@ async function applyTransitions(admin: Admin) {
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "Use POST." }, 405);
   const admin = serviceClient();
+  const refused = await refuseUnscheduledCall(admin, "APPOINTMENT_TRANSITIONS", req);
+  if (refused) return refused;
   const run = await runAutomation({
     admin,
     job: "APPOINTMENT_TRANSITIONS",

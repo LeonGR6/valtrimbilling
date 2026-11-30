@@ -1,6 +1,9 @@
 import { Alert, AlertTitle, Box, Button, Stack, Typography } from '@mui/material'
+import { useAuth } from '../../auth/context/useAuth.js'
 import { useCustomerServicePrototype } from '../context/customerServicePrototypeContext.js'
-import { failedEmailDays, failedEmailText, lateAutomationTasks, lateTaskText } from '../utils/automationHealth.js'
+import {
+  failedEmailDays, failedEmailText, lateAutomationTasks, lateTaskImpact, lateTaskText,
+} from '../utils/automationHealth.js'
 
 const SHOWN_EMAILS = 5
 
@@ -8,8 +11,11 @@ const SHOWN_EMAILS = 5
 // scheduled tasks without a good run within their margin, and the automatic emails that
 // failed in the last 7 days, each one opening its request. Only ADMIN and SCHEDULING have
 // the data: the check that reads it runs only for them.
+// The late-task notice reads plainly first (30 Nov 2026): it is about the app, not a
+// request; what stops happening; and who acts. The technical detail stays under Details.
 export default function AutomationHealthAlert({ requests, onOpenRequest }) {
   const { automationHealth } = useCustomerServicePrototype()
+  const { profile } = useAuth()
   if (!automationHealth) return null
   // The check refreshes this every minute, so the time is current enough.
   const late = lateAutomationTasks(automationHealth.runs)
@@ -20,15 +26,28 @@ export default function AutomationHealthAlert({ requests, onOpenRequest }) {
     <>
       {late.length > 0 && (
         <Alert severity="error" variant="outlined" sx={{ mb: 2 }}>
-          <AlertTitle>{late.length === 1 ? 'A scheduled task is late' : `${late.length} scheduled tasks are late`}</AlertTitle>
-          <Box component="ul" sx={{ my: 0, pl: 2.5 }}>
+          <AlertTitle>
+            {late.length === 1 ? 'An automatic process of the app stopped' : `${late.length} automatic processes of the app stopped`}
+          </AlertTitle>
+          <Typography variant="body2">This is not about a request.</Typography>
+          <Box component="ul" sx={{ my: 0.5, pl: 2.5 }}>
             {late.map((task) => (
-              <Typography component="li" variant="body2" key={task.job}>{lateTaskText(task)}</Typography>
+              <Typography component="li" variant="body2" key={task.job}>{lateTaskImpact(task)}</Typography>
             ))}
           </Box>
-          <Typography variant="caption">
-            Until it runs again, this work does not happen. An administrator can check the function logs in Supabase.
+          <Typography variant="body2" sx={{ fontWeight: 700 }}>
+            {profile?.role === 'ADMIN'
+              ? 'Open Details for the last error, and check the function logs in Supabase.'
+              : 'Tell your administrator.'}
           </Typography>
+          <Box component="details" sx={{ mt: 0.5 }}>
+            <Typography component="summary" variant="caption" sx={{ cursor: 'pointer' }}>Details</Typography>
+            <Box component="ul" sx={{ my: 0.5, pl: 2.5 }}>
+              {late.map((task) => (
+                <Typography component="li" variant="caption" key={task.job}>{lateTaskText(task)}</Typography>
+              ))}
+            </Box>
+          </Box>
         </Alert>
       )}
       {emails.length > 0 && (

@@ -7,10 +7,11 @@
 // Each run is recorded in service_automation_runs (monitoring, M2); a photo that could
 // not be downloaded or converted counts as an error.
 //
-// No caller credential is required, like the visit reminders: the work comes from the
-// queue and each photo is converted once, so any caller can at most do work that is due.
+// Only pg_cron runs it (plan v2 step 1.5, 30 Nov 2026): each call carries a single-use pass
+// for this task, valid for 3 minutes. A call without a valid one gets 401 and does nothing.
 import { json } from "../_shared/cors.ts";
 import { runAutomation } from "../_shared/customerServiceAutomationRuns.ts";
+import { refuseUnscheduledCall } from "../_shared/customerServiceScheduledCall.ts";
 import { serviceClient } from "../_shared/supabase.ts";
 import { createCustomerServiceMicrosoftGraph } from "../_shared/customerServiceMicrosoftGraph.ts";
 import {
@@ -153,6 +154,8 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "Use POST." }, 405);
   const admin = serviceClient();
   const now = new Date();
+  const refused = await refuseUnscheduledCall(admin, "EMAIL_PHOTOS", req);
+  if (refused) return refused;
   const run = await runAutomation({
     admin,
     job: "EMAIL_PHOTOS",

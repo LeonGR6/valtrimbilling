@@ -107,7 +107,7 @@ export default function CalendarPageHeader({
               </span>
             </Tooltip>
             {googleCalendarConnected && (
-              <Tooltip title="Copy the current ValtrimBilling Production calendar to Google Calendar.">
+              <Tooltip title="Google Calendar updates on its own after each Production change. Use this to check the whole calendar now.">
                 <span>
                   <Button
                     size="small"

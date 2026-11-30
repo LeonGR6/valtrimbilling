@@ -28,7 +28,6 @@ const schedule: GoogleCalendarSchedule = {
   supervisorName: 'Sam Supervisor',
   superintendentName: 'Jamie Superintendent',
   lotNumbers: ['1', '2', '3', '5'],
-  sourceUpdatedAt: '2026-09-14 20:00:00+00',
 }
 
 function snapshot(
@@ -150,6 +149,65 @@ Deno.test('leaves matching local events unchanged and deletes inactive linked ev
   assertEquals(outcome.unchanged, 1)
   assertEquals(outcome.deleted, 1)
   assertEquals(outcome.results.find(({ scheduleId }) => scheduleId === '202')?.status, 'DELETED')
+})
+
+Deno.test('saving a Job, Phase or Builder without a visible change rewrites nothing', async () => {
+  // The database still sends when the sources were last saved, and events
+  // already in Google still carry the time of the sync that wrote them.
+  const saved = { ...schedule, sourceUpdatedAt: '2026-11-30 16:41:00+00' }
+  const desired = buildGoogleCalendarEvent(saved)
+  assertEquals('valtrimSourceUpdatedAt' in desired.extendedProperties.private, false)
+
+  const methods: string[] = []
+  const fetcher = ((_input: string | URL | Request, init?: RequestInit) => {
+    methods.push(init?.method ?? 'GET')
+    return Promise.resolve(Response.json({
+      items: [{
+        id: 'google-event-101',
+        ...desired,
+        extendedProperties: {
+          private: {
+            ...desired.extendedProperties.private,
+            valtrimSourceUpdatedAt: '2026-09-14 20:00:00+00',
+          },
+        },
+      }],
+    }))
+  }) as typeof fetch
+
+  const outcome = await synchronizeGoogleCalendar(snapshot([saved]), 'access-token', fetcher)
+
+  assertEquals(methods, ['GET'])
+  assertEquals(outcome.unchanged, 1)
+  assertEquals(outcome.updated, 0)
+})
+
+Deno.test('an unchanged event is saved again only when its link says something else', async () => {
+  const desired = buildGoogleCalendarEvent(schedule)
+  const link = {
+    scheduleId: '101',
+    googleEventId: 'google-event-101',
+    payloadHash: await hashGoogleCalendarEvent(desired),
+    status: 'SYNCED' as const,
+  }
+  const fetcher = (() => Promise.resolve(Response.json({
+    items: [{ id: 'google-event-101', ...desired }],
+  }))) as typeof fetch
+  const resultsFor = async (links: GoogleCalendarSyncSnapshot['links']) => {
+    const outcome = await synchronizeGoogleCalendar(
+      snapshot([schedule], links),
+      'access-token',
+      fetcher,
+    )
+    assertEquals(outcome.unchanged, 1)
+    return outcome.results.map(({ status }) => status)
+  }
+
+  assertEquals(await resultsFor([link]), [])
+  assertEquals(await resultsFor([]), ['SYNCED'])
+  assertEquals(await resultsFor([{ ...link, status: 'ERROR' }]), ['SYNCED'])
+  assertEquals(await resultsFor([{ ...link, googleEventId: 'another-event' }]), ['SYNCED'])
+  assertEquals(await resultsFor([{ ...link, payloadHash: 'd'.repeat(64) }]), ['SYNCED'])
 })
 
 Deno.test('updates an existing Google event when its color differs from ValtrimBilling', async () => {

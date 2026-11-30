@@ -34,7 +34,6 @@ export interface GoogleCalendarSchedule {
   supervisorName: string
   superintendentName: string
   lotNumbers: string[]
-  sourceUpdatedAt: string
 }
 
 export interface GoogleCalendarLink {
@@ -395,7 +394,8 @@ export function buildGoogleCalendarEvent(
         valtrimSchemaVersion: '1',
         valtrimScheduleId: schedule.scheduleId,
         valtrimActivityId: schedule.activityId,
-        valtrimSourceUpdatedAt: schedule.sourceUpdatedAt,
+        // No "last updated" time here: it would rewrite every event of a Job,
+        // Phase or Builder each time one is saved, with nothing new to show.
       },
     },
   }
@@ -680,13 +680,22 @@ export async function synchronizeGoogleCalendar(
 
     if (remote && googleEventMatches(remote.resource, desired)) {
       unchanged += 1
-      results.set(schedule.scheduleId, {
-        scheduleId: schedule.scheduleId,
-        googleEventId: remote.id,
-        payloadHash,
-        status: 'SYNCED',
-        lastError: null,
-      })
+      // Only a link that says something else is saved again: this runs after
+      // every calendar change, and a change touches few events.
+      const link = links.get(schedule.scheduleId)
+      if (
+        link?.status !== 'SYNCED'
+        || link.googleEventId !== remote.id
+        || link.payloadHash !== payloadHash
+      ) {
+        results.set(schedule.scheduleId, {
+          scheduleId: schedule.scheduleId,
+          googleEventId: remote.id,
+          payloadHash,
+          status: 'SYNCED',
+          lastError: null,
+        })
+      }
       continue
     }
 

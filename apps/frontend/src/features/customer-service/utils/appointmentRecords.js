@@ -65,11 +65,17 @@ function toProposalHold(row) {
 
 // The 24-hour reminder of a proposal (its last attempt) and the Builder to call at 48
 // hours: the Job's jobsite superintendent (block B, step B7).
-function proposalReminder(row, reminders) {
+// retryAt: when a reminder that failed with a passing error is tried again (plan v2 step 1.3).
+function proposalReminder(row, reminders, deliveries = []) {
   const attempts = reminders.filter((entry) => String(entry.metadata?.proposalId) === String(row.id))
     .sort((left, right) => String(right.occurred_at).localeCompare(String(left.occurred_at)))
   const last = attempts[0]
-  return last ? { status: last.status, at: last.occurred_at, message: last.error_message ?? '' } : null
+  if (!last) return null
+  const delivery = deliveries.find((entry) => String(entry.target_id) === String(row.id))
+  return {
+    status: last.status, at: last.occurred_at, message: last.error_message ?? '',
+    retryAt: delivery?.status === 'RETRY' ? delivery.next_attempt_at ?? null : null,
+  }
 }
 
 function proposalBuilderContact(row, builderContacts) {
@@ -92,7 +98,7 @@ function toProposal(row, followUps) {
     counterDates: row.counter_dates ?? [], counterDayPart: row.counter_day_part ?? null,
     alternatives: row.alternatives ?? [],
     customerNote: row.customer_note ?? '', cancelledAt: row.cancelled_at ?? null, cancelReason: row.cancel_reason ?? '',
-    reminder: proposalReminder(row, followUps.reminders ?? []),
+    reminder: proposalReminder(row, followUps.reminders ?? [], followUps.reminderDeliveries ?? []),
     builderContact: proposalBuilderContact(row, followUps.builderContacts ?? []),
   }
 }

@@ -12,16 +12,23 @@ select ok(not has_function_privilege('authenticated', 'valtrim.close_customer_se
   'Browsers cannot close a proposal as the system');
 select ok(not has_function_privilege('anon', 'valtrim.close_customer_service_proposal(bigint, text, boolean)', 'execute'),
   'Anonymous callers cannot close a proposal');
-select ok(has_function_privilege('service_role', 'valtrim.mark_customer_service_proposal_notices(text, bigint[])', 'execute'),
-  'Edge Functions can claim coordinator notices');
-select ok(not has_function_privilege('authenticated', 'valtrim.mark_customer_service_proposal_notices(text, bigint[])', 'execute'),
-  'Browsers cannot claim coordinator notices');
-select ok(has_function_privilege('service_role', 'valtrim.mark_customer_service_visit_reminders(bigint[])', 'execute'),
-  'Edge Functions can claim visit reminders');
-select ok(not has_function_privilege('authenticated', 'valtrim.mark_customer_service_visit_reminders(bigint[])', 'execute'),
-  'Browsers cannot claim visit reminders');
-select ok(not has_function_privilege('anon', 'valtrim.mark_customer_service_visit_reminders(bigint[])', 'execute'),
-  'Anonymous callers cannot claim visit reminders');
+-- Reminders and coordinator notices (plan v2 step 1.3, 30 Nov 2026): claimed, then finished.
+select ok(has_function_privilege('service_role', 'valtrim.claim_customer_service_reminders(text, bigint[], integer, integer)', 'execute'),
+  'Edge Functions can claim reminders and coordinator notices');
+select ok(not has_function_privilege('authenticated', 'valtrim.claim_customer_service_reminders(text, bigint[], integer, integer)', 'execute'),
+  'Browsers cannot claim reminders');
+select ok(has_function_privilege('service_role', 'valtrim.finish_customer_service_reminder(text, bigint, text, text, timestamptz)', 'execute'),
+  'Edge Functions record how a reminder ended');
+select ok(not has_function_privilege('authenticated', 'valtrim.finish_customer_service_reminder(text, bigint, text, text, timestamptz)', 'execute'),
+  'Browsers cannot record a reminder result');
+select ok(not has_function_privilege('anon', 'valtrim.claim_customer_service_reminder_resend(bigint, integer)', 'execute'),
+  'Anonymous callers cannot resend a reminder');
+select ok(has_function_privilege('service_role', 'valtrim.claim_customer_service_reminder_resend(bigint, integer)', 'execute'),
+  'The Resend Edge Function claims a failed reminder');
+select ok(not has_table_privilege('authenticated', 'valtrim.service_reminder_deliveries', 'update'),
+  'Browsers cannot change a reminder record');
+select hasnt_function('valtrim', 'mark_customer_service_visit_reminders', array['bigint[]'],
+  'The claim-before-send RPCs were retired');
 select is((select test_mode from valtrim.service_scheduling_settings where id = 1), true,
   'Customer Service starts in test mode');
 select is((select schedule from cron.job where jobname = 'customer-service-visit-reminders'), '*/15 * * * *',
@@ -127,25 +134,86 @@ select throws_ok(format('select valtrim.close_customer_service_proposal(%s, %L)'
   'Enter a closing reason of 500 characters or fewer', 'A closing reason is required') from review_fixture;
 select is(current_setting('valtrim.system_actor', true), '', 'The system actor is switched off again');
 
--- Coordinator notices: once per proposal and kind, only while it waits.
-select is(valtrim.mark_customer_service_proposal_notices('BUILDER_CALL', array[notice_id, passed_id]), array[notice_id],
-  'Only the waiting proposal gets the Builder call email') from review_fixture;
-select is(valtrim.mark_customer_service_proposal_notices('BUILDER_CALL', array[notice_id]), '{}'::bigint[],
-  'A second run never sends it again') from review_fixture;
-select is(valtrim.mark_customer_service_proposal_notices('DAYS_PASSED', array[notice_id]), array[notice_id],
-  'Days passed is claimed on its own') from review_fixture;
+-- Coordinator notices: claimed per proposal and kind, only while it waits; retried after a
+-- passing error, taken again after a run that stopped, failed for good after the last attempt.
+create temporary table claims (step text, target_id bigint, attempt integer);
+insert into claims select 'first', claim.* from review_fixture,
+  valtrim.claim_customer_service_reminders('BUILDER_CALL', array[notice_id, passed_id], 3, 10) claim;
+select is((select array_agg(target_id) from claims where step = 'first'), (select array[notice_id] from review_fixture),
+  'Only the waiting proposal gets the Builder call email');
+select is((select attempt from claims where step = 'first'), 1, 'It is the first attempt');
+select is((select count(*) from review_fixture, valtrim.claim_customer_service_reminders('BUILDER_CALL', array[notice_id], 3, 10)),
+  0::bigint, 'A claimed notice is not taken by another run');
+select ok(valtrim.finish_customer_service_reminder('BUILDER_CALL', notice_id, 'RETRY', 'Microsoft 365 is busy.',
+  pg_catalog.now() + interval '15 minutes'), 'A passing error waits for a retry') from review_fixture;
+select is((select builder_call_notified_at from valtrim.service_proposals where id = notice_id), null,
+  'A notice waiting for a retry is still due') from review_fixture;
+select is((select count(*) from review_fixture, valtrim.claim_customer_service_reminders('BUILDER_CALL', array[notice_id], 3, 10)),
+  0::bigint, 'It is not retried before its time');
+update valtrim.service_reminder_deliveries set next_attempt_at = pg_catalog.now() - interval '1 second'
+where kind = 'BUILDER_CALL';
+insert into claims select 'retry', claim.* from review_fixture,
+  valtrim.claim_customer_service_reminders('BUILDER_CALL', array[notice_id], 3, 10) claim;
+select is((select attempt from claims where step = 'retry'), 2, 'Its time came: the second attempt');
+update valtrim.service_reminder_deliveries set claimed_until = pg_catalog.now() - interval '1 second'
+where kind = 'BUILDER_CALL';
+insert into claims select 'stopped', claim.* from review_fixture,
+  valtrim.claim_customer_service_reminders('BUILDER_CALL', array[notice_id], 3, 10) claim;
+select is((select attempt from claims where step = 'stopped'), 3, 'A run that stopped leaves it to the next run');
+update valtrim.service_reminder_deliveries set claimed_until = pg_catalog.now() - interval '1 second'
+where kind = 'BUILDER_CALL';
+select is((select count(*) from review_fixture, valtrim.claim_customer_service_reminders('BUILDER_CALL', array[notice_id], 3, 10)),
+  0::bigint, 'After the last attempt it is not taken again');
+select is((select array[status, last_error::text] from valtrim.service_reminder_deliveries where kind = 'BUILDER_CALL'),
+  array['FAILED', 'The automatic run stopped before this email was sent.'],
+  'A run that stopped on the last attempt fails it for good, with the reason');
+select ok((select builder_call_notified_at is not null from valtrim.service_proposals where id = notice_id),
+  'A notice failed for good is no longer due') from review_fixture;
+
+-- Resend: one manual attempt for a failed one.
+select is((select array[resend.kind, resend.target_id::text] from valtrim.claim_customer_service_reminder_resend(
+    (select id from valtrim.service_reminder_deliveries where kind = 'BUILDER_CALL'), 10) resend),
+  (select array['BUILDER_CALL', notice_id::text] from review_fixture), 'Resend takes the failed notice again');
+select is((select count(*) from valtrim.claim_customer_service_reminder_resend(
+    (select id from valtrim.service_reminder_deliveries where kind = 'BUILDER_CALL'), 10)),
+  0::bigint, 'Only a failed notice can be resent, once at a time');
+select ok(valtrim.finish_customer_service_reminder('BUILDER_CALL', notice_id, 'SENT'), 'The resent notice went out')
+from review_fixture;
+select is((select array[status, coalesce(last_error::text, '-')] from valtrim.service_reminder_deliveries where kind = 'BUILDER_CALL'),
+  array['SENT', '-'], 'It is recorded as sent');
+select ok(not valtrim.finish_customer_service_reminder('BUILDER_CALL', notice_id, 'FAILED', 'Late'),
+  'A sent notice cannot be changed') from review_fixture;
+
+insert into claims select 'days', claim.* from review_fixture,
+  valtrim.claim_customer_service_reminders('DAYS_PASSED', array[notice_id], 3, 10) claim;
+select is((select array_agg(target_id) from claims where step = 'days'), (select array[notice_id] from review_fixture),
+  'Days passed is claimed on its own');
+select ok(valtrim.finish_customer_service_reminder('DAYS_PASSED', notice_id, 'SENT'), 'Days passed went out')
+from review_fixture;
 select is((select builder_call_notified_at is not null and days_passed_notified_at is not null
     from valtrim.service_proposals where id = notice_id), true, 'Both times are stored') from review_fixture;
-select throws_ok('select valtrim.mark_customer_service_proposal_notices(''OTHER'', array[1]::bigint[])', '22023',
-  'Unknown proposal notice', 'Only the known notices are claimed');
-select is(valtrim.mark_customer_service_proposal_notices('DAYS_PASSED', '{}'), '{}'::bigint[], 'Nothing listed, nothing marked');
+select throws_ok('select * from valtrim.claim_customer_service_reminders(''OTHER'', array[1]::bigint[], 3, 10)', '22023',
+  'Unknown reminder', 'Only the known reminders are claimed');
+select throws_ok('select valtrim.finish_customer_service_reminder(''DAYS_PASSED'', 1, ''RETRY'')', '22023',
+  'A retry needs its time', 'A retry needs its time');
+select is((select count(*) from valtrim.claim_customer_service_reminders('DAYS_PASSED', '{}', 3, 10)), 0::bigint,
+  'Nothing listed, nothing claimed');
 
--- Visit reminder: once per current scheduled appointment.
-select is(valtrim.mark_customer_service_visit_reminders(array[appointment_id]), array[appointment_id],
-  'The visit reminder is claimed') from review_fixture;
-select is(valtrim.mark_customer_service_visit_reminders(array[appointment_id]), '{}'::bigint[],
-  'A second run never reminds the same visit again') from review_fixture;
-select is(current_setting('valtrim.system_actor', true), '', 'The system actor is switched off after the claim');
+-- Visit reminder: once per current scheduled appointment; marked only after it ended.
+insert into claims select 'visit', claim.* from review_fixture,
+  valtrim.claim_customer_service_reminders('VISIT_REMINDER', array[appointment_id], 3, 10) claim;
+select is((select array_agg(target_id) from claims where step = 'visit'), (select array[appointment_id] from review_fixture),
+  'The visit reminder is claimed');
+select is((select visit_reminder_sent_at from valtrim.service_appointments where id = appointment_id), null,
+  'A claimed reminder is not marked yet: a run that stops cannot lose it') from review_fixture;
+select ok(valtrim.finish_customer_service_reminder('VISIT_REMINDER', appointment_id, 'FAILED',
+  'Microsoft 365 rejected the email. Check the customer''s email address.'), 'A definitive error fails it')
+from review_fixture;
+select ok((select visit_reminder_sent_at is not null from valtrim.service_appointments where id = appointment_id),
+  'A failed reminder is no longer due') from review_fixture;
+select is((select count(*) from review_fixture, valtrim.claim_customer_service_reminders('VISIT_REMINDER', array[appointment_id], 3, 10)),
+  0::bigint, 'A second run never reminds the same visit again');
+select is(current_setting('valtrim.system_actor', true), '', 'The system actor is switched off after the result');
 
 -- Cancelling a proposal: allowed in test mode only, in the database too. A visit is cancelled
 -- live since the Reschedule block (27 Nov 2026), through the Edge Function's RPC.
@@ -163,8 +231,8 @@ select is((valtrim.cancel_customer_service_visit(admin_id, appointment_id,
     (select updated_at from valtrim.service_appointments where id = appointment_id), 'OTHER', 'Test cleanup') ->> 'appointmentId')::bigint,
   appointment_id, 'A coordinator cancels the visit') from review_fixture;
 select set_config('request.jwt.claim.sub', '', true);
-select is(valtrim.mark_customer_service_visit_reminders(array[appointment_id]), '{}'::bigint[],
-  'A cancelled visit is never reminded') from review_fixture;
+select is((select count(*) from review_fixture, valtrim.claim_customer_service_reminders('VISIT_REMINDER', array[appointment_id], 3, 10)),
+  0::bigint, 'A cancelled visit is never reminded');
 
 select * from finish();
 rollback;

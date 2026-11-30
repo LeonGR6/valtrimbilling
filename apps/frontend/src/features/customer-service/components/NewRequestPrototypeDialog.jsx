@@ -128,7 +128,9 @@ import {
   requestWorkflowStages,
 } from '../utils/requestInbox.js'
 import Pill from './Pill.jsx'
+import RequestEmailHistory from './RequestEmailHistory.jsx'
 import RequestPhotos from './RequestPhotos.jsx'
+import ResendReminderButton from './ResendReminderButton.jsx'
 
 function SectionHeading({ title, description }) {
   return (
@@ -1397,14 +1399,20 @@ export default function NewRequestPrototypeDialog({
             </Alert>
           )}
           {isReadOnlyMode && failedEmails.length > 0 && (
-            <Alert severity="warning" variant="outlined">
+            <Alert severity="warning" variant="outlined" sx={{ '& .MuiAlert-message': { flex: 1, minWidth: 0 } }}>
               <Typography variant="body2" sx={{ fontWeight: 700 }}>
                 {failedEmails.length === 1 ? 'An automatic email' : `${failedEmails.length} automatic emails`}
-                {` of this request failed in the last ${failedEmailDays} days. Tell the person by phone if they still need it.`}
+                {` of this request failed in the last ${failedEmailDays} days. Fix the cause and resend it, or tell the person by phone.`}
               </Typography>
               <Box component="ul" sx={{ my: 0.5, pl: 2.5 }}>
                 {failedEmails.map((email) => (
-                  <Typography component="li" variant="body2" key={email.id}>{failedEmailText(email)}</Typography>
+                  <Box component="li" key={email.id}>
+                    <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-start', justifyContent: 'space-between' }}>
+                      <Typography variant="body2">{failedEmailText(email)}</Typography>
+                      {/* Resend (plan v2 step 1.3): only here and in the system status panel. */}
+                      {email.deliveryId && <ResendReminderButton deliveryId={email.deliveryId} />}
+                    </Stack>
+                  </Box>
                 ))}
               </Box>
             </Alert>
@@ -2839,6 +2847,8 @@ export default function NewRequestPrototypeDialog({
               )}
             </Stack>
           </Box>
+          {/* The emails of this request, read-only and folded (plan v2 step 1.3). */}
+          {isReadOnlyMode && request?.id != null && <RequestEmailHistory requestId={request.id} />}
           </Stack>
         </Box>
       </DialogContent>

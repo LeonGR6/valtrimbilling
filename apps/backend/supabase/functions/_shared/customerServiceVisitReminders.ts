@@ -13,6 +13,7 @@ import { serviceWorkTypeLabel } from "./customerServicePlanning.mjs";
 import {
   californiaClockAt,
   californiaInstant,
+  customerServiceEmailHours,
   isCustomerServiceBusinessDay,
   parseServiceDate,
   withinCustomerServiceEmailHours,
@@ -56,6 +57,35 @@ export function dueVisitReminders(rows: VisitReminderRow[], now: Date): DueVisit
     const opensAt = californiaInstant(reminderDay, VISIT_REMINDER_AT);
     if (!opensAt || now.getTime() < opensAt.getTime() || Date.parse(row.created_at) >= opensAt.getTime()) return [];
     return [{ appointmentId: row.id, requestId: row.request_id, date: visit.date, windowStart: visit.time }];
+  });
+}
+
+// Plan v2 step 1.3: a visit reminder waiting for a retry, or claimed by a run that stopped,
+// whose day ended at 6:00 PM without sending fails then, so Customer Service shows it with
+// Resend: the next day is the visit. A visit moved or cancelled meanwhile is left alone (its
+// new appointment has its own reminder).
+export interface OpenVisitReminder {
+  target_id: number;
+  status: string;
+  claimed_until: string | null;
+  last_error: string | null;
+}
+
+export function lateVisitReminders(
+  open: OpenVisitReminder[],
+  appointments: Pick<VisitReminderRow, "id" | "state" | "is_current" | "window_starts_at">[],
+  now: Date,
+) {
+  const byId = new Map(appointments.map((appointment) => [Number(appointment.id), appointment]));
+  return open.flatMap((row) => {
+    if (row.status === "CLAIMED" && Date.parse(row.claimed_until ?? "") > now.getTime()) return [];
+    const appointment = byId.get(Number(row.target_id));
+    if (!appointment || appointment.state !== "SCHEDULED" || !appointment.is_current) return [];
+    const reminderDay = previousBusinessDay(californiaClockAt(new Date(appointment.window_starts_at)).date);
+    const closesAt = californiaInstant(reminderDay, customerServiceEmailHours.endsAt);
+    if (!closesAt || now.getTime() < closesAt.getTime()) return [];
+    const last = row.last_error ? ` Last error: ${row.last_error}` : "";
+    return [{ appointmentId: Number(appointment.id), error: `It could not be sent before 6:00 PM.${last}` }];
   });
 }
 

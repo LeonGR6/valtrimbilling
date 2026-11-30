@@ -116,15 +116,66 @@ export function failedEmailLabel(type, kind) {
   return emailLabels[type] ?? 'Email'
 }
 
+// The reminders and coordinator notices sent on their own keep a record of their own,
+// with retries and Resend (plan v2 step 1.3, service_reminder_deliveries).
+const reminderLabels = {
+  PROPOSAL_REMINDER: 'Proposal reminder',
+  VISIT_REMINDER: 'Visit reminder',
+  ...noticeLabels,
+}
+
+// True for an email that service_reminder_deliveries tracks: its failed attempts in
+// service_communications are not listed, only the reminder's final result.
+export function isTrackedReminder(type, kind) {
+  return type === 'REMINDER' || (type === 'COORDINATOR_NOTICE' && kind in noticeLabels)
+}
+
 // Rows of service_communications that failed and were sent by the server (no created_by).
 export function toFailedEmails(rows) {
   return (rows ?? []).map((row) => ({
-    id: row.id,
+    id: `email-${row.id}`,
     requestId: row.request_id,
     label: failedEmailLabel(row.communication_type, row.kind),
     at: row.occurred_at,
     message: row.error_message ?? '',
   }))
+}
+
+// Reminders that failed for good: each one can be resent (deliveryId).
+export function toFailedReminders(rows) {
+  return (rows ?? []).map((row) => ({
+    id: `reminder-${row.id}`,
+    deliveryId: row.id,
+    requestId: row.request_id,
+    label: reminderLabels[row.kind] ?? 'Reminder',
+    at: row.failed_at,
+    message: row.last_error ?? '',
+  }))
+}
+
+// The emails of one request, for its read-only history (plan v2 step 1.3): what each one
+// was, whether it went out, when, and why it failed. Retried attempts show one by one.
+export function toEmailHistory(rows) {
+  return (rows ?? []).map((row) => ({
+    id: row.id,
+    label: failedEmailLabel(row.communication_type, row.kind),
+    sent: row.status === 'SENT',
+    at: row.occurred_at,
+    message: row.status === 'SENT' ? '' : row.error_message ?? '',
+    byCoordinator: Boolean(row.created_by),
+  }))
+}
+
+// e.g. "Visit reminder · sent Mon, Nov 30, 3:15 PM" or "Visit reminder · failed Mon, Nov 30,
+// 3:00 PM. Microsoft 365 is busy…"
+export function emailHistoryText(email) {
+  const what = `${email.label} · ${email.sent ? 'sent' : 'failed'} ${formatCaliforniaDateTime(email.at)}`
+  return email.message ? `${what}. ${email.message}` : what
+}
+
+// Every failed automatic email, newest first.
+export function mergeFailedEmails(reminders, emails) {
+  return [...reminders, ...emails].sort((left, right) => String(right.at).localeCompare(String(left.at)))
 }
 
 // The emails of one request, newest first as they were read.

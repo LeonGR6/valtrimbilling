@@ -6,12 +6,28 @@
 import { formatCaliforniaDateTime } from './proposalAnswers.js'
 
 // P1 (27 Nov 2026): a bit more than two missed runs, so one stray error does not warn.
+// impact: what stops happening, in words the coordinator reads (30 Nov 2026).
 export const automationTasks = {
-  APPOINTMENT_TRANSITIONS: { label: 'Working / Completed updates', every: 'every minute', marginMinutes: 10 },
-  EMAIL_PHOTOS: { label: 'Email photos', every: 'every minute', marginMinutes: 30 },
-  PROPOSAL_REMINDERS: { label: 'Proposal reminders', every: 'every 15 minutes', marginMinutes: 45 },
-  VISIT_REMINDERS: { label: 'Visit reminders', every: 'every 15 minutes', marginMinutes: 45 },
-  TRAVEL_CHECK: { label: 'Traffic check', every: 'once a day', marginMinutes: 26 * 60 },
+  APPOINTMENT_TRANSITIONS: {
+    label: 'Working / Completed updates', every: 'every minute', marginMinutes: 10,
+    impact: 'visits are not moving to Working and Completed on their own',
+  },
+  EMAIL_PHOTOS: {
+    label: 'Email photos', every: 'every minute', marginMinutes: 30,
+    impact: 'photos from new Builder emails are not being added to their requests',
+  },
+  PROPOSAL_REMINDERS: {
+    label: 'Proposal reminders', every: 'every 15 minutes', marginMinutes: 45,
+    impact: 'customers are not getting the 24-hour reminder, and the 48-hour notices are not going out',
+  },
+  VISIT_REMINDERS: {
+    label: 'Visit reminders', every: 'every 15 minutes', marginMinutes: 45,
+    impact: 'customers are not getting the reminder of their visit',
+  },
+  TRAVEL_CHECK: {
+    label: 'Traffic check', every: 'once a day', marginMinutes: 26 * 60,
+    impact: 'travel times for the next business day are not being checked',
+  },
 }
 
 // P3: the automatic emails that failed in the last 7 days.
@@ -40,8 +56,15 @@ export function lateAutomationTasks(runs, now = new Date()) {
   })
 }
 
-// One line of the notice, e.g. "Visit reminders: last good run Mon, Nov 30, 3:00 PM; it runs
-// every 15 minutes. Last error (Mon, Nov 30, 3:15 PM): Microsoft 365 answered AUTH_FAILED."
+// What the coordinator reads first, e.g. "Visit reminders: customers are not getting the
+// reminder of their visit."
+export function lateTaskImpact(task) {
+  return `${task.label}: ${task.impact}.`
+}
+
+// The technical detail under "Details", e.g. "Visit reminders: last good run Mon, Nov 30,
+// 3:00 PM; it runs every 15 minutes. Last error (Mon, Nov 30, 3:15 PM): Microsoft 365
+// answered AUTH_FAILED."
 export function lateTaskText(task) {
   const last = task.lastSuccessAt
     ? `last good run ${formatCaliforniaDateTime(task.lastSuccessAt)}`

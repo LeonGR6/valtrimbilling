@@ -43,9 +43,23 @@ Cómo se decide a quién va un correo:
       (`20261020210000`, `20261106150000`, `20261109150000`, `20261110160000`, `20261112140000`) se
       marcan como aplicadas con `supabase migration repair --status applied <versión>`, sin correrlas.
 - [ ] **Usuarios reales** (Anelda y quien programe) con rol `ADMIN` o `SCHEDULING`.
+- [ ] **Las tareas automáticas saben a qué proyecto llamar** (plan v2 paso 1.5, 30 nov 2026). pg_cron
+      llama a las cinco tareas con un pase de un solo uso y la dirección de
+      `private.customer_service_scheduler`. La migración `20261130170000` la copia de la configuración de
+      la importación de correo si ya existía. Si no existía, o el proyecto cambió, en el SQL Editor:
+
+```sql
+insert into private.customer_service_scheduler (project_url)
+values ('https://<ref>.supabase.co')
+on conflict (singleton) do update set project_url = excluded.project_url, updated_at = clock_timestamp();
+```
+
+  Despliega las cinco funciones después de aplicar esa migración: exigen el pase, y sin él responden 401.
+  Para correr una tarea a mano (por ejemplo, en una prueba), se llama igual que el cron:
+  `select private.call_customer_service_scheduled_task('VISIT_REMINDERS', 'customer-service-visit-reminders', 60000);`
 - [ ] **Las tareas automáticas corren** (monitoreo, 30 nov 2026). Cada función de cron registra su
       última corrida buena o su último error en `valtrim.service_automation_runs`. Customer Service
-      muestra un aviso rojo, "A scheduled task is late", si una pasa su margen sin correr bien: 10 min
+      muestra un aviso rojo, "An automatic process of the app stopped", si una pasa su margen sin correr bien: 10 min
       Working/Completed, 30 min fotos, 45 min recordatorios y 26 h tráfico.
   - Un día después de desplegar, las cinco filas deben tener `last_success_at` reciente y la app no debe
     mostrar el aviso. Tráfico corre una vez al día, a las 00:00 UTC.

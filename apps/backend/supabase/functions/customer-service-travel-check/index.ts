@@ -5,12 +5,12 @@
 // decision D6 of 10 Nov 2026). Manual legs are never recalculated. Each run is recorded
 // in service_automation_runs (monitoring, M2).
 //
-// No caller credential is required, like the appointment transitions: the date comes
-// from the server clock, and a second run for the same date within six hours returns
-// without calling Google, so any caller can cost at most one run.
+// Only pg_cron runs it (plan v2 step 1.5, 30 Nov 2026): each call carries a single-use pass
+// for this task, valid for 3 minutes. A call without a valid one gets 401 and does nothing.
 import { json } from "../_shared/cors.ts";
 import { californiaDayRange } from "../_shared/customerServiceAppointments.ts";
 import { runAutomation } from "../_shared/customerServiceAutomationRuns.ts";
+import { refuseUnscheduledCall } from "../_shared/customerServiceScheduledCall.ts";
 import { resolveTravelLegs, TRAFFIC_MODES, type TrafficMode } from "../_shared/customerServiceTravel.ts";
 import {
   manualLegChecks,
@@ -125,6 +125,8 @@ async function checkTraffic(admin: Admin) {
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "Use POST." }, 405);
   const admin = serviceClient();
+  const refused = await refuseUnscheduledCall(admin, "TRAVEL_CHECK", req);
+  if (refused) return refused;
   const run = await runAutomation({
     admin,
     job: "TRAVEL_CHECK",

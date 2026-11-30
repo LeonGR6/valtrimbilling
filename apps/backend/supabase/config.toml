@@ -448,13 +448,13 @@ verify_jwt = true
 verify_jwt = true
 
 # Follow-ups of proposals still waiting for the customer (24-hour reminder, 48-hour and
-# days-passed notices), called by pg_cron every 15 minutes. No caller credential: each
-# email goes out once, only when due.
+# days-passed notices), called by pg_cron every 15 minutes. No JWT: pg_cron sends a
+# single-use pass for the task instead (plan v2 step 1.5), checked before any work.
 [functions.customer-service-proposal-reminders]
 verify_jwt = false
 
 # The reminder of a confirmed visit the business day before, called by pg_cron every 15
-# minutes. No caller credential: each visit is reminded once, only when due.
+# minutes. No JWT: pg_cron sends a single-use pass for the task instead (plan v2 step 1.5).
 [functions.customer-service-visit-reminders]
 verify_jwt = false
 
@@ -468,18 +468,18 @@ verify_jwt = false
 [functions.customer-service-travel-estimates]
 verify_jwt = true
 
-# Called by pg_cron every minute. No caller credential: it only applies the
-# transitions the server clock makes due, forward-only and idempotent.
+# Called by pg_cron every minute. No JWT: pg_cron sends a single-use pass for the
+# task instead (plan v2 step 1.5), checked before any work.
 [functions.customer-service-appointment-transitions]
 verify_jwt = false
 
 # Reduced WebP copies of email photos (25 Nov 2026), called by pg_cron every minute. No
-# caller credential: it only converts the photos already queued, one per call, once each.
+# JWT: pg_cron sends a single-use pass for the task instead (plan v2 step 1.5).
 [functions.customer-service-email-photos]
 verify_jwt = false
 
-# Called by pg_cron every afternoon (block R6). No caller credential: the date comes
-# from the server clock and a second run for that date within six hours spends nothing.
+# Called by pg_cron every afternoon (block R6). No JWT: pg_cron sends a single-use
+# pass for the task instead (plan v2 step 1.5), checked before any work.
 [functions.customer-service-travel-check]
 verify_jwt = false
 

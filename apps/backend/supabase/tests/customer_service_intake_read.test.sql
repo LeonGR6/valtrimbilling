@@ -17,7 +17,7 @@ select throws_ok($$select * from valtrim.read_customer_service_request_intakes()
 
 create temporary table intake_read_fixture as
 select
-  (select id from valtrim.app_users where is_active and role in ('ADMIN', 'SCHEDULING') order by id limit 1) as actor_id,
+  (select id from valtrim.app_users where is_active and role in ('ADMIN', 'CUSTOMER_SERVICE') order by id limit 1) as actor_id,
   (select job.id from valtrim.jobs job join valtrim.builders builder on builder.id = job.builder_id
    where job.is_active and job.status = 'ACTIVE' and builder.is_active
      and job.community_latitude is not null and job.community_longitude is not null

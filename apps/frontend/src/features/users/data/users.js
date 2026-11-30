@@ -54,6 +54,11 @@ export const userRoleOptions = [
   },
 ]
 
+// Only Scheduling can be given Customer Service person by person.
+export function canHaveCustomerServiceAccess(role) {
+  return role === 'SCHEDULING'
+}
+
 export function isScopedRole(role) {
   return Boolean(userRoleOptions.find((option) => option.value === role)?.scoped)
 }
@@ -99,6 +104,8 @@ export const emptyUser = {
   // When true the user reaches every community and projectAccess is ignored.
   allProjects: true,
   projectAccess: [],
+  // Personal Customer Service access; only a Scheduling user can have it.
+  customerServiceAccess: false,
   isActive: true,
 }
 

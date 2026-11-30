@@ -32,6 +32,7 @@ import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded'
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
 import ViewListRoundedIcon from '@mui/icons-material/ViewListRounded'
 import ResponsiveCreateButton from '../../../components/common/ResponsiveCreateButton'
+import { CUSTOMER_SERVICE_ROLES, canWork, rolesOf } from '../../auth/authorization/roleAccess.js'
 import { useAuth } from '../../auth/context/useAuth.js'
 import { useJobs } from '../../jobs/context/useJobs.js'
 import { useCustomerServicePrototype } from '../context/customerServicePrototypeContext.js'
@@ -48,6 +49,7 @@ import {
   proposalWorkspacePath,
   requestsForView,
 } from '../utils/requestInbox.js'
+import { buildRequestClose, canCloseRequest, requestClosedNotice } from '../utils/customerServiceVisitChanges.js'
 import {
   createPrototypeProposalDraft, proposalSentNotice, prototypePlanningHours, registrationNotice,
 } from '../utils/proposalDraft.js'
@@ -58,8 +60,10 @@ import ProposalWorkspace from './ProposalWorkspace.jsx'
 import RequestHistory from './RequestHistory.jsx'
 import RequestInboxList from './RequestInboxList.jsx'
 import RequestViewDialog from './RequestViewDialog.jsx'
+import CloseRequestDialog from './CloseRequestDialog.jsx'
 import ServiceSummaryCards from './ServiceSummaryCards.jsx'
 import SourcePdfPreviewDialog from './SourcePdfPreviewDialog.jsx'
+import SystemStatus from './SystemStatus.jsx'
 import TravelCheckAlert from './TravelCheckAlert.jsx'
 
 const viewCopy = {
@@ -77,7 +81,7 @@ const viewCopy = {
   },
   HISTORY: {
     title: 'Customer Service History',
-    description: 'Completed requests. Search by folio, customer, address or builder and open one to review it.',
+    description: 'Completed requests and requests closed without a visit. Search by folio, customer, address or builder and open one to review it.',
   },
 }
 
@@ -89,12 +93,12 @@ export default function CustomerServiceCatalog() {
   const selectedWorkspaceId = new URLSearchParams(location.search).get('request')
   const currentUserName = profile?.name || profile?.email || user?.email || 'Signed-in user'
   const {
-    requests, loading, error, reloadRequests, emailAutomation, emailAutomationError, refreshEmailAutomation,
+    requests, loading, error, reloadRequests, emailAutomation, refreshEmailAutomation,
     createRequest: persistRequest, updateRequest: persistUpdate, retrySourcePdf, pendingPdfIds,
     recoverRequest: persistRecovery,
     completeRecovery,
     markRequestReady: persistApproval,
-    proposalDrafts, setProposalDrafts, technicians, scheduleError,
+    proposalDrafts, setProposalDrafts, technicians, scheduleError, closeRequest,
   } = useCustomerServicePrototype()
   const { addCommunityAlias } = useJobs()
   const draftDirty = useRef(false)
@@ -136,6 +140,8 @@ export default function CustomerServiceCatalog() {
   const [rowsPerPage, setRowsPerPage] = useState(10)
   const [filtersAnchor, setFiltersAnchor] = useState(null)
   const [notice, setNotice] = useState(null)
+  // Close request (decision D2, Reschedule block): the request whose closing dialog is open.
+  const [closingRequest, setClosingRequest] = useState(null)
   const [importPanelRevision, setImportPanelRevision] = useState(0)
   const visibleRequest = viewRequest != null
     ? findRequestForView(requests, viewRequest.id, activeView)
@@ -347,6 +353,13 @@ export default function CustomerServiceCatalog() {
                 {viewCopy[activeView].title}
               </Typography>
               <Chip size="small" label="Requests saved" color="info" variant="outlined" />
+              {/* System status (30 Nov 2026): automatic processes, Outlook and failed
+                  automatic emails, on all four tabs. A failed email opens its request from
+                  any tab, like the Outlook inbox does. */}
+              <SystemStatus requests={requests} onOpenRequest={(request) => {
+                setEmailRequestId(request.id)
+                setViewRequest(null)
+              }} />
             </Stack>
             <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
               {viewCopy[activeView].description}
@@ -412,16 +425,10 @@ export default function CustomerServiceCatalog() {
             not. Retry before planning. {scheduleError}
           </Alert>
         )}
-        {activeView === 'REQUESTS' && (
-          <Alert severity="info" variant="outlined" sx={{ mb: 2 }}>
-            Requests, edits, review approval and original sources are saved. Approving a request sends no email and
-            creates no appointment.
-          </Alert>
-        )}
         {activeView === 'REQUESTS' && profile?.id && profile.isActive
-          && ['ADMIN', 'SCHEDULING'].includes(profile.role) && (
+          && canWork(rolesOf(profile), CUSTOMER_SERVICE_ROLES) && (
           <EmailInboxPanel key={`${profile.id}-${profile.role}-${importPanelRevision}`}
-            requests={requests} automation={emailAutomation} automationError={emailAutomationError}
+            requests={requests} automation={emailAutomation}
             onRefreshAutomation={refreshEmailAutomation} onOpenRequest={openEmailRequest}
             onRecover={openImportRecovery} onChanged={reloadRequests} />
         )}
@@ -444,6 +451,7 @@ export default function CustomerServiceCatalog() {
             requests={requests}
             settings={prototypePlanningHours}
             onViewRequest={setViewRequest}
+            onNotice={setNotice}
           />
         ) : activeView === 'PROPOSALS' ? (
           <ProposalWorkspace
@@ -688,12 +696,24 @@ export default function CustomerServiceCatalog() {
           onMarkReady={markReadyToPropose}
           onViewSource={setPdfPreviewRequest}
           onOpenProposal={openProposalWorkspace}
+          onCloseRequest={canCloseRequest(visibleRequest) ? setClosingRequest : undefined}
           onEdit={canEditRequestInView(visibleRequest, activeView) ? (request) => {
             setViewRequest(null)
             setEmailRequestId(null)
             setRequestDialog({ mode: 'edit', request })
           } : undefined}
         />
+      )}
+
+      {closingRequest && (
+        <CloseRequestDialog request={closingRequest} requests={requests} onClose={() => setClosingRequest(null)}
+          onConfirm={async (choice) => {
+            await closeRequest(buildRequestClose({ request: closingRequest, ...choice }))
+            setClosingRequest(null)
+            setViewRequest(null)
+            setEmailRequestId(null)
+            setNotice(requestClosedNotice(closingRequest.requestNumber, choice.reason))
+          }} />
       )}
 
       {sourceRequest && (

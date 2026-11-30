@@ -16,24 +16,130 @@ es una columna de la base y el otro es la dirección de la app.
 | Desvío de los correos al cliente | secreto `CUSTOMER_SERVICE_TEST_RECIPIENT` | Todo correo para un cliente llega a ese buzón con el asunto `[TEST for cliente@…]`. Los avisos a quien mandó la propuesta también. | Se borra el secreto. |
 | Envío real | secreto `CUSTOMER_SERVICE_CUSTOMER_EMAILS` | No existe. | `LIVE` |
 | Botones del correo (página del cliente) | secreto `CUSTOMER_SERVICE_PUBLIC_APP_URL` | `http://localhost:5173`: solo funcionan en una computadora con la app corriendo. | `https://<dominio de producción>` |
-| "Cancel appointment" y "Cancel proposal" | columna `valtrim.service_scheduling_settings.test_mode` | `true`: los botones se ven y la base permite cancelar. | `false`: los botones desaparecen y la base lo impide. |
+| "Cancel proposal" | columna `valtrim.service_scheduling_settings.test_mode` | `true`: el botón se ve y la base permite cancelar una propuesta enviada. | `false`: el botón desaparece y la base lo impide. |
+
+Una visita confirmada se mueve o se cancela con "Move visit" y "Cancel visit" en los dos modos (bloque
+Reschedule, 27 nov 2026): no depende de `test_mode`.
 
 Cómo se decide a quién va un correo:
 
 - Si existe `CUSTOMER_SERVICE_TEST_RECIPIENT`, el correo va a ese buzón, aunque también esté `LIVE`.
 - Si no existe, el correo va al cliente solo cuando `CUSTOMER_SERVICE_CUSTOMER_EMAILS=LIVE`.
 - Sin ninguno de los dos, no sale ningún correo.
+- **Candados (27 nov 2026):** con `LIVE`, el servidor además revisa dos cosas. Si alguna falla, no sale
+  ningún correo (ni al cliente ni los avisos internos) y el aviso de la app dice cuál falta:
+  - `CUSTOMER_SERVICE_PUBLIC_APP_URL` es `https` y no es `localhost` (ni `127.0.0.1` ni `.local`);
+  - `test_mode` está apagado en la base. Si no se puede leer, cuenta como encendido.
+
+  Así no puede salir un correo real con botones rotos, ni con "Cancel proposal" todavía disponible.
 
 ## Antes de empezar
 
-- [ ] **Bloque Reschedule terminado.** Con LIVE desaparece "Cancel appointment", y sin Reschedule no
-      hay forma de mover una cita confirmada.
+- [x] **Bloque Reschedule terminado** (27 nov 2026): "Move visit" y "Cancel visit" funcionan también en
+      LIVE.
 - [ ] **El buzón de Anelda conectado** para leer las requests nuevas. Si las requests van a seguir
       llegando a otro buzón, ese.
-- [ ] **Sin datos de prueba en producción.** Las migraciones de datos de prueba
-      (`20261020210000`, `20261106150000`, `20261109150000`, `20261110160000`, `20261112140000`) se
-      marcan como aplicadas con `supabase migration repair --status applied <versión>`, sin correrlas.
-- [ ] **Usuarios reales** (Anelda y quien programe) con rol `ADMIN` o `SCHEDULING`.
+- [ ] **Sin datos de prueba en producción.** Las migraciones de datos de prueba ya no hacen nada en
+      esta rama y tienen un número nuevo (`20270107…`). No uses `migration repair` con los números
+      anteriores: esos archivos ya no existen y el historial dejaría de coincidir.
+- [ ] **Primero la base y las Edge Functions, después el frontend.** El inicio de sesión lee
+      `app_users.customer_service_access`: si el frontend se publica antes que la migración
+      `20270107131800`, nadie puede entrar.
+- [ ] **Usuarios reales** con rol `ADMIN` o `CUSTOMER_SERVICE`. Anelda sigue en `SCHEDULING`: un ADMIN
+      le activa "Customer Service access" en Users. El resto de `SCHEDULING` no entra al módulo
+      (decidido el 30 nov 2026).
+- [ ] **Customer Service empieza vacío** (decidido el 30 nov 2026): no se pasan solicitudes, visitas,
+      técnicos, fotos ni PDFs del proyecto de Leon. Las migraciones solo crean configuración, días
+      festivos, registros internos y los espacios de archivos.
+  - Antes de publicar, confirmar con Leon si hay solicitudes o visitas reales abiertas. Si las hay,
+    acordar cómo pasarlas (por ejemplo, registrarlas a mano) para no perder ninguna.
+  - Al conectar el buzón, importar solo los correos nuevos para no duplicar las que se registren a mano.
+- [ ] **Técnicos registrados por un `ADMIN`** en People → Service technicians antes de empezar: es el
+      único rol que puede agregarlos o editarlos (decidido el 30 nov 2026).
+- [ ] **Las tareas automáticas quedan activas** (decidido el 30 nov 2026): ninguna migración las apaga.
+      Las migraciones activan cinco; `customer-service-email-minute`, que lee Outlook, queda **pausada**
+      hasta que el buzón esté revisado. pg_cron llama a las cinco con un pase de un solo uso, válido por
+      3 minutos, y con la dirección de `private.customer_service_scheduler` (plan v2 paso 1.5, 30 nov
+      2026). No necesitan el buzón para arrancar. En orden:
+  1. Aplicar las migraciones. Mientras no haya dirección, cada tarea solo deja una advertencia y no llama
+     a ninguna función. El pase viene en la migración `20270107132400`.
+  2. Desplegar las Edge Functions **después** de las migraciones: las cinco exigen el pase y sin él
+     responden 401.
+  3. Revisar los secretos. `npx supabase secrets list --project-ref <ref>` muestra los nombres, no los
+     valores:
+     - `MS365_TENANT_ID`, `MS365_CLIENT_ID` y `MS365_CLIENT_SECRET`: correos y fotos. Deben estar **antes**
+       de poner `CUSTOMER_SERVICE_TEST_RECIPIENT` o `LIVE`: cada recordatorio se intenta una sola vez y,
+       si falla, no se repite solo.
+     - `CUSTOMER_SERVICE_PROPOSAL_LINK_SECRET` (32 bytes o más) y `CUSTOMER_SERVICE_PUBLIC_APP_URL`:
+       botones de las propuestas y de sus recordatorios.
+     - `GOOGLE_MAPS_API_KEY`: tiempos de viaje de Google.
+     - Sin `CUSTOMER_SERVICE_TEST_RECIPIENT` y sin `LIVE`, los recordatorios esperan y no sale ningún
+       correo.
+  4. Guardar la dirección en el SQL Editor de **producción**. Desde aquí las tareas llaman a sus
+     funciones. Confirmar que `<ref>` es el proyecto de producción:
+
+     ```sql
+     insert into private.customer_service_scheduler (project_url)
+     values ('https://<ref>.supabase.co')
+     on conflict (singleton) do update set project_url = excluded.project_url, updated_at = clock_timestamp();
+     ```
+
+  5. Comprobar la dirección, que las cinco tareas están activas y que `customer-service-email-minute` está
+     en `false`:
+
+     ```sql
+     select project_url from private.customer_service_scheduler;
+     select jobname, schedule, active from cron.job
+     where jobname like 'customer-service-%' order by jobname;
+     ```
+
+     `succeeded` en `cron.job_run_details` **no** prueba que la función corrió: también sale sin dirección
+     y cuando la función responde 401. Lo que cuenta es `service_automation_runs` (punto "Las tareas
+     automáticas corren"). Una llamada rechazada no se registra ahí.
+  6. Publicar el frontend al final.
+
+  Para correr una tarea a mano, se llama igual que el cron. **Hace el trabajo real:** esta manda los
+  recordatorios que ya toquen, según el modo de envío:
+
+  ```sql
+  select private.call_customer_service_scheduled_task('VISIT_REMINDERS', 'customer-service-visit-reminders', 60000);
+  ```
+- [ ] **La lectura de Outlook, como paso aparte.** Solo `customer-service-email-minute` usa la conexión
+      del buzón y la dirección de `private.customer_service_email_automation`. Las otras cinco tareas no
+      usan esa dirección.
+  - Confirmar antes el buzón y la carpeta: `configure_customer_service_email_automation` no permite
+    cambiar la conexión por otra después. `BASELINE_ONLY` es para no importar los correos que ya están en
+    la carpeta. La conexión se crea apagada, y el `false` deja pausada la lectura:
+
+    ```sql
+    select valtrim.register_customer_service_email_connection(
+      '<id del tenant de Microsoft>', '<id de objeto del buzón>', '<id de la carpeta>', 'BASELINE_ONLY'
+    ) ->> 'id' as connection_id;
+
+    -- Con el connection_id de la consulta anterior:
+    select valtrim.configure_customer_service_email_automation(
+      '<connection_id>', false, 'https://<ref>.supabase.co'
+    );
+    ```
+
+  - Encenderla pide la conexión activa e inicializada, y los dos secretos en Vault.
+  - **No usar en producción** `scripts/enable-…` ni `scripts/pause-customer-service-email-automation.sql`:
+    traen la conexión y la dirección del proyecto de Leon (`lovqyhwwsettprenfrrq`). Con esa dirección, la
+    lectura de Outlook de producción llamaría a su proyecto.
+- [ ] **Las tareas automáticas corren** (monitoreo, 30 nov 2026). Cada función de cron registra su
+      última corrida buena o su último error en `valtrim.service_automation_runs`. Customer Service
+      muestra a los ADMIN un indicador rojo junto al título ("1 issue" o más) si una pasa su margen sin
+      correr bien: 10 min
+      Working/Completed, 30 min fotos, 45 min recordatorios y 26 h tráfico.
+  - Un día después de desplegar, las cinco filas deben tener `last_success_at` reciente y el panel del
+    indicador debe decir "All automatic processes ran on time". Tráfico corre una vez al día, a las 00:00
+    UTC.
+
+```sql
+select job, last_success_at, last_result, last_failure_at, last_error
+from valtrim.service_automation_runs
+order by job;
+```
 - [ ] **Prueba de punta a punta en modo de prueba**, en el proyecto de producción: invitación, página
       del cliente, confirmación, recordatorios y avisos, todo llegando al buzón de prueba.
 - [ ] **Revisar lo que está pendiente de enviar.** Al activar LIVE, las propuestas enviadas reciben su
@@ -52,8 +158,10 @@ where a.is_current and a.state = 'SCHEDULED' and a.window_starts_at > now()
 order by kind, at;
 ```
 
-  Cada fila debe ser un cliente real que de verdad espera esa visita o esa respuesta. Las que sean de
-  prueba se cancelan **antes** del paso 2, mientras "Cancel" todavía existe.
+  Cada fila debe ser un cliente real que de verdad espera esa visita o esa respuesta.
+  - Las visitas de prueba se cancelan con "Cancel visit"; conviene desmarcar el correo al cliente.
+  - Las propuestas de prueba se cancelan con "Cancel proposal" **antes** del paso 2, mientras ese botón
+    todavía existe.
 
 ## Pasos
 
@@ -69,7 +177,7 @@ que apunten a `localhost`.
    - En Supabase → Authentication → URL Configuration, el mismo dominio en *Site URL* y en
      *Redirect URLs*.
    - Comprobar que `https://<dominio>/customer-service/respond` abre **sin iniciar sesión**.
-2. **Quitar los botones de cancelar.** Solo en producción, en el SQL Editor (no como migración, porque
+2. **Quitar el botón "Cancel proposal".** Solo en producción, en el SQL Editor (no como migración, porque
    apagaría también el modo de prueba de desarrollo):
 
    ```sql
@@ -87,6 +195,8 @@ que apunten a `localhost`.
    ```
 
    Los secretos se leen en cada llamada, así que no hace falta volver a desplegar las funciones.
+   Si los pasos 1 o 2 quedaron mal, los candados detienen el envío. Por ejemplo, el aviso de "Send to
+   customer" dirá "Customer emails are blocked: …".
 
 ## Comprobar
 
@@ -94,7 +204,12 @@ que apunten a `localhost`.
       Anelda). Debe llegar **sin** `[TEST for …]` en el asunto, y su botón debe abrir el dominio de
       producción.
 - [ ] En la app, el aviso después de enviar ya no dice "(test inbox)".
-- [ ] En el Calendar y en Proposal Workspace ya no aparecen "Cancel appointment" ni "Cancel proposal".
+- [ ] En Proposal Workspace ya no aparece "Cancel proposal". "Move visit" y "Cancel visit" siguen en el
+      Calendar: son de uso normal.
+- [ ] Una hora después, con un usuario ADMIN, el indicador de Customer Service (junto al título) dice "All
+      systems OK": sin tareas atrasadas, problemas de Outlook ni correos automáticos fallidos. Si hay
+      correos fallidos, en su panel cada uno tiene "Open" para ver la request y avisarle al cliente por
+      teléfono. `CUSTOMER_SERVICE` y Anelda solo ven el indicador cuando falló algún correo.
 
 ## Si hay que volver al modo de prueba
 
@@ -102,5 +217,5 @@ que apunten a `localhost`.
 npx supabase secrets set CUSTOMER_SERVICE_TEST_RECIPIENT=<buzón de prueba> --project-ref <ref>
 ```
 
-Desde la siguiente llamada, todo correo vuelve a llegar a ese buzón. Para que regresen los botones de
-cancelar, se pone `test_mode = true` con el mismo `update` del paso 2.
+Desde la siguiente llamada, todo correo vuelve a llegar a ese buzón. Para que regrese el botón "Cancel
+proposal", se pone `test_mode = true` con el mismo `update` del paso 2.

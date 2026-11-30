@@ -126,6 +126,45 @@ export function getServiceCalendarViewDescription(viewType) {
   return 'Weekly schedule · Appointments are shown by their two-hour customer window'
 }
 
+// The Calendar opens in Week, the view used day to day (package 2 of the calendar review,
+// 30 Nov 2026).
+export const serviceCalendarInitialView = 'timeGridWeek'
+
+const periodUnits = {
+  dayGridMonth: 'month', timeGridWeek: 'week', listWeek: 'week', timeGridDay: 'day', multiMonthYear: 'year',
+}
+
+// The summary line above the calendar (package 2, 30 Nov 2026), from the events shown with
+// the current filters whose day falls in [start, end) (YYYY-MM-DD). Held days count by
+// request: a proposal that holds two days is one request awaiting the customer.
+export function summarizeServicePeriod(events, { start, end }) {
+  const shown = events.filter((event) => {
+    const date = String(event.start ?? '').slice(0, 10)
+    return event.extendedProps?.calendarType === 'CUSTOMER_SERVICE' && date >= start && date < end
+  })
+  const count = (status) => shown.filter((event) => event.extendedProps.status === status).length
+  return {
+    visits: shown.filter((event) => event.extendedProps.status !== 'AWAITING_CUSTOMER').length,
+    working: count('WORKING'),
+    completed: count('COMPLETED'),
+    awaiting: new Set(shown.filter((event) => event.extendedProps.status === 'AWAITING_CUSTOMER')
+      .map((event) => String(event.extendedProps.requestId))).size,
+  }
+}
+
+// e.g. "This week: 4 visits · 1 completed · 1 awaiting customer". The period is "This week"
+// (month, year) or "Today" while it contains today; otherwise the calendar's own title.
+export function servicePeriodSummaryText(summary, { viewType, title, start, end, today }) {
+  const unit = periodUnits[viewType] ?? 'period'
+  const current = today >= start && today < end
+  const period = current ? (unit === 'day' ? 'Today' : `This ${unit}`) : title
+  const parts = [`${summary.visits} ${summary.visits === 1 ? 'visit' : 'visits'}`]
+  if (summary.working) parts.push(`${summary.working} in progress`)
+  if (summary.completed) parts.push(`${summary.completed} completed`)
+  if (summary.awaiting) parts.push(`${summary.awaiting} awaiting customer`)
+  return `${period}: ${parts.join(' · ')}`
+}
+
 export function formatWorkTypes(workTypes = []) {
   const normalized = normalizeServiceWorkTypes(workTypes)
   return normalized.length ? normalized.join(' & ') : 'Work type pending'

@@ -1,3 +1,4 @@
+import { canUseCustomerService } from "../_shared/customerServiceAccess.ts";
 import { corsHeaders, handlePreflight } from "../_shared/cors.ts";
 import { createCustomerServiceEmailRetryHandler } from "../_shared/customerServiceEmailRetry.ts";
 import { processCustomerServiceEmailImport } from "../_shared/customerServiceEmailWorker.ts";
@@ -16,10 +17,9 @@ const handler = createCustomerServiceEmailRetryHandler({
     const { data: profile, error: profileError } = await caller.from(
       "app_users",
     )
-      .select("role,is_active").eq("id", user.id).maybeSingle();
+      .select("role,is_active,customer_service_access").eq("id", user.id).maybeSingle();
     if (
-      profileError || !profile?.is_active ||
-      !["ADMIN", "SCHEDULING"].includes(profile.role)
+      profileError || !canUseCustomerService(profile)
     ) {
       return Response.json({
         error: "You do not have permission to retry imports.",

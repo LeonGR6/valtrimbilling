@@ -1,5 +1,16 @@
+// `role` is one role, or the list rolesOf() returns for a person.
 export function isRoleAllowed(role, allowedRoles) {
-  return !allowedRoles?.length || allowedRoles.includes(role)
+  return !allowedRoles?.length || [role].flat().some((item) => allowedRoles.includes(item))
+}
+
+// The roles a person works with: their own and, for a Scheduling user with the personal
+// access an ADMIN gave them in Users, CUSTOMER_SERVICE too. The access counts for no other
+// role (the database says the same).
+export function rolesOf(profile) {
+  if (!profile?.role) return []
+  return profile.role === 'SCHEDULING' && profile.customerServiceAccess === true
+    ? [profile.role, 'CUSTOMER_SERVICE']
+    : [profile.role]
 }
 
 // Who works in each area. ADMIN is in every list. These mirror the roles the
@@ -17,7 +28,7 @@ export const CUSTOMER_SERVICE_ROLES = ['ADMIN', 'CUSTOMER_SERVICE']
 export const ADMIN_ROLES = ['ADMIN'] // People, Builder Contacts, Users
 
 // FIELD and READ_ONLY work in no area of their own; they open every page to
-// look, and the database lets them change nothing.
+// look, except Customer Service, and the database lets them change nothing.
 const OBSERVER_ROLES = ['FIELD', 'READ_ONLY']
 
 // The roles that may open a page: the ones that work there, plus the observers.
@@ -36,13 +47,14 @@ export const PAGE_ROLES = {
   drawInvoice: pageRoles(DRAW_INVOICE_ROLES),
   billing: pageRoles(BILLING_ROLES),
   scheduling: pageRoles(SCHEDULING_ROLES),
-  customerService: pageRoles(CUSTOMER_SERVICE_ROLES),
+  // No observers: it holds homeowners' contact details, and the database refuses them.
+  customerService: CUSTOMER_SERVICE_ROLES,
   admin: pageRoles(ADMIN_ROLES),
 }
 
-// Who sees the A/R tab inside Draw & Invoice: the billing roles and the
-// observers, but not the Draw & Invoice role.
-export const RECEIVABLES_ROLES = PAGE_ROLES.billing
+// Who sees what is owed: the A/R tab inside Draw & Invoice and the Home card. The
+// billing roles and READ_ONLY, but not the Draw & Invoice role nor FIELD.
+export const RECEIVABLES_ROLES = PAGE_ROLES.billing.filter((role) => role !== 'FIELD')
 
 // Whether the role may open the pages of an area (a key of PAGE_ROLES). A link
 // to a page a role cannot open only leads to "Access denied", so it is not shown.

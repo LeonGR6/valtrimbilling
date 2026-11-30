@@ -4,16 +4,16 @@ create extension if not exists pgtap with schema extensions;
 
 select plan(24);
 
-select has_table(
+select hasnt_table(
   'valtrim',
   'service_technician_profiles',
-  'Technician operational profiles are persisted'
+  'The per-technician workday was retired with its table in 20261130150000 (D7)'
 );
 
 select has_view(
   'valtrim',
   'service_technician_roster',
-  'The technician roster exposes contact and operational data together'
+  'The technician roster exposes contact data and the active flag'
 );
 
 select hasnt_column(
@@ -40,62 +40,43 @@ select has_column(
 select has_function(
   'valtrim',
   'create_service_technician',
-  array[
-    'text', 'text', 'text', 'time without time zone',
-    'time without time zone'
-  ],
-  'Technician creation accepts contact data and work hours'
+  array['text', 'text', 'text'],
+  'Technician creation accepts contact data'
 );
 
 select has_function(
   'valtrim',
   'update_service_technician',
-  array[
-    'bigint', 'text', 'text', 'text', 'boolean',
-    'time without time zone', 'time without time zone'
-  ],
+  array['bigint', 'text', 'text', 'text', 'boolean'],
   'Technician updates are atomic'
 );
 
 select has_function(
   'private',
   'create_service_technician_internal',
-  array[
-    'text', 'text', 'text', 'time without time zone',
-    'time without time zone'
-  ],
+  array['text', 'text', 'text'],
   'The privileged technician creation implementation stays private'
 );
 
 select has_function(
   'private',
   'update_service_technician_internal',
-  array[
-    'bigint', 'text', 'text', 'text', 'boolean',
-    'time without time zone', 'time without time zone'
-  ],
+  array['bigint', 'text', 'text', 'text', 'boolean'],
   'The privileged technician update implementation stays private'
 );
 
-select ok(
-  (
-    select table_record.relrowsecurity
-    from pg_class table_record
-    join pg_namespace schema_record
-      on schema_record.oid = table_record.relnamespace
-    where schema_record.nspname = 'valtrim'
-      and table_record.relname = 'service_technician_profiles'
-  ),
-  'Technician profiles have RLS enabled'
+select hasnt_column(
+  'valtrim', 'service_technician_roster', 'workday_starts_at',
+  'The roster no longer exposes a workday per technician (D7)'
 );
 
 select ok(
   has_table_privilege(
     'authenticated',
-    'valtrim.service_technician_profiles',
+    'valtrim.service_technician_roster',
     'select'
   ),
-  'Authenticated schedulers can read profiles subject to RLS'
+  'Authenticated schedulers can read the technician roster'
 );
 
 select ok(
@@ -110,7 +91,7 @@ select ok(
 select ok(
   has_function_privilege(
     'authenticated',
-    'valtrim.create_service_technician(text,text,text,time without time zone,time without time zone)',
+    'valtrim.create_service_technician(text,text,text)',
     'execute'
   ),
   'Authenticated users can call technician creation subject to its role check'
@@ -119,7 +100,7 @@ select ok(
 select ok(
   not has_function_privilege(
     'anon',
-    'valtrim.create_service_technician(text,text,text,time without time zone,time without time zone)',
+    'valtrim.create_service_technician(text,text,text)',
     'execute'
   ),
   'Anonymous users cannot create technicians'
@@ -174,9 +155,7 @@ select throws_ok(
     select valtrim.create_service_technician(
       'Unauthorized Technician',
       null,
-      null,
-      time '08:00',
-      time '17:00'
+      null
     )
   $$,
   '42501',

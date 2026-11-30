@@ -32,3 +32,15 @@ test('the current user can keep their email while another user cannot reuse it',
   assert.equal(createUserSchema(users, 'existing-id').safeParse(validUser()).success, true)
   assert.equal(createUserSchema(users, null).safeParse(validUser()).success, false)
 })
+
+test('the personal Customer Service access is kept for Scheduling only', () => {
+  const schema = createUserSchema([], null)
+  const save = (changes) => schema.parse({ ...validUser(), ...changes }).customerServiceAccess
+
+  assert.equal(save({ role: 'SCHEDULING', customerServiceAccess: true }), true)
+  assert.equal(save({ role: 'SCHEDULING', customerServiceAccess: false }), false)
+  assert.equal(save({ role: 'SCHEDULING' }), false)
+  for (const role of ['ADMIN', 'CUSTOMER_SERVICE', 'ACCOUNTING', 'READ_ONLY']) {
+    assert.equal(save({ role, customerServiceAccess: true }), false, role)
+  }
+})

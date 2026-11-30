@@ -21,6 +21,9 @@ export function parseJobCoordinates(value) {
 }
 
 export function formatJobCoordinates(latitude, longitude) {
+  // Number(null) is 0: a Job without coordinates must not show as "0, 0".
+  if ([latitude, longitude].some((value) => value === null || value === undefined || value === '')) return ''
+
   const normalizedLatitude = Number(latitude)
   const normalizedLongitude = Number(longitude)
 

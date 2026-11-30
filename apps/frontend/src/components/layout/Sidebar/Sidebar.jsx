@@ -58,8 +58,8 @@ import valtrimLogoLight from '../../../assets/icons/Valtrim-Blue-Transparent.png
 import { navigationRoutes } from '../../../routes/navigation.jsx'
 import ColorModeToggle from '../../common/ColorModeToggle'
 import { useAuth } from '../../../features/auth/context/useAuth.js'
-import { isRoleAllowed, startPageOf } from '../../../features/auth/authorization/roleAccess.js'
-import { MANUAL_SIGN_OUT_STORAGE_KEY } from '../../../config/appConfig.js'
+import { isRoleAllowed, rolesOf, startPageOf } from '../../../features/auth/authorization/roleAccess.js'
+import { HYPHEN_REQUESTS_ENABLED, MANUAL_SIGN_OUT_STORAGE_KEY } from '../../../config/appConfig.js'
 import { useSidebarBadges } from './useSidebarBadges.js'
 import { hasAvailableItem as hasAvailableSectionItem, sectionsForRole } from './sidebarSections.js'
 
@@ -134,7 +134,9 @@ const navigationSections = [
     items: [
       { label: 'Users & Roles', path: '/users', icon: ManageAccountsRoundedIcon, end: true },
       { label: 'Activity History', path: '/history', icon: HistoryRoundedIcon, end: true },
-      { label: 'Hyphen Requests', path: '/hyphen-requests', icon: MoveToInboxRoundedIcon, end: true },
+      ...(HYPHEN_REQUESTS_ENABLED
+        ? [{ label: 'Hyphen Requests', path: '/hyphen-requests', icon: MoveToInboxRoundedIcon, end: true }]
+        : []),
       { label: 'Configuration', icon: SettingsRoundedIcon },
     ],
   },
@@ -328,10 +330,10 @@ const hasAvailableItem = (section) => hasAvailableSectionItem(section, available
 function SidebarContent({ onNavigate, collapsed = false, onToggleCollapsed, badges = {} }) {
   const navigate = useNavigate()
   const { profile, signOut, user } = useAuth()
-  const visibleSections = useMemo(() => sectionsForRole(navigationSections, profile?.role, {
+  const visibleSections = useMemo(() => sectionsForRole(navigationSections, rolesOf(profile), {
     accessByPath: routeAccessByPath,
     availablePaths,
-  }), [profile?.role])
+  }), [profile])
   // A role that starts on a page of its own has no Home to go back to.
   const hasHome = startPageOf(profile?.role) === homeItem.path
   const [signOutDialogOpen, setSignOutDialogOpen] = useState(false)

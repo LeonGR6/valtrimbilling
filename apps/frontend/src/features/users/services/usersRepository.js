@@ -29,6 +29,7 @@ function userPayload(user) {
     role: user.role,
     allProjects: user.allProjects,
     projectAccess: user.projectAccess,
+    customerServiceAccess: user.customerServiceAccess,
   }
 }
 

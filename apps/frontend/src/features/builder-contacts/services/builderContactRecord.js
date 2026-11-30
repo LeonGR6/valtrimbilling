@@ -1,10 +1,6 @@
-<<<<<<< HEAD
 import { contactTypeLabels, resolveContactType } from '../data/builderContacts.js'
 
-function optionalValue(value) {
-=======
 export function optionalValue(value) {
->>>>>>> dev/leon
   const normalized = typeof value === 'string' ? value.trim() : value
   return normalized || null
 }

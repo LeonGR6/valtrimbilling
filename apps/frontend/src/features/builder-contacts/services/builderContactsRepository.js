@@ -15,14 +15,11 @@ const BUILDER_CONTACT_COLUMNS = [
   'office_phone',
   'notes',
   'is_active',
-<<<<<<< HEAD
   'custom_type_id',
   'builder_contact_types(name)',
-=======
   'created_at',
   'updated_at',
   'builder:builders(id, code, name)',
->>>>>>> dev/leon
 ].join(', ')
 
 function throwRepositoryError(error) {

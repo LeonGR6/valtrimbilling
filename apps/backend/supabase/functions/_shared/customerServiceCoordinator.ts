@@ -1,15 +1,19 @@
 // Shared by the Edge Functions that act for a signed-in Customer Service coordinator
 // (customer-service-appointments and customer-service-proposals): who is calling, and
 // the customer emails they send from their own company mailbox (block B, step B4).
+import { canUseCustomerService } from "./customerServiceAccess.ts";
 import {
   type ConfirmationInput,
   type ConfirmationRequest,
   confirmationFailureMessage,
   customerEmailDelivery,
   prepareConfirmation,
+  prepareVisitChange,
   sendFailureIsCertain,
+  type VisitChange,
 } from "./customerServiceConfirmationEmail.ts";
 import { prepareCoordinatorNotice } from "./customerServiceCoordinatorNotices.ts";
+import { PUBLIC_APP_URL_ENV } from "./customerServiceProposalLink.ts";
 import { createCustomerServiceMicrosoftGraph } from "./customerServiceMicrosoftGraph.ts";
 import {
   type AppointmentRow,
@@ -66,8 +70,6 @@ export async function onlyChangedTravel(admin: AdminClient, legs: TravelLegArg[]
   return changedTravelLegs(legs, stored.data ?? []);
 }
 
-const ALLOWED_ROLES = ["ADMIN", "SCHEDULING"];
-
 export type Actor = { id: string; name: string; email: string };
 export type AdminClient = ReturnType<typeof serviceClient>;
 
@@ -85,11 +87,11 @@ export async function authorizeCoordinator(req: Request, deniedMessage: string):
 
   const { data: profile, error } = await caller
     .from("app_users")
-    .select("name, email, role, is_active")
+    .select("name, email, role, is_active, customer_service_access")
     .eq("id", user.id)
     .maybeSingle();
   if (error) throw error;
-  if (!profile?.is_active || !ALLOWED_ROLES.includes(profile.role)) {
+  if (!profile || !canUseCustomerService(profile)) {
     throw new RequestError(deniedMessage, 403);
   }
   return { id: user.id, name: profile.name ?? "", email: profile.email ?? "" };
@@ -159,11 +161,19 @@ export async function applyCustomerEmail<T extends { homeowner_email?: string | 
   return { request: saved, expectedRequestUpdatedAt: saved.updated_at };
 }
 
-export function customerEmailDeliveryFromEnv() {
-  return customerEmailDelivery({
+// Who receives customer emails now: the secrets and, when they say LIVE, the public address
+// and the database test_mode too (the locks before going live, 27 Nov 2026). A test_mode
+// that cannot be read counts as still on.
+export async function customerEmailDeliveryFromEnv(admin: AdminClient) {
+  const env = {
     testRecipient: Deno.env.get("CUSTOMER_SERVICE_TEST_RECIPIENT"),
     customerEmails: Deno.env.get("CUSTOMER_SERVICE_CUSTOMER_EMAILS"),
-  });
+    publicAppUrl: Deno.env.get(PUBLIC_APP_URL_ENV),
+  };
+  if (env.testRecipient?.trim() || env.customerEmails?.trim() !== "LIVE") return customerEmailDelivery(env);
+  const settings = await admin.from("service_scheduling_settings").select("test_mode").eq("id", 1).maybeSingle();
+  if (settings.error) console.error("Customer Service test_mode could not be read.", settings.error.message);
+  return customerEmailDelivery({ ...env, testMode: settings.error ? undefined : settings.data?.test_mode });
 }
 
 export type CustomerEmail = {
@@ -184,7 +194,7 @@ export async function deliverCustomerEmail({ admin, actor, requestId, appointmen
   actor: { id: string | null; email: string };
   requestId: number;
   appointmentId?: number | null;
-  type: "CUSTOMER_CONFIRMATION" | "APPOINTMENT_PROPOSAL" | "REMINDER" | "COORDINATOR_NOTICE";
+  type: "CUSTOMER_CONFIRMATION" | "APPOINTMENT_PROPOSAL" | "REMINDER" | "COORDINATOR_NOTICE" | "VISIT_MOVED" | "VISIT_CANCELLED";
   email: CustomerEmail;
   metadata?: Record<string, unknown>;
 }): Promise<{ sent: true } | { sent: false; certain: boolean; message: string }> {
@@ -239,7 +249,7 @@ export async function notifyCoordinator({ admin, mailbox, requestId, email, meta
   email: { subject: string; text: string; html: string };
   metadata?: Record<string, unknown>;
 }) {
-  const prepared = prepareCoordinatorNotice({ mailbox, email, delivery: customerEmailDeliveryFromEnv() });
+  const prepared = prepareCoordinatorNotice({ mailbox, email, delivery: await customerEmailDeliveryFromEnv(admin) });
   if (!prepared) return { sent: false as const, certain: true, message: "Emails are turned off." };
   return await deliverCustomerEmail({
     admin,
@@ -267,7 +277,7 @@ export async function sendConfirmation({ admin, actor, input, request, appointme
     request,
     date,
     windowStart,
-    delivery: customerEmailDeliveryFromEnv(),
+    delivery: await customerEmailDeliveryFromEnv(admin),
   });
   if (!prepared.send) return { status: "NOT_SENT", message: prepared.message };
 
@@ -279,6 +289,35 @@ export async function sendConfirmation({ admin, actor, input, request, appointme
     appointmentId,
     type: "CUSTOMER_CONFIRMATION",
     email,
+  });
+  return result.sent
+    ? { status: "SENT", to: prepared.to, testMode: prepared.testMode }
+    : { status: "FAILED", message: result.message };
+}
+
+// The customer email after the coordinator moved or cancelled a confirmed visit (Reschedule
+// block, 27 Nov 2026), from the coordinator's own mailbox. The change is already saved, so
+// a failure is reported, never thrown. appointmentId: the new visit, or the cancelled one.
+export async function sendVisitChange({ admin, actor, input, request, appointmentId, change }: {
+  admin: AdminClient;
+  actor: Actor;
+  input: ConfirmationInput;
+  request: ConfirmationRequest & { id: number };
+  appointmentId: number;
+  change: VisitChange;
+}) {
+  const prepared = prepareVisitChange({ input, request, change, delivery: await customerEmailDeliveryFromEnv(admin) });
+  if (!prepared.send) return { status: "NOT_SENT", message: prepared.message };
+
+  const { send: _send, ...email } = prepared;
+  const result = await deliverCustomerEmail({
+    admin,
+    actor,
+    requestId: request.id,
+    appointmentId,
+    type: change.kind === "MOVED" ? "VISIT_MOVED" : "VISIT_CANCELLED",
+    email,
+    metadata: { change: change.kind },
   });
   return result.sent
     ? { status: "SENT", to: prepared.to, testMode: prepared.testMode }

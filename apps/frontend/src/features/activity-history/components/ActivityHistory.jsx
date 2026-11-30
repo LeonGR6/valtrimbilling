@@ -66,6 +66,7 @@ const actionIcons = {
   USER_UPDATED: ManageAccountsRoundedIcon,
   ROLE_CHANGED: AdminPanelSettingsRoundedIcon,
   PROJECT_ACCESS_CHANGED: ManageAccountsRoundedIcon,
+  CUSTOMER_SERVICE_ACCESS_CHANGED: ManageAccountsRoundedIcon,
   USER_DEACTIVATED: PersonOffOutlinedIcon,
   USER_REACTIVATED: CheckCircleOutlineRoundedIcon,
   BUILDER_CONTACT_CREATED: ContactPhoneRoundedIcon,

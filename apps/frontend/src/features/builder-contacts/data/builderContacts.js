@@ -71,74 +71,6 @@ export const emptyContact = {
   notes: '',
   isActive: true,
 }
-<<<<<<< HEAD
-
-export const initialContacts = [
-  {
-    id: 1,
-    name: 'Daniel Torres',
-    type: 'JOBSITE_SUPERINTENDENT',
-    builderId: 4,
-    email: 'daniel.torres@kbhome.com',
-    phone: '+19515550184',
-    officePhone: '+19515550100',
-    notes: '',
-  },
-  {
-    id: 2,
-    name: 'Andrea Collins',
-    type: 'JOBSITE_SUPERINTENDENT',
-    builderId: 1,
-    email: 'a.collins@cityventures.com',
-    phone: '+14155550132',
-    officePhone: '',
-    notes: 'Covers Cedar Grove and the north communities.',
-  },
-  {
-    id: 3,
-    name: 'Marcus Webb',
-    type: 'AP_CONTACT',
-    builderId: 4,
-    email: 'ap.riverside@kbhome.com',
-    phone: '',
-    officePhone: '+19515550177',
-    notes: 'Billing goes through Textura, not email.',
-  },
-  {
-    id: 4,
-    name: 'Yuki Tanaka',
-    type: 'AP_CONTACT',
-    builderId: 2,
-    email: 'accounts.payable@trumarkhomes.com',
-    phone: '',
-    officePhone: '+19255550190',
-    notes: '',
-  },
-  {
-    id: 5,
-    name: 'Olusegun Adeyemi',
-    type: 'JOBSITE_SUPERINTENDENT',
-    builderId: 3,
-    email: 'o.adeyemi@brookfieldrp.com',
-    phone: '+17145550146',
-    officePhone: '',
-    notes: '',
-  },
-  {
-    id: 6,
-    name: 'Rebecca Lindqvist',
-    type: 'AP_CONTACT',
-    builderId: 1,
-    email: 'r.lindqvist@cityventures.com',
-    phone: '+14155550158',
-    officePhone: '+14155550100',
-    notes: 'Prefers the payment schedule as Excel.',
-  },
-].map((contact) => ({
-  ...contact,
-  typeName: contactTypeLabels[contact.type],
-  isActive: true,
-}))
 
 /** Every contact type name to offer: the fixed ones, then the ones saved. */
 export function contactTypeNames(customTypes = []) {
@@ -150,5 +82,3 @@ export function contactTypeNames(customTypes = []) {
   }
   return names
 }
-=======
->>>>>>> dev/leon

@@ -7,7 +7,8 @@ import { useCustomerServicePrototype } from '../context/customerServicePrototype
 
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`
 
-// On-screen note of the day-before traffic check (block R6, decision D6: no email).
+// On-screen note of the day-before traffic check (block R6, decision D6: no email). Shown
+// only when a visit would end late, a margin is unknown or a leg needs a look.
 export default function TravelCheckAlert({ requests }) {
   const { travelChecks, technicians, storedTravelMinutes, manualTravelChecks } = useCustomerServicePrototype()
   const check = upcomingTravelCheck(travelChecks)
@@ -40,8 +41,10 @@ export default function TravelCheckAlert({ requests }) {
   ].filter(Boolean)
   const warn = summary.late.length > 0 || summary.unknown.length > 0 || summary.failedLegs > 0
     || summary.manualBelowGoogle.length > 0
+  // Only when there is something to do (30 Nov 2026): "all visits fit" is not shown.
+  if (!warn) return null
   return (
-    <Alert severity={warn ? 'warning' : 'success'} variant="outlined" sx={{ mb: 2 }}>
+    <Alert severity="warning" variant="outlined" sx={{ mb: 2 }}>
       {heading} {notes.join(' ')}
     </Alert>
   )

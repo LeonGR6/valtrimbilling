@@ -67,14 +67,10 @@ select hasnt_column(
   'The fixed travel buffer was retired in 20261105120500'
 );
 
-select ok(
-  not exists (
-    select 1
-    from valtrim.service_technician_profiles profile
-    where profile.workday_starts_at <> time '07:00'
-      or profile.workday_ends_at <> time '15:30'
-  ),
-  'Existing technician profiles use the 7:00 AM to 3:30 PM workday'
+select hasnt_table(
+  'valtrim',
+  'service_technician_profiles',
+  'Every technician uses the general workday: the per-technician workday was retired in 20261130150000 (D7)'
 );
 
 select is(

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { isScopedRole } from '../data/users.js'
+import { canHaveCustomerServiceAccess, isScopedRole } from '../data/users.js'
 import { normalizePhoneNumber } from '../../../utils/phoneNumbers.js'
 
 // One role per user. Access levels are mutually exclusive, so this is an enum
@@ -44,6 +44,7 @@ export function createUserSchema(users, currentUserId) {
       role: userRoleSchema,
       allProjects: z.boolean(),
       projectAccess: z.array(z.number().int().positive()),
+      customerServiceAccess: z.boolean().default(false),
       isActive: z.boolean(),
     })
     .superRefine((data, context) => {
@@ -89,6 +90,7 @@ export function createUserSchema(users, currentUserId) {
       const { phoneCountry, ...savedUser } = data
       return {
         ...savedUser,
+        customerServiceAccess: canHaveCustomerServiceAccess(data.role) && data.customerServiceAccess,
         phone: normalizePhoneNumber(data.phone, phoneCountry),
       }
     })

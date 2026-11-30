@@ -58,7 +58,16 @@ function QueueRow({ item }) {
   )
 }
 
-export default function NeedsActionQueue({ items, loading, incomplete }) {
+// What an empty list says. It never claims more than was read: not when something
+// failed to load, and nothing about invoices to a role that does not see A/R.
+function emptyMessage(incomplete, includesInvoices) {
+  if (incomplete) return 'Nothing to show from the data that loaded.'
+  return includesInvoices
+    ? 'Nothing needs action. No cutoffs to bill, overdue invoices or unscheduled Phases.'
+    : 'Nothing needs action. No cutoffs to bill or unscheduled Phases.'
+}
+
+export default function NeedsActionQueue({ items, loading, incomplete, includesInvoices }) {
   const [filter, setFilter] = useState('all')
   const [expanded, setExpanded] = useState(false)
 
@@ -104,7 +113,7 @@ export default function NeedsActionQueue({ items, loading, incomplete }) {
       ) : filtered.length === 0 ? (
         <Typography variant="body2" color="text.secondary" sx={{ borderTop: 1, borderColor: 'divider', px: 2.5, py: 5, textAlign: 'center' }}>
           {items.length === 0
-            ? 'Nothing needs action. No cutoffs to bill, overdue invoices or unscheduled Phases.'
+            ? emptyMessage(incomplete, includesInvoices)
             : 'Nothing in this group needs action.'}
         </Typography>
       ) : (

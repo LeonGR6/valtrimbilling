@@ -236,6 +236,11 @@ test('job schema requires only a supervisor and a jobsite superintendent', () =>
   })
   assert.equal(bare.supervisorId, 2)
   assert.equal(bare.superintendentId, 5)
+  // Coordinates are optional: left out or empty is null, never 0, and a wrong value is rejected.
+  assert.equal(bare.communityLatitude, null)
+  assert.equal(schema.parse({ ...base, coordinates: ' ' }).communityLongitude, null)
+  assert.equal(schema.parse(base).communityLatitude, 33.561437)
+  assert.equal(schema.safeParse({ ...base, coordinates: '33.5' }).success, false)
 })
 
 test('job schema rejects a duplicate job number', () => {
@@ -264,7 +269,7 @@ test('job schema rejects a duplicate job number', () => {
   assert.ok(duplicate.error.flatten().fieldErrors.code)
 })
 
-test('job schema requires valid community coordinates', () => {
+test('job schema accepts empty community coordinates but rejects invalid ones', () => {
   const schema = createJobSchema([], null)
   const base = {
     code: 'JOB-3001',
@@ -275,7 +280,7 @@ test('job schema requires valid community coordinates', () => {
     superintendentId: 5,
   }
 
-  assert.equal(schema.safeParse({ ...base, coordinates: '' }).success, false)
+  assert.equal(schema.safeParse({ ...base, coordinates: '' }).success, true)
   assert.equal(schema.safeParse({ ...base, coordinates: '33.56' }).success, false)
   assert.equal(schema.safeParse({ ...base, coordinates: '91, -117' }).success, false)
   assert.equal(schema.safeParse({ ...base, coordinates: '33, -181' }).success, false)

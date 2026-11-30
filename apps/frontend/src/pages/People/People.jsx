@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { Box, Tab, Tabs } from '@mui/material'
 import PeopleCatalog from '../../features/people'
+import { ADMIN_ROLES, canWork } from '../../features/auth/authorization/roleAccess.js'
 import { useAuth } from '../../features/auth/context/useAuth.js'
 import TechniciansCatalog from '../../features/customer-service/components/TechniciansCatalog.jsx'
 
 export default function PeoplePage() {
   const { profile } = useAuth()
   const [view, setView] = useState('SUPERVISORS')
-  const canAccessTechnicians = ['ADMIN', 'SCHEDULING'].includes(profile?.role)
+  const canAccessTechnicians = canWork(profile?.role, ADMIN_ROLES)
 
   return (
     <Box>

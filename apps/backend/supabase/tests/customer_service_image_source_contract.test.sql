@@ -34,7 +34,7 @@ insert into auth.users(id,email,raw_user_meta_data)
   select actor,actor::text || '@example.com','{"name":"Image Contract Test"}'::jsonb
   from image_contract_fixture cross join lateral (values(admin_id),(scheduler_id),(denied_id),(inactive_id)) actors(actor);
 update valtrim.app_users set role = 'ADMIN' where id = (select admin_id from image_contract_fixture);
-update valtrim.app_users set role = 'SCHEDULING' where id = (select scheduler_id from image_contract_fixture);
+update valtrim.app_users set role = 'CUSTOMER_SERVICE' where id = (select scheduler_id from image_contract_fixture);
 update valtrim.app_users set role = 'READ_ONLY' where id = (select denied_id from image_contract_fixture);
 update valtrim.app_users set role = 'ADMIN',is_active = false where id = (select inactive_id from image_contract_fixture);
 

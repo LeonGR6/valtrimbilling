@@ -14,8 +14,8 @@ import { FormPhoneInput } from '../../../components/common/InternationalPhoneInp
 import {
   formatPhoneNumber, getNationalPhoneNumber, getPhoneCountry,
 } from '../../../utils/phoneNumbers.js'
+import { useCustomerServicePrototype } from '../context/customerServicePrototypeContext.js'
 import { technicianSchema } from '../schemas/technicianSchema.js'
-import { customerServiceWorkday } from '../utils/customerServiceScheduling.js'
 import {
   createTechnician, listTechnicians, updateTechnician,
 } from '../services/techniciansRepository.js'
@@ -29,8 +29,6 @@ function TechnicianDialog({ technician, onClose, onSave, saving }) {
       email: technician?.email ?? '',
       phone: getNationalPhoneNumber(technician?.phone ?? '', country),
       phoneCountry: country,
-      workdayStartsAt: technician?.workdayStartsAt ?? customerServiceWorkday.startsAt,
-      workdayEndsAt: technician?.workdayEndsAt ?? customerServiceWorkday.endsAt,
     },
     mode: 'onTouched',
   })
@@ -52,14 +50,6 @@ function TechnicianDialog({ technician, onClose, onSave, saving }) {
             slotProps={{ htmlInput: { maxLength: 160 } }} />
           <FormPhoneInput control={control} name="phone" label="Phone number"
             error={errors.phone} helperText="Optional · choose +1 or +52" />
-          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
-            <TextField label="Workday starts" type="time" {...register('workdayStartsAt')}
-              error={Boolean(errors.workdayStartsAt)} helperText={errors.workdayStartsAt?.message}
-              fullWidth slotProps={{ inputLabel: { shrink: true } }} />
-            <TextField label="Workday ends" type="time" {...register('workdayEndsAt')}
-              error={Boolean(errors.workdayEndsAt)} helperText={errors.workdayEndsAt?.message}
-              fullWidth slotProps={{ inputLabel: { shrink: true } }} />
-          </Stack>
         </Stack>
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2.5 }}>
@@ -73,6 +63,7 @@ function TechnicianDialog({ technician, onClose, onSave, saving }) {
 }
 
 export default function TechniciansCatalog() {
+  const { reloadRequests } = useCustomerServicePrototype()
   const [technicians, setTechnicians] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -94,6 +85,13 @@ export default function TechniciansCatalog() {
       setLoading(false)
     }
   }, [])
+
+  // The planner keeps its own copy of the roster, loaded when the app opens. Its errors are
+  // shown there, so a failed reload does not undo what was saved here.
+  const refreshEverywhere = async () => {
+    reloadRequests().catch(() => {})
+    await refresh()
+  }
 
   useEffect(() => {
     // The remote roster is synchronized when this tab opens.
@@ -118,7 +116,7 @@ export default function TechniciansCatalog() {
         await createTechnician(values)
       }
       setEditing(null)
-      await refresh()
+      await refreshEverywhere()
       setNotice({ severity: 'success', message: editing?.id ? 'Technician updated.' : 'Technician created.' })
     } catch (saveError) {
       setNotice({ severity: 'error', message: saveError.message })
@@ -131,7 +129,7 @@ export default function TechniciansCatalog() {
     setSaving(true)
     try {
       await updateTechnician(technician.id, { ...technician, isActive: !technician.isActive })
-      await refresh()
+      await refreshEverywhere()
       setDeactivateTarget(null)
       setNotice({
         severity: 'success',
@@ -172,7 +170,6 @@ export default function TechniciansCatalog() {
         <Table sx={{ minWidth: 720 }}>
           <TableHead><TableRow sx={{ bgcolor: 'sidebar.bg' }}>
             <TableCell>Technician</TableCell><TableCell>Phone</TableCell>
-            <TableCell>Workday</TableCell>
             <TableCell>Status</TableCell><TableCell align="right">Actions</TableCell>
           </TableRow></TableHead>
           <TableBody>
@@ -182,9 +179,6 @@ export default function TechniciansCatalog() {
                 <Typography variant="caption" color="text.secondary">{technician.email || 'No email'}</Typography>
               </TableCell>
               <TableCell>{technician.phone ? formatPhoneNumber(technician.phone) : '—'}</TableCell>
-              <TableCell>{technician.workdayStartsAt && technician.workdayEndsAt
-                ? `${technician.workdayStartsAt} – ${technician.workdayEndsAt}`
-                : 'Incomplete'}</TableCell>
               <TableCell><Chip size="small" label={technician.isActive ? 'Active' : 'Inactive'}
                 color={technician.isActive ? 'success' : 'default'} /></TableCell>
               <TableCell align="right">
@@ -197,10 +191,10 @@ export default function TechniciansCatalog() {
                 </Button>
               </TableCell>
             </TableRow>)}
-            {!loading && visible.length === 0 && <TableRow><TableCell colSpan={5} align="center" sx={{ py: 6 }}>
+            {!loading && visible.length === 0 && <TableRow><TableCell colSpan={4} align="center" sx={{ py: 6 }}>
               {technicians.length ? 'No technicians match these filters.' : 'No technicians registered yet.'}
             </TableCell></TableRow>}
-            {loading && visible.length === 0 && <TableRow><TableCell colSpan={5} align="center" sx={{ py: 6 }}>Loading technicians...</TableCell></TableRow>}
+            {loading && visible.length === 0 && <TableRow><TableCell colSpan={4} align="center" sx={{ py: 6 }}>Loading technicians...</TableCell></TableRow>}
           </TableBody>
         </Table>
       </TableContainer>

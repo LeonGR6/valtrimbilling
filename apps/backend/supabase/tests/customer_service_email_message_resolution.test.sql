@@ -16,7 +16,7 @@ insert into auth.users(id,email,raw_user_meta_data)
   select actor,actor::text || '@example.com','{"name":"Email resolution fixture"}'::jsonb from resolution_fixture
   cross join lateral (values(admin_id),(scheduler_id),(denied_id),(inactive_id)) users(actor);
 update valtrim.app_users set role = 'ADMIN' where id = (select admin_id from resolution_fixture);
-update valtrim.app_users set role = 'SCHEDULING' where id = (select scheduler_id from resolution_fixture);
+update valtrim.app_users set role = 'CUSTOMER_SERVICE' where id = (select scheduler_id from resolution_fixture);
 update valtrim.app_users set role = 'READ_ONLY' where id = (select denied_id from resolution_fixture);
 update valtrim.app_users set role = 'ADMIN',is_active = false where id = (select inactive_id from resolution_fixture);
 -- Isolate the active inbox only in this rollback transaction; no tick is called.

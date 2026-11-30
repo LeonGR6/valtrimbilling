@@ -52,7 +52,7 @@ select actor_id, actor_id::text || '@example.com', '{"name":"Import Registry Tes
 from import_fixture cross join lateral
   (values (admin_id), (scheduler_id), (denied_id), (inactive_id)) actors(actor_id);
 update valtrim.app_users set role = 'ADMIN' where id = (select admin_id from import_fixture);
-update valtrim.app_users set role = 'SCHEDULING' where id = (select scheduler_id from import_fixture);
+update valtrim.app_users set role = 'CUSTOMER_SERVICE' where id = (select scheduler_id from import_fixture);
 update valtrim.app_users set role = 'READ_ONLY' where id = (select denied_id from import_fixture);
 update valtrim.app_users set role = 'ADMIN', is_active = false where id = (select inactive_id from import_fixture);
 select set_config('request.jwt.claim.sub', admin_id::text, true) from import_fixture;
@@ -264,12 +264,12 @@ reset role;
 
 select set_config('request.jwt.claim.sub', scheduler_id::text, true) from import_fixture;
 set local role authenticated;
-select lives_ok('select valtrim.count_customer_service_email_imports()', 'Active SCHEDULING can read counts');
-select lives_ok('select valtrim.list_customer_service_email_imports()', 'Active SCHEDULING can list receipts');
+select lives_ok('select valtrim.count_customer_service_email_imports()', 'Active CUSTOMER_SERVICE can read counts');
+select lives_ok('select valtrim.list_customer_service_email_imports()', 'Active CUSTOMER_SERVICE can list receipts');
 select lives_ok(format('select valtrim.read_customer_service_email_import(%L)', result ->> 'importId'),
-  'Active SCHEDULING can read original email detail') from import_cases where label = 'main';
+  'Active CUSTOMER_SERVICE can read original email detail') from import_cases where label = 'main';
 select is((select count(*) from valtrim.service_request_imports where tenant_id in (f.tenant_id, f.other_tenant_id)),
-  6::bigint, 'Active SCHEDULING can read through RLS') from import_fixture f;
+  6::bigint, 'Active CUSTOMER_SERVICE can read through RLS') from import_fixture f;
 reset role;
 
 -- All read paths, including SECURITY DEFINER RPCs, reject denied/inactive users.

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { canWork, rolesOf } from '../../auth/authorization/roleAccess.js'
 import { useAuth } from '../../auth/context/useAuth.js'
 import { useBuilders } from '../../builders/context/useBuilders.js'
 import {
@@ -9,14 +10,11 @@ import {
   updateJob as updateJobRecord,
 } from '../services/jobsRepository.js'
 import {
-<<<<<<< HEAD
-  applyPlanOptionChanges as applyPlanOptionChangesRecord,
-=======
   createJobCommunityAlias,
   deleteJobCommunityAlias,
 } from '../services/jobCommunityAliasesRepository.js'
 import {
->>>>>>> dev/leon
+  applyPlanOptionChanges as applyPlanOptionChangesRecord,
   createJobPlan as createJobPlanRecord,
   createPlanOption as createPlanOptionRecord,
   createPlanOptions as createPlanOptionsRecord,
@@ -75,7 +73,7 @@ export function JobsProvider({ children }) {
   const [error, setError] = useState(null)
   const canManageJobs = ['ADMIN', 'PROJECT_MANAGEMENT'].includes(profile?.role)
   // Customer Service coordinators save the other names of a community (26 Nov 2026).
-  const canManageCommunityAliases = ['ADMIN', 'SCHEDULING', 'PROJECT_MANAGEMENT'].includes(profile?.role)
+  const canManageCommunityAliases = canWork(rolesOf(profile), ['ADMIN', 'CUSTOMER_SERVICE', 'PROJECT_MANAGEMENT'])
   const buildersById = useMemo(
     () => new Map(builders.map((builder) => [String(builder.id), builder])),
     [builders],
@@ -521,12 +519,9 @@ export function JobsProvider({ children }) {
     saveSequenceSheetPhase,
     deactivateSequenceSheetPhase,
   }), [
-<<<<<<< HEAD
     applyPlanOptionChanges,
-=======
     addCommunityAlias,
     canManageCommunityAliases,
->>>>>>> dev/leon
     canManageJobs,
     createJobPlan,
     createPlanOption,
@@ -540,11 +535,8 @@ export function JobsProvider({ children }) {
     loading,
     refreshJob,
     refreshJobs,
-<<<<<<< HEAD
     reorderJobPlans,
-=======
     removeCommunityAlias,
->>>>>>> dev/leon
     saveJobPlanPrice,
     saveJobPrices,
     savePlanOptionPrice,

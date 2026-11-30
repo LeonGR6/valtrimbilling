@@ -33,7 +33,6 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
-import { alpha } from '@mui/material/styles'
 import CheckCircleOutlineRoundedIcon from '@mui/icons-material/CheckCircleOutlineRounded'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import FilterListRoundedIcon from '@mui/icons-material/FilterListRounded'
@@ -49,9 +48,9 @@ import { useAuth } from '../../auth/context/useAuth.js'
 import { formatPhoneNumber } from '../../../utils/phoneNumbers.js'
 import {
   isScopedRole,
+  canHaveCustomerServiceAccess,
   userRoleLabels,
   userRoleOptions,
-  userStatusByValue,
   userStatusOptions,
 } from '../data/users.js'
 import {
@@ -64,45 +63,8 @@ import {
 import { getInitials } from '../../../utils/initials.js'
 import UserDialog from './UserDialog.jsx'
 import { communityLabel } from '../utils/communityLabel.js'
-
-function StatTile({ label, value, icon: Icon, color }) {
-  return (
-    <Box
-      sx={{
-        bgcolor: 'background.paper',
-        border: 1,
-        borderColor: 'divider',
-        borderRadius: 2,
-        p: 2.5,
-      }}
-    >
-      <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
-        <Box
-          sx={(theme) => ({
-            width: 48,
-            height: 48,
-            flexShrink: 0,
-            borderRadius: '50%',
-            display: 'grid',
-            placeItems: 'center',
-            color: `${color}.main`,
-            bgcolor: alpha(theme.palette[color].main, 0.12),
-          })}
-        >
-          <Icon />
-        </Box>
-        <Box sx={{ minWidth: 0 }}>
-          <Typography variant="body2" color="text.secondary" noWrap>
-            {label}
-          </Typography>
-          <Typography variant="h4" fontWeight={700} color="text.primary">
-            {value}
-          </Typography>
-        </Box>
-      </Stack>
-    </Box>
-  )
-}
+import StatTile from './StatTile.jsx'
+import UserStatusChip from './UserStatusChip.jsx'
 
 const dateTimeFormatter = new Intl.DateTimeFormat('en-US', {
   dateStyle: 'medium',
@@ -116,239 +78,6 @@ function formatDateTime(value, fallback = '—') {
   return Number.isNaN(date.getTime()) ? fallback : dateTimeFormatter.format(date)
 }
 
-function UserStatusChip({ status }) {
-  const details = userStatusByValue[status] ?? {
-    label: 'Unknown',
-    color: 'default',
-  }
-
-  return (
-    <Chip
-      label={details.label}
-      color={details.color}
-      size="small"
-      variant="outlined"
-    />
-  )
-}
-
-<<<<<<< HEAD
-=======
-function UserDialog({ communities, currentUserId, saving, user, users, onClose, onSave }) {
-  const {
-    control,
-    register,
-    handleSubmit,
-    formState: { errors },
-  } = useForm({
-    resolver: zodResolver(createUserSchema(users, user?.id ?? null)),
-    defaultValues: getUserFormValues(user),
-    mode: 'onTouched',
-    reValidateMode: 'onChange',
-  })
-
-  // The scope selector only applies to roles that can be limited to specific
-  // communities, and the project picker only when they actually are.
-  const selectedRole = useWatch({ control, name: 'role' })
-  const allProjects = useWatch({ control, name: 'allProjects' })
-  const editingSelf = Boolean(user && user.id === currentUserId)
-  const showScopeSelector = isScopedRole(selectedRole)
-  const showProjectPicker = showScopeSelector && !allProjects
-
-  return (
-    <Dialog
-      open
-      onClose={onClose}
-      fullWidth
-      maxWidth="sm"
-      component="form"
-      onSubmit={handleSubmit(onSave)}
-      noValidate
-    >
-      <DialogTitle sx={{ pb: 1 }}>
-        <Typography variant="h6" component="div" fontWeight={700}>
-          {user ? 'Edit user' : 'New user'}
-        </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-          {user
-            ? 'Update the contact information and access level.'
-            : 'Send an invitation so the user can choose their password.'}
-        </Typography>
-      </DialogTitle>
-
-      <DialogContent sx={{ pt: '16px !important' }}>
-        <Stack spacing={2.25}>
-          <TextField
-            label="Name"
-            {...register('name')}
-            error={Boolean(errors.name)}
-            helperText={errors.name?.message ?? ' '}
-            fullWidth
-            slotProps={{ htmlInput: { maxLength: 100 } }}
-          />
-
-          <TextField
-            label="Email"
-            type="email"
-            {...register('email')}
-            error={Boolean(errors.email)}
-            helperText={errors.email?.message ?? 'Used to sign in.'}
-            fullWidth
-            slotProps={{
-              input: {
-                startAdornment: (
-                  <InputAdornment position="start">
-                    <MailOutlineRoundedIcon fontSize="small" />
-                  </InputAdornment>
-                ),
-              },
-              htmlInput: { maxLength: 160 },
-            }}
-          />
-
-          <FormPhoneInput
-            control={control}
-            name="phone"
-            label="Phone number"
-            error={errors.phone}
-            helperText="Optional · choose +1 or +52"
-          />
-
-          <Controller
-            name="role"
-            control={control}
-            render={({ field }) => (
-              <FormControl error={Boolean(errors.role)} fullWidth>
-                <InputLabel id="user-role-label">Role</InputLabel>
-                <Select
-                  labelId="user-role-label"
-                  label="Role"
-                  value={field.value}
-                  onChange={field.onChange}
-                  onBlur={field.onBlur}
-                  disabled={editingSelf}
-                >
-                  {userRoleOptions.map((option) => (
-                    <MenuItem key={option.value} value={option.value}>
-                      {option.label}
-                    </MenuItem>
-                  ))}
-                </Select>
-                <FormHelperText>
-                  {errors.role?.message
-                    ?? (editingSelf
-                      ? 'Another administrator must change your role.'
-                      : userRoleDescriptions[field.value])}
-                </FormHelperText>
-              </FormControl>
-            )}
-          />
-
-          {showScopeSelector && (
-            <Controller
-              name="allProjects"
-              control={control}
-              render={({ field }) => (
-                <FormControl fullWidth>
-                  <InputLabel id="user-scope-label">Project access</InputLabel>
-                  <Select
-                    labelId="user-scope-label"
-                    label="Project access"
-                    value={field.value ? 'all' : 'selected'}
-                    onChange={(event) =>
-                      field.onChange(event.target.value === 'all')
-                    }
-                    onBlur={field.onBlur}
-                  >
-                    <MenuItem value="all">All projects</MenuItem>
-                    <MenuItem value="selected">Selected projects</MenuItem>
-                  </Select>
-                </FormControl>
-              )}
-            />
-          )}
-
-          {showProjectPicker && (
-            <Controller
-              name="projectAccess"
-              control={control}
-              render={({ field }) => (
-                <Autocomplete
-                  multiple
-                  disableCloseOnSelect
-                  options={communities.map((community) => community.id)}
-                  getOptionLabel={(communityId) => {
-                    const community = communities.find(({ id }) => id === communityId)
-                    return community ? communityLabel(community) : String(communityId)
-                  }}
-                  value={field.value}
-                  onChange={(_, nextValue) => field.onChange(nextValue)}
-                  onBlur={field.onBlur}
-                  size="small"
-                  renderInput={(params) => (
-                    <TextField
-                      {...params}
-                      label="Projects"
-                      placeholder="Add project"
-                      error={Boolean(errors.projectAccess)}
-                      helperText={
-                        errors.projectAccess?.message ??
-                        'The user only sees the projects listed here.'
-                      }
-                    />
-                  )}
-                />
-              )}
-            />
-          )}
-
-          {user && (
-            <Controller
-              name="isActive"
-              control={control}
-              render={({ field }) => (
-                <FormControl fullWidth>
-                  <InputLabel id="user-status-label">Status</InputLabel>
-                  <Select
-                    labelId="user-status-label"
-                    label="Status"
-                    value={field.value ? 'active' : 'inactive'}
-                    onChange={(event) =>
-                      field.onChange(event.target.value === 'active')
-                    }
-                    onBlur={field.onBlur}
-                    disabled={editingSelf}
-                  >
-                    <MenuItem value="active">Active</MenuItem>
-                    <MenuItem value="inactive">Inactive</MenuItem>
-                  </Select>
-                  <FormHelperText>
-                    {editingSelf
-                      ? 'You cannot deactivate your own account.'
-                      : field.value
-                        ? 'The user can sign in.'
-                        : 'The user keeps their history but cannot sign in.'}
-                  </FormHelperText>
-                </FormControl>
-              )}
-            />
-          )}
-        </Stack>
-      </DialogContent>
-
-      <DialogActions sx={{ px: 3, pb: 2.5, pt: 1.5 }}>
-        <Button color="inherit" onClick={onClose} disabled={saving}>
-          Cancel
-        </Button>
-        <Button type="submit" variant="contained" disabled={saving} disableElevation>
-          {saving ? 'Saving…' : user ? 'Save changes' : 'Send invitation'}
-        </Button>
-      </DialogActions>
-    </Dialog>
-  )
-}
-
->>>>>>> dev/leon
 export default function UsersCatalog() {
   const { profile, refreshProfile } = useAuth()
   const [users, setUsers] = useState([])
@@ -801,12 +530,22 @@ export default function UsersCatalog() {
                       )}
                     </TableCell>
                     <TableCell sx={{ maxWidth: 340 }}>
-                      <Chip
-                        label={userRoleLabels[user.role]}
-                        size="small"
-                        variant="outlined"
-                        color={user.role === 'ADMIN' ? 'primary' : 'default'}
-                      />
+                      <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
+                        <Chip
+                          label={userRoleLabels[user.role]}
+                          size="small"
+                          variant="outlined"
+                          color={user.role === 'ADMIN' ? 'primary' : 'default'}
+                        />
+                        {canHaveCustomerServiceAccess(user.role) && user.customerServiceAccess && (
+                          <Chip
+                            label="+ Customer Service"
+                            size="small"
+                            variant="outlined"
+                            color="info"
+                          />
+                        )}
+                      </Stack>
                       <Typography
                         variant="caption"
                         color="text.secondary"

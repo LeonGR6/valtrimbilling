@@ -158,7 +158,7 @@ select
     select app_user.id
     from valtrim.app_users app_user
     where app_user.is_active
-      and app_user.role in ('ADMIN', 'SCHEDULING')
+      and app_user.role in ('ADMIN', 'CUSTOMER_SERVICE')
     order by app_user.id
     limit 1
   ),

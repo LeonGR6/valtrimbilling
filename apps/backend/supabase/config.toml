@@ -482,26 +482,26 @@ verify_jwt = true
 [functions.customer-service-source-pdf]
 verify_jwt = true
 
-# Registers an accepted appointment for ADMIN/SCHEDULING staff. The function
+# Registers an accepted appointment for ADMIN/CUSTOMER_SERVICE staff. The function
 # revalidates capacity with the shared planner rules before calling the
 # service-role-only register_customer_service_appointment RPC.
 [functions.customer-service-appointments]
 verify_jwt = true
 
 # Sends a Customer Service proposal (one or two held days) from the coordinator's
-# mailbox and records the customer's answer, for ADMIN/SCHEDULING staff. Capacity is
+# mailbox and records the customer's answer, for ADMIN/CUSTOMER_SERVICE staff. Capacity is
 # revalidated with the shared planner rules before the service-role-only RPCs.
 [functions.customer-service-proposals]
 verify_jwt = true
 
 # Follow-ups of proposals still waiting for the customer (24-hour reminder, 48-hour and
-# days-passed notices), called by pg_cron every 15 minutes. No caller credential: each
-# email goes out once, only when due.
+# days-passed notices), called by pg_cron every 15 minutes. No JWT: pg_cron sends a
+# single-use pass for the task instead (plan v2 step 1.5), checked before any work.
 [functions.customer-service-proposal-reminders]
 verify_jwt = false
 
 # The reminder of a confirmed visit the business day before, called by pg_cron every 15
-# minutes. No caller credential: each visit is reminded once, only when due.
+# minutes. No JWT: pg_cron sends a single-use pass for the task instead (plan v2 step 1.5).
 [functions.customer-service-visit-reminders]
 verify_jwt = false
 
@@ -510,23 +510,23 @@ verify_jwt = false
 [functions.customer-service-proposal-response]
 verify_jwt = false
 
-# Travel minutes between visits from Google Routes API for ADMIN/SCHEDULING
+# Travel minutes between visits from Google Routes API for ADMIN/CUSTOMER_SERVICE
 # staff. The GOOGLE_MAPS_API_KEY secret stays on the server.
 [functions.customer-service-travel-estimates]
 verify_jwt = true
 
-# Called by pg_cron every minute. No caller credential: it only applies the
-# transitions the server clock makes due, forward-only and idempotent.
+# Called by pg_cron every minute. No JWT: pg_cron sends a single-use pass for the
+# task instead (plan v2 step 1.5), checked before any work.
 [functions.customer-service-appointment-transitions]
 verify_jwt = false
 
 # Reduced WebP copies of email photos (25 Nov 2026), called by pg_cron every minute. No
-# caller credential: it only converts the photos already queued, one per call, once each.
+# JWT: pg_cron sends a single-use pass for the task instead (plan v2 step 1.5).
 [functions.customer-service-email-photos]
 verify_jwt = false
 
-# Called by pg_cron every afternoon (block R6). No caller credential: the date comes
-# from the server clock and a second run for that date within six hours spends nothing.
+# Called by pg_cron every afternoon (block R6). No JWT: pg_cron sends a single-use
+# pass for the task instead (plan v2 step 1.5), checked before any work.
 [functions.customer-service-travel-check]
 verify_jwt = false
 
@@ -578,6 +578,12 @@ verify_jwt = true
 # caller's JWT and role, reads the document with the caller's permissions, then
 # writes as service_role.
 [functions.purchase-order-analyze]
+verify_jwt = true
+
+# Reads the orders inside a builder Purchase Order PDF of the Extras / Change Orders
+# (OCR for scans, AI with every number checked against the PDF). Same trust model:
+# the caller's JWT and role first, then writes as service_role.
+[functions.change-order-po-read]
 verify_jwt = true
 
 # Emails Purchasing and the Job Coordinator the options a Purchase Order added to the

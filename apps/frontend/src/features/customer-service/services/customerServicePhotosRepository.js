@@ -4,7 +4,7 @@ const BUCKET = 'customer-service-photos'
 const LINK_SECONDS = 3600
 
 // The photos that came in the customer's email, as the reduced WebP copies the server
-// stores (decided 25 Nov 2026), with short-lived signed links. Only ADMIN and SCHEDULING
+// stores (decided 25 Nov 2026), with short-lived signed links. Only ADMIN and CUSTOMER_SERVICE
 // can read them: the table and the bucket both check the role.
 export async function listRequestPhotos(requestId) {
   const client = await requireSupabase()

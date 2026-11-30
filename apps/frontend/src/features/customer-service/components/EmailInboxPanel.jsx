@@ -12,7 +12,6 @@ import { createCustomerServiceEmailInboxRepository, emailInboxImportReceipt } fr
 import { createCustomerServiceEmailInboxStore, EMAIL_INBOX_PAGE_SIZE } from '../context/customerServiceEmailInboxStore.js'
 import { canRetryInboxItem, emailInboxCounters, emailInboxItemState, emailInboxReason, emailInboxRequestLabel, emailInboxRequestStage, emailInboxReviewLabel } from '../utils/emailInboxPresentation.js'
 import { formatEmailImportDate } from '../utils/emailImportProblems.js'
-import EmailAutomationStatus from './EmailAutomationStatus.jsx'
 
 const repository = createCustomerServiceEmailInboxRepository({ getClient: requireSupabase })
 
@@ -22,7 +21,7 @@ function Loading({ children }) {
   </Stack>
 }
 
-export default function EmailInboxPanel({ inboxRepository = repository, requests = [], automation, automationError,
+export default function EmailInboxPanel({ inboxRepository = repository, requests = [], automation,
   onRefreshAutomation, onOpenRequest, onRecover, onChanged }) {
   const store = useMemo(() => createCustomerServiceEmailInboxStore(inboxRepository), [inboxRepository])
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot)
@@ -90,8 +89,8 @@ export default function EmailInboxPanel({ inboxRepository = repository, requests
     } else if (current) await store.refresh()
   }
   const result = state.result
+  // The Outlook connection status moved to the system status in the header (30 Nov 2026).
   return <Box sx={{ mb: 2 }}>
-    <EmailAutomationStatus status={automation} error={automationError} onRefresh={onRefreshAutomation} />
     <Paper variant="outlined" sx={{ borderRadius: 2, overflow: 'hidden' }}>
       <Stack spacing={1.5} sx={{ p: 2 }}>
         <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>

@@ -4,6 +4,7 @@ export const auditActionDetails = {
   USER_UPDATED: { label: 'User updated', color: 'primary' },
   ROLE_CHANGED: { label: 'Role changed', color: 'warning' },
   PROJECT_ACCESS_CHANGED: { label: 'Project access changed', color: 'warning' },
+  CUSTOMER_SERVICE_ACCESS_CHANGED: { label: 'Customer Service access changed', color: 'warning' },
   USER_DEACTIVATED: { label: 'User deactivated', color: 'error' },
   USER_REACTIVATED: { label: 'User reactivated', color: 'success' },
   BUILDER_CONTACT_CREATED: { label: 'Builder contact created', color: 'info' },

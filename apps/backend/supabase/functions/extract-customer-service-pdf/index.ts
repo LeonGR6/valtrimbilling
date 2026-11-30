@@ -1,3 +1,4 @@
+import { canUseCustomerService } from "../_shared/customerServiceAccess.ts";
 import { handlePreflight, json } from "../_shared/cors.ts";
 import {
   extractEmailTextWithMistral,
@@ -9,7 +10,6 @@ import {
 import type { CustomerServicePdfExtraction } from "../_shared/customerServicePdfExtractionSchema.ts";
 import { userClient } from "../_shared/supabase.ts";
 
-const ALLOWED_ROLES = ["ADMIN", "SCHEDULING"];
 
 function requiredEnv(name: string) {
   const value = Deno.env.get(name)?.trim();
@@ -57,12 +57,12 @@ Deno.serve(async (req) => {
 
     const { data: profile, error: profileError } = await caller
       .from("app_users")
-      .select("role, is_active")
+      .select("role, is_active, customer_service_access")
       .eq("id", user.id)
       .maybeSingle();
 
     if (profileError) throw profileError;
-    if (!profile?.is_active || !ALLOWED_ROLES.includes(profile.role)) {
+    if (!canUseCustomerService(profile)) {
       return json(
         {
           error: "You do not have permission to extract Customer Service source information.",

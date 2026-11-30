@@ -45,7 +45,7 @@ select ok(not has_table_privilege('authenticated', 'valtrim.job_community_aliase
 insert into auth.users(id, email, raw_user_meta_data)
 select scheduler_id, scheduler_id::text || '@example.com', '{"name":"Alias Scheduler Test"}'::jsonb from alias_fixture
 union all select field_id, field_id::text || '@example.com', '{"name":"Alias Field Test"}'::jsonb from alias_fixture;
-update valtrim.app_users set role = 'SCHEDULING' where id = (select scheduler_id from alias_fixture);
+update valtrim.app_users set role = 'CUSTOMER_SERVICE' where id = (select scheduler_id from alias_fixture);
 update valtrim.app_users set role = 'FIELD' where id = (select field_id from alias_fixture);
 grant select on alias_fixture, import_fixture to authenticated;
 

@@ -4,10 +4,14 @@
 // downloads the original from Outlook, checks it is the file the email import analyzed,
 // reduces it to a 1600 px WebP and stores it in the private customer-service-photos
 // bucket. One photo per call keeps it well inside the 2 s CPU limit (about 0.75 s each).
+// Each run is recorded in service_automation_runs (monitoring, M2); a photo that could
+// not be downloaded or converted counts as an error.
 //
-// No caller credential is required, like the visit reminders: the work comes from the
-// queue and each photo is converted once, so any caller can at most do work that is due.
+// Only pg_cron runs it (plan v2 step 1.5, 30 Nov 2026): each call carries a single-use pass
+// for this task, valid for 3 minutes. A call without a valid one gets 401 and does nothing.
 import { json } from "../_shared/cors.ts";
+import { runAutomation } from "../_shared/customerServiceAutomationRuns.ts";
+import { refuseUnscheduledCall } from "../_shared/customerServiceScheduledCall.ts";
 import { serviceClient } from "../_shared/supabase.ts";
 import { createCustomerServiceMicrosoftGraph } from "../_shared/customerServiceMicrosoftGraph.ts";
 import {
@@ -150,18 +154,25 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "Use POST." }, 405);
   const admin = serviceClient();
   const now = new Date();
-  try {
-    await enqueue(admin, now);
-    const photo = await claimNext(admin, now);
-    if (!photo) return json({ status: "NONE_DUE" });
-    try {
-      return json(await convert(admin, photo, now));
-    } catch (error) {
-      console.error("An email photo could not be converted.", photo.id, error);
-      return json(await fail(admin, photo, "The photo could not be downloaded or converted.", now));
-    }
-  } catch (error) {
-    console.error("Customer Service email photos failed.", error);
-    return json({ error: "The email photos could not be processed." }, 500);
-  }
+  const refused = await refuseUnscheduledCall(admin, "EMAIL_PHOTOS", req);
+  if (refused) return refused;
+  const run = await runAutomation({
+    admin,
+    job: "EMAIL_PHOTOS",
+    failure: "The email photos could not be processed.",
+    work: async (failed) => {
+      await enqueue(admin, now);
+      const photo = await claimNext(admin, now);
+      if (!photo) return { status: "NONE_DUE" };
+      try {
+        return await convert(admin, photo, now);
+      } catch (error) {
+        // The photo goes back to the queue, and the run counts as an error.
+        console.error("An email photo could not be converted.", photo.id, error);
+        failed(error);
+        return await fail(admin, photo, "The photo could not be downloaded or converted.", now);
+      }
+    },
+  });
+  return json(run.body, run.status);
 });

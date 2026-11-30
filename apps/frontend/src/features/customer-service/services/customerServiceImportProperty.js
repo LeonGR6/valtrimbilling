@@ -3,7 +3,7 @@ import { requireSupabase } from '../../../services/api.js'
 // The community and Builder the email import read for a request, after combining the email
 // text and its PDF (the PDF wins). The review offers to remember the community as a name of
 // the Job the coordinator picks, only for that Builder (26 Nov 2026). Only ADMIN and
-// SCHEDULING read it; an empty object means there is nothing to offer.
+// CUSTOMER_SERVICE read it; an empty object means there is nothing to offer.
 export async function readImportedProperty(requestId) {
   const client = await requireSupabase()
   const { data, error } = await client.rpc('read_customer_service_import_property', {

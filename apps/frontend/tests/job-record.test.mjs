@@ -4,6 +4,7 @@ import {
   toJob,
   toJobMutation,
 } from '../src/features/jobs/services/jobRecord.js'
+import { formatJobCoordinates } from '../src/features/jobs/utils/jobCoordinates.js'
 import { jobContactRoles as jobContactRolesForTest } from '../src/features/jobs/data/jobContactRoles.js'
 import { contactTypesToAdd, resolveJobContacts } from '../src/features/jobs/utils/jobAssignments.js'
 
@@ -61,8 +62,6 @@ test('Job rows map the persisted catalog and initialize unopened child modules',
   })
 })
 
-<<<<<<< HEAD
-=======
 test('Job rows carry the other community names saved from emails, sorted by name', () => {
   const job = toJob({
     id: 694, code: 'KB-RM', builder_id: 10, community: 'Rancho Madrina',
@@ -75,7 +74,6 @@ test('Job rows carry the other community names saved from emails, sorted by name
   ])
 })
 
->>>>>>> dev/leon
 test('Job mutations expose only the fields owned by the current form', () => {
   assert.deepEqual(toJobMutation({
     id: 91,
@@ -219,4 +217,16 @@ test('the Project Manager is a contact of a Job, listed last and left out of the
     contactTypesToAdd({ projectManagerId: 60 }, [{ id: 60, types: ['SCHEDULING'] }], jobContactRolesForTest),
     [{ person: { id: 60, types: ['SCHEDULING'] }, types: ['SCHEDULING', 'PROJECT_MANAGER'] }],
   )
+})
+
+test('a Job without coordinates keeps them empty instead of 0, 0', () => {
+  const job = toJob({ id: 1, code: 'JOB-1', community_latitude: null, community_longitude: null })
+  assert.equal(job.communityLatitude, null)
+  assert.equal(job.communityLongitude, null)
+  assert.equal(formatJobCoordinates(job.communityLatitude, job.communityLongitude), '')
+  assert.equal(formatJobCoordinates(0, 0), '0, 0')
+
+  const mutation = toJobMutation({ ...job, community: 'Andara', supervisorId: 1, superintendentId: 2 })
+  assert.equal(mutation.community_latitude, null)
+  assert.equal(mutation.community_longitude, null)
 })

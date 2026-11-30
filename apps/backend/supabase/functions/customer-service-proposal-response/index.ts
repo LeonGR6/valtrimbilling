@@ -78,7 +78,7 @@ async function confirmAccepted(admin: Admin, proposal: ProposalRecord, appointme
     request: row,
     date: window?.date ?? "",
     windowStart: window?.windowStart ?? "",
-    delivery: customerEmailDeliveryFromEnv(),
+    delivery: await customerEmailDeliveryFromEnv(admin),
   });
   if (!prepared.send) return;
   const { send: _send, ...email } = prepared;

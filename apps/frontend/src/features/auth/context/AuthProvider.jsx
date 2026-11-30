@@ -12,7 +12,7 @@ import { AuthContext } from './authContext.js'
 async function fetchProfile(client, userId) {
   const { data, error } = await client
     .from('app_users')
-    .select('id, name, email, phone, role, all_projects, is_active, last_login_at, last_password_login_at')
+    .select('id, name, email, phone, role, all_projects, is_active, customer_service_access, last_login_at, last_password_login_at')
     .eq('id', userId)
     .maybeSingle()
 
@@ -29,6 +29,7 @@ async function fetchProfile(client, userId) {
     role: data.role,
     allProjects: data.all_projects,
     isActive: data.is_active,
+    customerServiceAccess: data.customer_service_access,
     lastLoginAt: data.last_login_at,
     lastPasswordLoginAt: data.last_password_login_at,
   }

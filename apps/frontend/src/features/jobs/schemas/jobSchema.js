@@ -1,18 +1,17 @@
 import { z } from 'zod'
-<<<<<<< HEAD
 import { jobContactRoles } from '../data/jobContactRoles.js'
-=======
 import { parseJobCoordinates } from '../utils/jobCoordinates.js'
->>>>>>> dev/leon
 
 function normalize(value) {
   return value.trim().toLocaleLowerCase()
 }
 
+// Optional: a Job may have no verified coordinates yet.
 const communityCoordinatesSchema = z
   .string()
   .trim()
-  .min(1, 'Enter the community coordinates.')
+  .optional()
+  .default('')
   .superRefine((value, context) => {
     if (value && !parseJobCoordinates(value)) {
       context.addIssue({
@@ -21,7 +20,7 @@ const communityCoordinatesSchema = z
       })
     }
   })
-  .transform((value) => parseJobCoordinates(value))
+  .transform((value) => (value ? parseJobCoordinates(value) : null))
 
 export function createJobSchema(jobs, currentJobId) {
   return z
@@ -71,7 +70,7 @@ export function createJobSchema(jobs, currentJobId) {
     })
     .transform(({ coordinates, ...data }) => ({
       ...data,
-      communityLatitude: coordinates.latitude,
-      communityLongitude: coordinates.longitude,
+      communityLatitude: coordinates?.latitude ?? null,
+      communityLongitude: coordinates?.longitude ?? null,
     }))
 }

@@ -1,3 +1,4 @@
+import { canUseCustomerService } from "../_shared/customerServiceAccess.ts";
 import { handlePreflight, json } from "../_shared/cors.ts";
 import {
   CUSTOMER_SERVICE_SOURCE_BUCKET,
@@ -11,7 +12,6 @@ import {
 import { validateCustomerServicePdf } from "../_shared/mistralOcr.ts";
 import { serviceClient, userClient } from "../_shared/supabase.ts";
 
-const ALLOWED_ROLES = ["ADMIN", "SCHEDULING"];
 
 class RequestError extends Error {
   constructor(message: string, readonly status: number) {
@@ -42,12 +42,12 @@ async function authorize(req: Request): Promise<string> {
 
   const { data: profile, error: profileError } = await caller
     .from("app_users")
-    .select("role, is_active")
+    .select("role, is_active, customer_service_access")
     .eq("id", user.id)
     .maybeSingle();
 
   if (profileError) throw profileError;
-  if (!profile?.is_active || !ALLOWED_ROLES.includes(profile.role)) {
+  if (!canUseCustomerService(profile)) {
     throw new RequestError(
       "You do not have permission to manage Customer Service source PDFs.",
       403,

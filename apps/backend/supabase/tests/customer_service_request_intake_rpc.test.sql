@@ -106,7 +106,7 @@ select
     select app_user.id
     from valtrim.app_users app_user
     where app_user.is_active
-      and app_user.role in ('ADMIN', 'SCHEDULING')
+      and app_user.role in ('ADMIN', 'CUSTOMER_SERVICE')
     order by app_user.id
     limit 1
   ),
@@ -117,6 +117,7 @@ select
     where job.is_active
       and job.status = 'ACTIVE'
       and builder.is_active
+      and job.community_latitude is not null
     order by job.id
     limit 1
   ),

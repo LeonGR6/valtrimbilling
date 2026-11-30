@@ -55,38 +55,21 @@ test('Builder Contact rows are mapped to the catalog model', () => {
 test('Builder Contact form values are normalized for Supabase', () => {
   assert.deepEqual(toBuilderContactMutation({
     id: 10,
-<<<<<<< HEAD
     builderId: '42',
     name: '  Andrea Collins  ',
     typeName: 'ap contact',
     email: ' AP@EXAMPLE.COM ',
-=======
-    builderId: '3',
-    name: '  Daniel Torres  ',
-    type: 'JOBSITE_SUPERINTENDENT',
-    email: '  Daniel@Example.com ',
->>>>>>> dev/leon
     phone: '',
     officePhone: ' +19515550100 ',
     notes: '  Prefers SMS  ',
     isActive: false,
     createdBy: 'browser-must-not-write-this',
-<<<<<<< HEAD
-  })
-
-  assert.deepEqual(mutation, {
+  }), {
     builder_id: 42,
     name: 'Andrea Collins',
     type: 'AP_CONTACT',
     custom_type_id: null,
     email: 'ap@example.com',
-=======
-  }), {
-    builder_id: 3,
-    name: 'Daniel Torres',
-    type: 'JOBSITE_SUPERINTENDENT',
-    email: 'daniel@example.com',
->>>>>>> dev/leon
     phone: null,
     office_phone: '+19515550100',
     notes: 'Prefers SMS',

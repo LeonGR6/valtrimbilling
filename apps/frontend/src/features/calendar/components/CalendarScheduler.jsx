@@ -204,7 +204,6 @@ export default function CalendarScheduler() {
   const [googleCalendarSyncing, setGoogleCalendarSyncing] = useState(false)
   const [googleCalendarError, setGoogleCalendarError] = useState('')
   const [viewTitle, setViewTitle] = useState(initialCalendarTitle)
-<<<<<<< HEAD
   const [viewType, setViewType] = usePersistentState(
     'calendar:view',
     defaultCalendarView(),
@@ -214,11 +213,7 @@ export default function CalendarScheduler() {
   // left on from before could hide events without anyone noticing.
   const [visibleTypes, setVisibleTypes] = useState(ACTIVITY_TYPES)
   const [search, setSearch] = useState('')
-=======
-  const [viewType, setViewType] = useState('dayGridWeek')
-  const [visibleTypes, setVisibleTypes] = useState(['EXT', 'SHUTTER', 'DM', 'HW'])
   const [showCustomerService, setShowCustomerService] = useState(false)
->>>>>>> dev/leon
 
   useEffect(() => {
     if (!profile?.id) return undefined
@@ -263,7 +258,6 @@ export default function CalendarScheduler() {
     window.history.replaceState({}, '', currentUrl)
   }, [])
 
-<<<<<<< HEAD
   const [storedBuilder, setStoredBuilder] = useState('ALL')
   const [storedCommunity, setStoredCommunity] = useState('ALL')
   const [storedJobId, setStoredJobId] = useState('ALL')
@@ -275,12 +269,17 @@ export default function CalendarScheduler() {
     }),
     [allEvents, storedBuilder, storedCommunity, storedJobId],
   )
-  const filteredEvents = useMemo(() => filterCalendarEvents(allEvents, {
+  const productionFilteredEvents = useMemo(() => filterCalendarEvents(allEvents, {
     types: visibleTypes,
     builder: scope.builder,
     community: scope.community,
     jobId: scope.jobId,
   }), [allEvents, scope.builder, scope.community, scope.jobId, visibleTypes])
+  // Customer Service visits are shown on top of the filtered events when their box is on.
+  const filteredEvents = useMemo(
+    () => (showCustomerService ? [...productionFilteredEvents, ...serviceEvents] : productionFilteredEvents),
+    [productionFilteredEvents, serviceEvents, showCustomerService],
+  )
   // The search looks at every event, not only the ones the filters leave.
   const searchResults = useMemo(
     () => searchCalendarEvents(allEvents, search),
@@ -311,18 +310,10 @@ export default function CalendarScheduler() {
     () => splitOrderMaterialEvents(events, today),
     [events, today],
   )
-=======
-  const filteredEvents = useMemo(() => {
-    const productionEvents = events.filter((event) => (
-      visibleTypes.includes(event.extendedProps.activityType)
-    ))
-    return showCustomerService
-      ? [...productionEvents, ...serviceEvents]
-      : productionEvents
-  }, [events, serviceEvents, showCustomerService, visibleTypes])
->>>>>>> dev/leon
 
-  const selectedEvent = filteredEvents.find((event) => event.id === selectedId) ?? null
+  const selectedEvent = events.find((event) => event.id === selectedId)
+    ?? serviceEvents.find((event) => event.id === selectedId)
+    ?? null
 
   const validationErrors = useMemo(
     () => (validationShown ? validateProductionDraft(draft) : []),
@@ -468,27 +459,22 @@ export default function CalendarScheduler() {
   }, [pendingDate, activeTab, calendarMode])
 
   const openEventOptions = (eventId) => {
-<<<<<<< HEAD
     if (String(eventId).startsWith(CO_EVENT_PREFIX)) {
       openChangeOrderEvent(eventId)
       return
     }
     const calendarEvent = events.find((event) => event.id === eventId)
+      ?? serviceEvents.find((event) => event.id === eventId)
     if (!calendarEvent) return
 
     setDateMove(null)
-=======
-    const calendarEvent = filteredEvents.find((event) => event.id === eventId)
-    if (!calendarEvent) return
-
     if (calendarEvent.extendedProps.calendarType === 'CUSTOMER_SERVICE') {
       setSelectedId(eventId)
-      setFormError('')
+      resetFormFeedback()
       setDrawerMode('service-detail')
       return
     }
 
->>>>>>> dev/leon
     setSelectedId(eventId)
     setDraft(createDraftFromProductionEvent(calendarEvent))
     resetFormFeedback()
@@ -866,18 +852,15 @@ export default function CalendarScheduler() {
             canMove={canManageProductionActivities}
             onNavigate={navigateCalendar}
             onToggleType={toggleType}
-<<<<<<< HEAD
             search={search}
             searchResults={searchResults}
             onChangeSearch={setSearch}
-=======
             onToggleCustomerService={(checked) => {
               setShowCustomerService(checked)
               if (!checked && selectedEvent?.extendedProps.calendarType === 'CUSTOMER_SERVICE') {
                 closeDrawer()
               }
             }}
->>>>>>> dev/leon
           />
         </>
       ) : (
@@ -900,8 +883,13 @@ export default function CalendarScheduler() {
           },
         }}
       >
-<<<<<<< HEAD
-        {drawerMode === 'change-order' ? (
+        {drawerMode === 'service-detail' ? (
+          <CustomerServiceCalendarDetail
+            event={selectedEvent}
+            onClose={closeDrawer}
+            onEdit={() => setNotice('Visit editing is visual-only in this frontend prototype.')}
+          />
+        ) : drawerMode === 'change-order' ? (
           <ChangeOrderEventPanel
             event={changeOrderEvents.find((item) => calendarEventId(item.id) === selectedChangeOrderEventId) ?? null}
             onClose={closeDrawer}
@@ -910,13 +898,6 @@ export default function CalendarScheduler() {
               setNotice(message)
               refreshChangeOrderEvents()
             }}
-=======
-        {drawerMode === 'service-detail' ? (
-          <CustomerServiceCalendarDetail
-            event={selectedEvent}
-            onClose={closeDrawer}
-            onEdit={() => setNotice('Visit editing is visual-only in this frontend prototype.')}
->>>>>>> dev/leon
           />
         ) : drawerMode === 'detail' ? (
           <ActivityDetail

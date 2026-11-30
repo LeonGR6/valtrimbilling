@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { CUSTOMER_SERVICE_ROLES, canWork, rolesOf } from '../../auth/authorization/roleAccess.js'
 import { useAuth } from '../../auth/context/useAuth.js'
 import { customerServiceIntakeRepository } from '../services/customerServiceRequestIntake.js'
 import { createCustomerServiceRequestStore } from './customerServiceRequestStore.js'
 import { CustomerServicePrototypeContext } from './customerServicePrototypeContext.js'
 import { requireSupabase } from '../../../services/api.js'
 import { createCustomerServiceEmailAutomationMonitor } from '../services/customerServiceEmailAutomation.js'
+import { loadAutomationHealth } from '../services/customerServiceAutomationHealth.js'
 import { listTechnicians } from '../services/techniciansRepository.js'
 import { setCustomerServiceHolidays } from '../utils/customerServiceScheduling.js'
 import {
-  answerCustomerServiceProposal, cancelCustomerServiceAppointment, cancelCustomerServiceProposal, markProposalBuilderContacted,
-  estimateCustomerServiceNearby, estimateCustomerServiceTravel, loadCustomerServiceSchedule,
-  registerCustomerServiceAppointment, sendCustomerServiceProposal,
+  answerCustomerServiceProposal, cancelCustomerServiceProposal, cancelCustomerServiceVisit, closeCustomerServiceRequest,
+  markProposalBuilderContacted, estimateCustomerServiceNearby, estimateCustomerServiceTravel, loadCustomerServiceSchedule,
+  registerCustomerServiceAppointment, rescheduleCustomerServiceVisit, sendCustomerServiceProposal,
 } from '../services/customerServiceAppointmentsRepository.js'
 import {
   applyAppointmentsToRequests, manualTravelChecks, toPlanningTechnicians, travelEstimateDetails, travelEstimatesToMinutes,
@@ -28,15 +30,17 @@ export default function CustomerServicePrototypeProvider({ children }) {
   const store = useMemo(() => createCustomerServiceRequestStore(customerServiceIntakeRepository),
     // Each signed-in actor gets a separate collection, including session PDF files.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [profile?.id, profile?.role])
+    [profile?.id, profile?.role, profile?.customerServiceAccess])
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot)
   const [proposalDrafts, setProposalDrafts] = useState({})
   const [schedule, setSchedule] = useState(emptySchedule)
   const [scheduleError, setScheduleError] = useState(null)
   const [emailAutomation, setEmailAutomation] = useState(null)
   const [emailAutomationError, setEmailAutomationError] = useState(null)
+  // Monitoring, part M3: the scheduled tasks' last runs and the automatic emails that failed.
+  const [automationHealth, setAutomationHealth] = useState(null)
   const automationMonitor = useRef(null)
-  const canSchedule = Boolean(profile?.id && profile.isActive && ['ADMIN', 'SCHEDULING'].includes(profile.role))
+  const canSchedule = Boolean(profile?.id && profile.isActive && canWork(rolesOf(profile), CUSTOMER_SERVICE_ROLES))
 
   const reloadSchedule = useCallback(async () => {
     if (!canSchedule) return
@@ -61,7 +65,13 @@ export default function CustomerServicePrototypeProvider({ children }) {
     const monitor = createCustomerServiceEmailAutomationMonitor({
       readStatus: async () => {
         const client = await requireSupabase()
-        const { data, error } = await client.rpc('read_customer_service_email_automation_status')
+        // The same check every minute also reads the scheduled tasks (M3). If they cannot be
+        // read, the last notice stays and the Outlook status is not affected.
+        const [{ data, error }, health] = await Promise.all([
+          client.rpc('read_customer_service_email_automation_status'),
+          loadAutomationHealth(client).catch(() => null),
+        ])
+        if (health) setAutomationHealth(health)
         if (error) throw error
         return data
       },
@@ -77,6 +87,8 @@ export default function CustomerServicePrototypeProvider({ children }) {
     document.addEventListener('visibilitychange', refresh)
     return () => {
       monitor.stop()
+      // Another user (or role) must not keep this user's notice.
+      setAutomationHealth(null)
       if (automationMonitor.current === monitor) automationMonitor.current = null
       store.cancelLoads()
       window.removeEventListener('focus', refresh)
@@ -96,7 +108,7 @@ export default function CustomerServicePrototypeProvider({ children }) {
         state.requests, schedule.appointments, schedule.roster, schedule.proposalHolds, schedule.proposals,
         schedule.proposalFollowUps,
       ),
-      emailAutomation, emailAutomationError,
+      emailAutomation, emailAutomationError, automationHealth,
       refreshEmailAutomation: () => automationMonitor.current?.refresh(),
       setRequests: store.setRequests,
       // Callers use the returned request list; the schedule refreshes alongside.
@@ -116,7 +128,7 @@ export default function CustomerServicePrototypeProvider({ children }) {
       travelTrafficMode: schedule.travelTrafficMode,
       distanceBands: schedule.distanceBands,
       travelChecks: schedule.travelChecks ?? [],
-      // Cancel appointment and Cancel proposal show only in test mode.
+      // Cancel proposal shows only in test mode (cancelling a visit is live since the Reschedule block).
       testMode: schedule.testMode === true,
       // US holidays Valtrim closes: shown in Calendar, not business days.
       holidays: schedule.holidays ?? [],
@@ -133,7 +145,18 @@ export default function CustomerServicePrototypeProvider({ children }) {
           throw error
         }
       },
-      cancelAppointment: async (payload) => afterScheduleChange(await cancelCustomerServiceAppointment(payload)),
+      // Reschedule block (27 Nov 2026). A refused move may come from a schedule that changed,
+      // so the schedule reloads after a failure too.
+      rescheduleVisit: async (payload) => {
+        try {
+          return await afterScheduleChange(await rescheduleCustomerServiceVisit(payload))
+        } catch (error) {
+          await Promise.all([store.reloadRequests(), reloadSchedule()]).catch(() => {})
+          throw error
+        }
+      },
+      cancelVisit: async (payload) => afterScheduleChange(await cancelCustomerServiceVisit(payload)),
+      closeRequest: async (payload) => afterScheduleChange(await closeCustomerServiceRequest(payload)),
       // A refused invitation closes its proposal on the server, which still changes the
       // request, so the schedule reloads after a failure too.
       sendProposal: async (payload) => {
@@ -148,7 +171,8 @@ export default function CustomerServicePrototypeProvider({ children }) {
       cancelProposal: async (payload) => afterScheduleChange(await cancelCustomerServiceProposal(payload)),
       markBuilderContacted: async (proposalId) => afterScheduleChange(await markProposalBuilderContacted(proposalId)),
     }
-  }, [state, store, proposalDrafts, emailAutomation, emailAutomationError, schedule, scheduleError, reloadSchedule])
+  }, [state, store, proposalDrafts, emailAutomation, emailAutomationError, automationHealth, schedule, scheduleError,
+    reloadSchedule])
   return (
     <CustomerServicePrototypeContext.Provider value={value}>
       {children}

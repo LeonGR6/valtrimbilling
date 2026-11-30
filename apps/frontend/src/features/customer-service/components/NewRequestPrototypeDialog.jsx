@@ -119,6 +119,7 @@ import {
 import { createCustomerServiceSubmissionKey } from '../utils/customerServiceIntake.js'
 import { communityAliasOffer, extractedSourceProperty } from '../utils/communityAliasOffer.js'
 import { searchCatalogOptions } from '../utils/catalogSearch.js'
+import { failedEmailDays, failedEmailText } from '../utils/automationHealth.js'
 import { readImportedProperty } from '../services/customerServiceImportProperty.js'
 import {
   buildRequestReviewSummary,
@@ -487,6 +488,10 @@ export default function NewRequestPrototypeDialog({
   onEdit,
   onViewSource,
   onOpenProposal,
+  // Close request (decision D2, Reschedule block): given only when the request can close.
+  onCloseRequest,
+  // Automatic emails of this request that failed in the last 7 days (monitoring, M3).
+  failedEmails = [],
   readOnly = false,
 }) {
   const fullScreen = useMediaQuery((theme) => theme.breakpoints.down('sm'))
@@ -1391,6 +1396,19 @@ export default function NewRequestPrototypeDialog({
               {workflowStage === 'OVERDUE' && ' This older record needs its original workflow stage reviewed.'}
             </Alert>
           )}
+          {isReadOnlyMode && failedEmails.length > 0 && (
+            <Alert severity="warning" variant="outlined">
+              <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                {failedEmails.length === 1 ? 'An automatic email' : `${failedEmails.length} automatic emails`}
+                {` of this request failed in the last ${failedEmailDays} days. Tell the person by phone if they still need it.`}
+              </Typography>
+              <Box component="ul" sx={{ my: 0.5, pl: 2.5 }}>
+                {failedEmails.map((email) => (
+                  <Typography component="li" variant="body2" key={email.id}>{failedEmailText(email)}</Typography>
+                ))}
+              </Box>
+            </Alert>
+          )}
           {isReadOnlyMode && onViewSource && (
             <Button
               variant="outlined"
@@ -1778,7 +1796,7 @@ export default function NewRequestPrototypeDialog({
               helperText={visibleErrors.coordinates?.message ?? (selectedJob
                 ? customerServiceJobCoordinatesValue(selectedJob)
                   ? 'Loaded from the selected registered Project / Job.'
-                  : 'This Job has no valid Community coordinates. Correct the Job before continuing.'
+                  : 'This Job has no coordinates. Add them in Jobs → Edit job before continuing.'
                 : 'Select a registered Project / Job to load its coordinates.')}
               placeholder="33.97788205770745, -117.34520765941319"
               fullWidth
@@ -2839,6 +2857,11 @@ export default function NewRequestPrototypeDialog({
               ? canSaveIncomplete ? 'Ready to save for review; remaining planning can be completed later.' : 'Ready to save.'
               : 'Select Save to check the information entered.'}
         </Typography>}
+        {isReadOnlyMode && onCloseRequest && (
+          <Button color="error" onClick={() => onCloseRequest(request)} disabled={saving || isAutofillApplying}>
+            Close request
+          </Button>
+        )}
         {isReadOnlyMode && onEdit && (
           <Button variant="outlined" startIcon={<EditOutlinedIcon />} onClick={() => onEdit(request)}
             disabled={saving || isAutofillApplying}>

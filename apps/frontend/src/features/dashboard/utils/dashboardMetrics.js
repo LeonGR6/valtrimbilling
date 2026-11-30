@@ -1,6 +1,5 @@
+import { totalReceivables } from '../../draw-invoice/utils/receivablesAging.js'
 import { addDaysToKey, daysBetween, isWeekendKey } from './dashboardDates.js'
-
-const OPEN_INVOICE_STATUSES = new Set(['ISSUED', 'SUBMITTED', 'PARTIALLY_PAID'])
 
 /** An invoice due within this many days (today included) counts as due soon. */
 export const DUE_SOON_DAYS = 7
@@ -25,30 +24,42 @@ function windowEndKey(now, days) {
   return localDateKey(end)
 }
 
-function balanceCents(invoice) {
-  const net = Math.round(Number(invoice.netAmount) * 100)
-  const paid = Math.round(Number(invoice.paidAmount) * 100)
-  if (!Number.isFinite(net) || !Number.isFinite(paid)) return 0
-  return Math.max(0, net - paid)
+/** Whether an open A/R invoice is due today or in the next days, but is not late. */
+export function isDueSoon({ daysPastDue }) {
+  return daysPastDue != null && daysPastDue <= 0 && daysPastDue > -DUE_SOON_DAYS
 }
 
-function buildCollectionAging(openInvoices, startKey) {
-  const dueSoonEnd = addDaysToKey(startKey, DUE_SOON_DAYS - 1)
-  const cents = { overdue: 0, dueSoon: 0, notDue: 0 }
-  const counts = { overdue: 0, dueSoon: 0, notDue: 0 }
+function collectionBucket(invoice) {
+  if (invoice.daysPastDue == null) return 'noDueDate'
+  if (invoice.daysPastDue > 0) return 'overdue'
+  return isDueSoon(invoice) ? 'dueSoon' : 'notDue'
+}
 
-  for (const record of openInvoices) {
-    const bucket = record.dueDate < startKey
-      ? 'overdue'
-      : record.dueDate <= dueSoonEnd ? 'dueSoon' : 'notDue'
-    cents[bucket] += record.balanceCents
+/**
+ * What is still to collect. `invoices` are the open invoices of the A/R screen
+ * (see buildReceivableInvoices), so the total, the count and what is overdue are
+ * the same there. A/R counts an invoice with no due date as Current; here it has
+ * a group of its own, because nothing says when it falls due.
+ */
+export function buildCollectionMetrics(invoices) {
+  const cents = { overdue: 0, dueSoon: 0, notDue: 0, noDueDate: 0 }
+  const counts = { overdue: 0, dueSoon: 0, notDue: 0, noDueDate: 0 }
+
+  for (const invoice of invoices) {
+    const bucket = collectionBucket(invoice)
+    cents[bucket] += invoice.balanceCents
     counts[bucket] += 1
   }
 
-  return Object.fromEntries(Object.keys(cents).map((bucket) => [
-    bucket,
-    { count: counts[bucket], balance: cents[bucket] / 100 },
-  ]))
+  const { totalCents, invoiceCount } = totalReceivables(invoices)
+  return {
+    pendingBalance: totalCents / 100,
+    invoiceCount,
+    aging: Object.fromEntries(Object.keys(cents).map((bucket) => [
+      bucket,
+      { count: counts[bucket], balance: cents[bucket] / 100 },
+    ])),
+  }
 }
 
 /**
@@ -121,29 +132,6 @@ export function buildDashboardMetrics(events, packages, now = new Date(), days =
     return counts
   }, {})
 
-  const openInvoices = packages.flatMap((record) => {
-    const invoice = record.persistedInvoice
-    const dueDate = dateKey(record.dueDate)
-    const balance = invoice ? balanceCents(invoice) : 0
-    if (!OPEN_INVOICE_STATUSES.has(invoice?.status) || !dueDate || balance === 0) {
-      return []
-    }
-    return [{
-      ...record,
-      dueDate,
-      balance: balance / 100,
-      balanceCents: balance,
-      overdue: dueDate < startKey,
-    }]
-  }).sort((left, right) => (
-    left.dueDate.localeCompare(right.dueDate)
-    || String(left.invoiceNumber ?? left.packageNumber)
-      .localeCompare(String(right.invoiceNumber ?? right.packageNumber))
-  ))
-  const pendingBalanceCents = openInvoices.reduce((total, record) => (
-    total + record.balanceCents
-  ), 0)
-
   return {
     startKey,
     endKey,
@@ -152,9 +140,6 @@ export function buildDashboardMetrics(events, packages, now = new Date(), days =
     tentativeCount,
     packageStatusCounts,
     awaitingPaymentCount: packageStatusCounts.AWAITING_PAYMENT ?? 0,
-    pendingBalance: pendingBalanceCents / 100,
-    openInvoices,
-    collectionAging: buildCollectionAging(openInvoices, startKey),
     timeline: buildProductionTimeline(upcomingEvents, startKey, endKey, days),
   }
 }

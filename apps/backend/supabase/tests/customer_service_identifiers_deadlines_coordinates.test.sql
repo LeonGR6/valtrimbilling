@@ -54,14 +54,14 @@ select col_type_is(
   'Job longitude preserves source precision'
 );
 
-select col_not_null(
+select col_is_null(
   'valtrim', 'jobs', 'community_latitude',
-  'Job latitude remains required'
+  'Job latitude is optional'
 );
 
-select col_not_null(
+select col_is_null(
   'valtrim', 'jobs', 'community_longitude',
-  'Job longitude remains required'
+  'Job longitude is optional'
 );
 
 select col_type_is(

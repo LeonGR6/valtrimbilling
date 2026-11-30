@@ -1,4 +1,4 @@
-// Customer Service proposals for ADMIN/SCHEDULING staff (block B, steps B4 path b and B6).
+// Customer Service proposals for ADMIN/CUSTOMER_SERVICE staff (block B, steps B4 path b and B6).
 //
 // send     validates one or two days with the shared capacity rules, holds them through
 //          send_customer_service_proposal and emails the invitation from the coordinator's
@@ -82,7 +82,7 @@ async function send(actor: Actor, body: unknown) {
     input: input.invitation,
     request,
     options: input.options.map((option) => ({ date: option.date, windowStart: option.windowStart })),
-    delivery: customerEmailDeliveryFromEnv(),
+    delivery: await customerEmailDeliveryFromEnv(admin),
   });
   if (invitation && !invitation.send) throw new RequestError(invitation.message, 422);
 
@@ -119,7 +119,7 @@ async function send(actor: Actor, body: unknown) {
       input: input.invitation,
       request,
       options: input.options.map((option) => ({ date: option.date, windowStart: option.windowStart })),
-      delivery: customerEmailDeliveryFromEnv(),
+      delivery: await customerEmailDeliveryFromEnv(admin),
       links,
     })
     : invitation;

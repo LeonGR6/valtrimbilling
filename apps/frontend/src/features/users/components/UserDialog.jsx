@@ -8,12 +8,14 @@ import {
   DialogContent,
   DialogTitle,
   FormControl,
+  FormControlLabel,
   FormHelperText,
   InputAdornment,
   InputLabel,
   MenuItem,
   Select,
   Stack,
+  Switch,
   TextField,
   Typography,
 } from '@mui/material'
@@ -21,6 +23,7 @@ import MailOutlineRoundedIcon from '@mui/icons-material/MailOutlineRounded'
 import { FormPhoneInput } from '../../../components/common/InternationalPhoneInput.jsx'
 import { getNationalPhoneNumber, getPhoneCountry } from '../../../utils/phoneNumbers.js'
 import {
+  canHaveCustomerServiceAccess,
   emptyUser,
   isScopedRole,
   userRoleDescriptions,
@@ -43,7 +46,7 @@ function getUserFormValues(user) {
 // Summary tile shown above the table. `color` is a theme palette key, so the
 // tinted badge follows light and dark mode without hardcoded values.
 
-export default function UserDialog({ communities, saving, user, users, onClose, onSave }) {
+export default function UserDialog({ communities, currentUserId, saving, user, users, onClose, onSave }) {
   const {
     control,
     register,
@@ -60,6 +63,7 @@ export default function UserDialog({ communities, saving, user, users, onClose, 
   // communities, and the project picker only when they actually are.
   const selectedRole = useWatch({ control, name: 'role' })
   const allProjects = useWatch({ control, name: 'allProjects' })
+  const editingSelf = Boolean(user && user.id === currentUserId)
   const showScopeSelector = isScopedRole(selectedRole)
   const showProjectPicker = showScopeSelector && !allProjects
 
@@ -134,6 +138,7 @@ export default function UserDialog({ communities, saving, user, users, onClose, 
                   value={field.value}
                   onChange={field.onChange}
                   onBlur={field.onBlur}
+                  disabled={editingSelf}
                 >
                   {userRoleOptions.map((option) => (
                     <MenuItem key={option.value} value={option.value}>
@@ -142,11 +147,39 @@ export default function UserDialog({ communities, saving, user, users, onClose, 
                   ))}
                 </Select>
                 <FormHelperText>
-                  {errors.role?.message ?? userRoleDescriptions[field.value]}
+                  {errors.role?.message
+                    ?? (editingSelf
+                      ? 'Another administrator must change your role.'
+                      : userRoleDescriptions[field.value])}
                 </FormHelperText>
               </FormControl>
             )}
           />
+
+          {canHaveCustomerServiceAccess(selectedRole) && (
+            <Controller
+              name="customerServiceAccess"
+              control={control}
+              render={({ field }) => (
+                <FormControl>
+                  <FormControlLabel
+                    label="Customer Service access"
+                    control={(
+                      <Switch
+                        checked={Boolean(field.value)}
+                        onChange={(_, checked) => field.onChange(checked)}
+                        onBlur={field.onBlur}
+                        slotProps={{ input: { ref: field.ref, name: field.name } }}
+                      />
+                    )}
+                  />
+                  <FormHelperText sx={{ mt: 0 }}>
+                    Only this person, besides their Scheduling work. They will see customers&apos; contact details.
+                  </FormHelperText>
+                </FormControl>
+              )}
+            />
+          )}
 
           {showScopeSelector && (
             <Controller
@@ -221,14 +254,17 @@ export default function UserDialog({ communities, saving, user, users, onClose, 
                       field.onChange(event.target.value === 'active')
                     }
                     onBlur={field.onBlur}
+                    disabled={editingSelf}
                   >
                     <MenuItem value="active">Active</MenuItem>
                     <MenuItem value="inactive">Inactive</MenuItem>
                   </Select>
                   <FormHelperText>
-                    {field.value
-                      ? 'The user can sign in.'
-                      : 'The user keeps their history but cannot sign in.'}
+                    {editingSelf
+                      ? 'You cannot deactivate your own account.'
+                      : field.value
+                        ? 'The user can sign in.'
+                        : 'The user keeps their history but cannot sign in.'}
                   </FormHelperText>
                 </FormControl>
               )}

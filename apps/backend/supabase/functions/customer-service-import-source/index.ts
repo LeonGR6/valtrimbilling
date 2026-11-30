@@ -23,7 +23,7 @@ Deno.serve(async (req) => {
     ) {
       return json({ error: "A valid importId and fileId are required." }, 400);
     }
-    // This RPC requires an active ADMIN/SCHEDULING actor and an AVAILABLE source.
+    // This RPC requires an active ADMIN/CUSTOMER_SERVICE actor and an AVAILABLE source.
     const { data, error } = await caller.rpc(
       "get_customer_service_import_source_files",
       {

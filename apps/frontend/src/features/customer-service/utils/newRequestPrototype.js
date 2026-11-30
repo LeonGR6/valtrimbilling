@@ -424,7 +424,7 @@ function buildNewRequestSchema(allowIncomplete = false, importedReview = false, 
       context.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['coordinates'],
-        message: 'Select a Job with coordinates or enter valid coordinates.',
+        message: 'Choose a Job that has coordinates. If it has none, add them in Jobs → Edit job first.',
       })
     }
 

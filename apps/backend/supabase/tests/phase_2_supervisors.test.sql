@@ -138,10 +138,10 @@ select is(
     from pg_policies
     where schemaname = 'valtrim'
       and tablename in ('people', 'person_roles')
-      and policyname like 'supervisor\_%'
+      and policyname like 'company\_%'
   ),
   3::bigint,
-  'People and person roles have the three expected Supervisor RLS policies'
+  'People and person roles have the three expected company RLS policies'
 );
 
 select * from finish();

@@ -6,6 +6,7 @@
 //
 // POST body: { action: 'list' | 'invite' | 'resend-invite' | 'update' | 'deactivate' | 'reactivate', ... }
 
+import { personalCustomerServiceAccess } from '../_shared/customerServiceAccess.ts'
 import { handlePreflight, json } from '../_shared/cors.ts'
 import { serviceClient, userClient } from '../_shared/supabase.ts'
 import {
@@ -43,6 +44,7 @@ interface UserPayload {
   role?: Role
   allProjects?: boolean
   projectAccess?: number[]
+  customerServiceAccess?: boolean
 }
 
 interface InvitePayload extends UserPayload {
@@ -67,6 +69,7 @@ interface AppUserRecord {
   role: Role
   all_projects: boolean
   is_active: boolean
+  customer_service_access: boolean
 }
 
 type AdminClient = ReturnType<typeof serviceClient>
@@ -160,6 +163,12 @@ function validateUser(payload: UserPayload): string | null {
   ) {
     return 'Project access contains an invalid community.'
   }
+  if (
+    payload.customerServiceAccess !== undefined
+    && typeof payload.customerServiceAccess !== 'boolean'
+  ) {
+    return 'Customer Service access must be on or off.'
+  }
 
   const { role, allProjects, projectAccess } = normalizedAccess(payload)
   if (SCOPED_ROLES.includes(role) && !allProjects && projectAccess.length === 0) {
@@ -247,6 +256,7 @@ function toUser(
     role: profile.role,
     allProjects: profile.all_projects,
     isActive: profile.is_active,
+    customerServiceAccess: profile.customer_service_access,
     accountStatus: getAccountStatus(
       Boolean(profile.is_active),
       authUser.email_confirmed_at,
@@ -267,7 +277,7 @@ async function getUser(db: AdminClient, userId: string) {
   const [profileResult, accessResult, authResult] = await Promise.all([
     db
       .from('app_users')
-      .select('id, name, email, phone, role, all_projects, is_active, last_login_at, last_password_login_at')
+      .select('id, name, email, phone, role, all_projects, is_active, customer_service_access, last_login_at, last_password_login_at')
       .eq('id', userId)
       .single(),
     db
@@ -403,6 +413,16 @@ function userUpdateAuditEvents({
     })
   }
 
+  if (current.customer_service_access !== next.customer_service_access) {
+    events.push({
+      ...base,
+      action: 'CUSTOMER_SERVICE_ACCESS_CHANGED',
+      summary: `Personal Customer Service access was turned ${next.customer_service_access ? 'on' : 'off'} for ${next.name}.`,
+      previousValues: { customerServiceAccess: current.customer_service_access },
+      newValues: { customerServiceAccess: next.customer_service_access },
+    })
+  }
+
   if (current.is_active !== next.is_active) {
     events.push({
       ...base,
@@ -434,7 +454,7 @@ async function listUsers(): Promise<Response> {
   const [profilesResult, accessResult, communitiesResult, authUsers] = await Promise.all([
     db
       .from('app_users')
-      .select('id, name, email, phone, role, all_projects, is_active, last_login_at, last_password_login_at')
+      .select('id, name, email, phone, role, all_projects, is_active, customer_service_access, last_login_at, last_password_login_at')
       .order('name', { ascending: true }),
     db
       .from('user_community_access')
@@ -491,6 +511,7 @@ async function inviteUser(payload: InvitePayload, actor: AuditActor): Promise<Re
   const email = payload.email.trim().toLowerCase()
   const name = payload.name.trim()
   const { role, allProjects, projectAccess } = normalizedAccess(payload)
+  const customerServiceAccess = personalCustomerServiceAccess(role, payload.customerServiceAccess)
   const invalidCommunities = await validateCommunities(db, projectAccess)
   if (invalidCommunities) return json({ error: invalidCommunities }, 400)
 
@@ -516,7 +537,7 @@ async function inviteUser(payload: InvitePayload, actor: AuditActor): Promise<Re
       entityType: 'USER',
       entityLabel: email,
       summary: `Invitation could not be sent to ${email}.`,
-      newValues: { role, allProjects, projectIds: projectAccess },
+      newValues: { role, allProjects, projectIds: projectAccess, customerServiceAccess },
       metadata: { stage: 'AUTH_INVITATION' },
     })
     const status = inviteError.status === 422 ? 409 : 500
@@ -531,6 +552,7 @@ async function inviteUser(payload: InvitePayload, actor: AuditActor): Promise<Re
       role,
       all_projects: allProjects,
       is_active: true,
+      customer_service_access: customerServiceAccess,
     })
     .eq('id', invited.user.id)
 
@@ -546,7 +568,7 @@ async function inviteUser(payload: InvitePayload, actor: AuditActor): Promise<Re
       entityId: invited.user.id,
       entityLabel: email,
       summary: `Invitation setup could not be completed for ${email}.`,
-      newValues: { role, allProjects, projectIds: projectAccess },
+      newValues: { role, allProjects, projectIds: projectAccess, customerServiceAccess },
       metadata: { stage: 'PROFILE_SETUP' },
     })
     await db.auth.admin.deleteUser(invited.user.id)
@@ -571,6 +593,7 @@ async function inviteUser(payload: InvitePayload, actor: AuditActor): Promise<Re
         role,
         allProjects,
         projectIds: normalizedCommunityIds(projectAccess),
+        customerServiceAccess,
         status: 'Pending invitation',
       },
     })
@@ -587,7 +610,7 @@ async function inviteUser(payload: InvitePayload, actor: AuditActor): Promise<Re
       entityId: invited.user.id,
       entityLabel: email,
       summary: `Invitation setup could not be completed for ${email}.`,
-      newValues: { role, allProjects, projectIds: projectAccess },
+      newValues: { role, allProjects, projectIds: projectAccess, customerServiceAccess },
       metadata: { stage: 'PROJECT_ACCESS' },
     })
     await db.auth.admin.deleteUser(invited.user.id)
@@ -735,7 +758,7 @@ async function updateUser(payload: UpdatePayload, actor: AuditActor): Promise<Re
   const [currentResult, accessResult] = await Promise.all([
     db
       .from('app_users')
-      .select('id, name, email, phone, role, all_projects, is_active')
+      .select('id, name, email, phone, role, all_projects, is_active, customer_service_access')
       .eq('id', payload.userId)
       .maybeSingle(),
     db
@@ -754,6 +777,11 @@ async function updateUser(payload: UpdatePayload, actor: AuditActor): Promise<Re
   )
 
   const { role, allProjects, projectAccess } = normalizedAccess(payload)
+  // A page that does not send the access keeps the stored one.
+  const customerServiceAccess = personalCustomerServiceAccess(
+    role,
+    payload.customerServiceAccess ?? current.customer_service_access,
+  )
   const email = payload.email.trim().toLowerCase()
   const name = payload.name.trim()
   const phone = payload.phone?.trim() || null
@@ -765,6 +793,7 @@ async function updateUser(payload: UpdatePayload, actor: AuditActor): Promise<Re
     role,
     all_projects: allProjects,
     is_active: payload.isActive,
+    customer_service_access: customerServiceAccess,
   }
 
   if (
@@ -831,6 +860,7 @@ async function updateUser(payload: UpdatePayload, actor: AuditActor): Promise<Re
       role,
       all_projects: allProjects,
       is_active: payload.isActive,
+      customer_service_access: customerServiceAccess,
     })
     .eq('id', payload.userId)
 
@@ -889,7 +919,7 @@ async function setActive(
   const db = serviceClient()
   const { data: current, error: currentError } = await db
     .from('app_users')
-    .select('id, name, email, phone, role, all_projects, is_active')
+    .select('id, name, email, phone, role, all_projects, is_active, customer_service_access')
     .eq('id', userId)
     .maybeSingle()
 

@@ -53,7 +53,6 @@ import {
   createPrototypeProposalDraft, proposalSentNotice, prototypePlanningHours, registrationNotice,
 } from '../utils/proposalDraft.js'
 import CustomerServiceCalendar from './CustomerServiceCalendar.jsx'
-import AutomationHealthAlert from './AutomationHealthAlert.jsx'
 import EmailInboxPanel from './EmailInboxPanel.jsx'
 import NewRequestPrototypeDialog from './NewRequestPrototypeDialog.jsx'
 import ProposalWorkspace from './ProposalWorkspace.jsx'
@@ -63,6 +62,7 @@ import RequestViewDialog from './RequestViewDialog.jsx'
 import CloseRequestDialog from './CloseRequestDialog.jsx'
 import ServiceSummaryCards from './ServiceSummaryCards.jsx'
 import SourcePdfPreviewDialog from './SourcePdfPreviewDialog.jsx'
+import SystemStatus from './SystemStatus.jsx'
 import TravelCheckAlert from './TravelCheckAlert.jsx'
 
 const viewCopy = {
@@ -92,7 +92,7 @@ export default function CustomerServiceCatalog() {
   const selectedWorkspaceId = new URLSearchParams(location.search).get('request')
   const currentUserName = profile?.name || profile?.email || user?.email || 'Signed-in user'
   const {
-    requests, loading, error, reloadRequests, emailAutomation, emailAutomationError, refreshEmailAutomation,
+    requests, loading, error, reloadRequests, emailAutomation, refreshEmailAutomation,
     createRequest: persistRequest, updateRequest: persistUpdate, retrySourcePdf, pendingPdfIds,
     recoverRequest: persistRecovery,
     completeRecovery,
@@ -352,6 +352,13 @@ export default function CustomerServiceCatalog() {
                 {viewCopy[activeView].title}
               </Typography>
               <Chip size="small" label="Requests saved" color="info" variant="outlined" />
+              {/* System status (30 Nov 2026): automatic processes, Outlook and failed
+                  automatic emails, on all four tabs. A failed email opens its request from
+                  any tab, like the Outlook inbox does. */}
+              <SystemStatus requests={requests} onOpenRequest={(request) => {
+                setEmailRequestId(request.id)
+                setViewRequest(null)
+              }} />
             </Stack>
             <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
               {viewCopy[activeView].description}
@@ -409,12 +416,6 @@ export default function CustomerServiceCatalog() {
       </Box>
 
       <Box sx={{ p: { xs: 2.5, md: 4 } }}>
-        {/* Monitoring of the scheduled tasks (M3): on all four tabs, first. A failed email
-            opens its request from any tab, like the Outlook inbox does. */}
-        <AutomationHealthAlert requests={requests} onOpenRequest={(request) => {
-          setEmailRequestId(request.id)
-          setViewRequest(null)
-        }} />
         <TravelCheckAlert requests={requests} />
         {/* Without the schedule every technician looks free, so planning must not look normal. */}
         {scheduleError && activeView !== 'REQUESTS' && (
@@ -423,16 +424,10 @@ export default function CustomerServiceCatalog() {
             not. Retry before planning. {scheduleError}
           </Alert>
         )}
-        {activeView === 'REQUESTS' && (
-          <Alert severity="info" variant="outlined" sx={{ mb: 2 }}>
-            Requests, edits, review approval and original sources are saved. Approving a request sends no email and
-            creates no appointment.
-          </Alert>
-        )}
         {activeView === 'REQUESTS' && profile?.id && profile.isActive
           && ['ADMIN', 'SCHEDULING'].includes(profile.role) && (
           <EmailInboxPanel key={`${profile.id}-${profile.role}-${importPanelRevision}`}
-            requests={requests} automation={emailAutomation} automationError={emailAutomationError}
+            requests={requests} automation={emailAutomation}
             onRefreshAutomation={refreshEmailAutomation} onOpenRequest={openEmailRequest}
             onRecover={openImportRecovery} onChanged={reloadRequests} />
         )}

@@ -75,6 +75,29 @@ export function lateTaskText(task) {
   return `${task.label}: ${last}; it runs ${task.every}. ${cause}`
 }
 
+// The status chip in the header (decided 30 Nov 2026, replacing the notices above the
+// tabs). ADMIN sees the automatic processes, the Outlook connection and the automatic
+// emails that failed; SCHEDULING only those emails, the part a coordinator acts on by
+// calling the customer. SCHEDULING sees no chip while nothing failed.
+export function systemStatus({ role, runs, outlookIssue = false, failedEmails = [] }, now = new Date()) {
+  const admin = role === 'ADMIN'
+  const late = admin ? lateAutomationTasks(runs, now) : []
+  const outlook = admin && Boolean(outlookIssue)
+  const emails = failedEmails ?? []
+  const issues = late.length + (outlook ? 1 : 0) + emails.length
+  const emailLabel = `${emails.length} automatic ${emails.length === 1 ? 'email' : 'emails'} failed`
+  return {
+    admin,
+    late,
+    outlook,
+    emails,
+    issues,
+    severity: late.length || outlook ? 'error' : emails.length ? 'warning' : 'success',
+    label: !admin ? emailLabel : issues ? `${issues} ${issues === 1 ? 'issue' : 'issues'}` : 'All systems OK',
+    visible: admin || emails.length > 0,
+  }
+}
+
 const emailLabels = {
   CUSTOMER_CONFIRMATION: 'Confirmation to the customer',
   APPOINTMENT_PROPOSAL: 'Proposal to the customer',

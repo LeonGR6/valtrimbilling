@@ -459,10 +459,12 @@ verify_jwt = true
 [functions.quickbooks-payments-sync]
 verify_jwt = false
 
-# A signed-in administrator requests one-way synchronization. The function
-# validates that user before service-role access to Vault and event mappings.
+# A signed-in administrator requests one-way synchronization and is checked
+# inside the function before service-role access to Vault and event mappings;
+# the database, after a calendar change, sends GOOGLE_CALENDAR_SYNC_CRON_SECRET
+# instead. No request is trusted solely because it reached this public endpoint.
 [functions.google-calendar-sync]
-verify_jwt = true
+verify_jwt = false
 
 # Browser requests are authorized inside the function, while scheduled runs use
 # a separate high-entropy FOLLOW_UP_CRON_SECRET. No request is trusted solely

@@ -1,15 +1,8 @@
 import { requireSupabase } from '../../../services/api.js'
 
-const COLUMNS = [
-  'id',
-  'name',
-  'email',
-  'phone',
-  'is_active',
-  'workday_starts_at',
-  'workday_ends_at',
-  'is_operational',
-].join(', ')
+// Every technician works the general Customer Service workday: the workday per
+// technician was retired (decision D7, migration 20261130150000).
+const COLUMNS = ['id', 'name', 'email', 'phone', 'is_active'].join(', ')
 
 function toTechnician(row) {
   return {
@@ -18,9 +11,6 @@ function toTechnician(row) {
     email: row.email ?? '',
     phone: row.phone ?? '',
     isActive: row.is_active,
-    workdayStartsAt: row.workday_starts_at?.slice(0, 5) ?? '',
-    workdayEndsAt: row.workday_ends_at?.slice(0, 5) ?? '',
-    isOperational: Boolean(row.is_operational),
   }
 }
 
@@ -33,7 +23,7 @@ function checkError(error) {
     throw new Error('You do not have permission to manage technicians.', { cause: error })
   }
   if (error.code === '22023' || error.code === '23514') {
-    throw new Error('Review the technician’s work hours.', { cause: error })
+    throw new Error('Review the technician’s details.', { cause: error })
   }
   throw new Error(error.message || 'The technicians request failed.', { cause: error })
 }
@@ -55,8 +45,6 @@ export async function createTechnician(technician) {
     p_name: technician.name,
     p_email: technician.email || null,
     p_phone: technician.phone || null,
-    p_workday_starts_at: technician.workdayStartsAt,
-    p_workday_ends_at: technician.workdayEndsAt,
   })
   checkError(error)
 
@@ -77,8 +65,6 @@ export async function updateTechnician(id, technician) {
     p_email: technician.email || null,
     p_phone: technician.phone || null,
     p_is_active: technician.isActive,
-    p_workday_starts_at: technician.workdayStartsAt,
-    p_workday_ends_at: technician.workdayEndsAt,
   })
   checkError(error)
 

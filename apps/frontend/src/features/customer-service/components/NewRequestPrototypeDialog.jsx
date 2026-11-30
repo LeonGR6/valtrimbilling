@@ -1398,7 +1398,7 @@ export default function NewRequestPrototypeDialog({
           )}
           {isReadOnlyMode && failedEmails.length > 0 && (
             <Alert severity="warning" variant="outlined">
-              <Typography variant="body2" fontWeight={700}>
+              <Typography variant="body2" sx={{ fontWeight: 700 }}>
                 {failedEmails.length === 1 ? 'An automatic email' : `${failedEmails.length} automatic emails`}
                 {` of this request failed in the last ${failedEmailDays} days. Tell the person by phone if they still need it.`}
               </Typography>

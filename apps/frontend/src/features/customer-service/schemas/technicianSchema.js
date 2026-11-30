@@ -4,6 +4,8 @@ import { coordinatesSchema } from './persistedCustomerServiceSchema.js'
 
 const timeSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Enter a valid time.')
 
+// Every technician works the general Customer Service workday: the workday per
+// technician was retired (decision D7, 30 Nov 2026).
 export const technicianSchema = z.object({
   name: z.string().trim().min(1, 'Enter the technician’s name.').max(100),
   email: z.string().trim().max(160)
@@ -12,21 +14,12 @@ export const technicianSchema = z.object({
     .transform((value) => value.toLowerCase()),
   phone: z.string().trim().max(30).default(''),
   phoneCountry: z.enum(['US', 'MX']).default('US'),
-  workdayStartsAt: timeSchema,
-  workdayEndsAt: timeSchema,
 }).superRefine((value, context) => {
   if (value.phone && !normalizePhoneNumber(value.phone, value.phoneCountry)) {
     context.addIssue({
       code: z.ZodIssueCode.custom,
       path: ['phone'],
       message: 'Enter a 10-digit U.S. or Mexico phone number.',
-    })
-  }
-  if (value.workdayEndsAt <= value.workdayStartsAt) {
-    context.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: ['workdayEndsAt'],
-      message: 'End time must be after start time.',
     })
   }
 }).transform(({ phoneCountry, ...value }) => ({

@@ -12,9 +12,12 @@ import {
   getServiceEventTone,
   getServiceWorkTypeFilterOptions,
   resolveServiceCustomerWindow,
+  serviceCalendarInitialView,
   serviceCalendarViewOptions,
   serviceCustomerWindowOptions,
+  servicePeriodSummaryText,
   serviceWorkTypeOptions,
+  summarizeServicePeriod,
 } from '../src/features/customer-service/data/serviceCalendarEvents.js'
 import { normalizeServiceWorkTypes } from '../src/features/customer-service/data/workTypes.js'
 import { prototypeWorkTypeOptions } from '../src/features/customer-service/utils/newRequestPrototype.js'
@@ -247,6 +250,51 @@ test('service calendar exposes month, week, day, list and year views', () => {
   assert.deepEqual(
     serviceCalendarViewOptions.map(({ value }) => value),
     ['dayGridMonth', 'timeGridWeek', 'timeGridDay', 'listWeek', 'multiMonthYear'],
+  )
+})
+
+test('the calendar opens in Week and sums up the period shown (package 2, 30 Nov 2026)', () => {
+  assert.equal(serviceCalendarInitialView, 'timeGridWeek')
+  const event = (requestId, date, status, calendarType = 'CUSTOMER_SERVICE') => ({
+    start: `${date}T08:00:00`, extendedProps: { calendarType, requestId, status },
+  })
+  const events = [
+    event(1, '2026-11-30', 'CONFIRMED'),
+    event(2, '2026-12-01', 'WORKING'),
+    event(3, '2026-12-02', 'COMPLETED'),
+    event(4, '2026-12-03', 'CONFIRMED'),
+    // One proposal holding two days is one request awaiting the customer.
+    event(5, '2026-12-02', 'AWAITING_CUSTOMER'),
+    event(5, '2026-12-04', 'AWAITING_CUSTOMER'),
+    // Outside the week, and production events, are not counted.
+    event(6, '2026-12-07', 'CONFIRMED'),
+    event(7, '2026-12-01', 'SCHEDULED', 'PRODUCTION'),
+  ]
+  const week = { start: '2026-11-30', end: '2026-12-07' }
+  const summary = summarizeServicePeriod(events, week)
+  assert.deepEqual(summary, { visits: 4, working: 1, completed: 1, awaiting: 1 })
+  assert.equal(
+    servicePeriodSummaryText(summary, { ...week, viewType: 'timeGridWeek', title: 'Nov 30 – Dec 4, 2026', today: '2026-11-30' }),
+    'This week: 4 visits · 1 in progress · 1 completed · 1 awaiting customer',
+  )
+  // Another period shows its own title; a day shows "Today" while it is today.
+  const empty = summarizeServicePeriod(events, { start: '2026-12-14', end: '2026-12-21' })
+  assert.equal(
+    servicePeriodSummaryText(empty, {
+      start: '2026-12-14', end: '2026-12-21', viewType: 'timeGridWeek', title: 'Dec 14 – 18, 2026', today: '2026-11-30',
+    }),
+    'Dec 14 – 18, 2026: 0 visits',
+  )
+  const day = { start: '2026-11-30', end: '2026-12-01' }
+  assert.equal(
+    servicePeriodSummaryText(summarizeServicePeriod(events, day), {
+      ...day, viewType: 'timeGridDay', title: 'November 30, 2026', today: '2026-11-30',
+    }),
+    'Today: 1 visit',
+  )
+  assert.match(
+    servicePeriodSummaryText(summary, { ...week, viewType: 'dayGridMonth', title: 'November 2026', today: '2026-11-30' }),
+    /^This month: /,
   )
 })
 

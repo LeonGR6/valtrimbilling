@@ -37,12 +37,15 @@ import {
   getServiceEventTone,
   getServiceWorkTypeFilterOptions,
   serviceAppointmentStatusOptions,
+  serviceCalendarInitialView,
   serviceCalendarViewOptions,
+  servicePeriodSummaryText,
+  summarizeServicePeriod,
 } from '../data/serviceCalendarEvents.js'
 import CustomerServiceCalendarDetail from './CustomerServiceCalendarDetail.jsx'
 import VisitChangeActions from './VisitChangeActions.jsx'
 import CustomerServiceEventCard from './CustomerServiceEventCard.jsx'
-import { customerServiceTimeZone, getCustomerServiceClock } from '../utils/dates.js'
+import { customerServiceTimeZone, getCustomerServiceClock, toIsoDate } from '../utils/dates.js'
 import { scheduledDelayMargins } from '../utils/proposalDraft.js'
 import { useCustomerServicePrototype } from '../context/customerServicePrototypeContext.js'
 import '../../calendar/components/CalendarScheduler.css'
@@ -110,7 +113,9 @@ export default function CustomerServiceCalendar({ requests, settings, onViewRequ
   const resolvedColorMode = mode === 'system' ? systemMode : mode
   const colorMode = resolvedColorMode === 'dark' ? 'dark' : 'light'
   const [viewTitle, setViewTitle] = useState(initialCalendarTitle)
-  const [viewType, setViewType] = useState('dayGridMonth')
+  const [viewType, setViewType] = useState(serviceCalendarInitialView)
+  // The period shown ([start, end) as YYYY-MM-DD), for the summary line.
+  const [period, setPeriod] = useState(null)
   const [technicianFilter, setTechnicianFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState('all')
   const [workTypeFilter, setWorkTypeFilter] = useState('all')
@@ -157,6 +162,13 @@ export default function CustomerServiceCalendar({ requests, settings, onViewRequ
   ], [filteredServiceEvents, holidayEvents, productionOverlayEvents, showProduction])
 
   const selectedEvent = visibleEvents.find((event) => event.id === selectedId) ?? null
+
+  // What the period shown holds, with the current filters (package 2, 30 Nov 2026).
+  const periodSummary = useMemo(() => (period
+    ? servicePeriodSummaryText(summarizeServicePeriod(filteredServiceEvents, period), {
+      ...period, viewType, title: viewTitle, today: getCustomerServiceClock().date,
+    })
+    : ''), [filteredServiceEvents, period, viewTitle, viewType])
 
   const navigateCalendar = (direction) => {
     const api = calendarRef.current?.getApi()
@@ -287,6 +299,12 @@ export default function CustomerServiceCalendar({ requests, settings, onViewRequ
             </ButtonGroup>
           </Box>
 
+          {periodSummary && (
+            <Box className="calendar-all-day-note service-calendar-summary" role="status">
+              <Typography variant="body2" sx={{ fontWeight: 700, color: 'text.primary' }}>{periodSummary}</Typography>
+            </Box>
+          )}
+
           <Box className="calendar-all-day-note service-calendar-note">
             <EventAvailableRoundedIcon fontSize="small" />
             <span>
@@ -315,7 +333,7 @@ export default function CustomerServiceCalendar({ requests, settings, onViewRequ
             <FullCalendar
               ref={calendarRef}
               plugins={[dayGridPlugin, interactionPlugin, listPlugin, multiMonthPlugin, timeGridPlugin]}
-              initialView="dayGridMonth"
+              initialView={serviceCalendarInitialView}
               initialDate={getCustomerServiceClock().date}
               now={() => {
                 const clock = getCustomerServiceClock()
@@ -373,6 +391,7 @@ export default function CustomerServiceCalendar({ requests, settings, onViewRequ
               datesSet={({ view }) => {
                 setViewTitle(view.title)
                 setViewType(view.type)
+                setPeriod({ start: toIsoDate(view.currentStart), end: toIsoDate(view.currentEnd) })
               }}
             />
           </Box>

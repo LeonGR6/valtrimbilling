@@ -3,7 +3,11 @@
 // of the proposal that booked it or of the coordinator who registered it. A visit booked
 // after that time gets none: its confirmation just gave the details. The Edge Function
 // customer-service-visit-reminders claims and sends them.
-import type { ConfirmationRequest, CustomerEmailDelivery } from "./customerServiceConfirmationEmail.ts";
+import {
+  type ConfirmationRequest,
+  type CustomerEmailDelivery,
+  emailsOffMessage,
+} from "./customerServiceConfirmationEmail.ts";
 import { mailingAddress, visitReminderEmail } from "./customerServiceEmailTemplates.mjs";
 import { serviceWorkTypeLabel } from "./customerServicePlanning.mjs";
 import {
@@ -67,7 +71,9 @@ export function prepareVisitReminder({ request, date, windowStart, delivery }: {
 }): PreparedVisitReminder {
   const customerEmail = request.homeowner_email?.trim() ?? "";
   if (!customerEmail) return { send: false, message: "The request has no customer email." };
-  if (delivery.mode === "OFF") return { send: false, message: "Customer emails are turned off on the server." };
+  if (delivery.mode === "OFF") {
+    return { send: false, message: emailsOffMessage(delivery, "Customer emails are turned off on the server.") };
+  }
   const property = request.service_properties;
   const email = visitReminderEmail({
     folio: request.folio,

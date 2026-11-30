@@ -32,17 +32,49 @@ export function parseConfirmationInput(value: unknown): ConfirmationInput | null
 // email goes to CUSTOMER_SERVICE_TEST_RECIPIENT instead; real customers are written
 // to only with CUSTOMER_SERVICE_CUSTOMER_EMAILS=LIVE and no test recipient, which
 // needs the user's OK. Without either, nothing is sent.
+// Locks before going live (plan v2, points 0.2 and 0.3, 27 Nov 2026): live emails also
+// need an https public address customers can open, and test_mode off in the database,
+// so the two switches cannot disagree. Otherwise nothing is sent and reason says why.
 export type CustomerEmailDelivery =
   | { mode: "TEST"; recipient: string }
   | { mode: "LIVE" }
-  | { mode: "OFF" };
+  | { mode: "OFF"; reason?: string };
 
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]", "::1", "0.0.0.0"]);
+
+// What is wrong with the public app address for live emails, or null.
+export function livePublicUrlProblem(publicAppUrl: string | undefined): string | null {
+  const blocked = "Customer emails are blocked: CUSTOMER_SERVICE_PUBLIC_APP_URL must be the production https address";
+  let url: URL;
+  try {
+    url = new URL(publicAppUrl?.trim() ?? "");
+  } catch {
+    return `${blocked}, and it is not set.`;
+  }
+  if (url.protocol !== "https:") return `${blocked}, not ${url.protocol.replace(":", "")}.`;
+  if (LOCAL_HOSTS.has(url.hostname) || url.hostname.endsWith(".localhost") || url.hostname.endsWith(".local")) {
+    return `${blocked}, not ${url.hostname}.`;
+  }
+  return null;
+}
+
+export const LIVE_WITH_TEST_MODE =
+  "Customer emails are blocked: test mode is still on in the database. Turn off service_scheduling_settings.test_mode before going live.";
+
+// testMode: service_scheduling_settings.test_mode; only read when emails are set to LIVE.
 export function customerEmailDelivery(
-  env: { testRecipient?: string; customerEmails?: string },
+  env: { testRecipient?: string; customerEmails?: string; publicAppUrl?: string; testMode?: boolean },
 ): CustomerEmailDelivery {
   const testRecipient = env.testRecipient?.trim();
   if (testRecipient) return { mode: "TEST", recipient: testRecipient };
-  return env.customerEmails?.trim() === "LIVE" ? { mode: "LIVE" } : { mode: "OFF" };
+  if (env.customerEmails?.trim() !== "LIVE") return { mode: "OFF" };
+  const problem = livePublicUrlProblem(env.publicAppUrl) ?? (env.testMode === false ? null : LIVE_WITH_TEST_MODE);
+  return problem ? { mode: "OFF", reason: problem } : { mode: "LIVE" };
+}
+
+// What the coordinator reads when nothing was sent because emails are off or blocked.
+export function emailsOffMessage(delivery: CustomerEmailDelivery, fallback: string) {
+  return delivery.mode === "OFF" && delivery.reason ? delivery.reason : fallback;
 }
 
 export type ConfirmationRequest = {
@@ -124,7 +156,10 @@ export function prepareVisitChange({ input, request, change, delivery, now = new
     return { send: false, message: "This request has no customer email, so the customer was not emailed." };
   }
   if (delivery.mode === "OFF") {
-    return { send: false, message: "Customer emails are turned off on the server, so the customer was not emailed." };
+    return {
+      send: false,
+      message: emailsOffMessage(delivery, "Customer emails are turned off on the server, so the customer was not emailed."),
+    };
   }
   const { address, work } = visitDetails(request);
   const common = {
@@ -153,7 +188,10 @@ export function prepareConfirmation({ input, request, date, windowStart, deliver
     return { send: false, message: "This request has no customer email, so no confirmation was sent." };
   }
   if (delivery.mode === "OFF") {
-    return { send: false, message: "Customer emails are turned off on the server, so no confirmation was sent." };
+    return {
+      send: false,
+      message: emailsOffMessage(delivery, "Customer emails are turned off on the server, so no confirmation was sent."),
+    };
   }
   const { address, work } = visitDetails(request);
   const email = confirmationEmail({

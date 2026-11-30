@@ -5,6 +5,7 @@ import { createCustomerServiceRequestStore } from './customerServiceRequestStore
 import { CustomerServicePrototypeContext } from './customerServicePrototypeContext.js'
 import { requireSupabase } from '../../../services/api.js'
 import { createCustomerServiceEmailAutomationMonitor } from '../services/customerServiceEmailAutomation.js'
+import { loadAutomationHealth } from '../services/customerServiceAutomationHealth.js'
 import { listTechnicians } from '../services/techniciansRepository.js'
 import { setCustomerServiceHolidays } from '../utils/customerServiceScheduling.js'
 import {
@@ -35,6 +36,8 @@ export default function CustomerServicePrototypeProvider({ children }) {
   const [scheduleError, setScheduleError] = useState(null)
   const [emailAutomation, setEmailAutomation] = useState(null)
   const [emailAutomationError, setEmailAutomationError] = useState(null)
+  // Monitoring, part M3: the scheduled tasks' last runs and the automatic emails that failed.
+  const [automationHealth, setAutomationHealth] = useState(null)
   const automationMonitor = useRef(null)
   const canSchedule = Boolean(profile?.id && profile.isActive && ['ADMIN', 'SCHEDULING'].includes(profile.role))
 
@@ -61,7 +64,13 @@ export default function CustomerServicePrototypeProvider({ children }) {
     const monitor = createCustomerServiceEmailAutomationMonitor({
       readStatus: async () => {
         const client = await requireSupabase()
-        const { data, error } = await client.rpc('read_customer_service_email_automation_status')
+        // The same check every minute also reads the scheduled tasks (M3). If they cannot be
+        // read, the last notice stays and the Outlook status is not affected.
+        const [{ data, error }, health] = await Promise.all([
+          client.rpc('read_customer_service_email_automation_status'),
+          loadAutomationHealth(client).catch(() => null),
+        ])
+        if (health) setAutomationHealth(health)
         if (error) throw error
         return data
       },
@@ -77,6 +86,8 @@ export default function CustomerServicePrototypeProvider({ children }) {
     document.addEventListener('visibilitychange', refresh)
     return () => {
       monitor.stop()
+      // Another user (or role) must not keep this user's notice.
+      setAutomationHealth(null)
       if (automationMonitor.current === monitor) automationMonitor.current = null
       store.cancelLoads()
       window.removeEventListener('focus', refresh)
@@ -96,7 +107,7 @@ export default function CustomerServicePrototypeProvider({ children }) {
         state.requests, schedule.appointments, schedule.roster, schedule.proposalHolds, schedule.proposals,
         schedule.proposalFollowUps,
       ),
-      emailAutomation, emailAutomationError,
+      emailAutomation, emailAutomationError, automationHealth,
       refreshEmailAutomation: () => automationMonitor.current?.refresh(),
       setRequests: store.setRequests,
       // Callers use the returned request list; the schedule refreshes alongside.
@@ -159,7 +170,8 @@ export default function CustomerServicePrototypeProvider({ children }) {
       cancelProposal: async (payload) => afterScheduleChange(await cancelCustomerServiceProposal(payload)),
       markBuilderContacted: async (proposalId) => afterScheduleChange(await markProposalBuilderContacted(proposalId)),
     }
-  }, [state, store, proposalDrafts, emailAutomation, emailAutomationError, schedule, scheduleError, reloadSchedule])
+  }, [state, store, proposalDrafts, emailAutomation, emailAutomationError, automationHealth, schedule, scheduleError,
+    reloadSchedule])
   return (
     <CustomerServicePrototypeContext.Provider value={value}>
       {children}

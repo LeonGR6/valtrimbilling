@@ -20,6 +20,7 @@ import {
   type ConfirmationInput,
   type ConfirmationRequest,
   type CustomerEmailDelivery,
+  emailsOffMessage,
   parseConfirmationInput,
 } from "./customerServiceConfirmationEmail.ts";
 import { invitationEmail, mailingAddress } from "./customerServiceEmailTemplates.mjs";
@@ -238,8 +239,10 @@ export function prepareInvitation({ input, request, options, delivery, links = n
   if (delivery.mode === "OFF") {
     return {
       send: false,
-      message: "Customer emails are turned off on the server, so a proposal cannot be sent. Use Customer accepted " +
-        "by phone instead.",
+      message: emailsOffMessage(
+        delivery,
+        "Customer emails are turned off on the server, so a proposal cannot be sent. Use Customer accepted by phone instead.",
+      ),
     };
   }
   const property = request.service_properties;

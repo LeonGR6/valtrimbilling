@@ -3,6 +3,9 @@ import { AppointmentInputError } from "./customerServiceAppointments.ts";
 import {
   confirmationFailureMessage,
   customerEmailDelivery,
+  emailsOffMessage,
+  LIVE_WITH_TEST_MODE,
+  livePublicUrlProblem,
   parseConfirmationInput,
   prepareConfirmation,
   prepareVisitChange,
@@ -71,7 +74,9 @@ Deno.test("the greeting and message must be filled in, short and without special
 Deno.test("while testing every customer email goes to the test inbox; real customers only when LIVE", () => {
   assertEquals(customerEmailDelivery({ testRecipient: " tester@example.com ", customerEmails: "LIVE" }),
     { mode: "TEST", recipient: "tester@example.com" });
-  assertEquals(customerEmailDelivery({ customerEmails: "LIVE" }), { mode: "LIVE" });
+  assertEquals(customerEmailDelivery({
+    customerEmails: "LIVE", publicAppUrl: "https://valtrimbilling.vercel.app", testMode: false,
+  }), { mode: "LIVE" });
   assertEquals(customerEmailDelivery({}), { mode: "OFF" });
 
   const base = { input: typed, request, date: "2026-11-24", windowStart: "08:00" };
@@ -264,4 +269,34 @@ Deno.test("moved and cancelled visits go to the test inbox with a calendar file 
   assertEquals(prepareVisitChange({
     input: typed, request, delivery: { mode: "OFF" }, change: { kind: "CANCELLED", date: "2026-12-03", windowStart: "10:00" },
   }).send, false);
+});
+
+// Locks before going live (plan v2, points 0.2 and 0.3, 27 Nov 2026).
+Deno.test("live emails need an https public address and test_mode off; otherwise nothing is sent and it says why", () => {
+  const live = { customerEmails: "LIVE", publicAppUrl: "https://valtrimbilling.vercel.app/", testMode: false };
+  assertEquals(customerEmailDelivery(live), { mode: "LIVE" });
+  for (const [publicAppUrl, ending] of [
+    ["http://localhost:5173", "not http."],
+    ["https://localhost:5173", "not localhost."],
+    ["https://127.0.0.1", "not 127.0.0.1."],
+    ["https://valtrim.local", "not valtrim.local."],
+    ["http://valtrimbilling.vercel.app", "not http."],
+    [undefined, "and it is not set."],
+  ] as const) {
+    const delivery = customerEmailDelivery({ ...live, publicAppUrl });
+    assertEquals(delivery.mode, "OFF", String(publicAppUrl));
+    assert(livePublicUrlProblem(publicAppUrl)?.endsWith(ending), `${publicAppUrl}: ${livePublicUrlProblem(publicAppUrl)}`);
+  }
+  // The two switches cannot disagree: live emails wait until test_mode is off (or known).
+  assertEquals(customerEmailDelivery({ ...live, testMode: true }), { mode: "OFF", reason: LIVE_WITH_TEST_MODE });
+  assertEquals(customerEmailDelivery({ ...live, testMode: undefined }), { mode: "OFF", reason: LIVE_WITH_TEST_MODE });
+  // The test inbox does not need either lock.
+  assertEquals(customerEmailDelivery({ testRecipient: "tester@example.com", publicAppUrl: "http://localhost:5173", testMode: true }),
+    { mode: "TEST", recipient: "tester@example.com" });
+
+  const blocked = customerEmailDelivery({ ...live, publicAppUrl: "http://localhost:5173" });
+  const message = prepareConfirmation({ input: typed, request, date: "2026-11-24", windowStart: "08:00", delivery: blocked });
+  assertEquals(message.send, false);
+  assert(!message.send && message.message.startsWith("Customer emails are blocked: CUSTOMER_SERVICE_PUBLIC_APP_URL"));
+  assertEquals(emailsOffMessage({ mode: "OFF" }, "fallback"), "fallback");
 });

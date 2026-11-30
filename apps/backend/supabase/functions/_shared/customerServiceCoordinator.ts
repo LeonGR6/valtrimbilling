@@ -12,6 +12,7 @@ import {
   type VisitChange,
 } from "./customerServiceConfirmationEmail.ts";
 import { prepareCoordinatorNotice } from "./customerServiceCoordinatorNotices.ts";
+import { PUBLIC_APP_URL_ENV } from "./customerServiceProposalLink.ts";
 import { createCustomerServiceMicrosoftGraph } from "./customerServiceMicrosoftGraph.ts";
 import {
   type AppointmentRow,
@@ -161,11 +162,19 @@ export async function applyCustomerEmail<T extends { homeowner_email?: string | 
   return { request: saved, expectedRequestUpdatedAt: saved.updated_at };
 }
 
-export function customerEmailDeliveryFromEnv() {
-  return customerEmailDelivery({
+// Who receives customer emails now: the secrets and, when they say LIVE, the public address
+// and the database test_mode too (the locks before going live, 27 Nov 2026). A test_mode
+// that cannot be read counts as still on.
+export async function customerEmailDeliveryFromEnv(admin: AdminClient) {
+  const env = {
     testRecipient: Deno.env.get("CUSTOMER_SERVICE_TEST_RECIPIENT"),
     customerEmails: Deno.env.get("CUSTOMER_SERVICE_CUSTOMER_EMAILS"),
-  });
+    publicAppUrl: Deno.env.get(PUBLIC_APP_URL_ENV),
+  };
+  if (env.testRecipient?.trim() || env.customerEmails?.trim() !== "LIVE") return customerEmailDelivery(env);
+  const settings = await admin.from("service_scheduling_settings").select("test_mode").eq("id", 1).maybeSingle();
+  if (settings.error) console.error("Customer Service test_mode could not be read.", settings.error.message);
+  return customerEmailDelivery({ ...env, testMode: settings.error ? undefined : settings.data?.test_mode });
 }
 
 export type CustomerEmail = {
@@ -241,7 +250,7 @@ export async function notifyCoordinator({ admin, mailbox, requestId, email, meta
   email: { subject: string; text: string; html: string };
   metadata?: Record<string, unknown>;
 }) {
-  const prepared = prepareCoordinatorNotice({ mailbox, email, delivery: customerEmailDeliveryFromEnv() });
+  const prepared = prepareCoordinatorNotice({ mailbox, email, delivery: await customerEmailDeliveryFromEnv(admin) });
   if (!prepared) return { sent: false as const, certain: true, message: "Emails are turned off." };
   return await deliverCustomerEmail({
     admin,
@@ -269,7 +278,7 @@ export async function sendConfirmation({ admin, actor, input, request, appointme
     request,
     date,
     windowStart,
-    delivery: customerEmailDeliveryFromEnv(),
+    delivery: await customerEmailDeliveryFromEnv(admin),
   });
   if (!prepared.send) return { status: "NOT_SENT", message: prepared.message };
 
@@ -298,7 +307,7 @@ export async function sendVisitChange({ admin, actor, input, request, appointmen
   appointmentId: number;
   change: VisitChange;
 }) {
-  const prepared = prepareVisitChange({ input, request, change, delivery: customerEmailDeliveryFromEnv() });
+  const prepared = prepareVisitChange({ input, request, change, delivery: await customerEmailDeliveryFromEnv(admin) });
   if (!prepared.send) return { status: "NOT_SENT", message: prepared.message };
 
   const { send: _send, ...email } = prepared;

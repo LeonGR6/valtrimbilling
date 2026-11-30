@@ -1,0 +1,93 @@
+// Monitoring of the scheduled Customer Service tasks, part M3 (30 Nov 2026; plan in
+// docs/customer-service-monitoring-plan.md). The Edge Functions record their last good run
+// and their last error in service_automation_runs (part M2). This decides which tasks are
+// late and describes the automatic emails that failed, for the notice above the four tabs
+// (P2) and the request view (P3).
+import { formatCaliforniaDateTime } from './proposalAnswers.js'
+
+// P1 (27 Nov 2026): a bit more than two missed runs, so one stray error does not warn.
+export const automationTasks = {
+  APPOINTMENT_TRANSITIONS: { label: 'Working / Completed updates', every: 'every minute', marginMinutes: 10 },
+  EMAIL_PHOTOS: { label: 'Email photos', every: 'every minute', marginMinutes: 30 },
+  PROPOSAL_REMINDERS: { label: 'Proposal reminders', every: 'every 15 minutes', marginMinutes: 45 },
+  VISIT_REMINDERS: { label: 'Visit reminders', every: 'every 15 minutes', marginMinutes: 45 },
+  TRAVEL_CHECK: { label: 'Traffic check', every: 'once a day', marginMinutes: 26 * 60 },
+}
+
+// P3: the automatic emails that failed in the last 7 days.
+export const failedEmailDays = 7
+
+const timeOf = (value) => {
+  const time = Date.parse(value ?? '')
+  return Number.isFinite(time) ? time : null
+}
+
+// The tasks without a good run within their margin. A task that never recorded one counts
+// from when its monitoring started (the row's created_at). Its last error shows only when
+// it came after the last good run; an older one was already followed by a good run.
+export function lateAutomationTasks(runs, now = new Date()) {
+  return (runs ?? []).flatMap((run) => {
+    const task = automationTasks[run.job]
+    if (!task) return []
+    const success = timeOf(run.last_success_at)
+    const since = success ?? timeOf(run.created_at)
+    if (since === null || now.getTime() - since <= task.marginMinutes * 60_000) return []
+    const failure = timeOf(run.last_failure_at)
+    const error = failure !== null && (success === null || failure > success) && run.last_error
+      ? { at: run.last_failure_at, message: run.last_error }
+      : null
+    return [{ job: run.job, ...task, lastSuccessAt: success === null ? null : run.last_success_at, error }]
+  })
+}
+
+// One line of the notice, e.g. "Visit reminders: last good run Mon, Nov 30, 3:00 PM; it runs
+// every 15 minutes. Last error (Mon, Nov 30, 3:15 PM): Microsoft 365 answered AUTH_FAILED."
+export function lateTaskText(task) {
+  const last = task.lastSuccessAt
+    ? `last good run ${formatCaliforniaDateTime(task.lastSuccessAt)}`
+    : 'no good run recorded yet'
+  const cause = task.error
+    ? `Last error (${formatCaliforniaDateTime(task.error.at)}): ${task.error.message}`
+    : 'No error was recorded, so the task may not be starting.'
+  return `${task.label}: ${last}; it runs ${task.every}. ${cause}`
+}
+
+const emailLabels = {
+  CUSTOMER_CONFIRMATION: 'Confirmation to the customer',
+  APPOINTMENT_PROPOSAL: 'Proposal to the customer',
+  VISIT_MOVED: 'Visit moved email',
+  VISIT_CANCELLED: 'Visit cancelled email',
+}
+const noticeLabels = {
+  BUILDER_CALL: 'Call-the-Builder notice to the coordinator',
+  DAYS_PASSED: 'Days passed notice to the coordinator',
+}
+
+// What the email was, from its communication type and the kind in its metadata.
+export function failedEmailLabel(type, kind) {
+  if (type === 'REMINDER') return kind === 'VISIT' ? 'Visit reminder' : 'Proposal reminder'
+  if (type === 'COORDINATOR_NOTICE') return noticeLabels[kind] ?? 'Notice to the coordinator'
+  return emailLabels[type] ?? 'Email'
+}
+
+// Rows of service_communications that failed and were sent by the server (no created_by).
+export function toFailedEmails(rows) {
+  return (rows ?? []).map((row) => ({
+    id: row.id,
+    requestId: row.request_id,
+    label: failedEmailLabel(row.communication_type, row.kind),
+    at: row.occurred_at,
+    message: row.error_message ?? '',
+  }))
+}
+
+// The emails of one request, newest first as they were read.
+export function failedEmailsOfRequest(failedEmails, requestId) {
+  return (failedEmails ?? []).filter((email) => String(email.requestId) === String(requestId))
+}
+
+// e.g. "CS-3404: Visit reminder failed Mon, Nov 30, 3:00 PM. Microsoft 365 rejected the email."
+export function failedEmailText(email, folio = '') {
+  const what = `${folio ? `${folio}: ` : ''}${email.label} failed ${formatCaliforniaDateTime(email.at)}.`
+  return email.message ? `${what} ${email.message}` : what
+}

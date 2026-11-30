@@ -6,11 +6,13 @@
 // - The email to that coordinator when every offered day started without an answer.
 // Each one is claimed through a guarded RPC first, so no proposal gets it twice. One
 // attempt each: a failure is recorded in service_communications and shown on screen.
+// Each run is recorded in service_automation_runs (monitoring, M2).
 //
 // No caller credential is required, like the travel check: the time comes from the
 // server clock and each email can be sent once, so any caller can at most send emails
 // that are already due.
 import { json } from "../_shared/cors.ts";
+import { runAutomation } from "../_shared/customerServiceAutomationRuns.ts";
 import {
   type AdminClient,
   customerEmailDeliveryFromEnv,
@@ -29,7 +31,7 @@ import {
 import { proposalLinksFromEnv } from "../_shared/customerServiceProposalLink.ts";
 import { serviceClient } from "../_shared/supabase.ts";
 
-type Delivery = ReturnType<typeof customerEmailDeliveryFromEnv>;
+type Delivery = Awaited<ReturnType<typeof customerEmailDeliveryFromEnv>>;
 const OPTIONS = "service_proposal_options!service_proposal_options_proposal_id_fkey";
 
 async function sendReminders(admin: AdminClient, delivery: Delivery, now: Date) {
@@ -151,18 +153,21 @@ async function sendNotices(admin: AdminClient, now: Date) {
 
 Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "Use POST." }, 405);
-  try {
-    const delivery = customerEmailDeliveryFromEnv();
-    // Nothing is claimed while emails are off, so everything waits.
-    if (delivery.mode === "OFF") return json({ status: "EMAILS_OFF" });
+  const admin = serviceClient();
+  const run = await runAutomation({
+    admin,
+    job: "PROPOSAL_REMINDERS",
+    failure: "The follow-ups could not be sent.",
+    work: async () => {
+      const delivery = await customerEmailDeliveryFromEnv(admin);
+      // Nothing is claimed while emails are off or blocked, so everything waits.
+      if (delivery.mode === "OFF") return { status: "EMAILS_OFF", reason: delivery.reason ?? null };
 
-    const admin = serviceClient();
-    const now = new Date();
-    const reminders = await sendReminders(admin, delivery, now);
-    const notices = await sendNotices(admin, now);
-    return json({ status: "DONE", reminders, notices });
-  } catch (error) {
-    console.error("Customer Service proposal follow-ups failed.", error);
-    return json({ error: "The follow-ups could not be sent." }, 500);
-  }
+      const now = new Date();
+      const reminders = await sendReminders(admin, delivery, now);
+      const notices = await sendNotices(admin, now);
+      return { status: "DONE", reminders, notices };
+    },
+  });
+  return json(run.body, run.status);
 });

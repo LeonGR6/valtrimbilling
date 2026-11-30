@@ -53,6 +53,7 @@ import {
   createPrototypeProposalDraft, proposalSentNotice, prototypePlanningHours, registrationNotice,
 } from '../utils/proposalDraft.js'
 import CustomerServiceCalendar from './CustomerServiceCalendar.jsx'
+import AutomationHealthAlert from './AutomationHealthAlert.jsx'
 import EmailInboxPanel from './EmailInboxPanel.jsx'
 import NewRequestPrototypeDialog from './NewRequestPrototypeDialog.jsx'
 import ProposalWorkspace from './ProposalWorkspace.jsx'
@@ -408,6 +409,12 @@ export default function CustomerServiceCatalog() {
       </Box>
 
       <Box sx={{ p: { xs: 2.5, md: 4 } }}>
+        {/* Monitoring of the scheduled tasks (M3): on all four tabs, first. A failed email
+            opens its request from any tab, like the Outlook inbox does. */}
+        <AutomationHealthAlert requests={requests} onOpenRequest={(request) => {
+          setEmailRequestId(request.id)
+          setViewRequest(null)
+        }} />
         <TravelCheckAlert requests={requests} />
         {/* Without the schedule every technician looks free, so planning must not look normal. */}
         {scheduleError && activeView !== 'REQUESTS' && (

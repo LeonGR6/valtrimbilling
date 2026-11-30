@@ -82,7 +82,7 @@ async function send(actor: Actor, body: unknown) {
     input: input.invitation,
     request,
     options: input.options.map((option) => ({ date: option.date, windowStart: option.windowStart })),
-    delivery: customerEmailDeliveryFromEnv(),
+    delivery: await customerEmailDeliveryFromEnv(admin),
   });
   if (invitation && !invitation.send) throw new RequestError(invitation.message, 422);
 
@@ -119,7 +119,7 @@ async function send(actor: Actor, body: unknown) {
       input: input.invitation,
       request,
       options: input.options.map((option) => ({ date: option.date, windowStart: option.windowStart })),
-      delivery: customerEmailDeliveryFromEnv(),
+      delivery: await customerEmailDeliveryFromEnv(admin),
       links,
     })
     : invitation;

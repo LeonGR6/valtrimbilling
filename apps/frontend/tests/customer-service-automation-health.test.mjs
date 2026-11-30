@@ -8,6 +8,7 @@ import {
   lateAutomationTasks,
   lateTaskImpact,
   lateTaskText,
+  systemStatus,
   toFailedEmails,
 } from '../src/features/customer-service/utils/automationHealth.js'
 import { loadAutomationHealth } from '../src/features/customer-service/services/customerServiceAutomationHealth.js'
@@ -64,6 +65,25 @@ test('the last error shows only when it came after the last good run', () => {
     last_success_at: minutesAgo(20), last_failure_at: minutesAgo(90), last_error: 'An old error that was followed by good runs.',
   })], now)
   assert.equal(stale.error, null)
+})
+
+test('the header status: ADMIN sees everything, SCHEDULING only the failed emails (30 Nov 2026)', () => {
+  const lateRun = run('VISIT_REMINDERS', { last_success_at: minutesAgo(60) })
+  const goodRun = run('EMAIL_PHOTOS', { last_success_at: minutesAgo(1) })
+  const emails = toFailedEmails([{ id: 9, request_id: 3404, communication_type: 'REMINDER', kind: 'VISIT', occurred_at: minutesAgo(5) }])
+
+  const ok = systemStatus({ role: 'ADMIN', runs: [goodRun] }, now)
+  assert.deepEqual([ok.visible, ok.severity, ok.label, ok.issues], [true, 'success', 'All systems OK', 0])
+
+  const admin = systemStatus({ role: 'ADMIN', runs: [lateRun, goodRun], outlookIssue: true, failedEmails: emails }, now)
+  assert.deepEqual([admin.severity, admin.label, admin.late.length, admin.outlook], ['error', '3 issues', 1, true])
+  assert.equal(systemStatus({ role: 'ADMIN', runs: [goodRun], failedEmails: emails }, now).severity, 'warning')
+
+  // Anelda: no chip while nothing failed; the late process and Outlook are not hers.
+  const quiet = systemStatus({ role: 'SCHEDULING', runs: [lateRun], outlookIssue: true }, now)
+  assert.deepEqual([quiet.visible, quiet.issues, quiet.late.length, quiet.outlook], [false, 0, 0, false])
+  const scheduling = systemStatus({ role: 'SCHEDULING', runs: [lateRun], failedEmails: emails }, now)
+  assert.deepEqual([scheduling.visible, scheduling.severity, scheduling.label], [true, 'warning', '1 automatic email failed'])
 })
 
 test('failed emails say what they were', () => {

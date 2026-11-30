@@ -1,0 +1,136 @@
+import { useState } from 'react'
+import { Box, Button, Chip, Divider, Popover, Stack, Typography } from '@mui/material'
+import CheckCircleOutlineRoundedIcon from '@mui/icons-material/CheckCircleOutlineRounded'
+import ErrorOutlineRoundedIcon from '@mui/icons-material/ErrorOutlineRounded'
+import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded'
+import { useAuth } from '../../auth/context/useAuth.js'
+import { useCustomerServicePrototype } from '../context/customerServicePrototypeContext.js'
+import { emailAutomationMessage } from '../services/customerServiceEmailAutomation.js'
+import {
+  failedEmailDays, failedEmailText, lateTaskImpact, lateTaskText, systemStatus,
+} from '../utils/automationHealth.js'
+import EmailAutomationStatus from './EmailAutomationStatus.jsx'
+
+const icons = {
+  success: <CheckCircleOutlineRoundedIcon />,
+  warning: <WarningAmberRoundedIcon />,
+  error: <ErrorOutlineRoundedIcon />,
+}
+
+function Section({ title, children }) {
+  return (
+    <Box>
+      <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.5 }}>{title}</Typography>
+      {children}
+    </Box>
+  )
+}
+
+// The system status in the header, on the four tabs (decided 30 Nov 2026, in place of the
+// notices above the tabs). A small chip ("All systems OK", "2 issues") opens the detail:
+// the automatic processes (monitoring M3), the Outlook connection and the automatic emails
+// that failed in the last 7 days, each one opening its request. SCHEDULING sees only the
+// failed emails, and only while there are some.
+export default function SystemStatus({ requests, onOpenRequest }) {
+  const { automationHealth, emailAutomation, emailAutomationError, refreshEmailAutomation } = useCustomerServicePrototype()
+  const { profile } = useAuth()
+  const [anchor, setAnchor] = useState(null)
+  // The check that reads this runs every minute, only for ADMIN and SCHEDULING.
+  if (!automationHealth || !profile) return null
+  const outlookMessage = emailAutomationError
+    ? { severity: 'warning' }
+    : emailAutomationMessage(emailAutomation)
+  const status = systemStatus({
+    role: profile.role,
+    runs: automationHealth.runs,
+    outlookIssue: outlookMessage.severity === 'warning',
+    failedEmails: automationHealth.failedEmails,
+  })
+  if (!status.visible) return null
+  const requestById = new Map(requests.map((request) => [String(request.id), request]))
+  const close = () => setAnchor(null)
+
+  return (
+    <>
+      <Chip
+        size="small"
+        variant="outlined"
+        color={status.severity}
+        icon={icons[status.severity]}
+        label={status.label}
+        onClick={(event) => setAnchor(event.currentTarget)}
+        aria-haspopup="dialog"
+        aria-label={`System status: ${status.label}`}
+      />
+      <Popover
+        open={Boolean(anchor)}
+        anchorEl={anchor}
+        onClose={close}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
+        slotProps={{ paper: { sx: { width: 440, maxWidth: 'calc(100vw - 32px)' } } }}
+      >
+        <Stack spacing={1.5} divider={<Divider flexItem />} sx={{ p: 2 }} role="dialog" aria-label="System status">
+          <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>System status</Typography>
+          {status.admin && (
+            <Section title="Automatic processes">
+              {status.late.length ? (
+                <>
+                  <Box component="ul" sx={{ my: 0, pl: 2.5 }}>
+                    {status.late.map((task) => (
+                      <Typography component="li" variant="body2" sx={{ color: 'error.main' }} key={task.job}>{lateTaskImpact(task)}</Typography>
+                    ))}
+                  </Box>
+                  <Box component="details" sx={{ mt: 0.5 }}>
+                    <Typography component="summary" variant="caption" sx={{ cursor: 'pointer' }}>Details</Typography>
+                    <Box component="ul" sx={{ my: 0.5, pl: 2.5 }}>
+                      {status.late.map((task) => (
+                        <Typography component="li" variant="caption" key={task.job}>{lateTaskText(task)}</Typography>
+                      ))}
+                    </Box>
+                    <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+                      Check the function logs in Supabase.
+                    </Typography>
+                  </Box>
+                </>
+              ) : (
+                <Typography variant="body2" sx={{ color: 'text.secondary' }}>All automatic processes ran on time.</Typography>
+              )}
+            </Section>
+          )}
+          {status.admin && (
+            <Section title="Outlook import">
+              <EmailAutomationStatus status={emailAutomation} error={emailAutomationError} onRefresh={refreshEmailAutomation} />
+            </Section>
+          )}
+          <Section title={`Automatic emails that failed (last ${failedEmailDays} days)`}>
+            {status.emails.length ? (
+              <Stack spacing={0.5}>
+                {status.emails.map((email) => {
+                  const request = requestById.get(String(email.requestId))
+                  return (
+                    <Stack key={email.id} direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                      <Typography variant="body2" sx={{ flex: 1, minWidth: 0 }}>
+                        {failedEmailText(email, request?.requestNumber)}
+                      </Typography>
+                      {request && (
+                        <Button size="small" onClick={() => { close(); onOpenRequest(request) }}
+                          aria-label={`Open ${request.requestNumber}`}>
+                          Open
+                        </Button>
+                      )}
+                    </Stack>
+                  )
+                })}
+                <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+                  The customer or coordinator did not get these emails. Each one also shows in its request.
+                </Typography>
+              </Stack>
+            ) : (
+              <Typography variant="body2" sx={{ color: 'text.secondary' }}>None.</Typography>
+            )}
+          </Section>
+        </Stack>
+      </Popover>
+    </>
+  )
+}

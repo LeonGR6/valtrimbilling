@@ -59,10 +59,10 @@ on conflict (singleton) do update set project_url = excluded.project_url, update
   `select private.call_customer_service_scheduled_task('VISIT_REMINDERS', 'customer-service-visit-reminders', 60000);`
 - [ ] **Las tareas automáticas corren** (monitoreo, 30 nov 2026). Cada función de cron registra su
       última corrida buena o su último error en `valtrim.service_automation_runs`. Customer Service
-      muestra un aviso rojo, "An automatic process of the app stopped", si una pasa su margen sin correr bien: 10 min
+      muestra en el encabezado un indicador rojo ("1 issue") si una pasa su margen sin correr bien: 10 min
       Working/Completed, 30 min fotos, 45 min recordatorios y 26 h tráfico.
-  - Un día después de desplegar, las cinco filas deben tener `last_success_at` reciente y la app no debe
-    mostrar el aviso. Tráfico corre una vez al día, a las 00:00 UTC.
+  - Un día después de desplegar, las cinco filas deben tener `last_success_at` reciente y el indicador
+    debe decir "All systems OK". Tráfico corre una vez al día, a las 00:00 UTC.
 
 ```sql
 select job, last_success_at, last_result, last_failure_at, last_error
@@ -135,9 +135,9 @@ que apunten a `localhost`.
 - [ ] En la app, el aviso después de enviar ya no dice "(test inbox)".
 - [ ] En Proposal Workspace ya no aparece "Cancel proposal". "Move visit" y "Cancel visit" siguen en el
       Calendar: son de uso normal.
-- [ ] Una hora después, Customer Service no muestra el aviso rojo de tareas atrasadas ni el amarillo de
-      correos automáticos fallidos. Si sale el amarillo, cada correo tiene "Open" para ver la request y
-      avisarle al cliente por teléfono.
+- [ ] Una hora después, el indicador de Customer Service (junto al título) dice "All systems OK": sin
+      tareas atrasadas ni correos automáticos fallidos. Si cuenta correos fallidos, en su panel cada uno
+      tiene "Open" para ver la request y avisarle al cliente por teléfono.
 
 ## Si hay que volver al modo de prueba
 

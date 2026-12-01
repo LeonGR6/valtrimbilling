@@ -54,7 +54,6 @@ import ErrorOutlineRoundedIcon from '@mui/icons-material/ErrorOutlineRounded'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded'
 import FactCheckRoundedIcon from '@mui/icons-material/FactCheckRounded'
-import MapOutlinedIcon from '@mui/icons-material/MapOutlined'
 import PictureAsPdfRoundedIcon from '@mui/icons-material/PictureAsPdfRounded'
 import RestartAltRoundedIcon from '@mui/icons-material/RestartAltRounded'
 import UndoRoundedIcon from '@mui/icons-material/UndoRounded'
@@ -129,6 +128,9 @@ import {
 } from '../utils/requestInbox.js'
 import Pill from './Pill.jsx'
 import RequestEmailHistory from './RequestEmailHistory.jsx'
+import GoogleGIcon from '../../../components/common/GoogleGIcon'
+import RequestSourcePdfViewer from './RequestSourcePdfViewer.jsx'
+import useRequestSourcePdfs from '../hooks/useRequestSourcePdfs.js'
 import RequestPhotos from './RequestPhotos.jsx'
 import ResendReminderButton from './ResendReminderButton.jsx'
 
@@ -497,6 +499,7 @@ export default function NewRequestPrototypeDialog({
   readOnly = false,
 }) {
   const fullScreen = useMediaQuery((theme) => theme.breakpoints.down('sm'))
+  const wideScreen = useMediaQuery((theme) => theme.breakpoints.up('lg'))
   const {
     builders,
     loading: buildersLoading,
@@ -516,6 +519,15 @@ export default function NewRequestPrototypeDialog({
   const isReadOnlyMode = isEditMode && readOnly
   const planningLocked = isRequestPlanningLocked(request)
   const isFormDataReadOnly = isReadOnlyMode || planningLocked || isRecoveryUpload
+  // While reviewing (the view Review request opens) or editing on a wide screen, the source PDF
+  // stays beside the request so it can be compared without closing anything (decided 1 Dec 2026).
+  // Hide source PDF folds it away.
+  const sourcePanelAllowed = wideScreen && isEditMode && !emailImport
+  const sourcePdfs = useRequestSourcePdfs(sourcePanelAllowed ? request : null)
+  const hasSourcePdf = sourcePanelAllowed
+    && (sourcePdfs.loading || Boolean(sourcePdfs.error) || sourcePdfs.pdfs.length > 0)
+  const [sourcePanelHidden, setSourcePanelHidden] = useState(false)
+  const showSourcePanel = hasSourcePdf && !sourcePanelHidden
   const workflowStage = request ? effectiveRequestWorkflowStage(request) : 'NEEDS_REVIEW'
   const isCompleted = workflowStage === 'COMPLETED'
   const workflow = requestWorkflowStages[workflowStage] ?? requestWorkflowStages.NEEDS_REVIEW
@@ -1257,7 +1269,7 @@ export default function NewRequestPrototypeDialog({
         }}
       fullWidth
       fullScreen={fullScreen}
-      maxWidth="md"
+      maxWidth={showSourcePanel ? 'xl' : 'md'}
       noValidate
       aria-labelledby="request-form-title"
     >
@@ -1295,6 +1307,13 @@ export default function NewRequestPrototypeDialog({
                 : 'Saves the request in Supabase and privately retains its optional source PDF.'}
             </Typography>
           </Box>
+          <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-start', flexShrink: 0 }}>
+          {hasSourcePdf && (
+            <Button size="small" variant="outlined" startIcon={<PictureAsPdfRoundedIcon />}
+              onClick={() => setSourcePanelHidden((hidden) => !hidden)}>
+              {sourcePanelHidden ? 'Show source PDF' : 'Hide source PDF'}
+            </Button>
+          )}
           <IconButton
             aria-label={isReadOnlyMode
               ? 'Close request view'
@@ -1305,10 +1324,17 @@ export default function NewRequestPrototypeDialog({
           >
             <CloseRoundedIcon />
           </IconButton>
+          </Stack>
         </Stack>
       </DialogTitle>
 
-      <DialogContent dividers sx={{ bgcolor: 'background.default' }}>
+      <DialogContent dividers sx={{
+        bgcolor: 'background.default',
+        ...(showSourcePanel && {
+          display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 3, alignItems: 'start',
+        }),
+      }}>
+        <Box sx={{ minWidth: 0 }}>
         {emailImport && (
           <Alert severity="info" variant="outlined" sx={{ mb: 2 }}>
             {isRecoveryUpload
@@ -1824,9 +1850,10 @@ export default function NewRequestPrototypeDialog({
                     href={`https://www.google.com/maps/search/?api=1&query=${coordinates.latitude},${coordinates.longitude}`}
                     target="_blank"
                     rel="noreferrer"
-                    startIcon={<MapOutlinedIcon />}
+                    startIcon={<GoogleGIcon />}
+                    aria-label="Open in Google Maps"
                   >
-                    Open Maps
+                    Maps
                   </Button>
                 )}
                 sx={{ mt: 1 }}
@@ -2851,6 +2878,12 @@ export default function NewRequestPrototypeDialog({
           {isReadOnlyMode && request?.id != null && <RequestEmailHistory requestId={request.id} />}
           </Stack>
         </Box>
+        </Box>
+        {showSourcePanel && (
+          <Box component="aside" aria-label="Source PDF" sx={{ position: 'sticky', top: 0, minWidth: 0 }}>
+            <RequestSourcePdfViewer sources={sourcePdfs} frameHeight="calc(100vh - 380px)" />
+          </Box>
+        )}
       </DialogContent>
 
       <DialogActions sx={{ px: 3, py: 2 }}>

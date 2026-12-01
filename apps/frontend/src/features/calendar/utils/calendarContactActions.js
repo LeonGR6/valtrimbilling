@@ -1,3 +1,4 @@
+import { activityTypeMap, getLotsLabel } from '../data/calendarEvents.js'
 import { normalizePhoneNumber } from '../../../utils/phoneNumbers.js'
 
 function findPerson(records, id, fallbackName) {
@@ -60,6 +61,38 @@ export function buildSmsUrl(phone, body) {
   return `sms:${recipient}?body=${encodeURIComponent(body)}`
 }
 
+// Emails and SMS write the event name in full; the Calendar keeps its short labels.
+const contactEventLabels = {
+  EXT: 'Exterior Frames',
+  DM: 'Doors & Molding Drop',
+  HW: 'Hardware',
+}
+
+// The events that hang from a stage go by their own name. EXT and DM each have an install
+// only, so that one says which, without "Drop".
+const contactVariantLabels = {
+  'install-only': {
+    EXT: 'Exterior Frames Install Only',
+    DM: 'Doors & Molding Install Only',
+  },
+  'baseboard-install': { DM: 'Baseboard Install' },
+  'lock-up': { HW: 'Lock Up' },
+  weatherstripping: { HW: 'Weatherstripping' },
+}
+
+export function getContactEventLabel({ activityType, variant }) {
+  return contactVariantLabels[variant]?.[activityType]
+    ?? contactEventLabels[activityType]
+    ?? activityTypeMap[activityType]?.label
+    ?? ''
+}
+
+// The Lots of the event that was opened: in a split, only those of its division
+// (phaseLotNumbers has the Lots of the whole activity).
+function getContactLotsLabel({ lotStart, lotEnd, lotNumbers }) {
+  return lotNumbers?.length ? getLotsLabel(lotStart, lotEnd, lotNumbers) : ''
+}
+
 export function createEventContactMessage(eventProps, eventLabel, contactName) {
   const greetingName = String(contactName ?? '').trim().split(/\s+/)[0]
   const greeting = greetingName ? `Hello ${greetingName},` : 'Hello,'
@@ -68,6 +101,7 @@ export function createEventContactMessage(eventProps, eventLabel, contactName) {
     eventProps.community,
     eventProps.phase,
     eventProps.building,
+    getContactLotsLabel(eventProps),
     `${eventLabel} event`,
   ].filter(Boolean).join(' · ')
 

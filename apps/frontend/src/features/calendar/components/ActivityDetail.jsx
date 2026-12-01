@@ -47,6 +47,7 @@ import {
   buildEmailUrl,
   buildSmsUrl,
   createEventContactMessage,
+  getContactEventLabel,
   getEventContacts,
 } from '../utils/calendarContactActions.js'
 import { formatPhoneNumber } from '../../../utils/phoneNumbers.js'
@@ -403,7 +404,7 @@ export default function ActivityDetail({
 
   const openContact = (contact) => {
     setContactTarget(contact)
-    setContactMessage(createEventContactMessage(props, type.label, contact.name))
+    setContactMessage(createEventContactMessage(props, getContactEventLabel(props), contact.name))
   }
 
   const closeDeleteDialog = () => {
@@ -593,7 +594,7 @@ export default function ActivityDetail({
       <ContactActionDialog
         contact={contactTarget}
         eventProps={props}
-        eventLabel={type.label}
+        eventLabel={getContactEventLabel(props)}
         message={contactMessage}
         onMessageChange={setContactMessage}
         onClose={() => setContactTarget(null)}

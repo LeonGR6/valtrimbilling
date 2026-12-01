@@ -25,6 +25,7 @@ import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined'
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
 import {
   activityTypeOptions,
+  EXT_ALWAYS_YELLOW,
   getActivityTone,
 } from '../data/calendarEvents.js'
 import { ghostEventSource } from '../utils/calendarLoading.js'
@@ -92,10 +93,12 @@ export default function CalendarWorkspace({
               label={type.label}
             />
           ))}
-          <Box className="calendar-color-key activity-tone--ext-order">
-            <span />
-            EXT · Order Material
-          </Box>
+          {!EXT_ALWAYS_YELLOW && (
+            <Box className="calendar-color-key activity-tone--ext-order">
+              <span />
+              EXT · Order Material
+            </Box>
+          )}
           <Box className="calendar-color-key activity-tone--baseboard">
             <span />
             DM · Baseboard install

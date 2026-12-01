@@ -1,12 +1,10 @@
-// The Calendar events that order material: the EXT events with "Order material" checked, the
-// ones the Calendar paints yellow. They are split into the ones still to come (the soonest first)
-// and the ones already past (the most recent first).
-
-import { getActivityTone } from '../data/calendarEvents.js'
+// The Calendar events that order material: the EXT events with "Order material" checked,
+// whatever their color. They are split into the ones still to come (the soonest first) and the
+// ones already past (the most recent first).
 
 export function isOrderMaterialEvent(event) {
   const props = event?.extendedProps ?? {}
-  return getActivityTone(props.activityType, props.orderMaterial, props.variant, props.dateOwner) === 'ext-order'
+  return props.activityType === 'EXT' && Boolean(props.orderMaterial)
 }
 
 function eventDate(event) {

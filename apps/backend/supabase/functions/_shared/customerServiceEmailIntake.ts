@@ -83,6 +83,8 @@ const aliasesByCode: Record<string, string[]> = {
   CV: ["City Ventures"],
   KBH: ["KB", "KB Home", "KB Homes"],
   MH: ["Melia", "Melia Homes"],
+  // Pulte work orders say "Pulte" in the email and "Pulte Homes" in the PDF (30 Nov 2026).
+  PUL: ["Pulte", "Pulte Homes", "PulteGroup", "Pulte Group"],
   TOC: ["Olson Homes", "The Olson Company"],
   TPIE: [
     "Tri Pointe",
@@ -460,7 +462,18 @@ export function buildEmailImportIntake(
   ).filter((contact): contact is CustomerServicePdfContact =>
     contact !== undefined
   );
-  const homeowner = orderedHomeowners[0] ?? null;
+  // Some builders name the resident only as "Primary Contact" (Pulte work
+  // orders). With no explicit homeowner, the first named primary contact is the
+  // customer; the request still waits in Needs review (decided 30 Nov 2026).
+  const primaryContact = orderedHomeowners.length ? null : data.contacts.find(
+    (contact) => contact.role === "PRIMARY_CONTACT" && contact.name,
+  ) ?? null;
+  const homeowner = orderedHomeowners[0] ?? primaryContact;
+  if (primaryContact) {
+    warnings.push(
+      "No homeowner is named, so the first primary contact is used as the customer; confirm it during review.",
+    );
+  }
   if (homeowners.length > 1) {
     warnings.push(
       "Several homeowners were found. The first one identified in the email is used as the primary contact; all are kept in the extraction for review.",
@@ -509,11 +522,13 @@ export function buildEmailImportIntake(
         "The phone number is ambiguous or requires an explicit +1/+52 prefix; no country is assumed.",
       );
     }
+    // Builders such as Pulte write "Craig, Paul" and a customer name does not accept the comma:
+    // it is removed and the order kept, "Craig Paul" (decided 1 Dec 2026). The extraction keeps
+    // the original.
+    const name = contact.name?.replace(/\s*,\s*/g, " ").replace(/\s+/g, " ").trim() || null;
     return {
       role,
-      name: contact.name && [...contact.name].length <= 100
-        ? contact.name
-        : null,
+      name: name && [...name].length <= 100 ? name : null,
       email,
       phone,
     };
@@ -523,7 +538,9 @@ export function buildEmailImportIntake(
     : [];
   const additional = [
     ...orderedHomeowners.filter((contact) => contact !== homeowner),
-    ...data.contacts.filter((contact) => contact.role === "PRIMARY_CONTACT"),
+    ...data.contacts.filter((contact) =>
+      contact.role === "PRIMARY_CONTACT" && contact !== homeowner
+    ),
   ];
   for (const candidate of additional.slice(0, 2)) {
     const contact = contactPayload(candidate, "ADDITIONAL");

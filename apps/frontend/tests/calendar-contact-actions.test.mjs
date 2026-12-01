@@ -1,9 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  createEmptyProductionDraft,
+  createProductionCalendarEvents,
+} from '../src/features/calendar/data/calendarEvents.js'
+import {
   buildEmailUrl,
   buildSmsUrl,
   createEventContactMessage,
+  getContactEventLabel,
   getEventContacts,
   normalizeSmsPhone,
 } from '../src/features/calendar/utils/calendarContactActions.js'
@@ -58,6 +63,76 @@ test('email and SMS actions create encoded native composer links', () => {
   assert.equal(
     buildSmsUrl('(714) 555-0162', message),
     `sms:+17145550162?body=${encodeURIComponent(message)}`,
+  )
+})
+
+test('contact messages write the event name in full', () => {
+  const label = (activityType, variant = 'base') => getContactEventLabel({ activityType, variant })
+
+  assert.equal(label('EXT'), 'Exterior Frames')
+  assert.equal(label('DM'), 'Doors & Molding Drop')
+  assert.equal(label('DM', 'division'), 'Doors & Molding Drop')
+  assert.equal(label('HW'), 'Hardware')
+  assert.equal(label('HW', 'division'), 'Hardware')
+  assert.equal(label('SHUTTER'), 'Shutter')
+})
+
+test('contact messages give each extra event its own name', () => {
+  const label = (activityType, variant) => getContactEventLabel({ activityType, variant })
+
+  assert.equal(label('EXT', 'install-only'), 'Exterior Frames Install Only')
+  assert.equal(label('DM', 'install-only'), 'Doors & Molding Install Only')
+  assert.equal(label('DM', 'baseboard-install'), 'Baseboard Install')
+  assert.equal(label('HW', 'lock-up'), 'Lock Up')
+  assert.equal(label('HW', 'weatherstripping'), 'Weatherstripping')
+})
+
+test('contact messages name only the Lots of the event that was opened', () => {
+  const part = (id, lotStart, lotEnd, date) => ({
+    id, lotStart, lotEnd, date, dateOwner: 'SUPERVISOR', note: '', history: [],
+  })
+  const events = createProductionCalendarEvents({
+    ...createEmptyProductionDraft('2026-12-01'),
+    ...eventProps,
+    lotStart: 5,
+    lotEnd: 13,
+    lotNumbers: ['5', '6', '7', '9', '12', '12.1', '13'],
+    dmSplitPhase: true,
+    dmSplitParts: [part('a', 5, 9, '2026-12-10'), part('b', 12, 13, '2026-12-17')],
+    dmBaseboardInstall: true,
+    dmBaseboardInstallDate: '2026-12-20',
+    hwSplitPhase: true,
+    hwSplitParts: [part('c', 5, 5, '2027-01-10'), part('d', 6, 13, '2027-01-17')],
+    hwLockUp: true,
+    hwLockUpDate: '2027-01-20',
+  }, 'production-contact', 1)
+  const contextsOf = (activityType) => events
+    .map((event) => event.extendedProps)
+    .filter((props) => props.activityType === activityType)
+    .map((props) => createEventContactMessage(props, getContactEventLabel(props), 'Lauren')
+      .split('Building 15 · ')[1].trim())
+
+  assert.deepEqual(contextsOf('EXT'), ['Lots 5–7, 9, 12, 12.1, 13 · Exterior Frames event:'])
+  assert.deepEqual(contextsOf('DM'), [
+    'Lots 5–7, 9 · Doors & Molding Drop event:',
+    'Lots 12, 12.1, 13 · Doors & Molding Drop event:',
+    'Lots 5–7, 9, 12, 12.1, 13 · Baseboard Install event:',
+  ])
+  assert.deepEqual(contextsOf('HW'), [
+    'Lot 5 · Hardware event:',
+    'Lots 6–7, 9, 12, 12.1, 13 · Hardware event:',
+    'Lots 5–7, 9, 12, 12.1, 13 · Lock Up event:',
+  ])
+})
+
+test('the "&" of an event name does not cut the email body short', () => {
+  const props = { ...eventProps, activityType: 'DM', variant: 'base' }
+  const message = createEventContactMessage(props, getContactEventLabel(props), 'Lauren Mitchell')
+
+  assert.match(message, /Building 15 · Doors & Molding Drop event:/)
+  assert.equal(
+    new URL(buildEmailUrl('lauren@example.com', 'Subject', message)).searchParams.get('body'),
+    message,
   )
 })
 

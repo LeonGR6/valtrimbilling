@@ -15,11 +15,12 @@ export function isWithinNearbyRange(candidate, bands) {
   return candidate.miles !== null && (!bands || candidate.miles <= bands.distanceOrangeMaxMiles)
 }
 
-// Request ids sent for driving miles: the nearest candidates within range.
+// Request ids sent for driving miles: the nearest candidates within range, each request
+// once (the two held days of a proposal are the same place).
 export function nearbyIdsToMeasure(candidates = [], bands) {
-  return candidates.filter((candidate) => isWithinNearbyRange(candidate, bands))
-    .slice(0, maxNearbyDrivingCandidates)
+  const ids = candidates.filter((candidate) => isWithinNearbyRange(candidate, bands))
     .map((candidate) => Number(candidate.requestId))
+  return [...new Set(ids)].slice(0, maxNearbyDrivingCandidates)
 }
 
 // Chip text and band. Driving miles from Google give the band, shown with the driving
@@ -55,7 +56,11 @@ export function nearbyVisitsThrough(dueOn, today) {
   return { date, byDueDate: false }
 }
 
-export function getProposalNearbyVisits({ request, requests = [], now = new Date() }) {
+// A proposal waiting for the customer holds its offered days (block B, step B2). Each held
+// day is a visit to group with, marked "Awaiting customer" (block B8; decided 9 Nov 2026): if
+// that customer picks another day, a visit grouped with it still fits on its own, because
+// its capacity was checked with the held day in the agenda.
+export function getProposalNearbyVisits({ request, requests = [], technicians = [], now = new Date() }) {
   const today = getCustomerServiceClock(now).date
   const through = nearbyVisitsThrough(request.dueOn, today)
   if (!hasCoordinates(request)) return { hasCoordinates: false, through, candidates: [] }
@@ -75,15 +80,29 @@ export function getProposalNearbyVisits({ request, requests = [], now = new Date
       technicianIds: (entry.technicianIds ?? []).map(String),
       technicianNames: (entry.assignedTechnicians ?? []).map((person) => person.name),
     }))
+  const names = new Map(technicians.map((person) => [String(person.id), person.name]))
+  const held = (entry) => Boolean(entry.proposalHolds?.length)
+  const heldDays = requests.filter(held).flatMap((entry) => entry.proposalHolds
+    .filter((hold) => parseServiceDate(hold.date))
+    .map((hold) => ({
+      ...place(entry),
+      date: hold.date,
+      start: hold.start,
+      end: hold.end,
+      technicianIds: hold.technicianIds.map(String),
+      technicianNames: hold.technicianIds.map((id) => names.get(String(id)) ?? 'Unknown technician'),
+      awaitingCustomer: true,
+      optionNumber: hold.optionNumber,
+    })))
   const openRequests = requests
-    .filter((entry) => !scheduled(entry) && openStages.includes(effectiveRequestWorkflowStage(entry)))
+    .filter((entry) => !scheduled(entry) && !held(entry) && openStages.includes(effectiveRequestWorkflowStage(entry)))
     .map((entry) => ({ ...place(entry), stage: effectiveRequestWorkflowStage(entry), dueOn: entry.dueOn ?? null }))
 
   return {
     hasCoordinates: true,
     through,
     candidates: nearbyCandidates({
-      requestId: String(request.id), origin: request, visits, openRequests,
+      requestId: String(request.id), origin: request, visits: [...visits, ...heldDays], openRequests,
       fromDate: today, throughDate: through.date, unavailableDates: request.customerUnavailableDates ?? [],
     }),
   }

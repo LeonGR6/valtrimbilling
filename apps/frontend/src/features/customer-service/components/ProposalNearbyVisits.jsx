@@ -18,6 +18,7 @@ const noDriving = {}
 function candidateDetail(candidate) {
   if (candidate.kind === 'VISIT') {
     return [
+      candidate.awaitingCustomer ? `Awaiting customer · Option ${candidate.optionNumber} held` : '',
       formatVisitDate(candidate.date),
       `${formatTime(candidate.start)}–${formatTime(candidate.end)}`,
       candidate.technicianNames.join(', '),
@@ -78,7 +79,9 @@ export default function ProposalNearbyVisits({
 }) {
   const [open, setOpen] = useState(false)
   const [showFarther, setShowFarther] = useState(false)
-  const { hasCoordinates, through, candidates } = useMemo(() => getProposalNearbyVisits({ request, requests }), [request, requests])
+  const { hasCoordinates, through, candidates } = useMemo(
+    () => getProposalNearbyVisits({ request, requests, technicians }), [request, requests, technicians],
+  )
   const driving = useNearbyDriving(request.id, hasCoordinates && distanceBands ? nearbyIdsToMeasure(candidates, distanceBands) : [])
   // Beyond the last band in a straight line the drive is longer still, so those go last.
   const limit = distanceBands?.distanceOrangeMaxMiles ?? null
@@ -126,8 +129,8 @@ export default function ProposalNearbyVisits({
           <Stack spacing={1}>
             <Typography variant="caption" color="text.secondary">
               {through.byDueDate
-                ? `Scheduled visits through the due date (${formatVisitDate(through.date)})`
-                : `Overdue: scheduled visits through ${formatVisitDate(through.date)} (${proposalSuggestionSearchBusinessDays} business days)`}
+                ? `Scheduled visits and days held for proposals through the due date (${formatVisitDate(through.date)})`
+                : `Overdue: scheduled visits and held days through ${formatVisitDate(through.date)} (${proposalSuggestionSearchBusinessDays} business days)`}
               {' '}and open requests, nearest first. Colors use Google Maps driving miles, with minutes without traffic;
               {' '}≈ marks straight-line miles.
             </Typography>
@@ -136,7 +139,7 @@ export default function ProposalNearbyVisits({
               const distance = nearbyVisitDistance(candidate, driving.byId[candidate.requestId], distanceBands)
               const color = bandColors[distance.band]
               return (
-                <Paper key={`${candidate.kind}-${candidate.requestId}`} variant="outlined"
+                <Paper key={`${candidate.kind}-${candidate.requestId}-${candidate.optionNumber ?? ''}`} variant="outlined"
                   sx={{ p: 1.25, display: 'flex', gap: 1, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
                   <Box sx={{ minWidth: 0, flex: '1 1 200px' }}>
                     <Typography variant="body2" fontWeight={700}>

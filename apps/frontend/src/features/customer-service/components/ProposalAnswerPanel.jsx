@@ -300,6 +300,9 @@ export default function ProposalAnswerPanel({ request, technicians, onAnswered }
             proposal or registering the visit closes this one.
           </Alert>
         )}
+        {followUp.invitation && (followUp.invitation.severity === 'warning'
+          ? <Alert severity="warning" variant="outlined">{followUp.invitation.text}</Alert>
+          : <Typography variant="body2" color="text.secondary">{followUp.invitation.text}</Typography>)}
         {followUp.reminder.severity === 'warning'
           ? <Alert severity="warning" variant="outlined">{followUp.reminder.text}</Alert>
           : <Typography variant="body2" color="text.secondary">{followUp.reminder.text}</Typography>}

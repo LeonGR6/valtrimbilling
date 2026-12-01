@@ -72,8 +72,19 @@ export function proposalFollowUp(proposal, now = new Date(), options = []) {
   } else {
     reminder = { severity: 'info', text: 'The reminder is due and goes out within 15 minutes.' }
   }
+  // An invitation that did not go out yet (plan v2 step 1.4) comes first: the customer does
+  // not know about the days until it does.
+  const pending = proposal?.invitation
+  const invitation = !pending ? null : pending.status === 'RETRY'
+    ? {
+      severity: 'warning',
+      text: `The invitation has not gone out yet: ${pending.message || 'Microsoft 365 did not take it.'} It is tried again ${
+        formatCaliforniaDateTime(pending.retryAt)}, and the days stay held.`,
+    }
+    : { severity: 'info', text: 'The invitation is being sent. If the sending stopped, it is tried again on its own within 25 minutes.' }
   return {
     hours,
+    invitation,
     reminder,
     builderCallDue: hours !== null && hours >= builderCallAfterHours && !proposal?.builderContactedAt,
     builderContacted: proposal?.builderContactedAt

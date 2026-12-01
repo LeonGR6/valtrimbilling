@@ -71,11 +71,21 @@ function proposalReminder(row, reminders, deliveries = []) {
     .sort((left, right) => String(right.occurred_at).localeCompare(String(left.occurred_at)))
   const last = attempts[0]
   if (!last) return null
-  const delivery = deliveries.find((entry) => String(entry.target_id) === String(row.id))
+  const delivery = deliveries.find((entry) => (entry.kind ?? 'PROPOSAL_REMINDER') === 'PROPOSAL_REMINDER'
+    && String(entry.target_id) === String(row.id))
   return {
     status: last.status, at: last.occurred_at, message: last.error_message ?? '',
     retryAt: delivery?.status === 'RETRY' ? delivery.next_attempt_at ?? null : null,
   }
+}
+
+// The invitation of a waiting proposal while it has not gone out (plan v2 step 1.4): being
+// sent (CLAIMED) or waiting for its retry after a passing error (RETRY). Null once it is
+// sent, and for proposals sent before 1.4.
+function proposalInvitation(row, deliveries = []) {
+  const delivery = deliveries.find((entry) => entry.kind === 'PROPOSAL_INVITATION' && String(entry.target_id) === String(row.id))
+  if (!delivery || !['CLAIMED', 'RETRY'].includes(delivery.status)) return null
+  return { status: delivery.status, retryAt: delivery.next_attempt_at ?? null, message: delivery.last_error ?? '' }
 }
 
 function proposalBuilderContact(row, builderContacts) {
@@ -99,6 +109,7 @@ function toProposal(row, followUps) {
     alternatives: row.alternatives ?? [],
     customerNote: row.customer_note ?? '', cancelledAt: row.cancelled_at ?? null, cancelReason: row.cancel_reason ?? '',
     reminder: proposalReminder(row, followUps.reminders ?? [], followUps.reminderDeliveries ?? []),
+    invitation: proposalInvitation(row, followUps.reminderDeliveries ?? []),
     builderContact: proposalBuilderContact(row, followUps.builderContacts ?? []),
   }
 }

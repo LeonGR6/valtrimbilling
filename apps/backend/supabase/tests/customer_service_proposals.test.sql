@@ -16,7 +16,7 @@ select ok(not has_table_privilege('authenticated', 'valtrim.service_proposals', 
 select ok(not has_table_privilege('authenticated', 'valtrim.service_proposals', 'update'), 'Browsers cannot update proposals');
 select ok(not has_table_privilege('authenticated', 'valtrim.service_proposal_options', 'insert'), 'Browsers cannot insert options');
 select ok(not has_function_privilege('authenticated',
-  'valtrim.send_customer_service_proposal(uuid,bigint,timestamptz,bigint[],bigint[],text,jsonb,jsonb)', 'execute'),
+  'valtrim.send_customer_service_proposal(uuid,bigint,timestamptz,bigint[],bigint[],text,jsonb,jsonb,jsonb)', 'execute'),
   'Browsers cannot bypass the Edge Function validation when sending');
 select ok(not has_function_privilege('authenticated', 'valtrim.accept_customer_service_proposal(uuid,bigint,bigint)', 'execute'),
   'Browsers cannot accept directly');

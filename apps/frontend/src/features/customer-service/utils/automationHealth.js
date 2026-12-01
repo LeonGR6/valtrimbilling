@@ -119,6 +119,7 @@ export function failedEmailLabel(type, kind) {
 // The reminders and coordinator notices sent on their own keep a record of their own,
 // with retries and Resend (plan v2 step 1.3, service_reminder_deliveries).
 const reminderLabels = {
+  PROPOSAL_INVITATION: 'Proposal invitation',
   PROPOSAL_REMINDER: 'Proposal reminder',
   VISIT_REMINDER: 'Visit reminder',
   ...noticeLabels,
@@ -126,8 +127,9 @@ const reminderLabels = {
 
 // True for an email that service_reminder_deliveries tracks: its failed attempts in
 // service_communications are not listed, only the reminder's final result.
+// A proposal invitation the server sent again is tracked too (step 1.4).
 export function isTrackedReminder(type, kind) {
-  return type === 'REMINDER' || (type === 'COORDINATOR_NOTICE' && kind in noticeLabels)
+  return type === 'REMINDER' || type === 'APPOINTMENT_PROPOSAL' || (type === 'COORDINATOR_NOTICE' && kind in noticeLabels)
 }
 
 // Rows of service_communications that failed and were sent by the server (no created_by).
@@ -141,16 +143,23 @@ export function toFailedEmails(rows) {
   }))
 }
 
-// Reminders that failed for good: each one can be resent (deliveryId).
+// Reminders that failed for good: each one can be resent (deliveryId). A failed invitation
+// already closed its proposal and released the days (step 1.4): a new proposal is sent
+// instead, so it has no Resend.
 export function toFailedReminders(rows) {
-  return (rows ?? []).map((row) => ({
-    id: `reminder-${row.id}`,
-    deliveryId: row.id,
-    requestId: row.request_id,
-    label: reminderLabels[row.kind] ?? 'Reminder',
-    at: row.failed_at,
-    message: row.last_error ?? '',
-  }))
+  return (rows ?? []).map((row) => {
+    const invitation = row.kind === 'PROPOSAL_INVITATION'
+    return {
+      id: `reminder-${row.id}`,
+      deliveryId: invitation ? null : row.id,
+      requestId: row.request_id,
+      label: reminderLabels[row.kind] ?? 'Reminder',
+      at: row.failed_at,
+      message: invitation
+        ? `${row.last_error ?? 'It was not sent.'} The proposal was cancelled and its days released: send a new one.`
+        : row.last_error ?? '',
+    }
+  })
 }
 
 // The emails of one request, for its read-only history (plan v2 step 1.3): what each one

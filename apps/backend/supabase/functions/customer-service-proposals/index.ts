@@ -2,9 +2,13 @@
 //
 // send     validates one or two days with the shared capacity rules, holds them through
 //          send_customer_service_proposal and emails the invitation from the coordinator's
-//          own mailbox. If Microsoft refuses the email the system closes the proposal at
-//          once, so nothing stays held for a customer who was never told. If the outcome
-//          is unknown (a timeout), the days stay held and the coordinator checks Sent Items.
+//          own mailbox. The same step claims the invitation (plan v2 step 1.4, 1 Dec 2026):
+//          if this function stops before sending, the scheduled reminders send it later
+//          instead of leaving the days held without one. A passing Microsoft error is tried
+//          again 15 minutes later; if Microsoft refuses the email the system closes the
+//          proposal at once, so nothing stays held for a customer who was never told. If
+//          the outcome is unknown (a timeout), the days stay held and the coordinator checks
+//          Sent Items.
 //          A request still waiting on a proposal whose offered days all started gets the
 //          new one: the system closes the old one first (decided 23 Nov 2026).
 // accept   records that the customer accepted one option: it becomes the appointment and
@@ -35,6 +39,13 @@ import {
   validateProposalOptions,
 } from "../_shared/customerServiceProposals.ts";
 import { proposalLinksFromEnv } from "../_shared/customerServiceProposalLink.ts";
+import {
+  finishReminder,
+  invitationOutcome,
+  REMINDER_RETRY_MINUTES,
+  type ReminderSettlement,
+  reminderSettlement,
+} from "../_shared/customerServiceReminderRetries.ts";
 import { californiaClockAt } from "../_shared/customerServiceScheduling.mjs";
 import { loadCustomerServiceHolidays } from "../_shared/customerServiceHolidays.ts";
 import { serviceClient } from "../_shared/supabase.ts";
@@ -103,6 +114,8 @@ async function send(actor: Actor, body: unknown) {
     ...validation.rpcArgs,
     ...(replacedAt ? { p_expected_request_updated_at: replacedAt } : {}),
     p_travel: await onlyChangedTravel(admin, validation.rpcArgs.p_travel),
+    // Kept with the proposal and claimed in the same step (plan v2 step 1.4).
+    p_invitation: input.invitation,
   });
   if (error) databaseFailure(error);
 
@@ -135,6 +148,16 @@ async function send(actor: Actor, body: unknown) {
       options: input.options.map((option) => ({ date: option.date, windowStart: option.windowStart })),
     },
   });
+  // How the claimed invitation ended (plan v2 step 1.4). If this record fails, the claim
+  // expires and the scheduled reminders take it again.
+  const settlement: ReminderSettlement = reminderSettlement({ result: invitationOutcome(delivered), attempt: 1, now: new Date() });
+  let recorded = true;
+  try {
+    await finishReminder(admin, "PROPOSAL_INVITATION", data.proposalId, settlement);
+  } catch (error) {
+    recorded = false;
+    console.error("The invitation result was not recorded.", error instanceof Error ? error.message : error);
+  }
   if (delivered.sent) {
     return json({ ok: true, ...data, invitation: { status: "SENT", to: invitation.to, testMode: invitation.testMode } });
   }
@@ -150,7 +173,26 @@ async function send(actor: Actor, body: unknown) {
     });
   }
 
-  // Microsoft refused it: the system closes the proposal and releases the days.
+  if (settlement.outcome === "RETRY") {
+    return json({
+      ok: true,
+      ...data,
+      invitation: {
+        status: "RETRY",
+        message: `The invitation did not go out yet: ${delivered.message} It is tried again on its own in about ` +
+          `${REMINDER_RETRY_MINUTES} minutes (8:00 AM–6:00 PM), and the days stay held.`,
+      },
+    });
+  }
+
+  // Microsoft refused it: recording the failure closed the proposal and released the days.
+  // If it could not be recorded, the proposal is closed here as before.
+  if (recorded) {
+    throw new RequestError(
+      `The invitation was not sent, so the proposal was cancelled and its days released. ${delivered.message}`,
+      502,
+    );
+  }
   const { error: closeError } = await admin.rpc("close_customer_service_proposal", {
     p_proposal_id: data.proposalId,
     p_reason: "The invitation email could not be sent.",

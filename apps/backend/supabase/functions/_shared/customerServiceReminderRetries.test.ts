@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import {
   claimReminders,
+  invitationOutcome,
   REMINDER_ATTEMPTS,
   reminderSettlement,
   sendClaimedReminders,
@@ -114,4 +115,22 @@ Deno.test("a visit reminder still waiting when its day ends at 6:00 PM fails the
   // A run still holding it is left alone until its claim ends.
   const claimed = [{ target_id: 5, status: "CLAIMED", claimed_until: "2026-12-01T02:10:00Z", last_error: null }];
   assertEquals(lateVisitReminders(claimed, appointments, evening), []);
+});
+
+Deno.test("an invitation with no answer from Microsoft counts as sent, so the customer never gets it twice (1.4)", () => {
+  assertEquals(invitationOutcome({ sent: true }), { sent: true });
+  assertEquals(invitationOutcome({ sent: false, certain: false, retryable: false, message: "No answer." }), { sent: true });
+  const busy = invitationOutcome({ sent: false, certain: true, retryable: true, message: "Microsoft 365 is busy." });
+  assertEquals(busy, { sent: false, retryable: true, message: "Microsoft 365 is busy." });
+  // The first attempt of a busy invitation waits 15 minutes; a refused one fails at once.
+  const now = new Date("2026-12-01T18:00:00Z");
+  assertEquals(reminderSettlement({ result: busy, attempt: 1, now }).outcome, "RETRY");
+  assertEquals(
+    reminderSettlement({
+      result: invitationOutcome({ sent: false, certain: true, retryable: false, message: "Rejected." }),
+      attempt: 1,
+      now,
+    }).outcome,
+    "FAILED",
+  );
 });

@@ -7,11 +7,14 @@
 // - Anything else fails for good and shows in Customer Service with a Resend button. An
 //   unknown result (no answer from Microsoft) is not retried, so the customer never gets it
 //   twice.
+// Plan v2 step 1.4 (1 Dec 2026; migration 20261201150000): a proposal's invitation follows the
+// same rules. It is claimed when the proposal is sent; a function that stops leaves it to
+// the next run, and one that fails for good closes the proposal (the database does that).
 // The database keeps the record (service_reminder_deliveries); these rules live here.
 import type { AdminClient } from "./customerServiceCoordinator.ts";
 import { californiaInstant, customerServiceEmailHours } from "./customerServiceScheduling.mjs";
 
-export type ReminderKind = "PROPOSAL_REMINDER" | "BUILDER_CALL" | "DAYS_PASSED" | "VISIT_REMINDER";
+export type ReminderKind = "PROPOSAL_REMINDER" | "BUILDER_CALL" | "DAYS_PASSED" | "VISIT_REMINDER" | "PROPOSAL_INVITATION";
 export const REMINDER_ATTEMPTS = 3;
 export const REMINDER_CLAIM_MINUTES = 10;
 export const REMINDER_RETRY_MINUTES = 15;
@@ -22,6 +25,16 @@ export type ReminderSettlement =
   | { outcome: "RETRY"; retryAt: string; error: string }
   | { outcome: "FAILED"; error: string };
 type Rpc = Pick<AdminClient, "rpc">;
+
+// An invitation whose result is unknown (Microsoft did not answer) may have gone out: it
+// counts as sent so the customer never gets it twice, and the 24-hour reminder carries the
+// same buttons if it did not.
+export function invitationOutcome(
+  result: { sent: true } | { sent: false; certain: boolean; retryable: boolean; message: string },
+): SendOutcome {
+  if (result.sent || !result.certain) return { sent: true };
+  return { sent: false, retryable: result.retryable, message: result.message };
+}
 
 // What to record after one attempt. closesAt: when the email stops being useful today.
 export function reminderSettlement({ result, attempt, now, closesAt = null }: {

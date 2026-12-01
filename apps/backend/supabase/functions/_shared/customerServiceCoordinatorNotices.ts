@@ -4,7 +4,7 @@
 // or every offered day started (both sent by customer-service-proposal-reminders, from
 // 8:00 AM to 6:00 PM California time, once each). They follow the customer emails' mode:
 // off sends nothing and test mode sends them to the test inbox.
-import type { CustomerEmailDelivery } from "./customerServiceConfirmationEmail.ts";
+import { addressedTo, type CustomerEmailDelivery } from "./customerServiceConfirmationEmail.ts";
 import type { CustomerEmail } from "./customerServiceCoordinator.ts";
 import { proposalDaysPassed } from "./customerServiceProposals.ts";
 import { withinCustomerServiceEmailHours } from "./customerServiceScheduling.mjs";
@@ -18,12 +18,12 @@ export function prepareCoordinatorNotice({ mailbox, email, delivery }: {
 }): CustomerEmail | null {
   const to = mailbox.trim();
   if (!to || delivery.mode === "OFF") return null;
-  const testMode = delivery.mode === "TEST";
+  const target = addressedTo(delivery, to, email.subject);
   return {
-    to: delivery.mode === "TEST" ? delivery.recipient : to,
+    to: target.to,
     customerEmail: to,
-    testMode,
-    subject: testMode ? `[TEST for ${to}] ${email.subject}` : email.subject,
+    testMode: target.testMode,
+    subject: target.subject,
     text: email.text,
     html: email.html,
   };

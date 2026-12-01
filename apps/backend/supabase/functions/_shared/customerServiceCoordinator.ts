@@ -169,6 +169,7 @@ export async function applyCustomerEmail<T extends { homeowner_email?: string | 
 export async function customerEmailDeliveryFromEnv(admin: AdminClient) {
   const env = {
     testRecipient: Deno.env.get("CUSTOMER_SERVICE_TEST_RECIPIENT"),
+    testAllowed: Deno.env.get("CUSTOMER_SERVICE_TEST_ALLOWED_RECIPIENTS"),
     customerEmails: Deno.env.get("CUSTOMER_SERVICE_CUSTOMER_EMAILS"),
     publicAppUrl: Deno.env.get(PUBLIC_APP_URL_ENV),
   };

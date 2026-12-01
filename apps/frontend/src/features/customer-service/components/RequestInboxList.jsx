@@ -21,9 +21,10 @@ import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined'
 import { formatPhoneNumber } from '../../../utils/phoneNumbers.js'
 import { formatLongDate, formatTime } from '../utils/dates.js'
-import { formatCaliforniaDateTime, proposalListFlag, sentAgoLabel } from '../utils/proposalAnswers.js'
+import { customerAnswerLine, formatCaliforniaDateTime, proposalListFlag, sentAgoLabel } from '../utils/proposalAnswers.js'
 import {
   effectiveRequestWorkflowStage,
+  proposalQueueOf,
   inboxPageSizeOptions,
   isNewRequest,
   isRequestOverdue,
@@ -68,20 +69,23 @@ function workSummary(request) {
 // "Sent 26 hours ago" under a request waiting on a proposal (block B, step B6), and a
 // label when the coordinator must act: days passed, Builder call due (step B7), a day
 // the customer picked or a call they asked for (step B5).
-function ProposalWaiting({ request }) {
+function ProposalWaiting({ request, technicians }) {
   const proposal = request.latestProposal
   const stage = effectiveRequestWorkflowStage(request)
   const waiting = stage === 'AWAITING_CUSTOMER' && proposal?.status === 'SENT'
+  // What the customer answered, in plain text under Customer answered (1 Dec 2026).
+  const answer = stage === 'READY_TO_PROPOSE' ? customerAnswerLine(request, technicians) : ''
   const flag = proposalListFlag(request, stage)
-  if (!waiting && !flag) return null
+  if (!waiting && !answer && !flag) return null
   return (
     <>
-      {waiting && (
+      {(waiting || answer) && (
         <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
-          {sentAgoLabel(proposal)}
+          {waiting ? sentAgoLabel(proposal) : answer}
         </Typography>
       )}
-      {flag && <Chip size="small" color={flag.color} variant="outlined" label={flag.label} sx={{ mt: 0.5, maxWidth: '100%' }} />}
+      {/* The same tinted label as New and the stage, so it reads as part of the record. */}
+      {flag && <Box sx={{ mt: 0.5, maxWidth: '100%', overflow: 'hidden' }}><Pill dense label={flag.label} color={flag.color} /></Box>}
     </>
   )
 }
@@ -134,7 +138,7 @@ function RequestActions({ request, onView, onEdit, onViewPdf, onOpenProposal, co
 }
 
 // canEdit(request): whether a row offers Edit; every row does when it is not given.
-function DesktopRequestTable({ requests, onView, onEdit, canEdit, onViewPdf, onOpenProposal }) {
+function DesktopRequestTable({ requests, technicians, onView, onEdit, canEdit, onViewPdf, onOpenProposal }) {
   return (
     <TableContainer sx={{ display: { xs: 'none', md: 'block' } }}>
       <Table aria-label="Customer Service requests">
@@ -150,7 +154,8 @@ function DesktopRequestTable({ requests, onView, onEdit, canEdit, onViewPdf, onO
         </TableHead>
         <TableBody>
           {requests.map((request) => {
-            const stage = requestWorkflowStages[effectiveRequestWorkflowStage(request)]
+            // Customer answered shows as such; the stored stage is still Ready to propose (1 Dec 2026).
+            const stage = requestWorkflowStages[proposalQueueOf(request)]
 
             return (
               <TableRow key={request.id} hover>
@@ -163,7 +168,7 @@ function DesktopRequestTable({ requests, onView, onEdit, canEdit, onViewPdf, onO
                     <Pill dense label={stage.label} color={stage.color} />
                     {isRequestOverdue(request) && <Chip size="small" color="error" variant="outlined" label="Overdue" />}
                   </Stack>
-                  <ProposalWaiting request={request} />
+                  <ProposalWaiting request={request} technicians={technicians} />
                   <Box sx={{ mt: 0.75 }}>
                     <PriorityIndicator priority={request.priority} />
                   </Box>
@@ -227,11 +232,11 @@ function DesktopRequestTable({ requests, onView, onEdit, canEdit, onViewPdf, onO
   )
 }
 
-function MobileRequestCards({ requests, onView, onEdit, canEdit, onViewPdf, onOpenProposal }) {
+function MobileRequestCards({ requests, technicians, onView, onEdit, canEdit, onViewPdf, onOpenProposal }) {
   return (
     <Stack spacing={1.5} sx={{ display: { xs: 'flex', md: 'none' }, p: 1.5 }}>
       {requests.map((request) => {
-        const stage = requestWorkflowStages[effectiveRequestWorkflowStage(request)]
+        const stage = requestWorkflowStages[proposalQueueOf(request)]
 
         return (
           <Card key={request.id} variant="outlined">
@@ -247,7 +252,7 @@ function MobileRequestCards({ requests, onView, onEdit, canEdit, onViewPdf, onOp
                 <Pill dense label={stage.label} color={stage.color} />
                 {isRequestOverdue(request) && <Chip size="small" color="error" variant="outlined" label="Overdue" />}
               </Stack>
-              <ProposalWaiting request={request} />
+              <ProposalWaiting request={request} technicians={technicians} />
               <Typography variant="body2" fontWeight={700} sx={{ mt: 1.25 }}>
                 {requestLocationLabel(request) || 'Location not provided'}
               </Typography>
@@ -292,6 +297,8 @@ export default function RequestInboxList({
   canEdit,
   onViewPdf,
   onOpenProposal,
+  // Names for the day a customer picked (Customer answered); optional.
+  technicians = [],
 }) {
   if (!totalCount) {
     return (
@@ -311,6 +318,7 @@ export default function RequestInboxList({
     <Box>
       <DesktopRequestTable
         requests={requests}
+        technicians={technicians}
         onView={onView}
         onEdit={onEdit}
         canEdit={canEdit}
@@ -319,6 +327,7 @@ export default function RequestInboxList({
       />
       <MobileRequestCards
         requests={requests}
+        technicians={technicians}
         onView={onView}
         onEdit={onEdit}
         canEdit={canEdit}

@@ -57,6 +57,13 @@ export const requestWorkflowStages = {
     color: 'warning',
     nextAction: 'Contact customer',
   },
+  // Not stored: a Ready to propose request the customer answered (see isCustomerAnswered).
+  CUSTOMER_ANSWERED: {
+    label: 'Customer answered',
+    // Its own theme color (styles/theme.js), so it is not mistaken for New.
+    color: 'answered',
+    nextAction: 'Confirm the day',
+  },
   OVERDUE: {
     label: 'Overdue',
     color: 'error',
@@ -85,6 +92,7 @@ export const proposalFilterOptions = [
   { value: 'all', label: 'All proposals' },
   { value: 'READY_TO_PROPOSE', label: 'Ready to propose' },
   { value: 'AWAITING_CUSTOMER', label: 'Awaiting customer' },
+  { value: 'CUSTOMER_ANSWERED', label: 'Customer answered' },
   { value: 'NEEDS_CONTACT', label: 'Needs contact' },
 ]
 
@@ -99,6 +107,20 @@ export const inboxPageSizeOptions = [10, 15, 20]
 export function effectiveRequestWorkflowStage(request) {
   if (request?.closedAt) return 'CLOSED'
   return request?.workflowStage || 'NEEDS_REVIEW'
+}
+
+// The customer answered a proposal and it is Valtrim's turn (decided 1 Dec 2026): they picked
+// another day on the proposal page, or asked for other dates by email or phone. The request
+// stays Ready to propose in the database; Proposal Workspace lists it apart as Customer
+// answered, and the default order puts it first, until a new proposal or a visit answers it.
+export function isCustomerAnswered(request) {
+  return effectiveRequestWorkflowStage(request) === 'READY_TO_PROPOSE'
+    && request?.latestProposal?.status === 'COUNTER_PROPOSED'
+}
+
+// The Proposal Workspace list a request belongs to: its stage, or Customer answered.
+export function proposalQueueOf(request) {
+  return isCustomerAnswered(request) ? 'CUSTOMER_ANSWERED' : effectiveRequestWorkflowStage(request)
 }
 
 export function requestsForView(requests, view = 'REQUESTS') {
@@ -308,8 +330,10 @@ export function requestPropertyLabel(request) {
     .join(' · ')
 }
 
-function matchesStageFilter(request, filter) {
+// In Proposal Workspace, Ready to propose leaves out the requests the customer answered.
+function matchesStageFilter(request, filter, view) {
   if (filter === 'all') return true
+  if (view === 'PROPOSALS') return proposalQueueOf(request) === filter
   return effectiveRequestWorkflowStage(request) === filter
 }
 
@@ -361,7 +385,7 @@ export function filterAndSortRequestInbox(
 
     return (
       (!query || searchable.includes(query)) &&
-      matchesStageFilter(request, stage) &&
+      matchesStageFilter(request, stage, view) &&
       (area === 'all' || request.community === area) &&
       (priority === 'all' || request.priority === priority)
     )
@@ -374,6 +398,9 @@ export function filterAndSortRequestInbox(
     if (sortBy === 'DUE_DATE') {
       return compareKnownDates(left.dueOn, right.dueOn)
     }
+    // A customer who answered waits for Valtrim, so those go first of all (1 Dec 2026).
+    const answered = Number(isCustomerAnswered(right)) - Number(isCustomerAnswered(left))
+    if (answered) return answered
     // New requests go first, the latest on top, so a request just imported from an email
     // can be checked right away (decided 25 Nov 2026).
     const leftIsNew = isNewRequest(left, now)

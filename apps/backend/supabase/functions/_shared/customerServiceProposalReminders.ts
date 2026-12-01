@@ -5,6 +5,7 @@
 // for a new proposal (decision 6). These helpers pick the proposals and build the email;
 // the Edge Function customer-service-proposal-reminders claims and sends them.
 import {
+  addressedTo,
   type ConfirmationRequest,
   type CustomerEmailDelivery,
   emailsOffMessage,
@@ -102,13 +103,13 @@ export function prepareReminder({ request, options, delivery, links = null }: {
     work: serviceWorkTypeLabel(request.work_category),
     links,
   });
-  const testMode = delivery.mode === "TEST";
+  const target = addressedTo(delivery, customerEmail, email.subject);
   return {
     send: true,
-    to: testMode ? delivery.recipient : customerEmail,
+    to: target.to,
     customerEmail,
-    testMode,
-    subject: testMode ? `[TEST for ${customerEmail}] ${email.subject}` : email.subject,
+    testMode: target.testMode,
+    subject: target.subject,
     text: email.text,
     html: email.html,
   };

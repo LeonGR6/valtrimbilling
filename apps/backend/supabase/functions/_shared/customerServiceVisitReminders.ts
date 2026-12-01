@@ -4,6 +4,7 @@
 // after that time gets none: its confirmation just gave the details. The Edge Function
 // customer-service-visit-reminders claims and sends them.
 import {
+  addressedTo,
   type ConfirmationRequest,
   type CustomerEmailDelivery,
   emailsOffMessage,
@@ -118,13 +119,13 @@ export function prepareVisitReminder({ request, date, windowStart, delivery }: {
     }),
     work: serviceWorkTypeLabel(request.work_category),
   });
-  const testMode = delivery.mode === "TEST";
+  const target = addressedTo(delivery, customerEmail, email.subject);
   return {
     send: true,
-    to: testMode ? delivery.recipient : customerEmail,
+    to: target.to,
     customerEmail,
-    testMode,
-    subject: testMode ? `[TEST for ${customerEmail}] ${email.subject}` : email.subject,
+    testMode: target.testMode,
+    subject: target.subject,
     text: email.text,
     html: email.html,
   };

@@ -2,7 +2,7 @@
 // step B6). Until the customer page exists (step B5) the customer answers by replying to
 // the invitation or by phone, and the coordinator records it here.
 import { customerServiceTimeZone, formatWeekdayDate, getCustomerServiceClock } from './dates.js'
-import { customerServiceEmailTime } from './customerServiceScheduling.js'
+import { customerServiceEmailTime, customerServiceWindows } from './customerServiceScheduling.js'
 
 export const counterDayParts = [
   { value: 'MORNING', label: 'Morning' },
@@ -127,8 +127,10 @@ export function latestProposalAnswer(request, stage) {
   if (!proposal) return null
   if (proposal.status === 'COUNTER_PROPOSED' && stage === 'READY_TO_PROPOSE') {
     return {
-      severity: 'info',
-      title: 'The customer asked for other dates',
+      severity: 'success',
+      color: 'answered',
+      // A day chosen on the proposal page reads as such (Customer answered, 1 Dec 2026).
+      title: customerChosenSlot(request) ? 'The customer picked another day' : 'The customer asked for other dates',
       detail: counterProposalLabel(proposal),
       note: proposal.customerNote,
     }
@@ -165,6 +167,21 @@ export function customerChosenSlot(request) {
   }
 }
 
+// The customer's answer in one line under the request number, in place of a second label
+// (Customer answered, 1 Dec 2026): "Picked Fri, Dec 4 · 8:00 AM–10:00 AM · Hilario Najera", or
+// "Asked for Tue, Dec 1, Wed, Dec 2 · morning". Empty when the customer has not answered.
+export function customerAnswerLine(request, technicians = []) {
+  const proposal = request?.latestProposal
+  if (proposal?.status !== 'COUNTER_PROPOSED') return ''
+  const slot = customerChosenSlot(request)
+  if (!slot) return `Asked for ${counterProposalLabel(proposal) || 'other dates'}`
+  const window = customerServiceWindows.find((option) => option.start === slot.windowStart)
+  const names = slot.technicianIds
+    .map((id) => technicians.find((person) => String(person.id) === String(id))?.name)
+    .filter(Boolean)
+  return [`Picked ${formatWeekdayDate(slot.date)}`, window?.label ?? slot.windowStart, names.join(', ')].filter(Boolean).join(' · ')
+}
+
 // The best time to call that the customer typed on the proposal page, from the note the
 // server writes ("… Best time to call: after 5 PM. Phone: …").
 export function bestTimeToCall(note) {
@@ -181,7 +198,6 @@ export function proposalListFlag(request, stage, now = new Date()) {
     if (proposalOptionsStatus(request, now).allStarted) return { label: 'Days passed', color: 'error' }
     return proposalFollowUp(proposal, now).builderCallDue ? { label: 'Call the Builder', color: 'warning' } : null
   }
-  if (stage === 'READY_TO_PROPOSE' && customerChosenSlot(request)) return { label: 'Customer picked a day', color: 'info' }
   if (stage === 'NEEDS_CONTACT' && proposal.status === 'REJECTED') {
     const bestTime = bestTimeToCall(proposal.customerNote)
     return { label: bestTime ? `Call the customer · ${bestTime}` : 'Call the customer', color: 'warning' }

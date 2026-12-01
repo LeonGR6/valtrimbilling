@@ -608,6 +608,7 @@ export default function CustomerServiceCatalog() {
               </Stack>
               <RequestInboxList
                 requests={paginatedRequests.items}
+                technicians={technicians}
                 totalCount={visibleRequests.length}
                 page={paginatedRequests.page}
                 rowsPerPage={paginatedRequests.rowsPerPage}

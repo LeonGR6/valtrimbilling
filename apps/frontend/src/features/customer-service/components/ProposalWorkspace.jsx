@@ -7,7 +7,7 @@ import { formatPhoneNumber } from '../../../utils/phoneNumbers.js'
 import {
   canEditRequestInView, defaultProposalStage, effectiveRequestWorkflowStage, filterAndSortRequestInbox,
   findRequestForView, isRequestOverdue,
-  paginateRequestInbox, proposalFilterOptions, requestLocationLabel,
+  paginateRequestInbox, proposalFilterOptions, proposalQueueOf, requestLocationLabel,
   requestsForView, requestWorkflowStages,
 } from '../utils/requestInbox.js'
 import { latestProposalAnswer, proposalOptionsStatus } from '../utils/proposalAnswers.js'
@@ -22,7 +22,7 @@ export default function ProposalWorkspace({
   const [search, setSearch] = useState('')
   const [stage, setStage] = useState(() => {
     const initial = findRequestForView(requests, selectedRequestId, 'PROPOSALS')
-    return initial ? effectiveRequestWorkflowStage(initial) : defaultProposalStage
+    return initial ? proposalQueueOf(initial) : defaultProposalStage
   })
   const [page, setPage] = useState(0)
   const [rowsPerPage, setRowsPerPage] = useState(10)
@@ -33,7 +33,8 @@ export default function ProposalWorkspace({
   const pagination = paginateRequestInbox(matches, page, rowsPerPage)
   const selected = findRequestForView(requests, selectedRequestId, 'PROPOSALS')
   const selectedStage = selected && effectiveRequestWorkflowStage(selected)
-  const selectedWorkflow = selected && requestWorkflowStages[selectedStage]
+  // The header shows the list the request is in: Customer answered when the customer replied.
+  const selectedWorkflow = selected && requestWorkflowStages[proposalQueueOf(selected)]
   const lastAnswer = selected && latestProposalAnswer(selected, selectedStage)
   // Every offered day started without an answer: plan again; the new proposal or visit
   // closes the old one (decided 23 Nov 2026).
@@ -49,17 +50,17 @@ export default function ProposalWorkspace({
     const change = () => {
       setStage(value)
       setPage(0)
-      if (selected && value !== 'all' && value !== effectiveRequestWorkflowStage(selected)) {
+      if (selected && value !== 'all' && value !== proposalQueueOf(selected)) {
         onSelectRequest(undefined)
       }
     }
-    if (selected && value !== 'all' && value !== effectiveRequestWorkflowStage(selected)) onBeforeLeave(change)
+    if (selected && value !== 'all' && value !== proposalQueueOf(selected)) onBeforeLeave(change)
     else change()
   }
   const selectRequest = (request) => {
     if (request?.id === selected?.id) return
     onBeforeLeave(() => {
-      setStage(request ? effectiveRequestWorkflowStage(request) : defaultProposalStage)
+      setStage(request ? proposalQueueOf(request) : defaultProposalStage)
       setPage(0)
       onSelectRequest(request)
     })
@@ -70,21 +71,26 @@ export default function ProposalWorkspace({
       <Alert severity="info" variant="outlined">
         Pick a Ready to propose request, use its recommended slot or plan it by hand, and use Send to customer: email a
         proposal that holds its days until the customer answers, or register the visit they accepted by phone. Record
-        their answer in Awaiting customer. Ready to propose and Needs contact requests can be edited here; changing the
-        property or the work sends them back to Needs review.
+        their answer in Awaiting customer. When the customer picks another day or asks for other dates, the request waits
+        in Customer answered for you to confirm it. Ready to propose, Customer answered and Needs contact requests can be
+        edited here; changing the property or the work sends them back to Needs review.
       </Alert>
 
       <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }} aria-label="Proposal workflow stages">
-        {proposalFilterOptions.filter((option) => option.value !== 'all').map((option) => (
+        {proposalFilterOptions.filter((option) => option.value !== 'all').map((option) => {
+          const count = queue.filter((request) => proposalQueueOf(request) === option.value).length
+          return (
           <Chip
             key={option.value}
-            label={`${option.label} (${queue.filter((request) => effectiveRequestWorkflowStage(request) === option.value).length})`}
+            label={`${option.label} (${count})`}
             color={requestWorkflowStages[option.value].color}
+            title={option.value === 'CUSTOMER_ANSWERED' ? 'Customers who answered and wait for you to confirm' : undefined}
             variant={stage === option.value ? 'filled' : 'outlined'}
             aria-pressed={stage === option.value}
             onClick={() => changeStage(option.value)}
           />
-        ))}
+          )
+        })}
       </Stack>
 
       <FormControl fullWidth sx={{ maxWidth: 650 }}>
@@ -98,7 +104,7 @@ export default function ProposalWorkspace({
           <MenuItem value="">Select a request</MenuItem>
           {queue.map((request) => (
             <MenuItem key={request.id} value={request.id}>
-              {request.requestNumber} · {request.contactName || 'Customer pending'} · {requestWorkflowStages[effectiveRequestWorkflowStage(request)].label}
+              {request.requestNumber} · {request.contactName || 'Customer pending'} · {requestWorkflowStages[proposalQueueOf(request)].label}
             </MenuItem>
           ))}
         </Select>
@@ -129,7 +135,7 @@ export default function ProposalWorkspace({
               </Alert>
             )}
             {lastAnswer && (
-              <Alert severity={lastAnswer.severity} variant="outlined">
+              <Alert severity={lastAnswer.severity} color={lastAnswer.color} variant="outlined">
                 <Typography variant="body2" fontWeight={700}>{lastAnswer.title}</Typography>
                 {lastAnswer.detail}
                 {lastAnswer.note && <Typography variant="body2" sx={{ mt: 0.5 }}>Customer note: {lastAnswer.note}</Typography>}
@@ -218,10 +224,11 @@ export default function ProposalWorkspace({
           {stage === 'all' ? 'Proposal queue' : requestWorkflowStages[stage].label}
         </Typography>
         <Typography variant="caption" color="text.secondary" sx={{ display: 'block', px: 2.5, pb: 2 }}>
-          {matches.length} of {queue.length} requests · Ready to propose, Awaiting customer and Needs contact
+          {matches.length} of {queue.length} requests · Ready to propose, Awaiting customer, Customer answered and Needs contact
         </Typography>
         <RequestInboxList
-          requests={pagination.items} totalCount={matches.length} page={pagination.page} rowsPerPage={pagination.rowsPerPage}
+          requests={pagination.items}
+          technicians={technicians} totalCount={matches.length} page={pagination.page} rowsPerPage={pagination.rowsPerPage}
           onPageChange={setPage} onRowsPerPageChange={(value) => { setRowsPerPage(value); setPage(0) }}
           onView={onView} onViewPdf={onViewSource} onOpenProposal={selectRequest}
           onEdit={onEdit} canEdit={(request) => canEditRequestInView(request, 'PROPOSALS')}

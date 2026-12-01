@@ -10,6 +10,7 @@ import {
   buildRequestReviewSummary,
   canEditRequestInView,
   isNewRequest,
+  isCustomerAnswered,
   defaultProposalStage,
   filterAndSortRequestInbox,
   findRequestForView,
@@ -21,6 +22,7 @@ import {
   markRequestReadyToPropose,
   paginateRequestInbox,
   proposalFilterOptions,
+  proposalQueueOf,
   proposalWorkspacePath,
   requestLocationLabel,
   requestPropertyLabel,
@@ -122,7 +124,8 @@ test('Requests exposes exactly two stages and All never exposes later workflow p
 test('proposal queue includes ready, awaiting and contact requests without changing their stages', () => {
   const before = structuredClone(requests)
   const queue = filterAndSortRequestInbox(requests, { view: 'PROPOSALS' })
-  assert.deepEqual(proposalFilterOptions.map(({ value }) => value), ['all', 'READY_TO_PROPOSE', 'AWAITING_CUSTOMER', 'NEEDS_CONTACT'])
+  assert.deepEqual(proposalFilterOptions.map(({ value }) => value),
+    ['all', 'READY_TO_PROPOSE', 'AWAITING_CUSTOMER', 'CUSTOMER_ANSWERED', 'NEEDS_CONTACT'])
   assert.deepEqual(queue.map(({ workflowStage }) => workflowStage), ['NEEDS_CONTACT', 'NEEDS_CONTACT', 'READY_TO_PROPOSE', 'AWAITING_CUSTOMER'])
   const ready = requests.find((request) => request.workflowStage === 'READY_TO_PROPOSE')
   assert.equal(requestsForView(requests).find((request) => request.id === ready.id), ready)
@@ -385,4 +388,34 @@ test('New requests go first in Action required, the latest on top; other sorts k
   const order = (sortBy) => filterAndSortRequestInbox(inbox, { sortBy, now }).map((entry) => entry.requestNumber)
   assert.deepEqual(order('ACTION_REQUIRED'), ['CS-3404', 'CS-3402', 'CS-3401', 'CS-3403'])
   assert.deepEqual(order('DUE_DATE'), ['CS-3401', 'CS-3403', 'CS-3402', 'CS-3404'])
+})
+
+test('a customer who answered waits apart in Customer answered and goes first (1 Dec 2026)', () => {
+  const now = new Date('2026-12-01T19:00:00Z')
+  const request = (requestNumber, workflowStage, dueOn, latestProposal = null) => ({
+    id: requestNumber, requestNumber, workflowStage, dueOn, reportedAt: dueOn, createdAt: '2026-11-20T17:00:00Z',
+    ...(latestProposal && { latestProposal }),
+  })
+  const inbox = [
+    request('CS-2497', 'READY_TO_PROPOSE', '2026-12-02'),
+    // Picked another day on the proposal page.
+    request('CS-4390', 'READY_TO_PROPOSE', '2026-12-07', { status: 'COUNTER_PROPOSED', counterDates: ['2026-12-04'] }),
+    // Anelda already sent a new proposal: no longer waiting on Valtrim.
+    request('CS-4482', 'AWAITING_CUSTOMER', '2026-12-09', { status: 'SENT' }),
+    request('CS-3572', 'NEEDS_REVIEW', '2026-12-03'),
+  ]
+  const answered = inbox[1]
+  assert.equal(isCustomerAnswered(answered), true)
+  assert.equal(proposalQueueOf(answered), 'CUSTOMER_ANSWERED')
+  // Its stage does not change: it is still Ready to propose for the planner and the server.
+  assert.equal(answered.workflowStage, 'READY_TO_PROPOSE')
+  assert.equal(proposalQueueOf(inbox[0]), 'READY_TO_PROPOSE')
+  assert.equal(proposalQueueOf(inbox[2]), 'AWAITING_CUSTOMER')
+  const list = (stage) => filterAndSortRequestInbox(inbox, { view: 'PROPOSALS', stage, now }).map((entry) => entry.requestNumber)
+  assert.deepEqual(list('READY_TO_PROPOSE'), ['CS-2497'])
+  assert.deepEqual(list('CUSTOMER_ANSWERED'), ['CS-4390'])
+  // In Requests it stays in Ready to propose, first in Action required, before an overdue review.
+  assert.deepEqual(filterAndSortRequestInbox(inbox, { stage: 'READY_TO_PROPOSE', now }).map((entry) => entry.requestNumber),
+    ['CS-4390', 'CS-2497'])
+  assert.deepEqual(filterAndSortRequestInbox(inbox, { now }).map((entry) => entry.requestNumber), ['CS-4390', 'CS-3572', 'CS-2497'])
 })

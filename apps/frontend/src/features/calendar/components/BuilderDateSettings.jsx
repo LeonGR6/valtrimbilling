@@ -21,6 +21,7 @@ import {
   defaultBuilderDateConfiguration,
   getBuilderDateConfiguration,
 } from '../../builders/data/builders.js'
+import { activityTypeMap } from '../data/calendarEvents.js'
 
 function createDrafts(builders) {
   return Object.fromEntries(builders.map((builder) => [
@@ -165,7 +166,7 @@ export default function BuilderDateSettings() {
               </Box>
 
               <Box className="builder-date-rule-card__flow">
-                <StageBadge label="EXT" tone="ext" />
+                <StageBadge label="EXT" tone={activityTypeMap.EXT.tone} />
                 <ArrowForwardRoundedIcon color="action" />
                 <TextField
                   label="EXT to DM"

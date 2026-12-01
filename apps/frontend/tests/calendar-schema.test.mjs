@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   createDraftFromProductionEvent,
   createProductionCalendarEvents,
+  EXT_ALWAYS_YELLOW,
   getActivityTone,
   getLotsLabel,
   getMonthEventLabel,
@@ -328,8 +329,8 @@ test('editing a date or date type stores its previous date, type and note', () =
   assert.equal(noteOnlyHistory.extDateHistory.length, 1)
 })
 
-test('Order Material changes the EXT tone without changing DM or HW', () => {
-  assert.equal(getActivityTone('EXT', false), 'ext')
+test('EXT follows its color switch and Order Material is yellow, without changing DM or HW', () => {
+  assert.equal(getActivityTone('EXT', false), EXT_ALWAYS_YELLOW ? 'ext-order' : 'ext')
   assert.equal(getActivityTone('EXT', true), 'ext-order')
   assert.equal(getActivityTone('DM', true), 'dm')
   assert.equal(getActivityTone('HW', true), 'hw')

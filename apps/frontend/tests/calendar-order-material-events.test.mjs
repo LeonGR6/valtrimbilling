@@ -13,7 +13,7 @@ function event(id, start, props = {}) {
   }
 }
 
-test('only the EXT events with Order material checked (the yellow ones) are kept', () => {
+test('only the EXT events with Order material checked are kept, whatever their color', () => {
   assert.equal(isOrderMaterialEvent(event('a', '2026-12-01')), true)
   assert.equal(isOrderMaterialEvent(event('b', '2026-12-01', { variant: 'install-only' })), true)
   assert.equal(isOrderMaterialEvent(event('c', '2026-12-01', { orderMaterial: false })), false)

@@ -1,6 +1,7 @@
 import { assert, assertEquals, assertMatch } from '@std/assert'
 import {
   buildGoogleCalendarEvent,
+  EXT_ALWAYS_YELLOW,
   googleEventColorId,
   hashGoogleCalendarEvent,
   refreshGoogleAccessToken,
@@ -79,7 +80,7 @@ Deno.test('builds a complete all-day Google event from persisted Production data
 })
 
 Deno.test('maps ValtrimBilling Production tones to Google event colors', () => {
-  assertEquals(googleEventColorId({ stageType: 'EXT', orderMaterial: false }), '3')
+  assertEquals(googleEventColorId({ stageType: 'EXT', orderMaterial: false }), EXT_ALWAYS_YELLOW ? '5' : '3')
   assertEquals(googleEventColorId({ stageType: 'EXT', orderMaterial: true }), '5')
   assertEquals(googleEventColorId({ stageType: 'DM', orderMaterial: false }), '11')
   assertEquals(googleEventColorId({ stageType: 'HW', orderMaterial: false }), '7')

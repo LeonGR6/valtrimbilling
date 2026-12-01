@@ -4,6 +4,11 @@ const VALTRIM_SOURCE = 'ValtrimBilling'
 
 // The colors of the company ValTrim calendar: EXT Grape, EXT with Order material yellow
 // (Banana, the yellow the Google API offers), DM Tomato, Tentative DM Tangerine, HW Peacock.
+// Every EXT event is yellow (Banana) for now. `false` brings back purple (Grape), with yellow only
+// for Order material. The app has its own switch with the same name in calendarEvents.js: change
+// both together.
+export const EXT_ALWAYS_YELLOW = true
+
 const GOOGLE_EVENT_COLOR_IDS = {
   EXT: '3',
   EXT_ORDER_MATERIAL: '5',
@@ -340,7 +345,7 @@ export function googleEventColorId(
     Partial<Pick<GoogleCalendarSchedule, 'dateOwner' | 'variant'>>,
 ) {
   if (schedule.stageType === 'EXT') {
-    return schedule.orderMaterial
+    return EXT_ALWAYS_YELLOW || schedule.orderMaterial
       ? GOOGLE_EVENT_COLOR_IDS.EXT_ORDER_MATERIAL
       : GOOGLE_EVENT_COLOR_IDS.EXT
   }

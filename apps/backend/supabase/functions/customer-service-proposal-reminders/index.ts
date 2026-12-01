@@ -1,6 +1,9 @@
 // Follow-ups of proposals still waiting for the customer (block B, step B7, and the
 // review of 23 Nov 2026). pg_cron calls it every 15 minutes; emails go out only from
 // 8:00 AM to 6:00 PM California time.
+// - First, the invitations that did not go out when the proposal was sent (plan v2 step
+//   1.4, 1 Dec 2026): the sending stopped (its claim expired) or Microsoft was busy (its
+//   retry time came). One that fails for good closes its proposal and releases the days.
 // - The 24-hour reminder to the customer, from the mailbox that sent the proposal.
 // - The 48-hour email to that coordinator to call the Builder's superintendent.
 // - The email to that coordinator when every offered day started without an answer.
@@ -19,11 +22,36 @@ import { type AdminClient, customerEmailDeliveryFromEnv } from "../_shared/custo
 import { dueCoordinatorNotices, type NoticeProposalRow } from "../_shared/customerServiceCoordinatorNotices.ts";
 import { dueReminders, reminderCutoff, type ReminderProposalRow } from "../_shared/customerServiceProposalReminders.ts";
 import { claimReminders, sendClaimedReminders } from "../_shared/customerServiceReminderRetries.ts";
-import { sendCoordinatorNotice, sendProposalReminder } from "../_shared/customerServiceReminderSenders.ts";
+import {
+  sendCoordinatorNotice,
+  sendProposalInvitation,
+  sendProposalReminder,
+} from "../_shared/customerServiceReminderSenders.ts";
+import { withinCustomerServiceEmailHours } from "../_shared/customerServiceScheduling.mjs";
 import { serviceClient } from "../_shared/supabase.ts";
 
 type Delivery = Awaited<ReturnType<typeof customerEmailDeliveryFromEnv>>;
 const OPTIONS = "service_proposal_options!service_proposal_options_proposal_id_fkey";
+
+async function sendPendingInvitations(admin: AdminClient, delivery: Delivery, now: Date) {
+  if (!withinCustomerServiceEmailHours(now)) return { sent: 0, retrying: 0, failed: 0 };
+  const pending = await admin.from("service_reminder_deliveries")
+    .select("target_id, status, claimed_until, next_attempt_at")
+    .eq("kind", "PROPOSAL_INVITATION")
+    .in("status", ["CLAIMED", "RETRY"]);
+  if (pending.error) throw pending.error;
+  const due = ((pending.data ?? []) as { target_id: number; status: string; claimed_until: string | null; next_attempt_at: string | null }[])
+    .filter((row) => Date.parse((row.status === "RETRY" ? row.next_attempt_at : row.claimed_until) ?? "") <= now.getTime())
+    .map((row) => Number(row.target_id));
+  const claimed = await claimReminders(admin, "PROPOSAL_INVITATION", due);
+  return await sendClaimedReminders({
+    admin,
+    kind: "PROPOSAL_INVITATION",
+    claimed,
+    now,
+    send: (proposalId) => sendProposalInvitation(admin, proposalId, { delivery, now }),
+  });
+}
 
 async function remindCustomers(admin: AdminClient, delivery: Delivery, now: Date) {
   const waiting = await admin.from("service_proposals")
@@ -84,9 +112,11 @@ Deno.serve(async (req) => {
       if (delivery.mode === "OFF") return { status: "EMAILS_OFF", reason: delivery.reason ?? null };
 
       const now = new Date();
+      // Invitations first: a proposal's reminder and notices wait until its invitation is sent.
+      const invitations = await sendPendingInvitations(admin, delivery, now);
       const reminders = await remindCustomers(admin, delivery, now);
       const notices = await notifyCoordinators(admin, now);
-      return { status: "DONE", reminders, notices };
+      return { status: "DONE", invitations, reminders, notices };
     },
   });
   return json(run.body, run.status);

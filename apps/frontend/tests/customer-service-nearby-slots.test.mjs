@@ -66,6 +66,42 @@ function plan({ request = ready, appointments = monday, extraRequests = [], cand
   }
 }
 
+// A day held for a proposal, as the service_proposal_holds view returns it.
+const held = (requestId, optionNumber, technicianIds, date, windowStart, windowEnd, workStart, workEnd) => ({
+  option_id: requestId * 10 + optionNumber, option_number: optionNumber, proposal_id: requestId,
+  sent_at: '2026-11-05T11:00:00Z', request_id: requestId, technician_ids: technicianIds,
+  window_starts_at: at(date, windowStart), window_ends_at: at(date, windowEnd),
+  starts_at: at(date, workStart), ends_at: at(date, workEnd), pickup_minutes: 10,
+})
+
+test('a day held for a proposal waiting for the customer anchors a nearby request (B8)', () => {
+  const waiting = { ...ready, id: 12, requestNumber: 'SR-12', workflowStage: 'AWAITING_CUSTOMER' }
+  const requests = applyAppointmentsToRequests(
+    [confirmed(10), waiting, quick],
+    [appointment(10, [4], '2026-11-09', '08:00', '10:00', '08:00', '08:30')],
+    roster,
+    [held(12, 1, [4], '2026-11-10', '08:00', '10:00', '08:00', '08:30')],
+  )
+  const heldDay = { ...visit(12, '2026-11-10', '08:00'), awaitingCustomer: true, optionNumber: 1, technicianNames: ['Jorge Murillo'] }
+  const result = nearbySlotSuggestions({
+    request: quick, requests, technicians, candidates: [heldDay, visit(10, '2026-11-09', '08:00')],
+    drivingById: { 10: { drivingMiles: 2, band: 'GREEN' }, 12: { drivingMiles: 2, band: 'GREEN' } },
+    travelMinutes: { '10>20': 5, '12>20': 5 }, now, leadBusinessDays: 0,
+  })
+  // Same driving miles: the scheduled visit first, because the held day may be released.
+  assert.deepEqual(result.suggestions.map((slot) => [slot.anchor.requestNumber, slot.fits, slot.date, slot.internalStart]), [
+    ['SR-10', true, '2026-11-09', '08:45'],
+    ['SR-12', true, '2026-11-10', '08:45'],
+  ])
+  // Alone, the held day is the recommended slot, and the reason says what happens if it is released.
+  const alone = nearbySlotSuggestions({
+    request: quick, requests, technicians, candidates: [heldDay],
+    drivingById: { 12: { drivingMiles: 2, band: 'GREEN' } }, travelMinutes: { '12>20': 5 }, now, leadBusinessDays: 0,
+  })
+  assert.equal(recommendSlot({ plan: alone }).reason, 'Next to SR-12, a nearby proposal waiting for its customer: option 1 '
+    + 'is held for Jorge Murillo. If that customer picks another day, this visit still fits on its own.')
+})
+
 test('technician combinations of the crew size, in roster order', () => {
   assert.deepEqual(technicianSets(['4', '5', '6'], 1), [['4'], ['5'], ['6']])
   assert.deepEqual(technicianSets(['4', '5', '6'], 2), [['4', '5'], ['4', '6'], ['5', '6']])
@@ -449,7 +485,7 @@ test('the recommended slot follows the approved order and says why in plain word
   const alone = finalDaysPlan({ request: csA })
   const finalDays = recommendSlot({ plan: alone, groupingMiles: 10 })
   assert.deepEqual([finalDays.kind, finalDays.slot.date], ['FINAL_DAYS', '2026-11-23'])
-  assert.equal(finalDays.reason, 'No visit is scheduled within 10 driving miles before the due date. It goes on the latest '
+  assert.equal(finalDays.reason, 'No visit is scheduled or held within 10 driving miles before the due date. It goes on the latest '
     + 'on-time day with room, so earlier days stay open to group nearby requests.')
   assert.match(recommendSlot({ plan: alone, hasCoordinates: false }).reason, /^No coordinates, so nearby visits cannot be checked\./u)
 

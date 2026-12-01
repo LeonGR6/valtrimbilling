@@ -119,6 +119,32 @@ test('the planner lists scheduled visits and open requests near the request', ()
   assert.equal(nearby.candidates[3].stage, 'NEEDS_REVIEW')
 })
 
+test('each day held for a proposal waiting for the customer is a nearby visit, not an open request (B8)', () => {
+  const planned = request(2022, echoHighlands, { dueOn: '2026-11-13' })
+  const hold = (optionNumber, date) => ({
+    optionNumber, date, windowStart: '08:00', windowEnd: '10:00', start: '08:00', end: '08:20', pickupMinutes: 10,
+    technicianIds: ['82'],
+  })
+  const requests = [
+    planned,
+    request(3403, echoHighlands, {
+      workflowStage: 'AWAITING_CUSTOMER', proposalHolds: [hold(1, '2026-11-12'), hold(2, '2026-11-13')],
+    }),
+  ]
+  const nearby = getProposalNearbyVisits({
+    request: planned, requests, technicians: [{ id: '82', name: 'Jorge Murillo' }], now: NOW,
+  })
+  assert.deepEqual(nearby.candidates.map((candidate) => [
+    candidate.kind, candidate.requestNumber, candidate.date, candidate.awaitingCustomer, candidate.optionNumber,
+    candidate.technicianNames,
+  ]), [
+    ['VISIT', 'CS-3403', '2026-11-12', true, 1, ['Jorge Murillo']],
+    ['VISIT', 'CS-3403', '2026-11-13', true, 2, ['Jorge Murillo']],
+  ])
+  // Both days are the same place: Google measures it once.
+  assert.deepEqual(nearbyIdsToMeasure(nearby.candidates, bands), [3403])
+})
+
 test('a customer-unavailable day and a due date ahead limit the visits', () => {
   const planned = request(2022, echoHighlands, { dueOn: '2026-11-13', customerUnavailableDates: ['2026-11-12'] })
   const requests = [

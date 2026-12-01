@@ -628,6 +628,27 @@ test('an optional second customer is normalized with their contact details', () 
   }])
 })
 
+test('the hidden copy of the second customer cannot block a corrected customer list', () => {
+  // A Pulte import named the second customer "Craig, Nancy"; the reviewer fixes it in Customer 2.
+  const corrected = newRequestPrototypeSchema.safeParse({
+    ...validForm,
+    additionalContacts: [{ name: 'Nancy Craig', phoneCountry: 'US', phone: '3192709304', email: '' }],
+    additionalContactName: 'Craig, Nancy',
+    additionalContactEmail: 'not an email',
+  })
+  const legacy = newRequestPrototypeSchema.safeParse({
+    ...validForm,
+    additionalContactName: 'Craig, Nancy',
+    additionalContactEmail: 'nancy@example.com',
+  })
+
+  assert.equal(corrected.success, true)
+  assert.deepEqual(corrected.data.additionalContacts.map((contact) => contact.name), ['Nancy Craig'])
+  assert.equal(legacy.success, false)
+  assert.deepEqual(legacy.error.issues.map((issue) => [issue.path[0], issue.message]),
+    [['additionalContactName', 'Enter a valid customer name.']])
+})
+
 test('a second customer requires a name and either a phone or email', () => {
   const phoneOnly = newRequestPrototypeSchema.safeParse({
     ...validForm,

@@ -47,10 +47,11 @@ async function loadProposalFollowUps(client, proposals) {
     client.from('service_requests')
       .select('id, service_properties(jobs(builders(name), superintendent:builder_contacts!jobs_superintendent_id_builder_id_superintendent_type_fkey(name, phone, office_phone, email)))')
       .in('id', requestIds),
-    // A reminder waiting for its retry after a passing error (plan v2 step 1.3).
+    // A reminder waiting for its retry after a passing error (plan v2 step 1.3), and an
+    // invitation that did not go out yet (step 1.4).
     client.from('service_reminder_deliveries')
-      .select('target_id, status, next_attempt_at')
-      .eq('kind', 'PROPOSAL_REMINDER')
+      .select('kind, target_id, status, next_attempt_at, last_error')
+      .in('kind', ['PROPOSAL_REMINDER', 'PROPOSAL_INVITATION'])
       .in('target_id', waiting.map((row) => row.id)),
   ])
   return {

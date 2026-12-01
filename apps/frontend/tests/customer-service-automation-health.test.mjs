@@ -127,6 +127,14 @@ test('reminders that failed for good can be resent; their earlier attempts are n
   // The confirmation and the notices sent right away by the customer page have no retries.
   assert.equal(isTrackedReminder('CUSTOMER_CONFIRMATION', null), false)
   assert.equal(isTrackedReminder('COORDINATOR_NOTICE', 'CALL_ME'), false)
+  // A failed invitation closed its proposal (plan v2 step 1.4): no Resend, send a new one.
+  const [invitation] = toFailedReminders([{
+    id: 43, kind: 'PROPOSAL_INVITATION', request_id: 3390, failed_at: '2026-12-01T18:00:00Z', last_error: 'Rejected.',
+  }])
+  assert.equal(invitation.deliveryId, null)
+  assert.equal(invitation.label, 'Proposal invitation')
+  assert.equal(invitation.message, 'Rejected. The proposal was cancelled and its days released: send a new one.')
+  assert.equal(isTrackedReminder('APPOINTMENT_PROPOSAL', null), true)
 })
 
 test('the request shows its emails, read-only, newest first as read', () => {
@@ -173,6 +181,8 @@ test('the monitor reads the runs and only the automatic emails that failed in th
   }
   const client = { from: (table) => query(table, tables[table]) }
   const health = await loadAutomationHealth(client, now)
+  // The chip judges the runs at this time, so a tab hidden for a while shows no false alarm.
+  assert.equal(health.checkedAt, now.toISOString())
   assert.equal(health.runs.length, 1)
   assert.deepEqual(health.failedEmails.map((email) => [email.id, email.label, email.deliveryId ?? null]), [
     ['reminder-41', 'Visit reminder', 41],

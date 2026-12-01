@@ -213,7 +213,10 @@ export default function ProposalNearbySlots({
     setExpired(false)
     onUseSlot(values, (slot.travelLegs ?? []).map((leg) => traffic.results[leg.key]).filter(Boolean))
   }
-  const anchorTitle = (anchor) => `Next to ${[anchor.requestNumber, anchor.community].filter(Boolean).join(' · ')}`
+  const anchorTitle = (anchor) => `Next to ${[
+    anchor.requestNumber, anchor.community, anchor.awaitingCustomer ? `awaiting customer (option ${anchor.optionNumber})` : '',
+  ].filter(Boolean).join(' · ')}`
+  const anchorKey = (anchor) => `${anchor.requestId}-${anchor.optionNumber ?? ''}`
   const deadline = (date) => deadlineLabel({ date, request })
   // Status, the driving it adds when it shares the day, and its margin.
   const fitChips = (slot, sharesDay = true) => {
@@ -329,10 +332,10 @@ export default function ProposalNearbySlots({
         <Stack spacing={1}>
           <Typography variant="caption" color="text.secondary" fontWeight={700}>Other options</Typography>
           {otherNextTo.map((slot) => (slot.fits ? (
-            <SlotRow key={slot.anchor.requestId} title={anchorTitle(slot.anchor)} detail={slotDetail(slot)}
+            <SlotRow key={anchorKey(slot.anchor)} title={anchorTitle(slot.anchor)} detail={slotDetail(slot)}
               deadline={deadline(slot.date)} warning={slotWarning(slot)} chips={fitChips(slot)} onUse={use(slot)} />
           ) : (
-            <SlotRow key={slot.anchor.requestId} title={anchorTitle(slot.anchor)}
+            <SlotRow key={anchorKey(slot.anchor)} title={anchorTitle(slot.anchor)}
               detail={[formatWeekdayDate(slot.anchor.date), slot.anchor.technicianNames?.join(', ')].filter(Boolean).join(' · ')}
               warning="No time fits next to it with the same technician."
               chips={<StatusChip status="DOESNT_FIT" />} />
@@ -349,7 +352,7 @@ export default function ProposalNearbySlots({
       )}
       <Typography variant="caption" color="text.secondary">
         Suggestions start {proposalSuggestionLeadBusinessDays} business days from today so the customer can answer, or on
-        the due date when it is sooner. Order: next to a nearby scheduled visit before the due date, then the final days
+        the due date when it is sooner. Order: next to a nearby scheduled visit or a day held for a proposal before the due date, then the final days
         from the due date back, then the earliest time. Margin is how late a visit can start and still finish inside its
         customer window.
       </Typography>

@@ -183,6 +183,30 @@ test('each waiting proposal gets its last reminder attempt and its Builder conta
   const [bare] = applyAppointmentsToRequests([{ id: 20 }], [], [], [], [proposalRow()])
   assert.equal(bare.latestProposal.reminder, null)
   assert.equal(bare.latestProposal.builderContact, null)
+  assert.equal(bare.latestProposal.invitation, null)
+})
+
+test('an invitation that did not go out yet shows first, with its retry (plan v2 step 1.4)', () => {
+  const sent = { sentAt: '2026-11-19T15:00:00Z' }
+  const [retrying] = applyAppointmentsToRequests([{ id: 20 }], [], [], [holdRow()], [proposalRow()], {
+    reminderDeliveries: [
+      { kind: 'PROPOSAL_INVITATION', target_id: 30, status: 'RETRY', next_attempt_at: '2026-11-19T15:15:00Z', last_error: 'Busy.' },
+    ],
+  })
+  // The invitation row is not the reminder's.
+  assert.equal(retrying.latestProposal.reminder, null)
+  assert.deepEqual(retrying.latestProposal.invitation, { status: 'RETRY', retryAt: '2026-11-19T15:15:00Z', message: 'Busy.' })
+  assert.deepEqual(proposalFollowUp({ ...sent, invitation: retrying.latestProposal.invitation }, new Date('2026-11-19T15:05:00Z')).invitation, {
+    severity: 'warning',
+    text: 'The invitation has not gone out yet: Busy. It is tried again Thu, Nov 19, 7:15 AM, and the days stay held.',
+  })
+  assert.equal(proposalFollowUp({ ...sent, invitation: { status: 'CLAIMED', retryAt: null, message: '' } }).invitation.severity, 'info')
+  // Once it is sent, nothing is shown.
+  const [done] = applyAppointmentsToRequests([{ id: 20 }], [], [], [holdRow()], [proposalRow()], {
+    reminderDeliveries: [{ kind: 'PROPOSAL_INVITATION', target_id: 30, status: 'SENT', next_attempt_at: null, last_error: null }],
+  })
+  assert.equal(done.latestProposal.invitation, null)
+  assert.equal(proposalFollowUp({ ...sent, invitation: null }).invitation, null)
 })
 
 test('the screen shows when the reminder goes out, how it went and when to call the Builder', () => {

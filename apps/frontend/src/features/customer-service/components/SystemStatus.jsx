@@ -46,7 +46,7 @@ export default function SystemStatus({ requests, onOpenRequest }) {
     runs: automationHealth.runs,
     outlookIssue: outlookMessage.severity === 'warning',
     failedEmails: automationHealth.failedEmails,
-  })
+  }, new Date(automationHealth.checkedAt))
   if (!status.visible) return null
   const requestById = new Map(requests.map((request) => [String(request.id), request]))
   const close = () => setAnchor(null)

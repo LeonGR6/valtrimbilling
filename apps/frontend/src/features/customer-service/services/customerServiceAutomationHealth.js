@@ -33,6 +33,9 @@ export async function loadAutomationHealth(client, now = new Date()) {
   if (reminders.error) throw reminders.error
   const otherEmails = (emails.data ?? []).filter((row) => !isTrackedReminder(row.communication_type, row.kind))
   return {
+    // The chip judges the runs at the time they were read, not at render time: a tab hidden for a
+    // while stops reading, and its old runs must not look late when it shows again (1 Dec 2026).
+    checkedAt: now.toISOString(),
     runs: runs.data ?? [],
     failedEmails: mergeFailedEmails(toFailedReminders(reminders.data), toFailedEmails(otherEmails)),
   }

@@ -22,6 +22,9 @@
 //   of pickup are enough. The margin is still shown.
 // - On a day without nearby visits the technician registered first (Jorge) is preferred;
 //   another one is used only when that technician has no room that day.
+// Block B8 (decided 9 Nov 2026, built 1 Dec 2026): a day held by a proposal waiting for the
+// customer is a nearby visit too, marked "Awaiting customer". On equal driving miles a
+// scheduled visit comes first, because the held day may be released.
 // Rules approved on 19 Nov 2026 (docs/customer-service-block-b-plan.md, section 5):
 // - A proposal offers a second day: the final days on another day than the first option,
 //   then the earliest other day before the due date. Never a day after the due date while
@@ -301,17 +304,21 @@ const markShortNotice = (slot, start) => (slot && slot.fits !== false ? { ...slo
 export function recommendSlot({ plan, hasCoordinates = true, groupingMiles = null }) {
   const nextTo = plan.suggestions.find((suggestion) => suggestion.fits)
   if (nextTo) {
-    const names = nextTo.anchor.technicianNames?.length ? nextTo.anchor.technicianNames : nextTo.technicianNames
+    const { anchor } = nextTo
+    const names = anchor.technicianNames?.length ? anchor.technicianNames : nextTo.technicianNames
     return {
       kind: 'NEXT_TO', slot: nextTo, sharesDay: true,
-      reason: `Next to ${nextTo.anchor.requestNumber}, a nearby visit already scheduled for ${joinNames(names)}.`,
+      reason: anchor.awaitingCustomer
+        ? `Next to ${anchor.requestNumber}, a nearby proposal waiting for its customer: option ${anchor.optionNumber} is held for ${
+          joinNames(names)}. If that customer picks another day, this visit still fits on its own.`
+        : `Next to ${anchor.requestNumber}, a nearby visit already scheduled for ${joinNames(names)}.`,
     }
   }
   const noGrouping = !hasCoordinates
     ? 'No coordinates, so nearby visits cannot be checked.'
     : plan.suggestions.length
       ? 'No time fits next to the nearby visits.'
-      : `No visit is scheduled within ${groupingMiles === null ? 'a short drive' : `${groupingMiles} driving miles`} before the due date.`
+      : `No visit is scheduled or held within ${groupingMiles === null ? 'a short drive' : `${groupingMiles} driving miles`} before the due date.`
   if (plan.finalDays) {
     return {
       kind: 'FINAL_DAYS', slot: plan.finalDays, sharesDay: plan.finalDays.sharesDay,
@@ -383,6 +390,7 @@ export function nearbySlotSuggestions({
     .filter((candidate) => candidate.kind === 'VISIT' && candidate.date >= start.date
       && groupingBands.includes(drivingById[candidate.requestId]?.band))
     .sort((left, right) => drivingById[left.requestId].drivingMiles - drivingById[right.requestId].drivingMiles
+      || Number(Boolean(left.awaitingCustomer)) - Number(Boolean(right.awaitingCustomer))
       || left.date.localeCompare(right.date) || String(left.start).localeCompare(String(right.start)))
     .slice(0, nearbySlotLimit)
   const mark = (slot) => markShortNotice(slot, start)

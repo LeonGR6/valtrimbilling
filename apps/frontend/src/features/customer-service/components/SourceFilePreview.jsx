@@ -3,7 +3,9 @@ import { Alert, Box, Button, CircularProgress, Stack, Typography } from '@mui/ma
 import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded'
 import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded'
 
-function FilePreview({ name, mimeType = 'application/pdf', viewUrl, downloadUrl = viewUrl }) {
+const defaultFrameHeight = { xs: '55vh', sm: '60vh' }
+
+function FilePreview({ name, mimeType = 'application/pdf', viewUrl, downloadUrl = viewUrl, frameHeight = defaultFrameHeight }) {
   const [displayError, setDisplayError] = useState(false)
   const isPdf = mimeType === 'application/pdf'
   return (
@@ -26,7 +28,7 @@ function FilePreview({ name, mimeType = 'application/pdf', viewUrl, downloadUrl 
             If your browser does not display the PDF, open it in a new tab or download it.
           </Typography>
           <Box component="iframe" src={viewUrl} title="Original source PDF" onError={() => setDisplayError(true)}
-            sx={{ width: '100%', height: { xs: '55vh', sm: '60vh' }, minHeight: 320,
+            sx={{ width: '100%', height: frameHeight, minHeight: 320,
               border: 1, borderColor: 'divider', borderRadius: 1, bgcolor: '#fff' }} />
         </>
       ) : (
@@ -44,7 +46,7 @@ export function SessionSourceFilePreview({ file }) {
   return <FilePreview name={file.name} viewUrl={url} />
 }
 
-export default function SourceFilePreview({ loadUrls, fallbackFile = null }) {
+export default function SourceFilePreview({ loadUrls, fallbackFile = null, frameHeight }) {
   const [attempt, setAttempt] = useState(0)
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
@@ -81,7 +83,7 @@ export default function SourceFilePreview({ loadUrls, fallbackFile = null }) {
         <>
           <Button size="small" variant="outlined" onClick={refresh} sx={{ alignSelf: 'flex-start' }}>Refresh access</Button>
           <FilePreview key={result.signedUrl} name={result.originalFilename} mimeType={result.mimeType}
-            viewUrl={result.signedUrl} downloadUrl={result.downloadUrl} />
+            viewUrl={result.signedUrl} downloadUrl={result.downloadUrl} frameHeight={frameHeight} />
         </>
       ) : (
         <Stack role="status" direction="row" spacing={1.5} sx={{ alignItems: 'center', py: 3 }}>

@@ -1,6 +1,6 @@
 // The email that sends a Draw Package PDF to a Builder whose setup says
-// "submit by email". The PDF is attached; the recipient is always the address
-// saved in the Builder's setup, never one typed in the request.
+// "submit by email". The PDF is attached; the recipients are the list the
+// person confirmed, which starts with the address saved in the Builder's setup.
 
 export const MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024;
 export const MAX_RECIPIENTS = 10;
@@ -139,54 +139,4 @@ export function decodePdfAttachment(value: unknown, fileName: unknown) {
   }
 
   return { fileName: name, base64, size };
-}
-
-interface SubmissionResendOptions {
-  apiKey: string;
-  from: string;
-  replyTo: string;
-  idempotencyKey: string;
-  recipients: string[];
-  rendered: RenderedPackageSubmissionEmail;
-  attachment: { fileName: string; base64: string };
-}
-
-export async function sendPackageSubmissionWithResend(
-  options: SubmissionResendOptions,
-  fetcher: typeof fetch = fetch,
-) {
-  const response = await fetcher("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${options.apiKey}`,
-      "Content-Type": "application/json",
-      "Idempotency-Key": options.idempotencyKey,
-    },
-    body: JSON.stringify({
-      from: options.from,
-      to: options.recipients,
-      reply_to: options.replyTo,
-      subject: options.rendered.subject,
-      text: options.rendered.text,
-      html: options.rendered.html,
-      attachments: [{
-        filename: options.attachment.fileName,
-        content: options.attachment.base64,
-      }],
-    }),
-  });
-  const payload = await response.json().catch(() => ({})) as {
-    id?: string;
-    message?: string;
-  };
-
-  if (!response.ok || !payload.id) {
-    throw new Error(
-      payload.message
-        ? `Resend rejected the email: ${payload.message}`
-        : `Resend rejected the email with status ${response.status}.`,
-    );
-  }
-
-  return payload.id;
 }

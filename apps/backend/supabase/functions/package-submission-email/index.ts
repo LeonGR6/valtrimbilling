@@ -3,13 +3,14 @@ import {
   parseRecipients,
   type PackageSubmissionContext,
   renderPackageSubmissionEmail,
-  sendPackageSubmissionWithResend,
 } from '../_shared/packageSubmissionEmail.ts'
+import { sendPackageSubmissionWithMicrosoft } from '../_shared/packageSubmissionMicrosoft.ts'
 import { handlePreflight, json } from '../_shared/cors.ts'
 import { serviceClient, userClient } from '../_shared/supabase.ts'
 
 // Sends a Draw Package PDF to the Builder by email, for a Builder whose setup
-// says "submit by email". The recipient is the address saved in that setup.
+// says "submit by email". It leaves from the company mailbox in
+// PACKAGE_SUBMISSION_MAILBOX, through Microsoft 365, so replies go there too.
 
 interface RequestBody {
   packageId?: string | number
@@ -23,14 +24,10 @@ interface RequestBody {
 
 const SUBMIT_ROLES = ['ADMIN', 'ACCOUNTING', 'DRAW_INVOICE']
 
-function requiredEnv(primary: string, ...fallbacks: string[]) {
-  for (const name of [primary, ...fallbacks]) {
-    const value = Deno.env.get(name)?.trim()
-    if (value) return value
-  }
-  throw new Error(
-    `Missing Edge Function secret: ${[primary, ...fallbacks].join(' or ')}.`,
-  )
+function requiredEnv(name: string) {
+  const value = Deno.env.get(name)?.trim()
+  if (value) return value
+  throw new Error(`Missing Edge Function secret: ${name}.`)
 }
 
 function safeError(error: unknown) {
@@ -141,32 +138,50 @@ Deno.serve(async (req) => {
     const rendered = renderPackageSubmissionEmail(loaded.context, body.subject, body.message)
     const attachment = decodePdfAttachment(body.pdfBase64, body.fileName)
 
-    const providerMessageId = await sendPackageSubmissionWithResend({
-      apiKey: requiredEnv('RESEND_API_KEY'),
-      from: requiredEnv('PACKAGE_SUBMISSION_FROM_EMAIL', 'SEQUENCE_SHEET_FROM_EMAIL', 'FOLLOW_UP_FROM_EMAIL'),
-      replyTo: requiredEnv('PACKAGE_SUBMISSION_REPLY_TO', 'SEQUENCE_SHEET_REPLY_TO', 'FOLLOW_UP_REPLY_TO'),
-      idempotencyKey: `package-submission-${loaded.packageId}-${requestId(body.requestId)}`,
-      recipients,
-      rendered,
-      attachment,
-    })
-
-    // The email is out: keep a record so the Package can say it was sent. The
-    // caller's role was checked above; users cannot write this table themselves.
-    const sentAt = new Date().toISOString()
-    const { error: recordError } = await serviceClient()
+    // Microsoft has no idempotency key and returns no message id, so the record
+    // keeps our own reference. If the answer of a sent email was lost, trying
+    // again finds that record instead of emailing the Builder twice.
+    const reference = `package-submission-${loaded.packageId}-${requestId(body.requestId)}`
+    const { data: previous, error: previousError } = await authorized.caller
       .from('package_submissions')
-      .insert({
-        package_id: loaded.packageId,
-        method: 'EMAIL',
-        destination: recipients.join(', '),
-        subject: rendered.subject,
-        file_name: attachment.fileName,
-        provider_message_id: providerMessageId,
-        sent_by: authorized.userId,
-        sent_at: sentAt,
+      .select('destination, subject, sent_at')
+      .eq('package_id', loaded.packageId)
+      .eq('provider_message_id', reference)
+      .limit(1)
+      .maybeSingle()
+    if (previousError) throw previousError
+
+    let recordError = null
+    let sentAt = previous?.sent_at
+    if (!previous) {
+      await sendPackageSubmissionWithMicrosoft({
+        tenantId: requiredEnv('MS365_TENANT_ID'),
+        clientId: requiredEnv('MS365_CLIENT_ID'),
+        clientSecret: requiredEnv('MS365_CLIENT_SECRET'),
+        mailbox: requiredEnv('PACKAGE_SUBMISSION_MAILBOX'),
+        recipients,
+        rendered,
+        attachment,
       })
-    if (recordError) console.error('Package submission was sent but not recorded:', recordError)
+
+      // The email is out: keep a record so the Package can say it was sent. The
+      // caller's role was checked above; users cannot write this table themselves.
+      sentAt = new Date().toISOString()
+      const { error } = await serviceClient()
+        .from('package_submissions')
+        .insert({
+          package_id: loaded.packageId,
+          method: 'EMAIL',
+          destination: recipients.join(', '),
+          subject: rendered.subject,
+          file_name: attachment.fileName,
+          provider_message_id: reference,
+          sent_by: authorized.userId,
+          sent_at: sentAt,
+        })
+      recordError = error
+      if (recordError) console.error('Package submission was sent but not recorded:', recordError)
+    }
 
     // Once it is out, the Package waits for payment (a Package already past
     // Draft stays as it is). The email is sent either way, so a failure here is
@@ -182,9 +197,10 @@ Deno.serve(async (req) => {
       recorded: !recordError,
       workflowStatus: statusError ? null : workflowStatus,
       sentAt,
-      providerMessageId,
-      recipients,
-      subject: rendered.subject,
+      providerMessageId: reference,
+      // For an email already sent, who received it then, not this request's list.
+      recipients: previous ? String(previous.destination).split(', ') : recipients,
+      subject: previous ? previous.subject : rendered.subject,
       attachmentBytes: attachment.size,
     })
   } catch (error) {

@@ -1,7 +1,7 @@
-// Every EXT event is yellow for now. `false` brings back purple, with yellow only for Order
-// Material. Google has its own switch with the same name in _shared/googleCalendarSync.ts:
+// `false`: EXT events are purple, and yellow only with Order Material. `true` makes every EXT
+// event yellow. Google has its own switch with the same name in _shared/googleCalendarSync.ts:
 // change both together.
-export const EXT_ALWAYS_YELLOW = true
+export const EXT_ALWAYS_YELLOW = false
 
 export const activityTypeOptions = [
   {

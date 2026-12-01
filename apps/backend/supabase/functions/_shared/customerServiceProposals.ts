@@ -17,6 +17,7 @@ import {
   validateRegistration,
 } from "./customerServiceAppointments.ts";
 import {
+  addressedTo,
   type ConfirmationInput,
   type ConfirmationRequest,
   type CustomerEmailDelivery,
@@ -261,13 +262,13 @@ export function prepareInvitation({ input, request, options, delivery, links = n
     message: input.message,
     links,
   });
-  const testMode = delivery.mode === "TEST";
+  const target = addressedTo(delivery, customerEmail, email.subject);
   return {
     send: true,
-    to: testMode ? delivery.recipient : customerEmail,
+    to: target.to,
     customerEmail,
-    testMode,
-    subject: testMode ? `[TEST for ${customerEmail}] ${email.subject}` : email.subject,
+    testMode: target.testMode,
+    subject: target.subject,
     text: email.text,
     html: email.html,
   };

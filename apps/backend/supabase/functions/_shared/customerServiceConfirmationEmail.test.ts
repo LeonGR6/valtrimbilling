@@ -1,11 +1,13 @@
 import { assert, assertEquals, assertRejects, assertThrows } from "@std/assert";
 import { AppointmentInputError } from "./customerServiceAppointments.ts";
 import {
+  addressedTo,
   confirmationFailureMessage,
   customerEmailDelivery,
   emailsOffMessage,
   LIVE_WITH_TEST_MODE,
   livePublicUrlProblem,
+  parseAllowedRecipients,
   parseConfirmationInput,
   prepareConfirmation,
   prepareVisitChange,
@@ -73,7 +75,7 @@ Deno.test("the greeting and message must be filled in, short and without special
 
 Deno.test("while testing every customer email goes to the test inbox; real customers only when LIVE", () => {
   assertEquals(customerEmailDelivery({ testRecipient: " tester@example.com ", customerEmails: "LIVE" }),
-    { mode: "TEST", recipient: "tester@example.com" });
+    { mode: "TEST", recipient: "tester@example.com", allowed: [] });
   assertEquals(customerEmailDelivery({
     customerEmails: "LIVE", publicAppUrl: "https://valtrimbilling.vercel.app", testMode: false,
   }), { mode: "LIVE" });
@@ -292,11 +294,28 @@ Deno.test("live emails need an https public address and test_mode off; otherwise
   assertEquals(customerEmailDelivery({ ...live, testMode: undefined }), { mode: "OFF", reason: LIVE_WITH_TEST_MODE });
   // The test inbox does not need either lock.
   assertEquals(customerEmailDelivery({ testRecipient: "tester@example.com", publicAppUrl: "http://localhost:5173", testMode: true }),
-    { mode: "TEST", recipient: "tester@example.com" });
+    { mode: "TEST", recipient: "tester@example.com", allowed: [] });
 
   const blocked = customerEmailDelivery({ ...live, publicAppUrl: "http://localhost:5173" });
   const message = prepareConfirmation({ input: typed, request, date: "2026-11-24", windowStart: "08:00", delivery: blocked });
   assertEquals(message.send, false);
   assert(!message.send && message.message.startsWith("Customer emails are blocked: CUSTOMER_SERVICE_PUBLIC_APP_URL"));
   assertEquals(emailsOffMessage({ mode: "OFF" }, "fallback"), "fallback");
+});
+
+Deno.test("while testing, the allowed addresses get their emails for real, marked [TEST]; the rest go to the test inbox", () => {
+  const delivery = customerEmailDelivery({
+    testRecipient: "tester@example.com",
+    testAllowed: " Coworker@Gmail.com, @valtriminc.com ;not-an-address ",
+  });
+  assertEquals(delivery, { mode: "TEST", recipient: "tester@example.com", allowed: ["coworker@gmail.com", "@valtriminc.com"] });
+  if (delivery.mode !== "TEST") throw new Error("Expected test mode.");
+  const subject = "Choose a day for your Valtrim service visit (CS-4390)";
+  assertEquals(addressedTo(delivery, "coworker@gmail.com", subject), { to: "coworker@gmail.com", testMode: false, subject: `[TEST] ${subject}` });
+  assertEquals(addressedTo(delivery, "acalvillo@valtriminc.com", subject).to, "acalvillo@valtriminc.com");
+  // A real customer, or a look-alike domain, still goes to the test inbox.
+  assertEquals(addressedTo(delivery, "paulnancycraig@gmail.com", subject),
+    { to: "tester@example.com", testMode: true, subject: `[TEST for paulnancycraig@gmail.com] ${subject}` });
+  assertEquals(addressedTo(delivery, "someone@notvaltriminc.com", subject).to, "tester@example.com");
+  assertEquals(parseAllowedRecipients(undefined), []);
 });

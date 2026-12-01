@@ -49,6 +49,12 @@ export function proposalFollowUp(proposal, now = new Date(), options = []) {
   let reminder
   if (attempt?.status === 'SENT') {
     reminder = { severity: 'info', text: `Reminder emailed ${formatCaliforniaDateTime(attempt.at)}.` }
+  } else if (attempt?.status === 'FAILED' && attempt.retryAt) {
+    // A passing error is tried again on its own (plan v2 step 1.3).
+    reminder = {
+      severity: 'info',
+      text: `The reminder email failed: ${attempt.message || 'Microsoft 365 did not take it.'} It is tried again ${formatCaliforniaDateTime(attempt.retryAt)}.`,
+    }
   } else if (attempt?.status === 'FAILED') {
     reminder = { severity: 'warning', text: `The reminder email failed: ${attempt.message || 'Microsoft 365 did not take it.'}` }
   } else if (proposal?.reminderSentAt) {

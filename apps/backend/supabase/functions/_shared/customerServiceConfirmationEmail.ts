@@ -217,6 +217,15 @@ export function sendFailureIsCertain(error: unknown): boolean {
   return error instanceof MicrosoftGraphSyncError && ["AUTH_FAILED", "GRAPH_THROTTLED"].includes(error.code);
 }
 
+// True when an automatic reminder is worth trying again in a few minutes (plan v2 step
+// 1.3): Microsoft answered that it did not take the email, so a retry cannot send it twice,
+// and the cause usually passes (busy, or the sign-in). A wrong address, a missing mailbox
+// or an unknown result are not retried.
+export function sendFailureIsTemporary(error: unknown): boolean {
+  if (error instanceof MicrosoftGraphSendError) return error.code === "THROTTLED";
+  return error instanceof MicrosoftGraphSyncError && ["AUTH_FAILED", "GRAPH_THROTTLED"].includes(error.code);
+}
+
 // What the coordinator reads when Microsoft did not take the email. The appointment
 // is already registered at that point.
 export function confirmationFailureMessage(error: unknown, mailbox: string): string {

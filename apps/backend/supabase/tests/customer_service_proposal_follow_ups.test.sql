@@ -5,11 +5,11 @@ select no_plan();
 -- Block B, step B7: the 24-hour reminder claim and "Builder contacted".
 
 -- Privileges: the reminder claim is the Edge Function's; the coordinator records the call.
-select ok(has_function_privilege('service_role', 'valtrim.mark_customer_service_proposal_reminders(bigint[])', 'execute'),
+select ok(has_function_privilege('service_role', 'valtrim.claim_customer_service_reminders(text, bigint[], integer, integer)', 'execute'),
   'The reminder Edge Function can claim reminders');
-select ok(not has_function_privilege('authenticated', 'valtrim.mark_customer_service_proposal_reminders(bigint[])', 'execute'),
-  'Browsers cannot mark reminders');
-select ok(not has_function_privilege('anon', 'valtrim.mark_customer_service_proposal_reminders(bigint[])', 'execute'),
+select ok(not has_function_privilege('authenticated', 'valtrim.claim_customer_service_reminders(text, bigint[], integer, integer)', 'execute'),
+  'Browsers cannot claim reminders');
+select ok(not has_function_privilege('anon', 'valtrim.finish_customer_service_reminder(text, bigint, text, text, timestamptz)', 'execute'),
   'Anonymous callers cannot mark reminders');
 select ok(has_function_privilege('authenticated', 'valtrim.mark_customer_service_proposal_builder_contacted(bigint)', 'execute'),
   'Signed-in coordinators can record the Builder call');
@@ -81,13 +81,18 @@ select valtrim.cancel_customer_service_proposal(cancelled_id, 'Follow-up test') 
 select set_config('request.jwt.claim.sub', '', true);
 
 -- Reminder claim: once per proposal, only while it waits, credited to the system.
-select is(valtrim.mark_customer_service_proposal_reminders('{}'), '{}'::bigint[], 'Nothing listed, nothing marked');
-select is(valtrim.mark_customer_service_proposal_reminders(array[sent_id, cancelled_id]), array[sent_id],
-  'Only the proposal still waiting is marked') from follow_up_fixture;
+select is((select count(*) from valtrim.claim_customer_service_reminders('PROPOSAL_REMINDER', '{}', 3, 10)), 0::bigint,
+  'Nothing listed, nothing claimed');
+select is((select array_agg(claim.target_id) from follow_up_fixture,
+    valtrim.claim_customer_service_reminders('PROPOSAL_REMINDER', array[sent_id, cancelled_id], 3, 10) claim),
+  (select array[sent_id] from follow_up_fixture), 'Only the proposal still waiting is claimed');
+select ok(valtrim.finish_customer_service_reminder('PROPOSAL_REMINDER', sent_id, 'SENT'), 'The reminder went out')
+from follow_up_fixture;
 select ok((select reminder_sent_at is not null from valtrim.service_proposals where id = sent_id),
   'The reminder time is stored') from follow_up_fixture;
-select is(valtrim.mark_customer_service_proposal_reminders(array[sent_id]), '{}'::bigint[],
-  'A second run never reminds the same proposal again') from follow_up_fixture;
+select is((select count(*) from follow_up_fixture,
+    valtrim.claim_customer_service_reminders('PROPOSAL_REMINDER', array[sent_id], 3, 10)),
+  0::bigint, 'A second run never reminds the same proposal again');
 select is((select reminder_sent_at from valtrim.service_proposals where id = cancelled_id), null,
   'A cancelled proposal is never reminded') from follow_up_fixture;
 select is((select array[actor_type::text, actor_name::text] from valtrim.audit_events

@@ -96,7 +96,7 @@ select is((select count(*) from valtrim.service_scheduling_settings), 0::bigint,
 reset role;
 
 select is((select count(*) from pg_policies
-  where concat(qual, with_check) like '%has_customer_service_access%'), 37::bigint,
+  where concat(qual, with_check) like '%has_customer_service_access%'), 38::bigint,
   'Every policy of the module uses the shared rule');
 select is((select count(*) from pg_policies
   where concat(qual, with_check) like '%''SCHEDULING''%'

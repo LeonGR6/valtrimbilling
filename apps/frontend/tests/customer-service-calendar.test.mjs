@@ -246,10 +246,10 @@ test('service appointment statuses map to distinct visual tones', () => {
   assert.equal(getServiceEventTone('AWAITING_CUSTOMER'), 'awaiting')
 })
 
-test('service calendar exposes month, week, day, list and year views', () => {
+test('service calendar exposes month, week, day and list views (Year removed 2 Dec 2026)', () => {
   assert.deepEqual(
     serviceCalendarViewOptions.map(({ value }) => value),
-    ['dayGridMonth', 'timeGridWeek', 'timeGridDay', 'listWeek', 'multiMonthYear'],
+    ['dayGridMonth', 'timeGridWeek', 'timeGridDay', 'listWeek'],
   )
 })
 
@@ -300,10 +300,8 @@ test('the calendar opens in Week and sums up the period shown (package 2, 30 Nov
 
 test('calendar views select event density appropriate for their grid', () => {
   assert.equal(getServiceCalendarEventDisplayMode('dayGridMonth'), 'compact')
-  assert.equal(getServiceCalendarEventDisplayMode('multiMonthYear'), 'year')
   assert.equal(getServiceCalendarEventDisplayMode('listWeek'), 'list')
   assert.equal(getServiceCalendarEventDisplayMode('timeGridDay'), 'timed')
-  assert.match(getServiceCalendarViewDescription('multiMonthYear'), /Annual overview/)
   assert.match(getServiceCalendarViewDescription('timeGridWeek'), /two-hour customer window/)
 })
 

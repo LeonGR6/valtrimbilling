@@ -146,9 +146,7 @@ export default function CustomerServiceEventCard({ event, displayMode = 'timed' 
     )
   }
 
-  if (displayMode === 'compact' || displayMode === 'year') {
-    const isYear = displayMode === 'year'
-
+  if (displayMode === 'compact') {
     return (
       <Box
         className={`service-compact-event service-compact-event--${displayMode} service-tone--${tone}`}
@@ -157,8 +155,8 @@ export default function CustomerServiceEventCard({ event, displayMode = 'timed' 
         aria-label={accessibleTitle}
       >
         <span className="service-compact-event__marker" aria-hidden="true" />
-        <strong>{isYear ? 'CS' : [props.requestNumber, props.community].filter(Boolean).join(' · ')}</strong>
-        {!isYear && <span>{formatWindowShort(event)}</span>}
+        <strong>{[props.requestNumber, props.community].filter(Boolean).join(' · ')}</strong>
+        <span>{formatWindowShort(event)}</span>
       </Box>
     )
   }

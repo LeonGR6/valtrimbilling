@@ -50,12 +50,14 @@ export const serviceAppointmentStatusLabels = Object.fromEntries(
   serviceAppointmentStatusOptions.map(({ value, label }) => [value, label]),
 )
 
+// Year was removed on 2 Dec 2026: its chips could not be read. Package 3 of the calendar
+// review (Day as a route per technician) waits until after launch, to be decided with the
+// technicians' route (D3).
 export const serviceCalendarViewOptions = [
   { value: 'dayGridMonth', label: 'Month' },
   { value: 'timeGridWeek', label: 'Week' },
   { value: 'timeGridDay', label: 'Day' },
   { value: 'listWeek', label: 'List' },
-  { value: 'multiMonthYear', label: 'Year' },
 ]
 
 // The same windows the server validates against.
@@ -105,15 +107,11 @@ export function resolveServiceCustomerWindow(start, end) {
 
 export function getServiceCalendarEventDisplayMode(viewType) {
   if (viewType === 'listWeek') return 'list'
-  if (viewType === 'multiMonthYear') return 'year'
   if (viewType === 'dayGridMonth') return 'compact'
   return 'timed'
 }
 
 export function getServiceCalendarViewDescription(viewType) {
-  if (viewType === 'multiMonthYear') {
-    return 'Annual overview · Select a visit to open its request'
-  }
   if (viewType === 'dayGridMonth') {
     return 'Monthly grid · Select a day number to open its daily schedule'
   }
@@ -131,7 +129,7 @@ export function getServiceCalendarViewDescription(viewType) {
 export const serviceCalendarInitialView = 'timeGridWeek'
 
 const periodUnits = {
-  dayGridMonth: 'month', timeGridWeek: 'week', listWeek: 'week', timeGridDay: 'day', multiMonthYear: 'year',
+  dayGridMonth: 'month', timeGridWeek: 'week', listWeek: 'week', timeGridDay: 'day',
 }
 
 // The summary line above the calendar (package 2, 30 Nov 2026), from the events shown with
@@ -153,7 +151,7 @@ export function summarizeServicePeriod(events, { start, end }) {
 }
 
 // e.g. "This week: 4 visits · 1 completed · 1 awaiting customer". The period is "This week"
-// (month, year) or "Today" while it contains today; otherwise the calendar's own title.
+// (or month) or "Today" while it contains today; otherwise the calendar's own title.
 export function servicePeriodSummaryText(summary, { viewType, title, start, end, today }) {
   const unit = periodUnits[viewType] ?? 'period'
   const current = today >= start && today < end

@@ -1,7 +1,7 @@
 // Nearby visits for the request being planned: the scheduled visits it could share a
 // day with and the open requests near it, nearest first in straight-line miles. It
 // only reads the loaded requests; nothing calls Google and nothing is saved.
-import { hasCoordinates, maxNearbyDrivingCandidates, nearbyCandidates } from './customerServiceProximity.js'
+import { hasCoordinates, maxNearbyDrivingCandidates, nearbyCandidates, proximityBand } from './customerServiceProximity.js'
 import { isCustomerServiceBusinessDay, parseServiceDate } from './customerServiceScheduling.js'
 import { effectiveRequestWorkflowStage } from './requestInbox.js'
 import { getCustomerServiceClock } from './dates.js'
@@ -36,6 +36,75 @@ export function nearbyVisitDistance(candidate, driving, bands) {
     return { text: `${minutes}${driving.drivingMiles.toFixed(1)} mi · ${proximityBandLabels[driving.band]}`, band: driving.band }
   }
   return { text: straight, band: null }
+}
+
+// One row per community (per request when it has none), in the order of its nearest
+// candidate, so one development does not fill the list. Ex.: CS-2496, CS-3403, CS-3402 and
+// CS-2022, all in Echo Highlands at ≈ 63.2 mi, become one row that opens to the four.
+export function groupNearbyCandidates(candidates = []) {
+  const groups = new Map()
+  for (const candidate of candidates) {
+    const community = candidate.community?.trim() ?? ''
+    const key = community ? `community:${community.toLowerCase()}` : `request:${candidate.requestId}`
+    if (!groups.has(key)) groups.set(key, { key, title: community || candidate.requestNumber, candidates: [] })
+    groups.get(key).candidates.push(candidate)
+  }
+  return [...groups.values()]
+}
+
+// What a community row holds, e.g. "2 scheduled visits · 1 held day · 1 open request".
+export function nearbyGroupSummary(candidates = []) {
+  const count = (matches) => candidates.filter(matches).length
+  return [
+    [count((candidate) => candidate.kind === 'VISIT' && !candidate.awaitingCustomer), 'scheduled visit'],
+    [count((candidate) => candidate.kind === 'VISIT' && candidate.awaitingCustomer), 'held day'],
+    [count((candidate) => candidate.kind === 'OPEN_REQUEST'), 'open request'],
+  ].filter(([total]) => total > 0)
+    .map(([total, label]) => `${total} ${label}${total === 1 ? '' : 's'}`)
+    .join(' · ')
+}
+
+// Sections of the Nearby visits list, in this order. The ones that help group a visit
+// start open; Very far and No coordinates start folded, so hundreds of far visits and
+// requests are one line (decided 2 Dec 2026).
+const nearbySectionOrder = [
+  { band: 'GREEN', label: 'Near', defaultOpen: true },
+  { band: 'YELLOW', label: 'Medium', defaultOpen: true },
+  { band: 'ORANGE', label: 'Far', defaultOpen: true },
+  { band: 'UNMEASURED', label: 'Straight-line miles', defaultOpen: true },
+  { band: 'RED', label: 'Very far', defaultOpen: false },
+  { band: 'NO_COORDINATES', label: 'No coordinates', defaultOpen: false },
+]
+
+// The section of a candidate: its driving band once Google measured it; until then (or
+// when Google could not) its straight-line band. Without distance settings there are no
+// bands, only straight-line miles.
+export function nearbySectionBand(candidate, driving, bands) {
+  if (candidate.miles === null) return 'NO_COORDINATES'
+  const { band } = nearbyVisitDistance(candidate, driving, bands)
+  if (band) return band
+  return bands ? proximityBand(candidate.miles, bands) : 'UNMEASURED'
+}
+
+function nearbySectionRange(band, bands) {
+  if (!bands) return ''
+  const { distanceGreenMaxMiles: green, distanceYellowMaxMiles: yellow, distanceOrangeMaxMiles: orange } = bands
+  return { GREEN: `up to ${green} mi`, YELLOW: `${green}–${yellow} mi`, ORANGE: `${yellow}–${orange} mi`, RED: `over ${orange} mi` }[band] ?? ''
+}
+
+// The non-empty sections, each with its candidates grouped by community.
+export function nearbySections(candidates = [], drivingById = {}, bands = null) {
+  const byBand = new Map()
+  for (const candidate of candidates) {
+    const band = nearbySectionBand(candidate, drivingById[candidate.requestId], bands)
+    byBand.set(band, [...(byBand.get(band) ?? []), candidate])
+  }
+  return nearbySectionOrder.filter((section) => byBand.has(section.band)).map((section) => ({
+    ...section,
+    range: nearbySectionRange(section.band, bands),
+    count: byBand.get(section.band).length,
+    groups: groupNearbyCandidates(byBand.get(section.band)),
+  }))
 }
 
 // Requests that still need a visit and have no scheduled appointment.

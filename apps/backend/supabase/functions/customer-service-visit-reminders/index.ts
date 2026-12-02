@@ -29,11 +29,9 @@ import {
   lateVisitReminders,
   type OpenVisitReminder,
   type VisitReminderRow,
+  visitReminderSearchEnd,
 } from "../_shared/customerServiceVisitReminders.ts";
 import { serviceClient } from "../_shared/supabase.ts";
-
-// A visit on Monday is reminded on Friday: look four days ahead.
-const LOOKAHEAD_MS = 4 * 24 * 3_600_000;
 
 // Reminders still waiting for a retry when their day ended at 6:00 PM fail then.
 async function closeLateReminders(admin: Admin, now: Date) {
@@ -64,13 +62,17 @@ async function sendVisitReminders(admin: Admin) {
   await loadCustomerServiceHolidays(admin);
   const now = new Date();
   const closedLate = await closeLateReminders(admin, now);
+  // Up to the end of the next business day, so holidays next to a weekend never hide a
+  // visit (plan v2 step 1.8, 2 Dec 2026).
+  const searchEnd = visitReminderSearchEnd(now);
+  if (!searchEnd) throw new Error("The next business day could not be computed.");
   const upcoming = await admin.from("service_appointments")
     .select("id, request_id, state, is_current, window_starts_at, created_at, visit_reminder_sent_at")
     .eq("is_current", true)
     .eq("state", "SCHEDULED")
     .is("visit_reminder_sent_at", null)
     .gt("window_starts_at", now.toISOString())
-    .lt("window_starts_at", new Date(now.getTime() + LOOKAHEAD_MS).toISOString());
+    .lt("window_starts_at", searchEnd.toISOString());
   if (upcoming.error) throw upcoming.error;
   const due = dueVisitReminders((upcoming.data ?? []) as VisitReminderRow[], now);
   const claimed = await claimReminders(admin, "VISIT_REMINDER", due.map((reminder) => reminder.appointmentId));

@@ -10,6 +10,7 @@ import {
   lateAutomationTasks,
   lateTaskImpact,
   lateTaskText,
+  holidayListStatus,
   systemStatus,
   toEmailHistory,
   toFailedEmails,
@@ -200,4 +201,22 @@ test('the monitor reads the runs and only the automatic emails that failed in th
 
   const failing = { from: (table) => query(table, null, new Error('denied')) }
   await assert.rejects(loadAutomationHealth(failing, now), /denied/)
+})
+
+test('ADMIN is warned when less than a year of holidays is left (plan v2 step 1.8)', () => {
+  const holidays = [{ date: '2028-12-25', name: 'Christmas Day' }, { date: '2027-01-01', name: "New Year's Day" }]
+  assert.deepEqual(holidayListStatus(holidays, now), { lastDate: '2028-12-25', endsSoon: false })
+  const ok = systemStatus({ role: 'ADMIN', runs: [], holidays }, now)
+  assert.deepEqual([ok.severity, ok.issues, ok.holidayList.lastDate], ['success', 0, '2028-12-25'])
+
+  const late = new Date('2028-01-10T00:00:00Z')
+  assert.equal(holidayListStatus(holidays, late).endsSoon, true)
+  const admin = systemStatus({ role: 'ADMIN', runs: [], holidays }, late)
+  assert.deepEqual([admin.severity, admin.label], ['warning', '1 issue'])
+
+  // Not for SCHEDULING (only ADMIN edits the list), and an empty list (also a failed read) is not judged.
+  const scheduling = systemStatus({ role: 'SCHEDULING', runs: [], holidays }, late)
+  assert.deepEqual([scheduling.visible, scheduling.issues, scheduling.holidayList], [false, 0, null])
+  assert.equal(holidayListStatus([], late), null)
+  assert.equal(systemStatus({ role: 'ADMIN', runs: [], holidays: [] }, late).severity, 'success')
 })

@@ -75,24 +75,41 @@ export function lateTaskText(task) {
   return `${task.label}: ${last}; it runs ${task.every}. ${cause}`
 }
 
+// Plan v2 step 1.8 (2 Dec 2026): the holiday list (service_holidays) is entered a few years
+// at a time. Due dates, proposals and reminders treat a day past its last holiday as a
+// business day, so ADMIN is warned once less than a year of holidays is left. An empty list
+// is not judged: it is also what a failed read gives.
+export const holidayListWarningDays = 365
+
+export function holidayListStatus(holidays, now = new Date()) {
+  const last = (holidays ?? []).map((holiday) => holiday?.date).filter((date) => /^\d{4}-\d{2}-\d{2}$/u.test(date ?? ''))
+    .sort().at(-1)
+  if (!last) return null
+  const limit = new Date(now.getTime() + holidayListWarningDays * 86_400_000).toISOString().slice(0, 10)
+  return { lastDate: last, endsSoon: last < limit }
+}
+
 // The status chip in the header (decided 30 Nov 2026, replacing the notices above the
-// tabs). ADMIN sees the automatic processes, the Outlook connection and the automatic
-// emails that failed; SCHEDULING only those emails, the part a coordinator acts on by
-// calling the customer. SCHEDULING sees no chip while nothing failed.
-export function systemStatus({ role, runs, outlookIssue = false, failedEmails = [] }, now = new Date()) {
+// tabs). ADMIN sees the automatic processes, the Outlook connection, the holiday list and
+// the automatic emails that failed; SCHEDULING only those emails, the part a coordinator
+// acts on by calling the customer. SCHEDULING sees no chip while nothing failed.
+export function systemStatus({ role, runs, outlookIssue = false, failedEmails = [], holidays = [] }, now = new Date()) {
   const admin = role === 'ADMIN'
   const late = admin ? lateAutomationTasks(runs, now) : []
   const outlook = admin && Boolean(outlookIssue)
   const emails = failedEmails ?? []
-  const issues = late.length + (outlook ? 1 : 0) + emails.length
+  const holidayList = admin ? holidayListStatus(holidays, now) : null
+  const holidaysEnding = Boolean(holidayList?.endsSoon)
+  const issues = late.length + (outlook ? 1 : 0) + emails.length + (holidaysEnding ? 1 : 0)
   const emailLabel = `${emails.length} automatic ${emails.length === 1 ? 'email' : 'emails'} failed`
   return {
     admin,
     late,
     outlook,
     emails,
+    holidayList,
     issues,
-    severity: late.length || outlook ? 'error' : emails.length ? 'warning' : 'success',
+    severity: late.length || outlook ? 'error' : emails.length || holidaysEnding ? 'warning' : 'success',
     label: !admin ? emailLabel : issues ? `${issues} ${issues === 1 ? 'issue' : 'issues'}` : 'All systems OK',
     visible: admin || emails.length > 0,
   }

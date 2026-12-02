@@ -8,6 +8,8 @@ import { createCustomerServiceEmailAutomationMonitor } from '../services/custome
 import { loadAutomationHealth } from '../services/customerServiceAutomationHealth.js'
 import { listTechnicians } from '../services/techniciansRepository.js'
 import { setCustomerServiceHolidays } from '../utils/customerServiceScheduling.js'
+import { loadDuplicateSignals, markRequestsNotDuplicate } from '../services/customerServiceDuplicatesRepository.js'
+import { findPossibleDuplicates, possibleDuplicatesByRequest } from '../utils/possibleDuplicates.js'
 import {
   answerCustomerServiceProposal, cancelCustomerServiceProposal, cancelCustomerServiceVisit, closeCustomerServiceRequest,
   markProposalBuilderContacted, estimateCustomerServiceNearby, estimateCustomerServiceTravel, loadCustomerServiceSchedule,
@@ -21,6 +23,7 @@ const emptySchedule = {
   roster: [], appointments: [], proposalHolds: [], proposals: [], proposalFollowUps: { reminders: [], builderContacts: [] },
   travelEstimates: [], travelTrafficMode: 'OFF', distanceBands: null, travelChecks: [], testMode: false, holidays: [],
 }
+const emptyDuplicateSignals = { importRows: [], notDuplicatePairs: [] }
 
 // Requests, accepted appointments, travel estimates and technicians come from
 // Supabase. Proposal drafts stay in memory: they are never stored.
@@ -40,6 +43,26 @@ export default function CustomerServicePrototypeProvider({ children }) {
   const [automationHealth, setAutomationHealth] = useState(null)
   const automationMonitor = useRef(null)
   const canSchedule = Boolean(profile?.id && profile.isActive && ['ADMIN', 'SCHEDULING'].includes(profile.role))
+  // Possible duplicate warning (2 Dec 2026): the imports' order numbers and conversations, and
+  // the pairs marked Not a duplicate. They reload with the requests, so a new import is checked.
+  const [duplicateSignals, setDuplicateSignals] = useState(emptyDuplicateSignals)
+  const reloadDuplicateSignals = useCallback(async () => {
+    if (!canSchedule) {
+      setDuplicateSignals(emptyDuplicateSignals)
+      return
+    }
+    try {
+      setDuplicateSignals(await loadDuplicateSignals())
+    } catch {
+      // The warning is a help, not a gate: the last signals stay until the next reload.
+    }
+  }, [canSchedule])
+  useEffect(() => {
+    if (state.loading) return
+    // Loading external data when the requests change; the state update happens after it resolves.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void reloadDuplicateSignals()
+  }, [reloadDuplicateSignals, state.requests, state.loading])
 
   const reloadSchedule = useCallback(async () => {
     if (!canSchedule) return
@@ -95,6 +118,13 @@ export default function CustomerServicePrototypeProvider({ children }) {
     }
   }, [canSchedule, store])
 
+  const requests = useMemo(() => applyAppointmentsToRequests(
+    state.requests, schedule.appointments, schedule.roster, schedule.proposalHolds, schedule.proposals,
+    schedule.proposalFollowUps,
+  ), [state.requests, schedule])
+  const possibleDuplicates = useMemo(() => possibleDuplicatesByRequest(requests, duplicateSignals),
+    [requests, duplicateSignals])
+
   const value = useMemo(() => {
     // After a write, both the request stages and the appointments change.
     const afterScheduleChange = async (result) => {
@@ -103,10 +133,15 @@ export default function CustomerServicePrototypeProvider({ children }) {
     }
     return {
       ...state,
-      requests: applyAppointmentsToRequests(
-        state.requests, schedule.appointments, schedule.roster, schedule.proposalHolds, schedule.proposals,
-        schedule.proposalFollowUps,
-      ),
+      requests,
+      // Open request id → [{ request, reasons }] (possible duplicate warning, 2 Dec 2026).
+      possibleDuplicates,
+      // A New request draft is checked against the open requests before it is saved.
+      findPossibleDuplicates: (draft) => findPossibleDuplicates(draft, requests, duplicateSignals),
+      markNotDuplicate: async (requestId, otherRequestId) => {
+        await markRequestsNotDuplicate(requestId, otherRequestId)
+        await reloadDuplicateSignals()
+      },
       emailAutomation, emailAutomationError, automationHealth,
       refreshEmailAutomation: () => automationMonitor.current?.refresh(),
       setRequests: store.setRequests,
@@ -170,8 +205,8 @@ export default function CustomerServicePrototypeProvider({ children }) {
       cancelProposal: async (payload) => afterScheduleChange(await cancelCustomerServiceProposal(payload)),
       markBuilderContacted: async (proposalId) => afterScheduleChange(await markProposalBuilderContacted(proposalId)),
     }
-  }, [state, store, proposalDrafts, emailAutomation, emailAutomationError, automationHealth, schedule, scheduleError,
-    reloadSchedule])
+  }, [state, store, requests, possibleDuplicates, duplicateSignals, reloadDuplicateSignals, proposalDrafts,
+    emailAutomation, emailAutomationError, automationHealth, schedule, scheduleError, reloadSchedule])
   return (
     <CustomerServicePrototypeContext.Provider value={value}>
       {children}

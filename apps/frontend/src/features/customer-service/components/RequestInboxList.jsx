@@ -31,6 +31,8 @@ import {
   requestLocationLabel,
   requestWorkflowStages,
 } from '../utils/requestInbox.js'
+import { useCustomerServicePrototype } from '../context/customerServicePrototypeContext.js'
+import { possibleDuplicateText } from '../utils/possibleDuplicates.js'
 import Pill from './Pill.jsx'
 import PriorityIndicator from './PriorityIndicator.jsx'
 
@@ -40,6 +42,19 @@ function NewRequestChip({ request }) {
   return (
     <Box component="span" sx={{ display: 'inline-flex' }} title={`Created ${formatCaliforniaDateTime(request.createdAt)}`}>
       <Pill dense label="New" color="success" />
+    </Box>
+  )
+}
+
+// Possible duplicate warning (2 Dec 2026): the request's view says which ones and what to do.
+function PossibleDuplicateChip({ request }) {
+  const { possibleDuplicates } = useCustomerServicePrototype()
+  const matches = possibleDuplicates.get(request.id) ?? []
+  if (!matches.length) return null
+  return (
+    <Box component="span" sx={{ display: 'inline-flex' }}
+      title={`Possible duplicate of ${matches.map(possibleDuplicateText).join('; ')}`}>
+      <Pill dense label="Possible duplicate" color="warning" />
     </Box>
   )
 }
@@ -165,6 +180,7 @@ function DesktopRequestTable({ requests, technicians, onView, onEdit, canEdit, o
                   </Typography>
                   <Stack direction="row" spacing={0.5} useFlexGap sx={{ mt: 0.75, flexWrap: 'wrap', alignItems: 'center' }}>
                     <NewRequestChip request={request} />
+                    <PossibleDuplicateChip request={request} />
                     <Pill dense label={stage.label} color={stage.color} />
                     {isRequestOverdue(request) && <Chip size="small" color="error" variant="outlined" label="Overdue" />}
                   </Stack>
@@ -249,6 +265,7 @@ function MobileRequestCards({ requests, technicians, onView, onEdit, canEdit, on
               >
                 <Typography fontWeight={800}>{request.requestNumber}</Typography>
                 <NewRequestChip request={request} />
+                <PossibleDuplicateChip request={request} />
                 <Pill dense label={stage.label} color={stage.color} />
                 {isRequestOverdue(request) && <Chip size="small" color="error" variant="outlined" label="Overdue" />}
               </Stack>

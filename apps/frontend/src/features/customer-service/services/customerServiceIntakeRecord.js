@@ -81,6 +81,9 @@ export function toCustomerServiceIntakeRecord(record) {
     requestNumber: row.folio,
     submissionKey: row.submission_key,
     emailImportId: row.email_import_id ?? emailImport?.id ?? null,
+    // The Outlook conversation of the email that created it (possible duplicate warning).
+    conversationId: typeof emailImport?.source_payload?.conversationId === 'string'
+      ? emailImport.source_payload.conversationId : '',
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     coordinatorName: record.coordinatorName ?? '',

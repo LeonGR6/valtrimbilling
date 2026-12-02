@@ -231,7 +231,7 @@ test('maps a single Valtrim work order into an editable New Request draft', () =
   extraction.contacts = [
     {
       role: 'HOMEOWNER',
-      name: 'Example Homeowner',
+      name: 'Example J. Homeowner',
       phones: [{ type: 'HOME', number: '(999) 999-9999' }],
       email: null,
     },
@@ -275,7 +275,8 @@ test('maps a single Valtrim work order into an editable New Request draft', () =
 
   assert.equal(draft.values.builderName, 'Brookfield Residential')
   assert.equal(draft.values.community, 'Magnolia Townhomes')
-  assert.equal(draft.values.contactName, 'Primary Contact')
+  // Names keep the extracted order and only lose commas and periods (2 Dec 2026).
+  assert.equal(draft.values.contactName, 'Contact Primary')
   assert.equal(draft.values.contactPhone, '(858) 382-9192')
   assert.equal(draft.values.contactEmail, 'primary@example.com')
   assert.equal(draft.values.serviceKind, 'Adjustment')
@@ -284,7 +285,7 @@ test('maps a single Valtrim work order into an editable New Request draft', () =
   assert.equal(draft.values.estimatedDurationMinutes, 30)
   assert.equal(draft.values.crewSize, 1)
   assert.equal(draft.hasAdditionalContact, true)
-  assert.equal(draft.values.additionalContacts[0].name, 'Example Homeowner')
+  assert.equal(draft.values.additionalContacts[0].name, 'Example J Homeowner')
   assert.deepEqual(draft.missingFields, ['Coordinates'])
   assert.equal(
     draft.reviewNotes.some((note) => note.includes('does not match an alias linked')),

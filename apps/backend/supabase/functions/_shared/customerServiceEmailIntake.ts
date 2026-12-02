@@ -522,10 +522,11 @@ export function buildEmailImportIntake(
         "The phone number is ambiguous or requires an explicit +1/+52 prefix; no country is assumed.",
       );
     }
-    // Builders such as Pulte write "Craig, Paul" and a customer name does not accept the comma:
-    // it is removed and the order kept, "Craig Paul" (decided 1 Dec 2026). The extraction keeps
-    // the original.
-    const name = contact.name?.replace(/\s*,\s*/g, " ").replace(/\s+/g, " ").trim() || null;
+    // A name is written as extracted, only without commas or periods (decided 2 Dec 2026):
+    // Pulte's "Craig, Paul J." is "Craig Paul J", never reordered. The extraction keeps the
+    // original.
+    const name = contact.name?.replace(/\s*,\s*/g, " ").replace(/\./g, "").replace(/\s+/g, " ")
+      .trim() || null;
     return {
       role,
       name: name && [...name].length <= 100 ? name : null,

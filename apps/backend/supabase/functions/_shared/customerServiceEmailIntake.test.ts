@@ -67,7 +67,7 @@ Deno.test("missing owner does not fall back to issuer, sender or builder represe
   assertEquals(merge(facts).intakePayload, null);
 });
 Deno.test("with no homeowner, the first named primary contact is the customer and the next one stays additional", () => {
-  // Their "Last, First" names lose the comma and keep the order.
+  // Their "Last, First" names lose the comma and any period and keep the order.
   // A Pulte work order: two "Primary Contact" residents and no homeowner field.
   const contact = (role: "HOMEOWNER" | "PRIMARY_CONTACT" | "BUILDER_CONTACT", name: string | null) => ({
     role,
@@ -80,12 +80,12 @@ Deno.test("with no homeowner, the first named primary contact is the customer an
   const email = importFacts(null, null);
   email.contacts = [contact("BUILDER_CONTACT", "Builder Representative"), contact("HOMEOWNER", null)];
   const pdf = importFacts(null);
-  pdf.contacts = [contact("PRIMARY_CONTACT", "Craig, Paul"), contact("PRIMARY_CONTACT", "Craig, Nancy")];
+  pdf.contacts = [contact("PRIMARY_CONTACT", "Craig, Paul J."), contact("PRIMARY_CONTACT", "Craig, Nancy")];
   const result = merge(email, pdf);
   assertEquals(result.issues, []);
   assertEquals(
     result.intakePayload?.contacts.map((entry) => [entry.role, entry.name]),
-    [["PRIMARY", "Craig Paul"], ["ADDITIONAL", "Craig Nancy"]],
+    [["PRIMARY", "Craig Paul J"], ["ADDITIONAL", "Craig Nancy"]],
   );
   assertEquals(
     result.warnings.includes(

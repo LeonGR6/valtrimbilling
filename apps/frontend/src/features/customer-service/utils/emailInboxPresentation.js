@@ -17,6 +17,8 @@ export const emailInboxCounters = [
 export function emailInboxItemState(item) {
   if (item.state === 'REQUIRES_ACTION' && item.sourceKind === 'FOLDER_MESSAGE') return item.reasonCode === 'LINKED_REQUEST_REMOVED'
     ? { label: 'Request link missing', color: 'warning' } : { label: 'Unmatched email', color: 'info' }
+  // An old reply or forward the system linked to its conversation's request (1 Dec 2026).
+  if (item.state === 'REGISTERED' && item.reasonCode === 'SAME_CONVERSATION') return { label: 'Linked automatically', color: 'success' }
   return emailInboxStates[item.state]
 }
 
@@ -30,6 +32,9 @@ export function emailInboxReviewLabel(counts) {
 }
 
 export function emailInboxReason(item) {
+  if (item.state === 'REGISTERED' && item.reasonCode === 'SAME_CONVERSATION') {
+    return `Linked automatically: it is part of the same email conversation as ${item.requestFolio || 'its request'}.`
+  }
   if (item.state === 'REGISTERED') return item.reasonCode === 'CONFIRMED_EXISTING_REQUEST'
     ? 'This email has a confirmed link to an existing request.' : 'This email has a registered request.'
   if (item.state === 'PROCESSING') return item.nextAttemptAt

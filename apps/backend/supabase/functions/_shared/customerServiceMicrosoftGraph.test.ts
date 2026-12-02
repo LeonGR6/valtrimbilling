@@ -101,7 +101,7 @@ Deno.test("Folder inventory requests only IDs and projects away unexpected sourc
   const { client,calls } = fixture([auth(),Response.json({ value: [{ id: "M",body: { content: "ignored" },contentBytes: "ignored" }] })]);
   assertEquals(await client.folderMessageIds(target),{ messageIds: ["M"],webLinks: {},messageMetadata: [],nextUrl: null });
   assertEquals(calls.length,2);
-  assertEquals(calls[1].url,`${base}?$select=id,webLink,subject,from,receivedDateTime&$top=100`);
+  assertEquals(calls[1].url,`${base}?$select=id,webLink,subject,from,receivedDateTime,conversationId&$top=100`);
   assertEquals(calls[1].init.method,"GET");
   assertEquals((calls[1].init.headers as Record<string,string>).Prefer,'IdType="ImmutableId"');
 });
@@ -145,13 +145,14 @@ Deno.test("Folder inventory retains safe original Outlook links without copying 
 Deno.test("Folder inventory projects readable headers without bodies, binary data or arbitrary sender fields",async () => {
   const { client } = fixture([auth(),Response.json({ value: [
     { id: "M",subject: "Warranty request",from: { emailAddress: { name: "Builder",address: "builder@example.com",bytes: "ignored" } },
-      receivedDateTime: "2026-11-02T17:00:00Z",body: { content: "NEVER_COPY_BODY" },contentBytes: "NEVER_COPY_BYTES" },
+      receivedDateTime: "2026-11-02T17:00:00Z",conversationId: "AAQkADthread=",body: { content: "NEVER_COPY_BODY" },contentBytes: "NEVER_COPY_BYTES" },
     { id: "unsafe",subject: "data:image/png;base64,forbidden",from: { emailAddress: { name: "data:image/png;base64,forbidden" } },receivedDateTime: "invalid" },
   ] })]);
   const result = await client.folderMessageIds(target);
   assertEquals(result.messageMetadata,[
-    { messageId: "M",subject: "Warranty request",sender: "Builder · builder@example.com",receivedAt: "2026-11-02T17:00:00Z" },
-    { messageId: "unsafe",subject: null,sender: null,receivedAt: null },
+    { messageId: "M",subject: "Warranty request",sender: "Builder · builder@example.com",receivedAt: "2026-11-02T17:00:00Z",
+      conversationId: "AAQkADthread=" },
+    { messageId: "unsafe",subject: null,sender: null,receivedAt: null,conversationId: null },
   ]);
   assertEquals(JSON.stringify(result).includes("NEVER_COPY"),false);
 });

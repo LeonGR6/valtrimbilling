@@ -56,6 +56,10 @@ test('two unmatched originals are emails to match, not two failed requests; real
   assert.deepEqual(emailInboxItemState(row()), { label: 'Import issue', color: 'warning' })
   assert.deepEqual(emailInboxItemState(row({ sourceKind: 'FOLDER_MESSAGE', reasonCode: 'LINKED_REQUEST_REMOVED' })),
     { label: 'Request link missing', color: 'warning' })
+  // An old reply of the same conversation links itself (1 Dec 2026) and needs no review.
+  const linked = row({ sourceKind: 'FOLDER_MESSAGE', state: 'REGISTERED', reasonCode: 'SAME_CONVERSATION', requestFolio: 'CS-4390' })
+  assert.deepEqual(emailInboxItemState(linked), { label: 'Linked automatically', color: 'success' })
+  assert.equal(emailInboxReason(linked), 'Linked automatically: it is part of the same email conversation as CS-4390.')
   assert.equal(emailInboxReviewLabel({ ...totals, requiresAction: 3, importIssues: 1 }), 'View emails · 2 to match · 1 import issue')
   assert.equal(emailInboxReviewLabel(counts(0, 3)), 'View emails · no pending review')
   assert.equal(emailInboxReviewLabel(null), 'View emails · — to review')

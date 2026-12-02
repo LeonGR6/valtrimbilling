@@ -1,6 +1,9 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();
+-- Cancelling a sent proposal is a test-mode tool; the project may be LIVE (pre-production since
+-- 1 Dec 2026), so it is turned on inside this rolled-back transaction.
+update valtrim.service_scheduling_settings set test_mode = true where id = 1;
 
 -- Review of the email flow (23 Nov 2026): cancelling only in test mode, proposals the
 -- system closes, coordinator notices and the visit reminder.

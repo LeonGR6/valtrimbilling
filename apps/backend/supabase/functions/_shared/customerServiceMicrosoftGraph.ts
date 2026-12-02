@@ -705,13 +705,16 @@ export function createCustomerServiceMicrosoftGraph(options: {
     // An independent, metadata-only inventory. Never a substitute delta cursor.
     async folderMessageIds(target: EmailConnectionIdentity, nextUrl: string | null = null) {
       const path = folderPath(target);
-      const url = nextUrl ?? `${graphOrigin}${path}?$select=id,webLink,subject,from,receivedDateTime&$top=100`;
+      // conversationId: the email's conversation, to link it to the request of the same thread
+      // (1 Dec 2026). Pages already started by the previous code keep their own $select.
+      const url = nextUrl ?? `${graphOrigin}${path}?$select=id,webLink,subject,from,receivedDateTime,conversationId&$top=100`;
       const validate = (candidate: string) => {
         sameResource(candidate, path);
         if (candidate.length > 16384) throw new MicrosoftGraphSyncError("SYNC_ERROR");
         const params = new URL(candidate).searchParams;
         if ([...params.keys()].some((key) => !["$select", "$top", "$skip", "$skiptoken"].includes(key)) ||
-          (params.has("$select") && !["id", "id,webLink", "id,webLink,subject,from,receivedDateTime"].includes(params.get("$select")!)) ||
+          (params.has("$select") && !["id", "id,webLink", "id,webLink,subject,from,receivedDateTime",
+            "id,webLink,subject,from,receivedDateTime,conversationId"].includes(params.get("$select")!)) ||
           params.getAll("$skip").length + params.getAll("$skiptoken").length > 1) {
           throw new MicrosoftGraphSyncError("SYNC_ERROR");
         }
@@ -728,7 +731,9 @@ export function createCustomerServiceMicrosoftGraph(options: {
         validate(next);
         if (next === url) throw new MicrosoftGraphSyncError("SYNC_ERROR");
       }
-      const messageMetadata: { messageId: string;subject: string | null;sender: string | null;receivedAt: string | null }[] = [];
+      const messageMetadata: {
+        messageId: string;subject: string | null;sender: string | null;receivedAt: string | null;conversationId: string | null;
+      }[] = [];
       const header = (value: unknown): string | null => typeof value === "string" && value.length <= 1000 &&
           !hasControls(value) && !containsEmailBinary(value) ? value : null;
       for (const entry of value.value as GraphMessage[]) {
@@ -739,8 +744,11 @@ export function createCustomerServiceMicrosoftGraph(options: {
         const sender = typeof from === "string" ? from : address
           ? [header(address.name),header(address.address)].filter(Boolean).join(" · ") : null;
         const date = source.receivedDateTime;
+        const conversation = source.conversationId;
         messageMetadata.push({ messageId: entry.id,subject: header(source.subject),sender: header(sender),
-          receivedAt: typeof date === "string" && date.length <= 80 && Number.isFinite(Date.parse(date)) ? date : null });
+          receivedAt: typeof date === "string" && date.length <= 80 && Number.isFinite(Date.parse(date)) ? date : null,
+          conversationId: typeof conversation === "string" && conversation.length <= 1024 && !hasControls(conversation)
+            ? conversation : null });
       }
       const webLinks: Record<string,string> = {};
       for (const entry of value.value as GraphMessage[]) {

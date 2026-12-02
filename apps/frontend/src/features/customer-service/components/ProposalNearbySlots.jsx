@@ -214,7 +214,9 @@ export default function ProposalNearbySlots({
     onUseSlot(values, (slot.travelLegs ?? []).map((leg) => traffic.results[leg.key]).filter(Boolean))
   }
   const anchorTitle = (anchor) => `Next to ${[
-    anchor.requestNumber, anchor.community, anchor.awaitingCustomer ? `awaiting customer (option ${anchor.optionNumber})` : '',
+    anchor.requestNumber, anchor.community,
+    anchor.pickedByCustomer ? 'picked by its customer'
+      : anchor.awaitingCustomer ? `awaiting customer (option ${anchor.optionNumber})` : '',
   ].filter(Boolean).join(' · ')}`
   const anchorKey = (anchor) => `${anchor.requestId}-${anchor.optionNumber ?? ''}`
   const deadline = (date) => deadlineLabel({ date, request })

@@ -16,7 +16,7 @@ async function functionErrorMessage(error, data, fallback) {
 // Options of proposals still waiting for the customer: they occupy their technicians.
 const HOLD_COLUMNS = [
   'option_id', 'option_number', 'proposal_id', 'request_id', 'sent_at', 'technician_ids',
-  'window_starts_at', 'window_ends_at', 'starts_at', 'ends_at', 'pickup_minutes',
+  'window_starts_at', 'window_ends_at', 'starts_at', 'ends_at', 'pickup_minutes', 'picked_by_customer',
 ].join(', ')
 
 // Each request's proposals, newest first: the one waiting for the customer, or the

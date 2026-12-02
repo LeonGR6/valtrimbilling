@@ -308,7 +308,10 @@ export function recommendSlot({ plan, hasCoordinates = true, groupingMiles = nul
     const names = anchor.technicianNames?.length ? anchor.technicianNames : nextTo.technicianNames
     return {
       kind: 'NEXT_TO', slot: nextTo, sharesDay: true,
-      reason: anchor.awaitingCustomer
+      reason: anchor.pickedByCustomer
+        ? `Next to ${anchor.requestNumber}, a nearby day its customer picked, held for ${
+          joinNames(names)} until it is approved. If it is not, this visit still fits on its own.`
+        : anchor.awaitingCustomer
         ? `Next to ${anchor.requestNumber}, a nearby proposal waiting for its customer: option ${anchor.optionNumber} is held for ${
           joinNames(names)}. If that customer picks another day, this visit still fits on its own.`
         : `Next to ${anchor.requestNumber}, a nearby visit already scheduled for ${joinNames(names)}.`,

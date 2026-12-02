@@ -268,7 +268,7 @@ const plusMinutes = (iso: string, minutes: number) => new Date(Date.parse(iso) +
 
 export function validateRegistration({
   input, request, technicians, dayAppointments: loadedAppointments, dayHolds = [], now = new Date(),
-  movingAppointmentId = null,
+  movingAppointmentId = null, holdOnly = false,
 }: {
   input: VisitFields & { acceptance?: AppointmentAcceptance };
   request: RequestRow | null;
@@ -280,6 +280,9 @@ export function validateRegistration({
   // that visit does not occupy the new day, and a date after the due date is only a
   // warning, because the customer asked for it (decision P3).
   movingAppointmentId?: number | null;
+  // A day the customer picks is held, not registered (2 Dec 2026): a missing travel leg
+  // stays a warning, since the coordinator calculates it when approving the day.
+  holdOnly?: boolean;
 }) {
   const errors: ValidationMessage[] = [];
   const warnings: ValidationMessage[] = [];
@@ -335,7 +338,10 @@ export function validateRegistration({
       // still counts in the expected-ids fingerprint.
       blocksAvailability: appointment.state !== "COMPLETED",
     })),
-    ...dayHolds.map((hold) => ({
+    // The request's own held days never block it: approving the day its customer picked
+    // registers that same day, and a new proposal replaces them (2 Dec 2026). They still
+    // count in the expected-ids fingerprint.
+    ...dayHolds.filter((hold) => hold.request_id !== request.id).map((hold) => ({
       requestId: hold.request_id,
       folio: hold.folio,
       technicianIds: hold.technician_ids,
@@ -370,7 +376,7 @@ export function validateRegistration({
   // A registered appointment reserves capacity: every travel leg must be known
   // (approved 2026-11-05). In a draft this is only a warning.
   for (const warning of capacity.warnings) {
-    if (warning.travelPending) errors.push({ field: warning.field, message: warning.message });
+    if (warning.travelPending) (holdOnly ? warnings : errors).push({ field: warning.field, message: warning.message });
   }
   const window = capacity.window;
   if (errors.length || !window) return { errors, warnings };

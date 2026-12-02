@@ -12,7 +12,8 @@ import {
   confirmationEmail, defaultConfirmationText, mailingAddress,
 } from '../src/features/customer-service/utils/customerServiceEmailTemplates.js'
 import {
-  createServiceCalendarEventsFromRequests, proposedServiceCalendarEvent, serviceCalendarEventForRequest,
+  createHeldServiceCalendarEvents, createServiceCalendarEventsFromRequests, proposedServiceCalendarEvent,
+  serviceCalendarEventForRequest,
 } from '../src/features/customer-service/data/serviceCalendarEvents.js'
 
 const roster = [
@@ -88,10 +89,12 @@ test('a sent proposal shows the days it holds on its request, in California time
     {
       optionId: 41, optionNumber: 1, proposalId: 3, sentAt: '2026-11-06T16:00:00Z', date: '2026-11-09',
       windowStart: '10:00', windowEnd: '12:00', start: '10:00', end: '10:45', pickupMinutes: 10, technicianIds: ['4'],
+      pickedByCustomer: false,
     },
     {
       optionId: 42, optionNumber: 2, proposalId: 3, sentAt: '2026-11-06T16:00:00Z', date: '2026-11-10',
       windowStart: '08:00', windowEnd: '10:00', start: '08:00', end: '08:45', pickupMinutes: 10, technicianIds: ['4'],
+      pickedByCustomer: false,
     },
   ])
   // A held request is not a Calendar visit yet.
@@ -116,6 +119,28 @@ test('each held day occupies its technicians like an appointment until the custo
   const result = validatePrototypeProposalDraft({ requestId: 20, values, requests, technicians, now })
   assert.equal(result.isValid, false)
   assert.ok(result.errors.some((error) => error.message.includes('is already busy with SR-30')))
+})
+
+test('the day a customer picked is held for other requests and free for its own (2 Dec 2026)', () => {
+  // SR-20's customer picked Monday 10:00–12:00 (work 10:00–10:45) with Jorge: option 3.
+  const picked = {
+    ...hold(43, 3, '2026-11-09T18:00:00Z', '2026-11-09T18:00:00Z', '2026-11-09T18:45:00Z'),
+    request_id: 20, proposal_id: 4, picked_by_customer: true,
+  }
+  const other = { ...ready, id: 21, requestNumber: 'SR-21' }
+  const requests = applyAppointmentsToRequests([ready, other], [], roster, [picked])
+  const [entry] = getPrototypeTechnicianAgenda(requests, ['4'], '2026-11-09', technicians)
+  assert.equal(entry.pickedByCustomer, true)
+  const values = { technicianIds: ['4'], date: '2026-11-09', windowStart: '10:00', internalStart: '10:00', travelMinutes: {} }
+  const busy = (result) => result.errors.some((error) => error.message.includes('is already busy with SR-20'))
+  // Approving it registers that same day: its own hold does not block it.
+  assert.equal(busy(validatePrototypeProposalDraft({ requestId: 20, values, requests, technicians, now })), false)
+  // Another request cannot take it.
+  assert.equal(busy(validatePrototypeProposalDraft({ requestId: 21, values, requests, technicians, now })), true)
+  // Calendar shows it as picked by the customer.
+  const [event] = createHeldServiceCalendarEvents(requests, roster)
+  assert.equal(event.extendedProps.status, 'AWAITING_CUSTOMER')
+  assert.equal(event.extendedProps.pickedByCustomer, true)
 })
 
 test('a held day picked in the agenda opens as sent and held', () => {

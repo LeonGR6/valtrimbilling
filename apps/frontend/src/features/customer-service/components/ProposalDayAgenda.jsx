@@ -36,6 +36,7 @@ export default function ProposalDayAgenda({
       start: selected.internalSlot.start, end: selected.internalSlot.end,
       technicianNames: agenda.filter((entry) => entry.requestId === selected.requestId
         && entry.proposalOption === selected.proposalOption).map((entry) => entry.technicianName),
+      pickedByCustomer: selected.pickedByCustomer,
     },
     'AWAITING_CUSTOMER',
   )
@@ -125,7 +126,8 @@ export default function ProposalDayAgenda({
                     {marginText(margins[`${entry.requestId}-${entry.technicianId}`])}
                   </div>
                   <div>
-                    {entry.proposalOption ? `Awaiting customer · Option ${entry.proposalOption} held`
+                    {entry.pickedByCustomer ? 'Awaiting · Picked by the customer'
+                      : entry.proposalOption ? `Awaiting customer · Option ${entry.proposalOption} held`
                       : entry.stage === 'AWAITING_CUSTOMER' ? 'Awaiting customer · Reserved'
                         : entry.stage === 'COMPLETED' ? 'Completed' : entry.stage === 'WORKING' ? 'In progress' : 'Confirmed'}
                   </div>

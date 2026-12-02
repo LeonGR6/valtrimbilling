@@ -60,6 +60,9 @@ function toProposalHold(row) {
     date: window.start.date, windowStart: window.start.time, windowEnd: window.end.time,
     start: californiaClockAt(new Date(row.starts_at)).time, end: californiaClockAt(new Date(row.ends_at)).time,
     pickupMinutes: row.pickup_minutes, technicianIds: row.technician_ids.map(String),
+    // The other day the customer picked on the proposal page, held until the coordinator
+    // approves or replaces it (2 Dec 2026); otherwise a day of a sent proposal.
+    pickedByCustomer: Boolean(row.picked_by_customer),
   }
 }
 

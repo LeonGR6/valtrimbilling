@@ -19,7 +19,8 @@ const noDriving = {}
 function candidateDetail(candidate) {
   if (candidate.kind === 'VISIT') {
     return [
-      candidate.awaitingCustomer ? `Awaiting customer · Option ${candidate.optionNumber} held` : '',
+      candidate.pickedByCustomer ? 'Awaiting · Picked by its customer'
+        : candidate.awaitingCustomer ? `Awaiting customer · Option ${candidate.optionNumber} held` : '',
       formatVisitDate(candidate.date),
       `${formatTime(candidate.start)}–${formatTime(candidate.end)}`,
       candidate.technicianNames.join(', '),

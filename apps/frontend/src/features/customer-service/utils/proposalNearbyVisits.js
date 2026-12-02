@@ -162,6 +162,7 @@ export function getProposalNearbyVisits({ request, requests = [], technicians = 
       technicianNames: hold.technicianIds.map((id) => names.get(String(id)) ?? 'Unknown technician'),
       awaitingCustomer: true,
       optionNumber: hold.optionNumber,
+      pickedByCustomer: hold.pickedByCustomer,
     })))
   const openRequests = requests
     .filter((entry) => !scheduled(entry) && !held(entry) && openStages.includes(effectiveRequestWorkflowStage(entry)))

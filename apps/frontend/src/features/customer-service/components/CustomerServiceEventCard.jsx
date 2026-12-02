@@ -74,10 +74,12 @@ function formatDelayMargin(margin) {
   return margin < 0 ? `Misses window by ${-margin} min` : `Margin ${margin} min`
 }
 
-// The short status on each card. A held day says which option it is when there are two.
+// The short status on each card. A held day says which option it is when there are two,
+// or that the customer picked it.
 function statusText(props) {
   if (props.status === 'CONFIRMED') return 'Confirmed'
   if (props.status === 'WORKING') return 'In progress'
+  if (props.status === 'AWAITING_CUSTOMER' && props.pickedByCustomer) return 'Awaiting · Picked by the customer'
   if (props.status === 'AWAITING_CUSTOMER') {
     return props.proposalOptions > 1 ? `Awaiting customer · Option ${props.proposalOption} of ${props.proposalOptions}` : 'Awaiting customer'
   }
@@ -88,6 +90,7 @@ function statusText(props) {
 
 // The status on a card that has little room: "Awaiting · 1/2" for a held day.
 function statusShort(props) {
+  if (props.status === 'AWAITING_CUSTOMER' && props.pickedByCustomer) return 'Awaiting · Picked'
   if (props.status === 'AWAITING_CUSTOMER') {
     return props.proposalOptions > 1 ? `Awaiting · ${props.proposalOption}/${props.proposalOptions}` : 'Awaiting'
   }

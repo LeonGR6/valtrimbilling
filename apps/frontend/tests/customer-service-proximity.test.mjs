@@ -4,7 +4,8 @@ import {
   calculateDistanceMiles, hasCoordinates, nearbyCandidates, proximityBand,
 } from '../src/features/customer-service/utils/customerServiceProximity.js'
 import {
-  getProposalNearbyVisits, nearbyIdsToMeasure, nearbyVisitDistance, nearbyVisitsThrough,
+  getProposalNearbyVisits, groupNearbyCandidates, nearbyGroupSummary, nearbyIdsToMeasure, nearbySectionBand,
+  nearbySections, nearbyVisitDistance, nearbyVisitsThrough,
 } from '../src/features/customer-service/utils/proposalNearbyVisits.js'
 import { maxNearbyDrivingCandidates } from '../src/features/customer-service/utils/customerServiceProximity.js'
 import { toDistanceBands } from '../src/features/customer-service/utils/appointmentRecords.js'
@@ -197,6 +198,71 @@ test('the chip shows driving minutes and miles with their band, or straight-line
   assert.deepEqual(nearbyVisitDistance({ requestId: '2023', miles: 32.64 }, undefined, bands),
     { text: 'Very far · ≈ 32.6 mi', band: 'RED' })
   assert.deepEqual(nearbyVisitDistance({ requestId: '2030', miles: null }, undefined, bands), { text: 'No coordinates', band: null })
+})
+
+test('the list keeps one row per community, ordered by its nearest visit or request', () => {
+  const candidate = (requestId, community, miles, extra = {}) => ({
+    requestId: String(requestId), requestNumber: `CS-${requestId}`, community, miles, kind: 'OPEN_REQUEST', ...extra,
+  })
+  const held = { kind: 'VISIT', awaitingCustomer: true }
+  // Nearest first, as nearbyCandidates returns them (the screenshot of 2 Dec 2026).
+  const groups = groupNearbyCandidates([
+    candidate(2496, 'Echo Highlands', 63.2, { ...held, optionNumber: 1 }),
+    candidate(3403, 'Echo Highlands', 63.2, { ...held, optionNumber: 1 }),
+    candidate(3402, 'Echo Highlands', 63.2),
+    candidate(2022, 'echo highlands ', 63.2),
+    candidate(2497, 'Harmony at CH Heights', 70.5, { kind: 'VISIT' }),
+    candidate(3173, 'Harmony at CH Heights', 70.5),
+    candidate(3450, '', 80.2, { ...held, optionNumber: 1 }),
+    candidate(3450, '', 80.2, { ...held, optionNumber: 2 }),
+    candidate(3451, '', null),
+  ])
+  assert.deepEqual(groups.map((group) => [group.title, group.candidates.map((entry) => entry.requestNumber)]), [
+    ['Echo Highlands', ['CS-2496', 'CS-3403', 'CS-3402', 'CS-2022']],
+    ['Harmony at CH Heights', ['CS-2497', 'CS-3173']],
+    // Without a community, each request is its own row; its two held days stay together.
+    ['CS-3450', ['CS-3450', 'CS-3450']],
+    ['CS-3451', ['CS-3451']],
+  ])
+  assert.equal(nearbyGroupSummary(groups[0].candidates), '2 held days · 2 open requests')
+  assert.equal(nearbyGroupSummary(groups[1].candidates), '1 scheduled visit · 1 open request')
+  assert.equal(nearbyGroupSummary(groups[2].candidates), '2 held days')
+  assert.deepEqual(groupNearbyCandidates([]), [])
+})
+
+test('the list is split by driving distance; far and unlocated ones start folded', () => {
+  const candidate = (requestId, community, miles) => ({
+    requestId: String(requestId), requestNumber: `CS-${requestId}`, community, miles, kind: 'OPEN_REQUEST',
+  })
+  const candidates = [
+    candidate(2496, 'Echo Highlands', 0),
+    candidate(2497, 'Harmony at CH Heights', 8.32),
+    candidate(3173, 'Harmony at CH Heights', 8.32),
+    candidate(3450, 'Rancho Madrina', 24.2),
+    candidate(4390, 'Pickwick Lane', 63.2),
+    candidate(3572, '', null),
+  ]
+  const drivingById = {
+    2496: { drivingMiles: 0, drivingMinutes: 0, band: 'GREEN' },
+    // 8.3 mi in a straight line, 11.5 mi driving: Far, not Medium.
+    2497: { drivingMiles: 11.5, drivingMinutes: 23, band: 'ORANGE' },
+    3173: { drivingMiles: 11.5, drivingMinutes: 23, band: 'ORANGE' },
+  }
+  assert.deepEqual(nearbySections(candidates, drivingById, bands).map((section) => [
+    section.label, section.range, section.count, section.defaultOpen, section.groups.map((group) => group.title),
+  ]), [
+    ['Near', 'up to 5 mi', 1, true, ['Echo Highlands']],
+    ['Far', '10–20 mi', 2, true, ['Harmony at CH Heights']],
+    ['Very far', 'over 20 mi', 2, false, ['Rancho Madrina', 'Pickwick Lane']],
+    ['No coordinates', '', 1, false, ['CS-3572']],
+  ])
+  // While Google is checking, or when it could not measure, the straight line decides.
+  assert.equal(nearbySectionBand(candidates[1], undefined, bands), 'YELLOW')
+  assert.equal(nearbySectionBand(candidates[1], { drivingMiles: null, band: null, status: 'FAILED' }, bands), 'YELLOW')
+  // Without distance settings there are no bands to split by.
+  assert.deepEqual(nearbySections(candidates.slice(0, 2), {}, null).map((section) => [section.label, section.range]),
+    [['Straight-line miles', '']])
+  assert.deepEqual(nearbySections([], {}, bands), [])
 })
 
 test('distance bands come from the settings row', () => {

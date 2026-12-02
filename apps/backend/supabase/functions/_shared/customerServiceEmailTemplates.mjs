@@ -474,7 +474,7 @@ export function coordinatorNoticeEmail({
       subject: `${reference}: the customer picked another day (${date ? shortDate(date) : 'see the request'})`,
       title: 'The customer picked another day',
       message: `None of the offered days worked for ${customer}, who picked ${date ? longDate(date) : 'another day'}${
-        window ? `, arrival window ${window}` : ''} on the proposal page. Approve it in the Proposal Workspace: the request is in Ready to propose.`,
+        window ? `, arrival window ${window}` : ''} on the proposal page. The day is held for this request until you approve it or plan another: approve it in the Proposal Workspace, under Customer answered.`,
       rows: [],
     },
     CALL_CUSTOMER: {

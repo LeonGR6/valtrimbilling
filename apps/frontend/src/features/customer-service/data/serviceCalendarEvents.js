@@ -283,6 +283,7 @@ export function proposedServiceCalendarEvent(request, visit, status = 'PROPOSED'
       assignedTechnicians: technicianIds.map((id, index) => ({ id, name: visit.technicianNames?.[index] ?? '' })),
       proposalOption: visit.optionNumber ?? null,
       proposalOptions: visit.optionCount ?? null,
+      pickedByCustomer: Boolean(visit.pickedByCustomer),
       homeowner: request.contactName,
       community: request.community,
       lotNumber: request.lotNumber,
@@ -301,7 +302,9 @@ export function proposedServiceCalendarEvent(request, visit, status = 'PROPOSED'
 // The days a sent proposal holds, shown in Calendar as tentative so the coordinator sees
 // that the day may be taken if the customer accepts (decided 24 Nov 2026). They come from
 // service_proposal_holds, which lists only proposals still waiting: when the customer
-// answers or the proposal closes, they leave Calendar. technicians: [{ id, name }]
+// answers or the proposal closes, they leave Calendar. The other day a customer picked stays
+// as "picked by the customer" until the coordinator approves or replaces it (2 Dec 2026).
+// technicians: [{ id, name }]
 export function createHeldServiceCalendarEvents(requests, technicians = []) {
   const nameOf = (id) => technicians.find((person) => String(person.id) === String(id))?.name ?? 'Unknown technician'
   return requests.flatMap((request) => {
@@ -309,7 +312,7 @@ export function createHeldServiceCalendarEvents(requests, technicians = []) {
     return holds.map((hold) => proposedServiceCalendarEvent(request, {
       date: hold.date, windowStart: hold.windowStart, start: hold.start, end: hold.end,
       technicianIds: hold.technicianIds, technicianNames: (hold.technicianIds ?? []).map(nameOf),
-      optionNumber: hold.optionNumber, optionCount: holds.length,
+      optionNumber: hold.optionNumber, optionCount: holds.length, pickedByCustomer: hold.pickedByCustomer,
     }, 'AWAITING_CUSTOMER')).filter(Boolean)
   })
 }

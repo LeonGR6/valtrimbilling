@@ -155,12 +155,32 @@ Deno.test("the page shows Valtrim's offer: days, windows, the address and the wo
     [2, "2026-11-30", "08:00", false],
   ]);
   assertEquals(view.alternatives, [{ index: 1, date: "2026-11-27", windowStart: "10:00", windowLabel: "10:00 AM–12:00 PM" }]);
-  assertEquals(Object.keys(view).sort(), ["address", "alternatives", "customerName", "folio", "options", "status", "work"]);
+  assertEquals(Object.keys(view).sort(), [
+    "address", "alternatives", "customerName", "folio", "options", "picked", "status", "work",
+  ]);
   // Once answered, no other days are offered and the accepted day is marked.
   const accepted = customerProposalView(row({ status: "ACCEPTED", accepted_option_id: 72 }), now);
   assertEquals(accepted.alternatives, []);
   assertEquals(accepted.options.find((option) => option.accepted)?.number, 2);
   assertNotEquals(accepted.status, "SENT");
+});
+
+Deno.test("the page shows only the other days that still fit, and the day the customer picked", () => {
+  const alternatives = [{ date: "2026-11-27", windowStart: "10:00" }, { date: "2026-11-30", windowStart: "12:00" }];
+  const fitting = customerProposalView(row({ alternatives }), now, new Set([1]));
+  assertEquals(fitting.alternatives.map((alternative) => alternative.index), [1]);
+
+  // Option 3 is the picked day, held for the customer: not one of the offered days.
+  const picked = customerProposalView(row({
+    status: "COUNTER_PROPOSED",
+    service_proposal_options: [
+      { id: 71, option_number: 1, window_starts_at: "2026-11-30T16:00:00Z" },
+      { id: 73, option_number: 3, window_starts_at: "2026-11-27T18:00:00Z" },
+    ],
+  }), now);
+  assertEquals(picked.options.map((option) => option.number), [1]);
+  assertEquals(picked.picked, { date: "2026-11-27", windowStart: "10:00", windowLabel: "10:00 AM–12:00 PM" });
+  assertEquals(customerProposalView(row(), now).picked, null);
 });
 
 Deno.test("another day becomes a counter-proposal with its part of the day and a note", () => {

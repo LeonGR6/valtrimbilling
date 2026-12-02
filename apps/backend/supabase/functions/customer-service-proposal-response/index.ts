@@ -6,21 +6,30 @@
 // accept  the customer accepts an offered day: it becomes the appointment (accepted by
 //         CUSTOMER_LINK) and the customer gets the confirmation from the same mailbox.
 // choose  none of the offered days works and the customer picks one of the other days:
-//         a counter-proposal the coordinator approves (Ready to propose).
+//         a counter-proposal the coordinator approves (Ready to propose). The day is checked
+//         again and held until the coordinator approves or replaces it (2 Dec 2026); the
+//         page only shows the other days that still fit.
 // none    nothing works: the coordinator calls (Needs contact).
 // After choose or none the coordinator who sent the proposal gets an email, since they
 // must act (decided 23 Nov 2026); after accept nothing, the visit is already registered.
 // Opening the page never records anything: mail scanners open links on their own, so
 // every answer is a separate POST the customer makes with a button.
 import { handlePreflight, json } from "../_shared/cors.ts";
-import { AppointmentInputError } from "../_shared/customerServiceAppointments.ts";
+import {
+  AppointmentInputError,
+  type RequestRow,
+  type TechnicianRow,
+  validateRegistration,
+} from "../_shared/customerServiceAppointments.ts";
 import {
   customerEmailDeliveryFromEnv,
   deliverCustomerEmail,
+  loadTechnicianDay,
   notifyCoordinator,
   REQUEST_COLUMNS,
 } from "../_shared/customerServiceCoordinator.ts";
 import { prepareConfirmation } from "../_shared/customerServiceConfirmationEmail.ts";
+import { loadCustomerServiceHolidays } from "../_shared/customerServiceHolidays.ts";
 import { coordinatorNoticeEmail, defaultConfirmationText } from "../_shared/customerServiceEmailTemplates.mjs";
 import { PROPOSAL_LINK_SECRET_ENV, verifyProposalToken } from "../_shared/customerServiceProposalLink.ts";
 import {
@@ -30,6 +39,7 @@ import {
   dayPartForWindow,
   parseResponseInput,
 } from "../_shared/customerServiceProposalResponse.ts";
+import { travelLegKey } from "../_shared/customerServiceScheduling.mjs";
 import { serviceClient } from "../_shared/supabase.ts";
 
 const PROPOSAL_COLUMNS = "id, status, sender_mailbox, accepted_option_id, alternatives, request_id, " +
@@ -57,11 +67,70 @@ async function loadProposal(admin: Admin, token: string): Promise<ProposalRecord
   return data as unknown as ProposalRecord;
 }
 
+const DAY_TAKEN = "That day is no longer available. Pick another one, or tell us none works and we will call you.";
+
 function databaseFailure(error: { code?: string; message: string }): never {
   if (error.code === "55000") {
     throw new PageError("This proposal was already answered, or that day has already started.", 409);
   }
+  // The technicians' schedule changed between the check and the hold.
+  if (error.code === "40001") throw new PageError(DAY_TAKEN, 409);
   throw error;
+}
+
+// Each other day checked against the technicians' schedule as it is now (2 Dec 2026), with
+// the same capacity rules as a visit. They were free when the proposal was sent, but not
+// held. Travel comes from the saved estimates; a leg not calculated yet does not refuse
+// the day, since the coordinator calculates it when approving.
+async function checkAlternatives(admin: Admin, proposal: ProposalRecord) {
+  const alternatives = proposal.status === "SENT" ? proposal.alternatives ?? [] : [];
+  if (!alternatives.length) return [];
+  const ids = (alternative: (typeof alternatives)[number]) => (alternative.technicianIds ?? []).map(Number);
+  // Holidays are not business days.
+  await loadCustomerServiceHolidays(admin);
+  const [request, roster, travel, ...days] = await Promise.all([
+    admin.from("service_requests").select(REQUEST_COLUMNS).eq("id", proposal.request_id).maybeSingle(),
+    admin.from("service_technician_roster").select("id, name, is_active")
+      .in("id", [...new Set(alternatives.flatMap(ids))]),
+    admin.from("service_travel_estimates").select("from_request_id, to_request_id, minutes")
+      .or(`from_request_id.eq.${proposal.request_id},to_request_id.eq.${proposal.request_id}`),
+    ...alternatives.map((alternative) => loadTechnicianDay(admin, ids(alternative), alternative.date)),
+  ]);
+  if (request.error) throw request.error;
+  if (roster.error) throw roster.error;
+  if (travel.error) throw travel.error;
+  const travelMinutes = Object.fromEntries((travel.data ?? [])
+    .map((row) => [travelLegKey(row.from_request_id, row.to_request_id), Number(row.minutes)]));
+  return alternatives.map((alternative, index) =>
+    validateRegistration({
+      input: {
+        requestId: proposal.request_id,
+        expectedRequestUpdatedAt: "",
+        technicianIds: ids(alternative),
+        date: alternative.date,
+        windowStart: alternative.windowStart,
+        workStart: alternative.workStart ?? alternative.windowStart,
+        travelMinutes,
+      },
+      request: request.data as unknown as RequestRow | null,
+      technicians: (roster.data ?? []) as TechnicianRow[],
+      dayAppointments: days[index].appointments,
+      dayHolds: days[index].holds,
+      holdOnly: true,
+    })
+  );
+}
+
+// The page as it is now: only the other days that still fit. If they cannot be checked,
+// none is shown; the customer can still ask for a call.
+async function pageView(admin: Admin, token: string) {
+  const proposal = await loadProposal(admin, token);
+  const checks = await checkAlternatives(admin, proposal).catch((error) => {
+    console.error("The other days of a proposal could not be checked.", error);
+    return [];
+  });
+  const fitting = new Set(checks.flatMap((check, index) => check.rpcArgs ? [index] : []));
+  return customerProposalView(proposal, new Date(), fitting);
 }
 
 // The confirmation the customer gets after accepting, from the mailbox of the proposal.
@@ -119,18 +188,38 @@ Deno.serve(async (req) => {
         if (!data.alreadyRecorded) await confirmAccepted(admin, proposal, data.appointmentId, input.optionNumber);
       } else {
         const alternative = input.action === "choose" ? proposal.alternatives?.[input.alternative] : undefined;
-        if (input.action === "choose" && !customerProposalView(proposal).alternatives.some((entry) => entry.index === input.alternative)) {
-          throw new PageError("That day is no longer available. Tell us none works and we will call you.", 409);
+        const note = customerAnswerNote(
+          input.action === "none" ? { bestTime: input.bestTime, phone: input.phone } : { alternative },
+        );
+        let answer;
+        if (input.action === "choose") {
+          // Checked again and held in one step: it is the day the customer is told.
+          const check = (await checkAlternatives(admin, proposal))[input.alternative];
+          if (
+            !alternative || !check?.rpcArgs ||
+            !customerProposalView(proposal).alternatives.some((entry) => entry.index === input.alternative)
+          ) {
+            throw new PageError(DAY_TAKEN, 409);
+          }
+          const { acceptance: _acceptance, ...option } = check.rpcArgs.p_appointment;
+          answer = await admin.rpc("choose_customer_service_proposal_day", {
+            p_proposal_id: proposal.id,
+            p_option: option,
+            p_counter_day_part: dayPartForWindow(alternative.windowStart),
+            p_note: note,
+            p_expected_appointment_ids: check.rpcArgs.p_expected_appointment_ids,
+            p_expected_option_ids: check.rpcArgs.p_expected_option_ids,
+          });
+        } else {
+          answer = await admin.rpc("decline_customer_service_proposal", {
+            p_actor_id: null,
+            p_proposal_id: proposal.id,
+            p_counter_dates: null,
+            p_counter_day_part: null,
+            p_note: note,
+          });
         }
-        const { data, error } = await admin.rpc("decline_customer_service_proposal", {
-          p_actor_id: null,
-          p_proposal_id: proposal.id,
-          p_counter_dates: alternative ? [alternative.date] : null,
-          p_counter_day_part: alternative ? dayPartForWindow(alternative.windowStart) : null,
-          p_note: customerAnswerNote(
-            input.action === "none" ? { bestTime: input.bestTime, phone: input.phone } : { alternative },
-          ),
-        });
+        const { data, error } = answer;
         if (error) databaseFailure(error);
         if (!data.alreadyRecorded) {
           const view = customerProposalView(proposal);
@@ -152,7 +241,7 @@ Deno.serve(async (req) => {
         }
       }
     }
-    return json({ proposal: customerProposalView(await loadProposal(admin, input.token)) });
+    return json({ proposal: await pageView(admin, input.token) });
   } catch (error) {
     if (error instanceof PageError) return json({ error: error.message }, error.status);
     if (error instanceof AppointmentInputError) return json({ error: error.message }, 400);

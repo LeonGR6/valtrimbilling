@@ -42,7 +42,10 @@ function Answered({ proposal }) {
     ACCEPTED: accepted
       ? `Your service visit is confirmed for ${longDate(accepted.date)}, arrival window ${accepted.windowLabel}. We emailed you a confirmation.`
       : 'Your service visit is confirmed. We emailed you a confirmation.',
-    COUNTER_PROPOSED: 'Thank you. We received the day you chose, and Valtrim will confirm it with you shortly.',
+    // The day the customer picked is held for them (2 Dec 2026).
+    COUNTER_PROPOSED: proposal.picked
+      ? `Thank you. We are holding ${longDate(proposal.picked.date)}, arrival window ${proposal.picked.windowLabel}, for you, and Valtrim will confirm it with you shortly.`
+      : 'Thank you. We received the day you chose, and Valtrim will confirm it with you shortly.',
     REJECTED: 'Thank you. Valtrim will call you to find another time.',
   }[proposal.status] ?? 'This proposal is no longer available. Valtrim will contact you.'
   return (

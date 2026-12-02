@@ -76,7 +76,8 @@ export function getPrototypeTechnicianAgenda(requests, technicianIds, date, tech
   const ids = new Set(technicianIds)
   const nameOf = (id) => technicians.find((person) => String(person.id) === id)?.name ?? 'Unknown technician'
   return requests.flatMap((request) => {
-    // A sent proposal holds each offered day for its technicians until the customer answers.
+    // A sent proposal holds each offered day for its technicians until the customer answers;
+    // the day a customer picked is held until the coordinator approves or replaces it.
     if (request.proposalHolds?.length) {
       return request.proposalHolds.filter((hold) => hold.date === date).flatMap((hold) => hold.technicianIds
         .filter((id) => ids.has(id))
@@ -87,6 +88,7 @@ export function getPrototypeTechnicianAgenda(requests, technicianIds, date, tech
           start: hold.start, end: timeFromMinutes(minutes(hold.end) + hold.pickupMinutes),
           windowUncertain: false, timingUncertain: false, blocksAvailability: true,
           issue: request.issue || request.description || '', proposalOption: hold.optionNumber,
+          pickedByCustomer: hold.pickedByCustomer,
         })))
     }
     const stage = effectiveRequestWorkflowStage(request)
@@ -238,8 +240,11 @@ export function validatePrototypeProposalDraft({ requestId, values, requests, te
   errors.push(...dateCheck.errors)
   warnings.push(...dateCheck.warnings)
 
-  // The same capacity rules the server applies before registering an appointment.
+  // The same capacity rules the server applies before registering an appointment. The
+  // request's own held day never blocks it: approving the day its customer picked registers
+  // that same day (2 Dec 2026).
   const agenda = getPrototypeTechnicianAgenda(requests, uniqueIds, values.date, technicians)
+    .filter((entry) => String(entry.requestId) !== String(requestId))
   const capacity = checkVisitCapacity({
     visit: {
       requestId, label: request?.requestNumber ?? 'This visit', windowStart: values.windowStart,

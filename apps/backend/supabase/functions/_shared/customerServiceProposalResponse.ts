@@ -55,7 +55,7 @@ export interface CustomerProposalRow {
   status: string;
   sender_mailbox: string;
   accepted_option_id: number | null;
-  alternatives: { date: string; windowStart: string }[] | null;
+  alternatives: { date: string; windowStart: string; workStart?: string; technicianIds?: (number | string)[] }[] | null;
   service_proposal_options: { id: number; option_number: number; window_starts_at: string }[] | null;
   service_requests: {
     folio: string;
@@ -70,10 +70,15 @@ const fullName = (name: string | null | undefined) => String(name ?? "").replace
 
 // What the page shows. A day whose window has started can no longer be accepted; other
 // days only show while the proposal waits and only from tomorrow on, since the
-// coordinator still has to approve them.
-export function customerProposalView(row: CustomerProposalRow, now = new Date()) {
+// coordinator still has to approve them. fitting: the other days that still fit the
+// technicians' schedule (2 Dec 2026); without it, all of them.
+export function customerProposalView(row: CustomerProposalRow, now = new Date(), fitting?: Set<number>) {
   const today = californiaClockAt(now).date;
-  const options = [...(row.service_proposal_options ?? [])]
+  const all = row.service_proposal_options ?? [];
+  // Option 3 is the other day the customer picked, held for them (2 Dec 2026).
+  const pickedOption = all.find((option) => option.option_number === 3);
+  const picked = pickedOption ? californiaClockAt(new Date(pickedOption.window_starts_at)) : null;
+  const options = all.filter((option) => option.option_number !== 3)
     .sort((left, right) => left.option_number - right.option_number)
     .map((option) => {
       const window = californiaClockAt(new Date(option.window_starts_at));
@@ -93,7 +98,7 @@ export function customerProposalView(row: CustomerProposalRow, now = new Date())
       date: alternative.date,
       windowStart: alternative.windowStart,
       windowLabel: windowLabel(alternative.windowStart),
-    })).filter((alternative) => alternative.date > today)
+    })).filter((alternative) => alternative.date > today && (!fitting || fitting.has(alternative.index)))
     : [];
   const property = row.service_requests?.service_properties;
   return {
@@ -111,6 +116,7 @@ export function customerProposalView(row: CustomerProposalRow, now = new Date())
     work: serviceWorkTypeLabel(row.service_requests?.work_category),
     options,
     alternatives,
+    picked: picked ? { date: picked.date, windowStart: picked.time, windowLabel: windowLabel(picked.time) } : null,
   };
 }
 

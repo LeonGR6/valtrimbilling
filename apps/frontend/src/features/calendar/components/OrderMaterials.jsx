@@ -1,12 +1,9 @@
-import { useState } from 'react'
 import {
   Alert,
   Box,
   Button,
   Card,
   CircularProgress,
-  ToggleButton,
-  ToggleButtonGroup,
   Typography,
 } from '@mui/material'
 import Inventory2RoundedIcon from '@mui/icons-material/Inventory2Rounded'
@@ -14,12 +11,11 @@ import { formatSearchDate, groupEventsByDay } from '../utils/calendarEventSearch
 import { ResultRow } from './CalendarSearchResults.jsx'
 
 /**
- * The EXT events with "Order material" checked (yellow in the Calendar), as a list by day.
- * Selecting one opens it in the drawer, like on the Calendar.
+ * The EXT events still missing "Order material" (purple in the Calendar), as one list by day from
+ * the oldest to the most recent. Selecting one opens it in the drawer, like on the Calendar.
  */
 export default function OrderMaterials({
-  upcoming,
-  past,
+  missing,
   today,
   ready,
   error = null,
@@ -27,9 +23,7 @@ export default function OrderMaterials({
   onOpen,
   onRetry,
 }) {
-  const [show, setShow] = useState('UPCOMING')
-  const shown = show === 'UPCOMING' ? upcoming : past
-  const groups = groupEventsByDay(shown)
+  const groups = groupEventsByDay(missing)
 
   if (error) {
     return (
@@ -55,18 +49,9 @@ export default function OrderMaterials({
   return (
     <Box className="calendar-search" role="region" aria-label="Order material events">
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap', pt: 1 }}>
-        <ToggleButtonGroup
-          size="small"
-          exclusive
-          value={show}
-          onChange={(_, value) => value && setShow(value)}
-          aria-label="Which Order material events"
-        >
-          <ToggleButton value="UPCOMING">Upcoming ({upcoming.length})</ToggleButton>
-          <ToggleButton value="PAST">Past ({past.length})</ToggleButton>
-        </ToggleButtonGroup>
         <Typography variant="body2" color="text.secondary">
-          EXT events with Order material checked.
+          {missing.length} EXT {missing.length === 1 ? 'event' : 'events'} without Order material
+          checked, the oldest first.
         </Typography>
       </Box>
 
@@ -74,10 +59,10 @@ export default function OrderMaterials({
         <Card variant="outlined" sx={{ p: 5, mt: 2, textAlign: 'center' }}>
           <Inventory2RoundedIcon color="disabled" sx={{ fontSize: 42 }} />
           <Typography fontWeight={750} sx={{ mt: 1 }}>
-            {show === 'UPCOMING' ? 'No material to order ahead' : 'No past Order material events'}
+            Every EXT event has Order material checked
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            Check Order material on an EXT event and it will appear here.
+            An EXT event without Order material will appear here.
           </Typography>
         </Card>
       ) : groups.map((group) => (

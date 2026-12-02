@@ -127,6 +127,7 @@ import {
   requestWorkflowStages,
 } from '../utils/requestInbox.js'
 import Pill from './Pill.jsx'
+import PossibleDuplicateAlert from './PossibleDuplicateAlert.jsx'
 import RequestEmailHistory from './RequestEmailHistory.jsx'
 import GoogleGIcon from '../../../components/common/GoogleGIcon'
 import RequestSourcePdfViewer from './RequestSourcePdfViewer.jsx'
@@ -496,6 +497,8 @@ export default function NewRequestPrototypeDialog({
   onCloseRequest,
   // Automatic emails of this request that failed in the last 7 days (monitoring, M3).
   failedEmails = [],
+  // Possible duplicate warning of the saved request (2 Dec 2026), given by RequestViewDialog.
+  duplicateNotice = null,
   readOnly = false,
 }) {
   const fullScreen = useMediaQuery((theme) => theme.breakpoints.down('sm'))
@@ -1443,6 +1446,7 @@ export default function NewRequestPrototypeDialog({
               </Box>
             </Alert>
           )}
+          {isReadOnlyMode && duplicateNotice}
           {isReadOnlyMode && onViewSource && (
             <Button
               variant="outlined"
@@ -1860,6 +1864,13 @@ export default function NewRequestPrototypeDialog({
               >
                 Coordinates recognized: {coordinates.latitude}, {coordinates.longitude}
               </Alert>
+            )}
+            {/* A new request is checked against the open ones while it is filled in (2 Dec 2026). */}
+            {!isEditMode && (
+              <PossibleDuplicateAlert sx={{ mt: 1 }} draft={{
+                jobId: selectedJobId, lotNumber: lotNumberValue, address: addressValue, builderName: selectedBuilder,
+                sourceDocument: sourceExtraction ? { extraction: sourceExtraction } : null,
+              }} />
             )}
           </Box>
 

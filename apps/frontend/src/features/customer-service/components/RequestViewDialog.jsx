@@ -1,6 +1,7 @@
 import { useCustomerServicePrototype } from '../context/customerServicePrototypeContext.js'
 import { failedEmailsOfRequest } from '../utils/automationHealth.js'
 import NewRequestPrototypeDialog from './NewRequestPrototypeDialog.jsx'
+import PossibleDuplicateAlert from './PossibleDuplicateAlert.jsx'
 
 export default function RequestViewDialog({
   request,
@@ -12,6 +13,10 @@ export default function RequestViewDialog({
   onViewSource,
   onOpenProposal,
   onCloseRequest,
+  // Possible duplicate warning (2 Dec 2026): open the other request, or close this one as its
+  // duplicate (given only when the request can close).
+  onViewRequest,
+  onCloseAsDuplicate,
 }) {
   // The automatic emails of this request that failed in the last 7 days (monitoring, M3).
   const { automationHealth } = useCustomerServicePrototype()
@@ -27,6 +32,10 @@ export default function RequestViewDialog({
       onOpenProposal={onOpenProposal}
       onCloseRequest={onCloseRequest}
       failedEmails={failedEmailsOfRequest(automationHealth?.failedEmails, request.id)}
+      duplicateNotice={(
+        <PossibleDuplicateAlert request={request} onViewRequest={onViewRequest}
+          onCloseAsDuplicate={onCloseAsDuplicate} />
+      )}
       readOnly
     />
   )

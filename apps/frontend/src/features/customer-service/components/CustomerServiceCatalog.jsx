@@ -141,6 +141,9 @@ export default function CustomerServiceCatalog() {
   const [notice, setNotice] = useState(null)
   // Close request (decision D2, Reschedule block): the request whose closing dialog is open.
   const [closingRequest, setClosingRequest] = useState(null)
+  // "Close as duplicate" from the possible duplicate warning opens it with the reason and the
+  // original already chosen (2 Dec 2026).
+  const [closePreset, setClosePreset] = useState(null)
   const [importPanelRevision, setImportPanelRevision] = useState(0)
   const visibleRequest = viewRequest != null
     ? findRequestForView(requests, viewRequest.id, activeView)
@@ -696,7 +699,19 @@ export default function CustomerServiceCatalog() {
           onMarkReady={markReadyToPropose}
           onViewSource={setPdfPreviewRequest}
           onOpenProposal={openProposalWorkspace}
-          onCloseRequest={canCloseRequest(visibleRequest) ? setClosingRequest : undefined}
+          onCloseRequest={canCloseRequest(visibleRequest) ? (request) => {
+            setClosePreset(null)
+            setClosingRequest(request)
+          } : undefined}
+          // The other request may be in another tab, so it opens by id like an email's request.
+          onViewRequest={(other) => {
+            setViewRequest(null)
+            setEmailRequestId(other.id)
+          }}
+          onCloseAsDuplicate={(request, other) => {
+            setClosePreset({ reason: 'DUPLICATE', duplicateOfRequestId: other.id })
+            setClosingRequest(request)
+          }}
           onEdit={canEditRequestInView(visibleRequest, activeView) ? (request) => {
             setViewRequest(null)
             setEmailRequestId(null)
@@ -706,7 +721,8 @@ export default function CustomerServiceCatalog() {
       )}
 
       {closingRequest && (
-        <CloseRequestDialog request={closingRequest} requests={requests} onClose={() => setClosingRequest(null)}
+        <CloseRequestDialog request={closingRequest} requests={requests} initialChange={closePreset}
+          onClose={() => setClosingRequest(null)}
           onConfirm={async (choice) => {
             await closeRequest(buildRequestClose({ request: closingRequest, ...choice }))
             setClosingRequest(null)

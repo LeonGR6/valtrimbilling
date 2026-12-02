@@ -9,6 +9,7 @@ import { emailAutomationMessage } from '../services/customerServiceEmailAutomati
 import {
   failedEmailDays, failedEmailText, lateTaskImpact, lateTaskText, systemStatus,
 } from '../utils/automationHealth.js'
+import { formatLongDate } from '../utils/dates.js'
 import EmailAutomationStatus from './EmailAutomationStatus.jsx'
 import ResendReminderButton from './ResendReminderButton.jsx'
 
@@ -33,7 +34,9 @@ function Section({ title, children }) {
 // that failed in the last 7 days, each one opening its request. SCHEDULING sees only the
 // failed emails, and only while there are some.
 export default function SystemStatus({ requests, onOpenRequest }) {
-  const { automationHealth, emailAutomation, emailAutomationError, refreshEmailAutomation } = useCustomerServicePrototype()
+  const {
+    automationHealth, emailAutomation, emailAutomationError, refreshEmailAutomation, holidays,
+  } = useCustomerServicePrototype()
   const { profile } = useAuth()
   const [anchor, setAnchor] = useState(null)
   // The check that reads this runs every minute, only for ADMIN and SCHEDULING.
@@ -46,6 +49,7 @@ export default function SystemStatus({ requests, onOpenRequest }) {
     runs: automationHealth.runs,
     outlookIssue: outlookMessage.severity === 'warning',
     failedEmails: automationHealth.failedEmails,
+    holidays,
   }, new Date(automationHealth.checkedAt))
   if (!status.visible) return null
   const requestById = new Map(requests.map((request) => [String(request.id), request]))
@@ -95,6 +99,21 @@ export default function SystemStatus({ requests, onOpenRequest }) {
                 </>
               ) : (
                 <Typography variant="body2" sx={{ color: 'text.secondary' }}>All automatic processes ran on time.</Typography>
+              )}
+            </Section>
+          )}
+          {status.admin && status.holidayList && (
+            <Section title="Holidays">
+              {status.holidayList.endsSoon ? (
+                <Typography variant="body2" sx={{ color: 'warning.main' }}>
+                  The holiday list ends on {formatLongDate(status.holidayList.lastDate)}. Add the next year&apos;s
+                  holidays to service_holidays: after the last one, due dates, proposals and reminders count every
+                  weekday as a business day.
+                </Typography>
+              ) : (
+                <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+                  Holidays are listed through {formatLongDate(status.holidayList.lastDate)}.
+                </Typography>
               )}
             </Section>
           )}

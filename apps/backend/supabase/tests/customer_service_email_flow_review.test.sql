@@ -154,20 +154,20 @@ select is((select builder_call_notified_at from valtrim.service_proposals where 
 select is((select count(*) from review_fixture, valtrim.claim_customer_service_reminders('BUILDER_CALL', array[notice_id], 3, 10)),
   0::bigint, 'It is not retried before its time');
 update valtrim.service_reminder_deliveries set next_attempt_at = pg_catalog.now() - interval '1 second'
-where kind = 'BUILDER_CALL';
+where kind = 'BUILDER_CALL' and target_id = (select notice_id from review_fixture);
 insert into claims select 'retry', claim.* from review_fixture,
   valtrim.claim_customer_service_reminders('BUILDER_CALL', array[notice_id], 3, 10) claim;
 select is((select attempt from claims where step = 'retry'), 2, 'Its time came: the second attempt');
 update valtrim.service_reminder_deliveries set claimed_until = pg_catalog.now() - interval '1 second'
-where kind = 'BUILDER_CALL';
+where kind = 'BUILDER_CALL' and target_id = (select notice_id from review_fixture);
 insert into claims select 'stopped', claim.* from review_fixture,
   valtrim.claim_customer_service_reminders('BUILDER_CALL', array[notice_id], 3, 10) claim;
 select is((select attempt from claims where step = 'stopped'), 3, 'A run that stopped leaves it to the next run');
 update valtrim.service_reminder_deliveries set claimed_until = pg_catalog.now() - interval '1 second'
-where kind = 'BUILDER_CALL';
+where kind = 'BUILDER_CALL' and target_id = (select notice_id from review_fixture);
 select is((select count(*) from review_fixture, valtrim.claim_customer_service_reminders('BUILDER_CALL', array[notice_id], 3, 10)),
   0::bigint, 'After the last attempt it is not taken again');
-select is((select array[status, last_error::text] from valtrim.service_reminder_deliveries where kind = 'BUILDER_CALL'),
+select is((select array[status, last_error::text] from valtrim.service_reminder_deliveries where kind = 'BUILDER_CALL' and target_id = (select notice_id from review_fixture)),
   array['FAILED', 'The automatic run stopped before this email was sent.'],
   'A run that stopped on the last attempt fails it for good, with the reason');
 select ok((select builder_call_notified_at is not null from valtrim.service_proposals where id = notice_id),
@@ -175,14 +175,14 @@ select ok((select builder_call_notified_at is not null from valtrim.service_prop
 
 -- Resend: one manual attempt for a failed one.
 select is((select array[resend.kind, resend.target_id::text] from valtrim.claim_customer_service_reminder_resend(
-    (select id from valtrim.service_reminder_deliveries where kind = 'BUILDER_CALL'), 10) resend),
+    (select id from valtrim.service_reminder_deliveries where kind = 'BUILDER_CALL' and target_id = (select notice_id from review_fixture)), 10) resend),
   (select array['BUILDER_CALL', notice_id::text] from review_fixture), 'Resend takes the failed notice again');
 select is((select count(*) from valtrim.claim_customer_service_reminder_resend(
-    (select id from valtrim.service_reminder_deliveries where kind = 'BUILDER_CALL'), 10)),
+    (select id from valtrim.service_reminder_deliveries where kind = 'BUILDER_CALL' and target_id = (select notice_id from review_fixture)), 10)),
   0::bigint, 'Only a failed notice can be resent, once at a time');
 select ok(valtrim.finish_customer_service_reminder('BUILDER_CALL', notice_id, 'SENT'), 'The resent notice went out')
 from review_fixture;
-select is((select array[status, coalesce(last_error::text, '-')] from valtrim.service_reminder_deliveries where kind = 'BUILDER_CALL'),
+select is((select array[status, coalesce(last_error::text, '-')] from valtrim.service_reminder_deliveries where kind = 'BUILDER_CALL' and target_id = (select notice_id from review_fixture)),
   array['SENT', '-'], 'It is recorded as sent');
 select ok(not valtrim.finish_customer_service_reminder('BUILDER_CALL', notice_id, 'FAILED', 'Late'),
   'A sent notice cannot be changed') from review_fixture;

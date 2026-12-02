@@ -83,7 +83,7 @@ import {
   removeExtraEventFromDraft,
 } from '../utils/calendarExtraEvents.js'
 import { existingPhaseEvents } from '../utils/phaseCalendarCoverage.js'
-import { localTodayIso, splitOrderMaterialEvents } from '../utils/orderMaterialEvents.js'
+import { localTodayIso, missingOrderMaterialEvents } from '../utils/orderMaterialEvents.js'
 import {
   findJobBuilder,
   getPhasePatch,
@@ -304,12 +304,9 @@ export default function CalendarScheduler() {
     setStoredJobId('ALL')
   }
 
-  // The EXT events with Order material checked, for the Order materials tab.
+  // The EXT events still missing Order material, for the Order materials tab.
   const today = localTodayIso()
-  const orderMaterialEvents = useMemo(
-    () => splitOrderMaterialEvents(events, today),
-    [events, today],
-  )
+  const missingOrderMaterial = useMemo(() => missingOrderMaterialEvents(events), [events])
 
   const selectedEvent = events.find((event) => event.id === selectedId)
     ?? serviceEvents.find((event) => event.id === selectedId)
@@ -742,7 +739,7 @@ export default function CalendarScheduler() {
         onSyncGoogleCalendar={syncGoogleCalendar}
         onCreate={openCreateDrawer}
         unscheduledCount={phaseCoverage.ready ? phaseCoverage.unscheduled.length : 0}
-        orderMaterialCount={orderMaterialEvents.upcoming.length}
+        orderMaterialCount={missingOrderMaterial.length}
         canConnectGoogleCalendar={profile?.role === 'ADMIN'}
         canCreate={canManageProductionActivities}
         googleCalendarConnected={googleCalendarConnection?.status === 'CONNECTED'}
@@ -773,8 +770,7 @@ export default function CalendarScheduler() {
         />
       ) : activeTab === 'ORDER_MATERIALS' ? (
         <OrderMaterials
-          upcoming={orderMaterialEvents.upcoming}
-          past={orderMaterialEvents.past}
+          missing={missingOrderMaterial}
           today={today}
           ready={!firstLoad}
           error={productionError || jobsError || null}

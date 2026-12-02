@@ -1,8 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  isMissingOrderMaterialEvent,
   isOrderMaterialEvent,
-  splitOrderMaterialEvents,
+  missingOrderMaterialEvents,
 } from '../src/features/calendar/utils/orderMaterialEvents.js'
 
 function event(id, start, props = {}) {
@@ -21,21 +22,25 @@ test('only the EXT events with Order material checked are kept, whatever their c
   assert.equal(isOrderMaterialEvent(event('e', '2026-12-01', { activityType: 'CHANGE_ORDER' })), false)
 })
 
-test('upcoming go soonest first, today included; past go most recent first', () => {
-  const { upcoming, past } = splitOrderMaterialEvents([
-    event('late', '2026-12-10'),
-    event('old', '2026-10-01'),
-    event('today-b', '2026-11-25', { jobCode: '1295' }),
-    event('today-a', '2026-11-25', { jobCode: '101' }),
-    event('recent', '2026-11-20'),
-    event('not-order', '2026-12-01', { orderMaterial: false }),
-    event('no-date', ''),
-  ], '2026-11-25')
-
-  assert.deepEqual(upcoming.map((item) => item.id), ['today-a', 'today-b', 'late'])
-  assert.deepEqual(past.map((item) => item.id), ['recent', 'old'])
+test('an EXT event without Order material is missing; checked or other types are not', () => {
+  assert.equal(isMissingOrderMaterialEvent(event('a', '2026-12-01', { orderMaterial: false })), true)
+  assert.equal(isMissingOrderMaterialEvent(event('b', '2026-12-01')), false)
+  assert.equal(isMissingOrderMaterialEvent(event('c', '2026-12-01', { activityType: 'DM', orderMaterial: false })), false)
 })
 
-test('no events gives two empty lists', () => {
-  assert.deepEqual(splitOrderMaterialEvents(undefined, '2026-11-25'), { upcoming: [], past: [] })
+test('one list of the missing ones, the oldest first, past and future together, then by Job', () => {
+  const missing = missingOrderMaterialEvents([
+    event('late', '2027-01-10', { orderMaterial: false }),
+    event('old', '2026-03-01', { orderMaterial: false }),
+    event('same-b', '2026-11-25', { orderMaterial: false, jobCode: '1295' }),
+    event('same-a', '2026-11-25', { orderMaterial: false, jobCode: '101' }),
+    event('checked', '2026-01-01'),
+    event('dm', '2026-01-02', { activityType: 'DM', orderMaterial: false }),
+    event('no-date', '', { orderMaterial: false }),
+  ])
+  assert.deepEqual(missing.map((item) => item.id), ['old', 'same-a', 'same-b', 'late'])
+})
+
+test('no events gives an empty list', () => {
+  assert.deepEqual(missingOrderMaterialEvents(undefined), [])
 })

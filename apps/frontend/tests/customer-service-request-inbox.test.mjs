@@ -18,6 +18,7 @@ import {
   customerServiceViewPaths,
   inboxFilterOptions,
   inboxPageSizeOptions,
+  isRequestAtRisk,
   isRequestOverdue,
   markRequestReadyToPropose,
   paginateRequestInbox,
@@ -29,6 +30,7 @@ import {
   requestsForView,
   summarizeRequestInbox,
 } from '../src/features/customer-service/utils/requestInbox.js'
+import { setCustomerServiceHolidays } from '../src/features/customer-service/utils/customerServiceScheduling.js'
 
 const requests = customerServiceMockDatabase.requests
 
@@ -417,5 +419,49 @@ test('a customer who answered waits apart in Customer answered and goes first (1
   // In Requests it stays in Ready to propose, first in Action required, before an overdue review.
   assert.deepEqual(filterAndSortRequestInbox(inbox, { stage: 'READY_TO_PROPOSE', now }).map((entry) => entry.requestNumber),
     ['CS-4390', 'CS-2497'])
-  assert.deepEqual(filterAndSortRequestInbox(inbox, { now }).map((entry) => entry.requestNumber), ['CS-4390', 'CS-3572', 'CS-2497'])
+  // CS-2497 is due the next business day, so it is at risk and goes before the review (plan v2 step 3.2).
+  assert.deepEqual(filterAndSortRequestInbox(inbox, { now }).map((entry) => entry.requestNumber), ['CS-4390', 'CS-2497', 'CS-3572'])
+})
+
+test('a request to review or propose due today or the next business day is at risk and goes up (plan v2 step 3.2)', () => {
+  const request = (requestNumber, workflowStage, dueOn) => ({
+    id: requestNumber, requestNumber, workflowStage, dueOn, reportedAt: dueOn, createdAt: '2026-11-20T17:00:00Z',
+  })
+  // Thursday, Dec 3 2026: the next business day is Friday, Dec 4.
+  const thursday = '2026-12-03'
+  assert.equal(isRequestAtRisk(request('CS-1', 'NEEDS_REVIEW', '2026-12-03'), thursday), true) // due today
+  assert.equal(isRequestAtRisk(request('CS-2', 'READY_TO_PROPOSE', '2026-12-04'), thursday), true) // due tomorrow
+  assert.equal(isRequestAtRisk(request('CS-3', 'NEEDS_REVIEW', '2026-12-07'), thursday), false) // Monday: two business days
+  assert.equal(isRequestAtRisk(request('CS-4', 'NEEDS_REVIEW', '2026-12-02'), thursday), false) // overdue instead
+  assert.equal(isRequestOverdue(request('CS-4', 'NEEDS_REVIEW', '2026-12-02'), thursday), true)
+  // Other stages are not at risk: a proposal is out or the visit is set.
+  for (const stage of ['NEEDS_CONTACT', 'AWAITING_CUSTOMER', 'CONFIRMED', 'COMPLETED']) {
+    assert.equal(isRequestAtRisk(request('CS-5', stage, '2026-12-03'), thursday), false)
+  }
+  assert.equal(isRequestAtRisk({ ...request('CS-6', 'NEEDS_REVIEW', '2026-12-03'), closedAt: '2026-12-02T18:00:00Z' }, thursday), false)
+  assert.equal(isRequestAtRisk(request('CS-7', 'NEEDS_REVIEW', null), thursday), false)
+
+  // On Friday, a request due Monday is one business day away: at risk.
+  assert.equal(isRequestAtRisk(request('CS-8', 'NEEDS_REVIEW', '2026-12-07'), '2026-12-04'), true)
+  // Holidays are skipped: on Wed, Nov 25 the next business day is Fri, Nov 27 (Thanksgiving between).
+  setCustomerServiceHolidays([{ date: '2026-11-26', name: 'Thanksgiving Day' }])
+  try {
+    assert.equal(isRequestAtRisk(request('CS-9', 'NEEDS_REVIEW', '2026-11-27'), '2026-11-25'), true)
+  } finally {
+    setCustomerServiceHolidays([])
+  }
+
+  // Action required: overdue and at-risk reviews and proposals go first, earliest due first.
+  const now = new Date('2026-12-03T18:00:00Z') // Thu 10 AM in California
+  const inbox = [
+    request('CS-3173', 'NEEDS_REVIEW', '2026-12-10'),
+    request('CS-4390', 'READY_TO_PROPOSE', '2026-12-04'),
+    request('CS-3572', 'NEEDS_REVIEW', '2026-12-03'),
+    request('CS-2022', 'READY_TO_PROPOSE', '2026-12-01'),
+  ]
+  assert.deepEqual(filterAndSortRequestInbox(inbox, { now }).map((entry) => entry.requestNumber),
+    ['CS-2022', 'CS-3572', 'CS-4390', 'CS-3173'])
+  // The other sorts do not change.
+  assert.deepEqual(filterAndSortRequestInbox(inbox, { now, sortBy: 'DUE_DATE' }).map((entry) => entry.requestNumber),
+    ['CS-2022', 'CS-3572', 'CS-4390', 'CS-3173'])
 })

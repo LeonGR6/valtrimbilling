@@ -3,7 +3,6 @@ import {
   Button,
   Card,
   CardContent,
-  Chip,
   Divider,
   Stack,
   Table,
@@ -27,6 +26,7 @@ import {
   proposalQueueOf,
   inboxPageSizeOptions,
   isNewRequest,
+  isRequestAtRisk,
   isRequestOverdue,
   requestLocationLabel,
   requestWorkflowStages,
@@ -35,6 +35,18 @@ import { useCustomerServicePrototype } from '../context/customerServicePrototype
 import { possibleDuplicateText } from '../utils/possibleDuplicates.js'
 import Pill from './Pill.jsx'
 import PriorityIndicator from './PriorityIndicator.jsx'
+
+// Overdue in red. At risk in orange: still to review or propose and due today or on the next
+// business day (plan v2 step 3.2). Same label style as the stage.
+function DueDateChip({ request }) {
+  if (isRequestOverdue(request)) return <Pill dense label="Overdue" color="error" />
+  if (!isRequestAtRisk(request)) return null
+  return (
+    <Box component="span" sx={{ display: 'inline-flex' }} title={`Due ${formatLongDate(request.dueOn)}`}>
+      <Pill dense label="At risk" color="atRisk" />
+    </Box>
+  )
+}
 
 // "New" for a request created in the last 24 hours, in the same style as the stage label.
 function NewRequestChip({ request }) {
@@ -182,7 +194,7 @@ function DesktopRequestTable({ requests, technicians, onView, onEdit, canEdit, o
                     <NewRequestChip request={request} />
                     <PossibleDuplicateChip request={request} />
                     <Pill dense label={stage.label} color={stage.color} />
-                    {isRequestOverdue(request) && <Chip size="small" color="error" variant="outlined" label="Overdue" />}
+                    <DueDateChip request={request} />
                   </Stack>
                   <ProposalWaiting request={request} technicians={technicians} />
                   <Box sx={{ mt: 0.75 }}>
@@ -267,7 +279,7 @@ function MobileRequestCards({ requests, technicians, onView, onEdit, canEdit, on
                 <NewRequestChip request={request} />
                 <PossibleDuplicateChip request={request} />
                 <Pill dense label={stage.label} color={stage.color} />
-                {isRequestOverdue(request) && <Chip size="small" color="error" variant="outlined" label="Overdue" />}
+                <DueDateChip request={request} />
               </Stack>
               <ProposalWaiting request={request} technicians={technicians} />
               <Typography variant="body2" sx={{ fontWeight: 700, mt: 1.25 }}>

@@ -100,6 +100,17 @@ test('Connection status distinguishes pause/stalls/technical failures while emai
   assert.match(emailAutomationMessage({ ...active, problemCount: 1 }, now).text, /individual email results/)
 })
 
+test('A rejected Microsoft 365 key says that emails stop and how to renew it (plan v2 step 1.7)', () => {
+  const now = Date.parse('2026-10-30T12:00:00Z')
+  const active = { configured: true, enabled: true, lastTickAt: '2026-10-30T11:59:30Z' }
+  for (const failed of [{ connectionError: 'AUTH_FAILED' }, { errorCode: 'AUTH_FAILED' }, { scan: { errorCode: 'AUTH_FAILED' } }]) {
+    const message = emailAutomationMessage({ ...active, ...failed }, now)
+    assert.equal(message.severity, 'warning')
+    assert.match(message.text, /rejected Valtrim's key: emails are not being imported or sent\..*MS365_CLIENT_SECRET/)
+  }
+  assert.match(emailAutomationMessage({ ...active, connectionError: 'GRAPH_UNAVAILABLE' }, now).text, /could not be confirmed/)
+})
+
 test('A successful manual retry stops presenting the old worker business failure as active', () => {
   const now = Date.parse('2026-11-02T17:21:00Z')
   const status = { configured: true, enabled: true, lastTickAt: '2026-11-02T17:20:30Z',

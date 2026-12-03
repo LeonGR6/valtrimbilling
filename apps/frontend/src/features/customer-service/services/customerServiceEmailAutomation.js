@@ -10,6 +10,15 @@ export function emailAutomationMessage(status, now = Date.now()) {
   if (!status.enabled) return { severity: 'info', text: 'Automatic Outlook import is paused.' }
   const lastTick = Date.parse(status.lastTickAt)
   const stale = !Number.isFinite(lastTick) || now - lastTick > 3 * 60_000
+  // Plan v2 step 1.7 (3 Dec 2026): Microsoft refused the key (expired, wrong or without
+  // permission). Import and sending use the same key, so both stopped.
+  if ([status.errorCode, status.connectionError, status.scan?.errorCode].includes('AUTH_FAILED')) {
+    return {
+      severity: 'warning',
+      text: 'Microsoft 365 rejected Valtrim\'s key: emails are not being imported or sent. If the key expired, create a new one '
+        + 'in Azure and update MS365_CLIENT_SECRET in Supabase.',
+    }
+  }
   const errors = status.errorCode || status.connectionError || status.scan?.errorCode ||
     emailAutomationDispatchErrors(status).length > 0
   if (errors || stale) return { severity: 'warning', text: 'The automatic Outlook connection could not be confirmed. Check the connection; individual email results are in the inbox.' }

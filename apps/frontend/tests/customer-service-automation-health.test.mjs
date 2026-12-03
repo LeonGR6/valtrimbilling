@@ -11,6 +11,8 @@ import {
   lateTaskImpact,
   lateTaskText,
   holidayListStatus,
+  microsoftKeyStatus,
+  microsoftKeyText,
   systemStatus,
   toEmailHistory,
   toFailedEmails,
@@ -219,4 +221,40 @@ test('ADMIN is warned when less than a year of holidays is left (plan v2 step 1.
   assert.deepEqual([scheduling.visible, scheduling.issues, scheduling.holidayList], [false, 0, null])
   assert.equal(holidayListStatus([], late), null)
   assert.equal(systemStatus({ role: 'ADMIN', runs: [], holidays: [] }, late).severity, 'success')
+})
+
+test('ADMIN is warned 30 days before the Microsoft 365 key expires (plan v2 step 1.7)', () => {
+  // Today in California: Thu, Dec 3 2026 (late evening, already Dec 4 in UTC).
+  const today = new Date('2026-12-04T06:00:00Z')
+  const key = '2027-01-21'
+  assert.deepEqual(microsoftKeyStatus(key, today), { state: 'OK', expiresOn: key, daysLeft: 49 })
+  const ok = systemStatus({ role: 'ADMIN', runs: [], microsoftKeyExpiresOn: key }, today)
+  assert.deepEqual([ok.severity, ok.issues], ['success', 0])
+  assert.equal(microsoftKeyText(ok.microsoftKey), 'The Microsoft 365 key expires on Jan 21, 2027.')
+
+  // From Dec 22 (30 days before) it is a warning, and the expiry day itself still is.
+  const warned = new Date('2026-12-22T18:00:00Z')
+  assert.deepEqual(microsoftKeyStatus(key, warned), { state: 'ENDS_SOON', expiresOn: key, daysLeft: 30 })
+  assert.equal(microsoftKeyStatus(key, new Date('2026-12-21T18:00:00Z')).state, 'OK')
+  const admin = systemStatus({ role: 'ADMIN', runs: [], microsoftKeyExpiresOn: key }, warned)
+  assert.deepEqual([admin.severity, admin.label], ['warning', '1 issue'])
+  assert.equal(microsoftKeyText(admin.microsoftKey), 'The Microsoft 365 key expires on Jan 21, 2027 (in 30 days). Before then, '
+    + 'create a new one in Azure, update MS365_CLIENT_SECRET in Supabase and record the new expiry date in '
+    + 'service_scheduling_settings: when it expires, emails stop importing and sending.')
+  const lastDay = microsoftKeyStatus(key, new Date('2027-01-21T18:00:00Z'))
+  assert.deepEqual([lastDay.state, lastDay.daysLeft], ['ENDS_SOON', 0])
+  assert.match(microsoftKeyText(lastDay), /\(today\)/)
+  assert.match(microsoftKeyText(microsoftKeyStatus(key, new Date('2027-01-20T18:00:00Z'))), /\(tomorrow\)/)
+
+  // The day after, it is an error: emails already stopped.
+  const expired = systemStatus({ role: 'ADMIN', runs: [], microsoftKeyExpiresOn: key }, new Date('2027-01-22T18:00:00Z'))
+  assert.deepEqual([expired.severity, expired.issues, expired.microsoftKey.state], ['error', 1, 'EXPIRED'])
+  assert.match(microsoftKeyText(expired.microsoftKey), /^The Microsoft 365 key expired on Jan 21, 2027: emails are not being imported or sent\./)
+
+  // Not recorded (or not readable): shown to ADMIN, not counted as an issue. SCHEDULING never sees it.
+  const missing = systemStatus({ role: 'ADMIN', runs: [] }, warned)
+  assert.deepEqual([missing.severity, missing.issues, missing.microsoftKey.state], ['success', 0, 'NOT_RECORDED'])
+  assert.match(microsoftKeyText(missing.microsoftKey), /expiry date is not recorded/)
+  const scheduling = systemStatus({ role: 'SCHEDULING', runs: [], microsoftKeyExpiresOn: key }, new Date('2027-01-22T18:00:00Z'))
+  assert.deepEqual([scheduling.visible, scheduling.issues, scheduling.microsoftKey], [false, 0, null])
 })

@@ -6,6 +6,7 @@ import {
   proposalLinkSettings,
   proposalResponseLinks,
   verifyProposalToken,
+  verifyProposalTokenWithPrevious,
 } from "./customerServiceProposalLink.ts";
 import {
   customerAnswerNote,
@@ -165,6 +166,45 @@ Deno.test("the page shows Valtrim's offer: days, windows, the address and the wo
   assertNotEquals(accepted.status, "SENT");
 });
 
+Deno.test("a closed proposal's link gives only the answer, the day and the reference (plan v2 step 1.10)", () => {
+  const accepted = customerProposalView(row({ status: "ACCEPTED", accepted_option_id: 72 }), now);
+  // Only the day confirmed: not the name, the address, the work or the other day offered.
+  assertEquals(accepted, {
+    status: "ACCEPTED", folio: "CS-3049", customerName: "", address: "", work: "",
+    options: [{
+      number: 2, date: "2026-11-30", windowStart: "08:00", windowLabel: "8:00 AM–10:00 AM", started: false, accepted: true,
+    }],
+    alternatives: [],
+    picked: null,
+  });
+  for (const status of ["REJECTED", "CANCELLED"]) {
+    const closed = customerProposalView(row({ status }), now);
+    assertEquals([closed.customerName, closed.address, closed.work, closed.options, closed.alternatives, closed.picked],
+      ["", "", "", [], [], null]);
+    assertEquals(JSON.stringify(closed).includes("Test Court"), false);
+  }
+  // The day the customer picked stays, for the page's "We are holding…".
+  const picked = customerProposalView(row({
+    status: "COUNTER_PROPOSED",
+    service_proposal_options: [
+      { id: 71, option_number: 1, window_starts_at: "2026-11-30T16:00:00Z" },
+      { id: 73, option_number: 3, window_starts_at: "2026-11-27T18:00:00Z" },
+    ],
+  }), now);
+  assertEquals([picked.options, picked.address, picked.picked?.date], [[], "", "2026-11-27"]);
+});
+
+Deno.test("while the secret changes, a link signed with the previous one still opens (plan v2 step 1.10)", async () => {
+  const previous = "the-previous-secret-that-is-long-enough-1";
+  const oldLink = await createProposalToken(publicId, previous);
+  const newLink = await createProposalToken(publicId, secret);
+  assertEquals(await verifyProposalTokenWithPrevious(newLink, secret, previous), publicId);
+  assertEquals(await verifyProposalTokenWithPrevious(oldLink, secret, previous), publicId);
+  // Once the previous secret is removed, the old link is refused.
+  assertEquals(await verifyProposalTokenWithPrevious(oldLink, secret), null);
+  assertEquals(await verifyProposalTokenWithPrevious("not-a-token", secret, previous), null);
+});
+
 Deno.test("the page shows only the other days that still fit, and the day the customer picked", () => {
   const alternatives = [{ date: "2026-11-27", windowStart: "10:00" }, { date: "2026-11-30", windowStart: "12:00" }];
   const fitting = customerProposalView(row({ alternatives }), now, new Set([1]));
@@ -178,7 +218,8 @@ Deno.test("the page shows only the other days that still fit, and the day the cu
       { id: 73, option_number: 3, window_starts_at: "2026-11-27T18:00:00Z" },
     ],
   }), now);
-  assertEquals(picked.options.map((option) => option.number), [1]);
+  // Its offered days are no longer given once it is answered (step 1.10).
+  assertEquals(picked.options, []);
   assertEquals(picked.picked, { date: "2026-11-27", windowStart: "10:00", windowLabel: "10:00 AM–12:00 PM" });
   assertEquals(customerProposalView(row(), now).picked, null);
 });

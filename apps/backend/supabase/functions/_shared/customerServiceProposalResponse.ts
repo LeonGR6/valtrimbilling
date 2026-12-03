@@ -91,19 +91,31 @@ export function customerProposalView(row: CustomerProposalRow, now = new Date(),
         accepted: option.id === row.accepted_option_id,
       };
     });
-  const waiting = row.status === "SENT";
-  const alternatives = waiting
-    ? (row.alternatives ?? []).map((alternative, index) => ({
-      index,
-      date: alternative.date,
-      windowStart: alternative.windowStart,
-      windowLabel: windowLabel(alternative.windowStart),
-    })).filter((alternative) => alternative.date > today && (!fitting || fitting.has(alternative.index)))
-    : [];
+  const pickedDay = picked ? { date: picked.date, windowStart: picked.time, windowLabel: windowLabel(picked.time) } : null;
+  const folio = row.service_requests?.folio ?? "";
+  // Plan v2 step 1.10 (decided 3 Dec 2026, option A): the link never expires, so once the
+  // proposal no longer waits for the customer it gives only what the page says: the answer,
+  // the day confirmed or picked, and the reference. An old or forwarded link no longer gives
+  // the customer's name, address, work or the days not chosen. The coordinator notices and
+  // the confirmation read the proposal before the answer, while it still waits.
+  if (row.status !== "SENT") {
+    return {
+      status: row.status, folio, customerName: "", address: "", work: "",
+      options: options.filter((option) => option.accepted),
+      alternatives: [],
+      picked: row.status === "COUNTER_PROPOSED" ? pickedDay : null,
+    };
+  }
+  const alternatives = (row.alternatives ?? []).map((alternative, index) => ({
+    index,
+    date: alternative.date,
+    windowStart: alternative.windowStart,
+    windowLabel: windowLabel(alternative.windowStart),
+  })).filter((alternative) => alternative.date > today && (!fitting || fitting.has(alternative.index)));
   const property = row.service_requests?.service_properties;
   return {
     status: row.status,
-    folio: row.service_requests?.folio ?? "",
+    folio,
     // The full name, as the emails greet the customer (decided 23 Nov 2026).
     customerName: fullName(row.service_requests?.homeowner_name),
     address: mailingAddress({
@@ -116,7 +128,7 @@ export function customerProposalView(row: CustomerProposalRow, now = new Date(),
     work: serviceWorkTypeLabel(row.service_requests?.work_category),
     options,
     alternatives,
-    picked: picked ? { date: picked.date, windowStart: picked.time, windowLabel: windowLabel(picked.time) } : null,
+    picked: pickedDay,
   };
 }
 

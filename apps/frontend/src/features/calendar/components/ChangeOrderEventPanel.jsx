@@ -10,47 +10,71 @@ import {
   DialogContent,
   DialogContentText,
   DialogTitle,
+  Divider,
+  Paper,
   Stack,
   Typography,
 } from '@mui/material'
+import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded'
+import BusinessRoundedIcon from '@mui/icons-material/BusinessRounded'
+import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded'
+import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded'
+import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
+import LocationOnOutlinedIcon from '@mui/icons-material/LocationOnOutlined'
+import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined'
+import ScheduleRoundedIcon from '@mui/icons-material/ScheduleRounded'
+import TagRoundedIcon from '@mui/icons-material/TagRounded'
 
 import { useAuth } from '../../auth/context/useAuth.js'
 import { canOpenPage } from '../../auth/authorization/roleAccess.js'
-import ChangeOrderEventDialog, { DateLeaf } from '../../change-orders/components/ChangeOrderEventDialog.jsx'
+import ChangeOrderEventDialog from '../../change-orders/components/ChangeOrderEventDialog.jsx'
 import {
-  OTHER_LINES_LABEL,
   canScheduleChangeOrderEvents,
+  describeEventCount,
+  describeEventLots,
+  eventDateParts,
+  eventDayDistance,
+  eventWorkByScope,
   formatEventDay,
-  isOtherLine,
-  lineLabel,
+  groupText,
   todayKey,
 } from '../../change-orders/services/changeOrderEventRecord.js'
 import { deleteChangeOrderEvent } from '../../change-orders/services/changeOrderRepository.js'
+import { formatDateTime } from '../../draw-invoice/utils/drawInvoiceFormatters.js'
 import DrawerHeader from './DrawerHeader.jsx'
 
-/** "3 Lots", "1 Lot · 2 other lines", "1 other line": what an event holds. */
-function countText(lots) {
-  const others = lots.filter(isOtherLine).length
-  const real = lots.length - others
-  return [
-    real > 0 && (real === 1 ? '1 Lot' : `${real} Lots`),
-    others > 0 && (others === 1 ? '1 other line' : `${others} other lines`),
-  ].filter(Boolean).join(' · ')
-}
-
-function Fact({ label, children }) {
+function InfoRow({ icon, label, muted = false, children }) {
   return (
-    <Box sx={{ display: 'contents' }}>
-      <Typography component="dt" variant="body2" color="text.secondary">{label}</Typography>
-      <Typography component="dd" variant="body2" fontWeight={600} sx={{ m: 0, minWidth: 0 }}>{children}</Typography>
+    <Box className="activity-detail__row">
+      <Box className="activity-detail__row-icon" aria-hidden="true">{icon}</Box>
+      <Box sx={{ minWidth: 0 }}>
+        <Typography variant="caption" color="text.secondary" component="p" sx={{ m: 0 }}>{label}</Typography>
+        <Typography
+          variant="body2"
+          fontWeight={muted ? 500 : 650}
+          color={muted ? 'text.secondary' : 'text.primary'}
+          sx={{ overflowWrap: 'anywhere' }}
+        >
+          {children}
+        </Typography>
+      </Box>
     </Box>
   )
 }
 
+/** When the event was put on the Calendar and, if it was changed afterwards, when. */
+function stampsText(event) {
+  if (!event.createdAt) return ''
+  const added = formatDateTime(event.createdAt)
+  const changed = event.updatedAt ? formatDateTime(event.updatedAt) : added
+  return changed === added ? `Added ${added}` : `Added ${added} · Last changed ${changed}`
+}
+
 /**
- * What an event of its own of an Extra / CO shows when it is opened on the Production Calendar: the date,
- * the Extra / CO, the Job, the Lots (and the lines without a Lot, by their place) and the note; the way to the Extra / CO, and, for the roles that
- * schedule them, changing its date and note or removing it. `onChanged(message)` runs after a change.
+ * What an event of its own of an Extra / CO shows when it is opened on the Production Calendar: the day and
+ * whether it is confirmed, the Job, the work by Scope of Work with its Lots (and the lines without a Lot, by
+ * their place) and the note; the way to the Extra / CO and, for the roles that schedule them, changing its
+ * date, note or Confirmed, or removing it. `onChanged(message)` runs after a change.
  */
 export default function ChangeOrderEventPanel({ event, onClose, onChanged }) {
   const { profile } = useAuth()
@@ -62,6 +86,16 @@ export default function ChangeOrderEventPanel({ event, onClose, onChanged }) {
   const [error, setError] = useState('')
 
   if (!event) return null
+
+  const day = eventDateParts(event.date)
+  const distance = eventDayDistance(event.date, todayKey())
+  const work = eventWorkByScope(event.lots)
+  const stamps = stampsText(event)
+
+  const askRemove = () => {
+    setError('')
+    setConfirming(true)
+  }
 
   const remove = async () => {
     setRemoving(true)
@@ -78,111 +112,124 @@ export default function ChangeOrderEventPanel({ event, onClose, onChanged }) {
   }
 
   return (
-    <>
+    <Box className="activity-drawer__layout">
       <DrawerHeader eyebrow="EXTRA / CHANGE ORDER EVENT" title={event.changeOrderNumber} onClose={onClose} />
 
-      <Box className="activity-drawer__scroll" sx={{ p: 3 }}>
-        <Stack spacing={3}>
-          <Box
-            sx={{
-              p: 2,
-              borderRadius: 2,
-              border: 1,
-              borderColor: 'divider',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 2,
-            }}
-          >
-            <DateLeaf date={event.date} today={todayKey()} />
-            <Typography variant="body2" color="text.secondary" sx={{ ml: 'auto', textAlign: 'right' }}>
-              {formatEventDay(event.date)}
-            </Typography>
+      <Box className="activity-drawer__scroll">
+        <Box className="activity-detail__hero activity-detail__hero--extra activity-tone--change-order">
+          <Box className="co-event__leaf" aria-hidden="true">
+            <span className="co-event__leaf-month">{day?.month ?? '—'}</span>
+            <span className="co-event__leaf-day">{day?.day ?? '··'}</span>
           </Box>
-
-          <Box
-            component="dl"
-            sx={{ m: 0, display: 'grid', gridTemplateColumns: 'minmax(90px, auto) 1fr', columnGap: 2, rowGap: 1 }}
-          >
-            <Fact label="Job">#{event.jobCode} · {event.community}</Fact>
-            <Fact label="Builder">{event.builderName}</Fact>
-            {event.poCoNumber && <Fact label="PO / CO #">{event.poCoNumber}</Fact>}
-          </Box>
-
-          {event.lots.length > 0 && (
-            <Box>
-              <Typography variant="subtitle2" sx={{ mb: 1 }}>
-                {countText(event.lots)}
-              </Typography>
-              <Stack spacing={1.25}>
-                {Array.from(
-                  // The Lots by Phase / Building, then the lines without a Lot as one group.
-                  [...event.lots.filter((lot) => !isOtherLine(lot)), ...event.lots.filter(isOtherLine)].reduce((byPlace, lot) => {
-                    const place = isOtherLine(lot)
-                      ? OTHER_LINES_LABEL
-                      : [lot.phase && `Phase ${lot.phase}`, lot.building && `Building ${lot.building}`]
-                        .filter(Boolean).join(', ')
-                    byPlace.set(place, [...(byPlace.get(place) ?? []), lot])
-                    return byPlace
-                  }, new Map()),
-                ).map(([place, lots]) => (
-                  <Box key={place}>
-                    {place && (
-                      <Typography variant="caption" color="text.secondary" component="p" sx={{ m: 0, mb: 0.5 }}>
-                        {place}
-                      </Typography>
-                    )}
-                    <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
-                      {lots.map((lot) => (
-                        <Chip key={lot.lineId} size="small" variant="outlined" label={lineLabel(lot)} sx={{ maxWidth: '100%' }} />
-                      ))}
-                    </Box>
-                  </Box>
-                ))}
-              </Stack>
-            </Box>
-          )}
-
-          {event.lots.some((lot) => lot.scope) && (
-            <Box>
-              <Typography variant="subtitle2" sx={{ mb: 0.5 }}>Scope of Work</Typography>
-              <Box component="ul" sx={{ m: 0, pl: 2.5 }}>
-                {[...new Set(event.lots.map((lot) => lot.scope).filter(Boolean))].map((scope) => (
-                  <Typography component="li" variant="body2" key={scope}>{scope}</Typography>
-                ))}
-              </Box>
-            </Box>
-          )}
-
-          {event.confirmed && (
-            <Chip size="small" color="success" variant="outlined" label="Confirmed" sx={{ alignSelf: 'flex-start' }} />
-          )}
-
-          {event.note && (
-            <Box sx={{ pl: 1.5, borderLeft: 3, borderColor: 'divider' }}>
-              <Typography variant="subtitle2" sx={{ mb: 0.25 }}>Note</Typography>
-              <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap' }}>{event.note}</Typography>
-            </Box>
-          )}
-
-          {error && <Alert severity="error">{error}</Alert>}
-
-          <Stack spacing={1}>
-            {canWrite && (
-              <Button variant="contained" disableElevation fullWidth onClick={() => setEditing(true)}>
-                Change date, note or confirmed
-              </Button>
+          <Box className="activity-detail__hero-text">
+            <span className="activity-detail__hero-title">{day?.long ?? 'No date'}</span>
+            <span className="co-event__status">
+              {distance && <span>{distance}</span>}
+              <span className={event.confirmed ? 'co-event__pill' : 'co-event__pill co-event__pill--pending'}>
+                {event.confirmed ? <CheckCircleRoundedIcon /> : <ScheduleRoundedIcon />}
+                {event.confirmed ? 'Confirmed' : 'Not confirmed yet'}
+              </span>
+            </span>
+            {event.lots.length > 0 && (
+              <span className="activity-detail__hero-meta">{describeEventLots(event.lots)}</span>
             )}
-            <Stack direction="row" spacing={1} useFlexGap sx={{ justifyContent: 'space-between' }}>
-              {canOpenOrder && (
-                <Button variant="outlined" component={RouterLink} to={`/change-orders/${event.changeOrderId}`}>
-                  Open {event.changeOrderNumber}
-                </Button>
-              )}
-              {canWrite && <Button color="error" onClick={() => setConfirming(true)}>Remove event</Button>}
-            </Stack>
-          </Stack>
-        </Stack>
+          </Box>
+        </Box>
+
+        <Box className="activity-detail__grid">
+          <InfoRow icon={<TagRoundedIcon />} label="Job">#{event.jobCode}</InfoRow>
+          <InfoRow icon={<LocationOnOutlinedIcon />} label="Community" muted={!event.community}>
+            {event.community || 'Not on file'}
+          </InfoRow>
+          <InfoRow icon={<BusinessRoundedIcon />} label="Builder" muted={!event.builderName}>
+            {event.builderName || 'Not on file'}
+          </InfoRow>
+          <InfoRow icon={<ReceiptLongOutlinedIcon />} label="PO / CO #" muted={!event.poCoNumber}>
+            {event.poCoNumber || 'Not on file'}
+          </InfoRow>
+        </Box>
+
+        {work.length > 0 && (
+          <>
+            <Divider />
+            <Box className="activity-detail__section activity-tone--change-order">
+              <Box className="activity-detail__section-title">
+                <Box>
+                  <Typography variant="subtitle1" fontWeight={750}>Scope of Work</Typography>
+                  <Typography variant="caption" color="text.secondary">What is done on this day, and where.</Typography>
+                </Box>
+                <Chip size="small" label={describeEventCount(event.lots)} className="activity-detail__chip" />
+              </Box>
+              {work.map((group) => (
+                <Box key={group.scope || '(none)'} className="co-event__scope">
+                  <Typography
+                    variant="body2"
+                    className={group.scope ? 'co-event__scope-text' : 'co-event__scope-text co-event__scope-text--empty'}
+                  >
+                    {group.scope || 'No Scope of Work written'}
+                  </Typography>
+                  <Box component="dl" className="co-event__places">
+                    {group.places.map((place) => (
+                      <Box key={place.place || '(lots)'} className="co-event__place">
+                        {place.place && <dt>{place.place}</dt>}
+                        <dd className={place.place ? undefined : 'co-event__place-wide'}>{groupText(place)}</dd>
+                      </Box>
+                    ))}
+                    {group.plans.length > 0 && (
+                      <Box className="co-event__place">
+                        <dt>{group.plans.length === 1 ? 'Plan type' : 'Plan types'}</dt>
+                        <dd>{group.plans.join(', ')}</dd>
+                      </Box>
+                    )}
+                  </Box>
+                </Box>
+              ))}
+            </Box>
+          </>
+        )}
+
+        {event.note && (
+          <Paper variant="outlined" className="activity-detail__notes">
+            <Typography variant="caption" color="text.secondary" fontWeight={750}>NOTE</Typography>
+            <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{event.note}</Typography>
+          </Paper>
+        )}
+
+        {stamps && (
+          <Typography variant="caption" color="text.secondary" className="co-event__stamps">{stamps}</Typography>
+        )}
+      </Box>
+
+      <Box className="activity-drawer__footer activity-drawer__footer--detail co-event__footer">
+        {canWrite && (
+          <Button
+            variant="outlined"
+            color="error"
+            startIcon={<DeleteOutlineRoundedIcon />}
+            onClick={askRemove}
+            className="activity-drawer__delete-action"
+          >
+            Remove event
+          </Button>
+        )}
+        {canOpenOrder && (
+          <Button
+            variant="outlined"
+            component={RouterLink}
+            to={`/change-orders/${event.changeOrderId}`}
+            endIcon={<ArrowForwardRoundedIcon />}
+          >
+            Open {event.changeOrderNumber}
+          </Button>
+        )}
+        {canWrite && (
+          <Button variant="contained" disableElevation startIcon={<EditOutlinedIcon />} onClick={() => setEditing(true)}>
+            Edit event
+          </Button>
+        )}
+        {!canWrite && !canOpenOrder && (
+          <Button variant="outlined" color="inherit" onClick={onClose}>Close</Button>
+        )}
       </Box>
 
       {editing && (
@@ -200,18 +247,28 @@ export default function ChangeOrderEventPanel({ event, onClose, onChanged }) {
       <Dialog open={confirming} onClose={() => !removing && setConfirming(false)} maxWidth="xs" fullWidth>
         <DialogTitle>Remove this CO event?</DialogTitle>
         <DialogContent>
-          <DialogContentText>
-            {formatEventDay(event.date)} · {event.changeOrderNumber}. It leaves the Calendar and what is in it will
-            need an event again.
-          </DialogContentText>
+          <Stack spacing={2}>
+            <DialogContentText>
+              {[formatEventDay(event.date), event.changeOrderNumber, describeEventLots(event.lots)].filter(Boolean).join(' · ')}.
+              {' '}It leaves the Calendar and what is in it will need an event again.
+            </DialogContentText>
+            {error && <Alert severity="error">{error}</Alert>}
+          </Stack>
         </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 2 }}>
+        <DialogActions sx={{ px: 3, pb: 2.5 }}>
           <Button color="inherit" onClick={() => setConfirming(false)} disabled={removing}>Keep it</Button>
-          <Button color="error" variant="contained" disableElevation onClick={remove} disabled={removing}>
+          <Button
+            color="error"
+            variant="contained"
+            disableElevation
+            startIcon={<DeleteOutlineRoundedIcon />}
+            onClick={remove}
+            disabled={removing}
+          >
             {removing ? 'Removing…' : 'Remove event'}
           </Button>
         </DialogActions>
       </Dialog>
-    </>
+    </Box>
   )
 }

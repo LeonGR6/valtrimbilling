@@ -4,8 +4,12 @@ import {
   calendarEventId,
   calendarEventPath,
   canScheduleChangeOrderEvents,
+  describeEventCount,
   describeEventLots,
   eventCreatedNotice,
+  eventDateParts,
+  eventDayDistance,
+  eventWorkByScope,
   eventProblems,
   groupText,
   isOtherLine,
@@ -189,4 +193,57 @@ test('on the Calendar it is a green all-day event that cannot be dragged and the
   })))
   assert.deepEqual([spread.extendedProps.phase, spread.extendedProps.building], ['', ''])
   assert.equal(spread.extendedProps.lotsText, 'Phase 2, Building 1: Lots 1–3 · Phase 3: Lot 7')
+})
+
+test('the drawer says how far the day is, across months and summer time', () => {
+  assert.equal(eventDayDistance('2026-12-03', '2026-12-03'), 'Today')
+  assert.equal(eventDayDistance('2026-12-04', '2026-12-03'), 'Tomorrow')
+  assert.equal(eventDayDistance('2026-12-02', '2026-12-03'), 'Yesterday')
+  assert.equal(eventDayDistance('2026-12-16', '2026-12-03'), 'In 13 days')
+  assert.equal(eventDayDistance('2026-11-30', '2026-12-03'), '3 days ago')
+  assert.equal(eventDayDistance('2027-03-20', '2027-03-10'), 'In 10 days')
+  assert.equal(eventDayDistance('2027-01-01', '2026-12-31'), 'Tomorrow')
+  assert.equal(eventDayDistance('', '2026-12-03'), '')
+  assert.equal(eventDayDistance('12/16/2026', '2026-12-03'), '')
+})
+
+test('the date leaf of the drawer: month, day and the whole date', () => {
+  assert.deepEqual(eventDateParts('2026-12-16'), { month: 'DEC', day: '16', long: 'Wednesday, December 16, 2026' })
+  assert.deepEqual(eventDateParts('2027-01-05'), { month: 'JAN', day: '5', long: 'Tuesday, January 5, 2027' })
+  assert.equal(eventDateParts(''), null)
+  assert.equal(eventDateParts(null), null)
+})
+
+test('what an event holds, counted', () => {
+  const event = toChangeOrderEvent(overviewRow())
+  assert.equal(describeEventCount(event.lots), '3 Lots')
+  assert.equal(describeEventCount(event.lots.slice(0, 1)), '1 Lot')
+  const office = { lineId: 9, isPlace: true, lot: '', location: 'Sales Office' }
+  assert.equal(describeEventCount([...event.lots.slice(0, 1), office, { ...office, lineId: 10 }]), '1 Lot · 2 other lines')
+  assert.equal(describeEventCount([office]), '1 other line')
+  assert.equal(describeEventCount([]), '')
+})
+
+test('the work of an event goes by Scope of Work, with its Lots by place and its Plan types', () => {
+  const event = toChangeOrderEvent(overviewRow())
+  const lots = [
+    ...event.lots,
+    { lineId: 104, isPlace: false, phase: '3', building: '', lot: '7', plan: 'A', location: '', scope: '  Door stop  ' },
+    { lineId: 105, isPlace: false, phase: '3', building: '', lot: '8', plan: '', location: '', scope: '' },
+    { lineId: 106, isPlace: true, phase: '', building: '', lot: '', plan: '', location: 'Sales Office', scope: 'Attic ladder' },
+  ]
+  assert.deepEqual(eventWorkByScope(lots), [
+    {
+      scope: 'Attic ladder',
+      places: [
+        { place: 'Phase 2, Building 1', lots: '1–3', count: 3 },
+        { place: 'Other lines', lots: 'Sales Office', count: 1, other: true },
+      ],
+      plans: ['A', 'B'],
+      count: 4,
+    },
+    { scope: 'Door stop', places: [{ place: 'Phase 3', lots: '7', count: 1 }], plans: ['A'], count: 1 },
+    { scope: '', places: [{ place: 'Phase 3', lots: '8', count: 1 }], plans: [], count: 1 },
+  ])
+  assert.deepEqual(eventWorkByScope([]), [])
 })

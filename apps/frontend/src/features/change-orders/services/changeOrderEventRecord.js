@@ -229,6 +229,67 @@ export function formatEventDay(dateKey) {
   return date.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
 }
 
+// A "YYYY-MM-DD" as a count of days, so two of them subtract without time zones or summer time in the way.
+const dayNumber = (dateKey) => {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateKey ?? ''))
+  return match ? Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])) / 86400000 : null
+}
+
+/** How far the day of an event is from today: "Today", "Tomorrow", "In 13 days", "Yesterday", "3 days ago". */
+export function eventDayDistance(dateKey, today = todayKey()) {
+  const day = dayNumber(dateKey)
+  const now = dayNumber(today)
+  if (day === null || now === null) return ''
+  const days = day - now
+  if (days === 0) return 'Today'
+  if (days === 1) return 'Tomorrow'
+  if (days === -1) return 'Yesterday'
+  return days > 1 ? `In ${days} days` : `${-days} days ago`
+}
+
+/** The date of an event as its leaf shows it: `{ month: 'DEC', day: '16', long: 'Wednesday, December 16, 2026' }`. */
+export function eventDateParts(dateKey) {
+  if (dayNumber(dateKey) === null) return null
+  const date = new Date(`${dateKey}T00:00:00`)
+  if (Number.isNaN(date.getTime())) return null
+  return {
+    month: date.toLocaleDateString('en-US', { month: 'short' }).toUpperCase(),
+    day: String(date.getDate()),
+    long: date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }),
+  }
+}
+
+/** "3 Lots", "1 Lot · 2 other lines", "1 other line": what an event holds. */
+export function describeEventCount(lots) {
+  const others = lots.filter(isOtherLine).length
+  const real = lots.length - others
+  return [
+    real > 0 && (real === 1 ? '1 Lot' : `${real} Lots`),
+    others > 0 && (others === 1 ? '1 other line' : `${others} other lines`),
+  ].filter(Boolean).join(' · ')
+}
+
+/**
+ * What is done on an event, by Scope of Work, in the order its Lots come: `[{ scope, places, plans, count }]`.
+ * `places` are the Lots of that Scope of Work by Phase / Building (`lotsByPlace`), `plans` their Plan types.
+ * The Lots without a Scope of Work come last, as one group with `scope` ''.
+ */
+export function eventWorkByScope(lots) {
+  const byScope = new Map()
+  for (const lot of lots) {
+    const scope = (lot.scope ?? '').trim()
+    if (!byScope.has(scope)) byScope.set(scope, [])
+    byScope.get(scope).push(lot)
+  }
+  const groups = [...byScope.entries()].map(([scope, items]) => ({
+    scope,
+    places: lotsByPlace(items),
+    plans: [...new Set(items.filter((item) => !isOtherLine(item)).map((item) => item.plan).filter(Boolean))],
+    count: items.length,
+  }))
+  return [...groups.filter((group) => group.scope), ...groups.filter((group) => !group.scope)]
+}
+
 /** What the screen says once an event is created. */
 export function eventCreatedNotice(event) {
   return `CO event created for ${describeEventLots(event.lots)} on ${formatEventDay(event.date)}. It is on the Production Calendar.`

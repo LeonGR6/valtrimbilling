@@ -1,13 +1,12 @@
 import { useMemo, useRef } from 'react'
-import { Box, Button, Chip, MenuItem, Stack, TextField, Tooltip, Typography } from '@mui/material'
+import { Autocomplete, Box, Button, Chip, MenuItem, Stack, TextField, Tooltip, Typography } from '@mui/material'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import InsertDriveFileOutlinedIcon from '@mui/icons-material/InsertDriveFileOutlined'
 
 import DateField from '../../../components/common/DateField.jsx'
-import { useBuilders } from '../../builders/context/useBuilders.js'
 import { useJobs } from '../../jobs/context/useJobs.js'
 import { changeOrderStatuses } from '../data/changeOrders.js'
-import { jobChoiceLabel, jobsOfBuilder } from '../utils/jobChoices.js'
+import { jobFullLabel, jobsToChoose } from '../utils/jobChoices.js'
 import Field from './ChangeOrderField.jsx'
 
 // Columns of the card on a wide card; every field says how many it spans.
@@ -15,7 +14,8 @@ const WIDE = '@container (min-width: 640px)'
 const span = (columns) => ({ [WIDE]: { gridColumn: `span ${columns}` } })
 
 /**
- * Who the Extra / CO is for (the Builder, and the Job with its Community), why it is asked and when.
+ * Who the Extra / CO is for (one list of every Job, each with its Builder and Community), why it is asked
+ * and when. Choosing the Job sets its Builder and Community.
  * `errors` has the message of each field that must be fixed ({ requestedBy: '...' }); only Admin can save it
  * already approved (`canApprove`). The Internal # box says `numberPlaceholder` (the number the Extra /
  * CO will get) when it is emptied. With `statusLocked` the status is only shown: an existing one is
@@ -29,24 +29,17 @@ export default function ChangeOrderBasicsCard({
   numberPlaceholder = '',
   statusLocked = false,
 }) {
-  const { builders } = useBuilders()
   const { jobs } = useJobs()
   const fileInput = useRef(null)
 
-  // The Jobs the selected Builder has; each one says its Community, which is not asked apart.
-  const jobOptions = useMemo(() => jobsOfBuilder(jobs, values.builderId), [jobs, values.builderId])
-  const selectedJob = jobOptions.find((job) => String(job.id) === String(values.jobId))
+  const jobOptions = useMemo(() => jobsToChoose(jobs, values.jobId), [jobs, values.jobId])
+  const selectedJob = jobOptions.find((job) => String(job.id) === String(values.jobId)) ?? null
 
-  const handleBuilderChange = (event) => {
-    // A different Builder makes the previous Job and Community meaningless.
-    onChange({ builderId: event.target.value, community: '', jobId: '' })
-  }
-
-  // The Community comes with the Job; a different Job also starts the lots it reaches over.
-  const handleJobChange = (event) => {
-    const job = jobOptions.find((item) => String(item.id) === String(event.target.value))
+  // The Builder and the Community come with the Job; a different Job also starts the lots it reaches over.
+  const handleJobChange = (_event, job) => {
     onChange({
       jobId: job ? job.id : '',
+      builderId: job ? job.builderId : '',
       community: job ? job.community : '',
       lotIds: new Set(),
       recordIds: new Set(),
@@ -55,10 +48,7 @@ export default function ChangeOrderBasicsCard({
     })
   }
 
-  // With no Job to choose from, the reason is more useful than "Select the Job / Community."
-  const jobHelper = !values.builderId ? 'Choose the Builder first.'
-    : jobOptions.length === 0 ? 'This Builder has no Jobs.'
-      : errors.jobId
+  const jobError = errors.jobId ?? errors.builderId
 
   // The Add button is disabled until attachments can be stored: nothing picked would be saved.
   const handleFilesPicked = (event) => {
@@ -126,38 +116,27 @@ export default function ChangeOrderBasicsCard({
           </TextField>
         </Field>
 
-        <Field label="Builder" required>
-          <TextField
-            select
-            fullWidth
+        <Field label="Job" required sx={span(4)}>
+          <Autocomplete
             size="small"
-            value={values.builderId}
-            onChange={handleBuilderChange}
-            error={Boolean(errors.builderId)}
-            helperText={errors.builderId}
-          >
-            {builders.map((builder) => (
-              <MenuItem key={builder.id} value={builder.id}>{builder.name}</MenuItem>
-            ))}
-          </TextField>
-        </Field>
-
-        <Field label="Job / Community" required sx={span(3)}>
-          <TextField
-            select
-            fullWidth
-            size="small"
-            disabled={jobOptions.length === 0}
-            value={selectedJob ? selectedJob.id : ''}
+            options={jobOptions}
+            value={selectedJob}
             onChange={handleJobChange}
-            error={Boolean(errors.jobId)}
-            helperText={jobHelper}
-            slotProps={{ htmlInput: { 'aria-label': 'Job / Community' } }}
-          >
-            {jobOptions.map((job) => (
-              <MenuItem key={job.id} value={job.id}>{jobChoiceLabel(job)}</MenuItem>
-            ))}
-          </TextField>
+            getOptionLabel={jobFullLabel}
+            isOptionEqualToValue={(option, value) => String(option.id) === String(value.id)}
+            renderInput={(params) => (
+              <TextField
+                {...params}
+                placeholder="Search by Job #, Builder or Community"
+                error={Boolean(jobError)}
+                helperText={jobError}
+                slotProps={{
+                  ...params.slotProps,
+                  htmlInput: { ...params.slotProps.htmlInput, 'aria-label': 'Job' },
+                }}
+              />
+            )}
+          />
         </Field>
 
         <Field label="Requested By" required sx={span(2)}>

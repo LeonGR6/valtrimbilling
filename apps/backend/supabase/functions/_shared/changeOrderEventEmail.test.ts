@@ -233,3 +233,42 @@ Deno.test("only events of their own: the subject says so", () => {
   assert(!email.text.includes("charged with its"));
   assertStringIncludes(email.text, "1 lot has an Extra / CO event of its own on the Calendar");
 });
+
+Deno.test("a line without a Lot is named by its place, never as an empty Lot", () => {
+  const snapshot = buildChangeOrderEmailSnapshot(source({
+    lines: [
+      line({ lotNumber: "7", event: "DM" }),
+      // Charged with the DM of Phase 2 · Building 2.
+      line({ lotNumber: "", planCode: "", location: " Sales Office ", scopeOfWork: "Baseboards", event: "DM" }),
+      // An event of its own: no Phase.
+      line({ lotNumber: "", planCode: "", phaseCode: "", building: "", location: "Lot 45", scopeOfWork: "Attic ladder", event: "CO", eventDate: "2026-11-26", eventKey: "9" }),
+    ],
+  }));
+
+  assertEquals(
+    snapshot.groups.map((group) => [group.event, group.place, group.lots.map((lot) => lot.location ?? `#${lot.lotNumber}`)]),
+    [
+      ["DM", "Phase 2 · Building 2", ["#7", "Sales Office"]],
+      ["CO", "", ["Lot 45"]],
+    ],
+  );
+  // A Lot carries no place.
+  assertEquals("location" in snapshot.groups[0].lots[0], false);
+
+  const email = renderChangeOrderEmail(snapshot);
+  assertStringIncludes(email.text, "1 lot and 1 other line have extra work that will be done and charged with their Doors and Material (DM) event");
+  assertStringIncludes(email.text, "1 line without a lot has an Extra / CO event of its own on the Calendar");
+  assertStringIncludes(email.text, "Sales Office\tBaseboards");
+  assertStringIncludes(email.text, "CO · Extra / CO event — Thu, Nov 26, 2026\nLot 45\tAttic ladder");
+  assert(!email.text.includes("Lot \t"));
+  assert(!email.text.includes("Plan unavailable\tBaseboards"));
+  assertStringIncludes(email.html, ">Sales Office</td>");
+  assertStringIncludes(email.html, ">Lot / Place</th>");
+  assert(!email.html.includes(">Lot </td>"));
+});
+
+Deno.test("with Lots only the email is as it was", () => {
+  const email = renderChangeOrderEmail(buildChangeOrderEmailSnapshot(source()));
+  assertStringIncludes(email.html, ">Lot</th>");
+  assertStringIncludes(email.text, "1 lot has extra work");
+});

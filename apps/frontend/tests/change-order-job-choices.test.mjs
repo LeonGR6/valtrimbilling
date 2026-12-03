@@ -28,3 +28,20 @@ test('a Job reads as its number and its Community', () => {
   assert.equal(jobChoiceLabel(jobs[0]), '#1247 · Rancho Madrina')
   assert.equal(jobChoiceLabel({ code: '1400', community: '' }), '#1400')
 })
+
+test('the one Job list reads Job, Builder and Community', async () => {
+  const { jobFullLabel } = await import('../src/features/change-orders/utils/jobChoices.js')
+  assert.equal(jobFullLabel({ code: '1247', builder: 'Olson Homes', community: 'Rancho Madrina' }), '#1247 · Olson Homes · Rancho Madrina')
+  assert.equal(jobFullLabel({ code: '1400', builder: '', community: '' }), '#1400')
+})
+
+test('the Job list has every active Job of any Builder by number, and keeps the chosen one', async () => {
+  const { jobsToChoose } = await import('../src/features/change-orders/utils/jobChoices.js')
+  const all = [
+    { id: 1, code: '1301', isActive: true },
+    { id: 2, code: '995', isActive: true },
+    { id: 3, code: '1200', isActive: false },
+  ]
+  assert.deepEqual(jobsToChoose(all).map((job) => job.id), [2, 1])
+  assert.deepEqual(jobsToChoose(all, '3').map((job) => job.id), [2, 3, 1])
+})

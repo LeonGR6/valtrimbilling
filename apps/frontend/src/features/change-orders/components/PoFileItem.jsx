@@ -17,6 +17,7 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material'
+import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import AutoAwesomeRoundedIcon from '@mui/icons-material/AutoAwesomeRounded'
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded'
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded'
@@ -61,7 +62,7 @@ function BackedChangeOrders({ items }) {
 }
 
 /** One order read from the PDF: its number, kind, Lots and amount, and what could not be checked. */
-function OrderRow({ order, changeOrders = [] }) {
+function OrderRow({ order, changeOrders = [], createPath = '' }) {
   const [open, setOpen] = useState(false)
   const hasWarnings = order.warnings.length > 0
   return (
@@ -89,7 +90,18 @@ function OrderRow({ order, changeOrders = [] }) {
           )}
         </TableCell>
         <TableCell sx={{ minWidth: 140 }}>
-          <BackedChangeOrders items={changeOrders} />
+          {changeOrders.length === 0 && createPath ? (
+            // A new Extra / CO filled from this order; the row itself only opens its details.
+            <Button
+              component={RouterLink}
+              to={createPath}
+              size="small"
+              startIcon={<AddRoundedIcon />}
+              onClick={(event) => event.stopPropagation()}
+            >
+              Create Extra / CO
+            </Button>
+          ) : <BackedChangeOrders items={changeOrders} />}
         </TableCell>
         <TableCell align="right" sx={{ width: 72, whiteSpace: 'nowrap' }}>
           {hasWarnings && (
@@ -239,7 +251,14 @@ export default function PoFileItem({ file, orders = [], changeOrdersByOrder = {}
           </TableHead>
           <TableBody>
             {orders.map((order) => (
-              <OrderRow key={order.id} order={order} changeOrders={changeOrdersByOrder[String(order.id)] ?? []} />
+              <OrderRow
+                key={order.id}
+                order={order}
+                changeOrders={changeOrdersByOrder[String(order.id)] ?? []}
+                createPath={canManage
+                  ? `/change-orders/new?job=${encodeURIComponent(file.jobId)}&poFile=${encodeURIComponent(file.id)}&poOrder=${encodeURIComponent(order.id)}`
+                  : ''}
+              />
             ))}
           </TableBody>
         </Table>

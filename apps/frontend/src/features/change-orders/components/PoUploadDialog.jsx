@@ -43,7 +43,7 @@ export default function PoUploadDialog({ job: fixedJob = null, jobs = [], onClos
   const [failed, setFailed] = useState([])
   const [uploading, setUploading] = useState(false)
   const [dragActive, setDragActive] = useState(false)
-  // Reading sends the PDF's text to the AI provider (Mistral); it is on by default and can be left for later.
+  // Reading sends the PDF's text to the AI provider (Gemini, or Mistral as backup); it is on by default and can be left for later.
   const [readAfter, setReadAfter] = useState(true)
   const job = fixedJob ?? pickedJob
   const activeJobs = useMemo(() => jobs.filter((candidate) => candidate.isActive !== false), [jobs])

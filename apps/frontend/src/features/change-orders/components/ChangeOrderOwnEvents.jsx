@@ -24,6 +24,7 @@ import {
   describeEventLots,
   eventCreatedNotice,
   formatEventDay,
+  groupText,
   isSchedulable,
   linesNeedingEvent,
   lotsByPlace,
@@ -31,8 +32,6 @@ import {
 import { deleteChangeOrderEvent } from '../services/changeOrderRepository.js'
 import ChangeOrderEventDialog from './ChangeOrderEventDialog.jsx'
 
-const plural = (count, singular) => `${count} ${singular}${count === 1 ? '' : 's'}`
-const lotWord = (text) => (/[,–]/.test(text) ? `Lots ${text}` : `Lot ${text}`)
 
 function EventItem({ event, canWrite, canOpenCalendar, onEdit, onRemove }) {
   return (
@@ -71,8 +70,9 @@ function EventItem({ event, canWrite, canOpenCalendar, onEdit, onRemove }) {
 }
 
 /**
- * The events of their own of an Extra / CO, for the Lots that are not charged with an EXT, DM or HW event:
- * the ones scheduled, the Lots still waiting for one and, on an approved Extra / CO, "Schedule CO event".
+ * The events of their own of an Extra / CO, for the Lots and the lines without a Lot that are not charged
+ * with an EXT, DM or HW event: the ones scheduled, what is still waiting for one and, on an approved
+ * Extra / CO, "Schedule CO event".
  * Once an event is created the card says so, with a way to the Calendar and to tell Scheduling
  * (`onEmailScheduling`, when the person can).
  */
@@ -81,7 +81,6 @@ export default function ChangeOrderOwnEvents({ order, events, loading, error, on
   const canWrite = canScheduleChangeOrderEvents(profile?.role) && isSchedulable(order.status)
   const canOpenCalendar = canOpenPage(profile?.role, 'scheduling')
   const waiting = useMemo(() => linesNeedingEvent(order.lines, events), [order.lines, events])
-  const places = order.lines.filter((line) => line.isPlace).length
   const [dialog, setDialog] = useState(null) // { kind: 'create' } | { kind: 'edit', event } | { kind: 'remove', event }
   // The id of the event just created: the notice reads it from the events once they are read again.
   const [createdId, setCreatedId] = useState(null)
@@ -91,8 +90,7 @@ export default function ChangeOrderOwnEvents({ order, events, loading, error, on
   const [removing, setRemoving] = useState(false)
   const [removeError, setRemoveError] = useState('')
 
-  const ownLots = order.lines.filter((line) => !line.isPlace && !line.billingEvent).length
-  if (ownLots === 0 && places === 0) return null
+  if (order.lines.every((line) => line.billingEvent)) return null
 
   const closeDialog = () => {
     setDialog(null)
@@ -119,7 +117,7 @@ export default function ChangeOrderOwnEvents({ order, events, loading, error, on
       setRemoving(false)
       setDialog(null)
       setCreated(null)
-      setNotice('The event was removed. Its Lots need an event again.')
+      setNotice('The event was removed. What was in it needs an event again.')
       onChanged()
     } catch (failure) {
       setRemoving(false)
@@ -137,7 +135,7 @@ export default function ChangeOrderOwnEvents({ order, events, loading, error, on
         <Box>
           <Typography variant="body2" fontWeight={700}>Own CO events</Typography>
           <Typography variant="caption" color="text.secondary" component="p" sx={{ m: 0 }}>
-            Lots not charged with an EXT, DM or HW event get a date of their own on the Production Calendar.
+            Lots and other lines not charged with an EXT, DM or HW event get a date of their own on the Production Calendar.
           </Typography>
         </Box>
         {canWrite && waiting.length > 0 && (
@@ -218,7 +216,7 @@ export default function ChangeOrderOwnEvents({ order, events, loading, error, on
                 {lotsByPlace(waiting).map((item) => (
                   <Box key={item.place} sx={{ display: 'contents' }}>
                     <Typography component="dt" variant="body2" color="text.secondary">{item.place || 'Lots'}</Typography>
-                    <Typography component="dd" variant="body2" fontWeight={600} sx={{ m: 0 }}>{lotWord(item.lots)}</Typography>
+                    <Typography component="dd" variant="body2" fontWeight={600} sx={{ m: 0 }}>{groupText(item)}</Typography>
                   </Box>
                 ))}
               </Box>
@@ -231,13 +229,7 @@ export default function ChangeOrderOwnEvents({ order, events, loading, error, on
           )}
 
           {waiting.length === 0 && events.length > 0 && (
-            <Typography variant="body2" color="success.main">Every Lot that needs one has its event.</Typography>
-          )}
-
-          {places > 0 && (
-            <Typography variant="caption" color="text.secondary">
-              {plural(places, 'line')} not on a lot: not scheduled on the Calendar.
-            </Typography>
+            <Typography variant="body2" color="success.main">Everything that needs one has its event.</Typography>
           )}
         </Stack>
       )}
@@ -263,7 +255,7 @@ export default function ChangeOrderOwnEvents({ order, events, loading, error, on
         <DialogContent>
           <DialogContentText>
             {dialog?.kind === 'remove' && (
-              `${formatEventDay(dialog.event.date)} · ${describeEventLots(dialog.event.lots)}. It leaves the Calendar and its Lots will need an event again.`
+              `${formatEventDay(dialog.event.date)} · ${describeEventLots(dialog.event.lots)}. It leaves the Calendar and what is in it will need an event again.`
             )}
           </DialogContentText>
           {removeError && <Alert severity="error" sx={{ mt: 2 }}>{removeError}</Alert>}

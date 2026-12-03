@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import {
+  Alert,
   Box,
   Button,
   Checkbox,
@@ -20,6 +21,8 @@ import RestartAltRoundedIcon from '@mui/icons-material/RestartAltRounded'
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
 
 import { useChangeOrderCoverage } from '../hooks/useChangeOrderCoverage.js'
+import { EVENT_STATUS, groupLotsByRecord, isCalendarEvent } from '../utils/calendarEvents.js'
+import { eventLine } from '../utils/eventText.js'
 import { filterCoverageRows, listCoverageLots } from '../utils/coverage.js'
 import {
   clearLineOverrides,
@@ -32,13 +35,25 @@ import {
 import Field from './ChangeOrderField.jsx'
 import ChangeOrderPlaceLines from './ChangeOrderPlaceLines.jsx'
 import ChangeOrderPlanRules from './ChangeOrderPlanRules.jsx'
+import { EventSelect, RecordDates } from './ChangeOrderEventParts.jsx'
+import PriceField from './ChangeOrderPriceField.jsx'
 
 // A value the Lot has of its own, not the default one.
 const ownValueSx = { '& .MuiOutlinedInput-root': { bgcolor: 'primary.light' } }
 
+// Prices read right-aligned, with digits of one width, so they line up.
+const amountSx = { '& input': { textAlign: 'right', fontVariantNumeric: 'tabular-nums' } }
+
 const dollarAdornment = { startAdornment: <InputAdornment position="start">$</InputAdornment> }
 
 const plural = (count, singular) => `${count} ${singular}${count === 1 ? '' : 's'}`
+
+// The color of what the Calendar says about a Lot's event (the words say it too).
+const EVENT_TEXT_COLORS = {
+  [EVENT_STATUS.AVAILABLE]: 'success.main',
+  [EVENT_STATUS.TOO_CLOSE]: 'warning.main',
+  [EVENT_STATUS.PASSED]: 'error.main',
+}
 
 /**
  * Every Lot the coverage reaches is a line of the order. The default Scope of
@@ -46,12 +61,18 @@ const plural = (count, singular) => `${count} ${singular}${count === 1 ? '' : 's
  * Amount of each Plan go to its Lots); a line can be given its own, one by one
  * or for the Lots ticked in the table. Work that is not on a Lot (the Sales
  * Office) is added below as a line without a Lot.
+ *
+ * With `calendar` (`{ plans, evaluations, events, summary, loading, error, onPlan, onLots }`, as the
+ * Calendar event card takes them) it is also where each Lot's event is chosen: the lines go by Phase /
+ * Building, with the dates of its EXT, DM and HW, and each Lot has its event next to its Scope and Amount.
+ * With `calendar.records` and `calendar.placeEvaluations` (`listEventRecords`, `evaluatePlaces`) the lines
+ * without a Lot choose theirs too: EXT, DM or HW of a Phase / Building, or an event of their own.
  */
-export default function ChangeOrderLinesCard({ values, onChange }) {
+export default function ChangeOrderLinesCard({ values, onChange, calendar = null }) {
   const { job, lines } = useChangeOrderCoverage(values)
   const [search, setSearch] = useState('')
   const [checked, setChecked] = useState(() => new Set())
-  const [bulk, setBulk] = useState({ amount: '', scope: '' })
+  const [bulk, setBulk] = useState({ amount: '', scope: '', event: '' })
   const byPlan = values.coverageMode === 'plans'
   // Every Lot the Job has, and the ones this order already charges, to warn about a place named like one.
   const jobLots = useMemo(() => (job ? listCoverageLots(job) : []), [job])
@@ -140,6 +161,8 @@ export default function ChangeOrderLinesCard({ values, onChange }) {
       lineOverrides: dropAmountsEqualToDefault(lineOverrides, amountFor(values.planRules)),
       placeLines: values.placeLines.filter((item) => item.id !== placeId),
     })
+    // The event chosen for the line goes with it: the Lot has that event of its own on the Calendar.
+    if (calendar && isCalendarEvent(place.event)) calendar.onLots([lotId], place.event)
   }
 
   const removeLot = (lotId) => {
@@ -157,9 +180,101 @@ export default function ChangeOrderLinesCard({ values, onChange }) {
     if (bulk.scope.trim() !== '') {
       next = setLineOverride(next, selectedIds, 'scope', bulk.scope, defaults)
     }
-    setOverrides(dropAmountsEqualToDefault(next, amountFor(values.planRules)))
-    setBulk({ amount: '', scope: '' })
+    if (next !== values.lineOverrides) setOverrides(dropAmountsEqualToDefault(next, amountFor(values.planRules)))
+    if (calendar && bulk.event) calendar.onLots(selectedIds, bulk.event)
+    setBulk({ amount: '', scope: '', event: '' })
   }
+
+  // With the Calendar: the lines by Phase / Building, as the Calendar groups them.
+  const groups = calendar ? groupLotsByRecord(calendar.evaluations, calendar.events) : []
+  const evaluationOf = new Map((calendar?.evaluations ?? []).map((item) => [item.row.lotId, item]))
+  const visibleIds = new Set(visible.map((line) => line.lotId))
+  const lineOf = new Map(lines.filter((line) => visibleIds.has(line.lotId)).map((line) => [line.lotId, line]))
+  const columns = 5
+
+  const renderLine = (line) => (
+                  <TableRow key={line.lotId} hover selected={checked.has(line.lotId)}>
+                    <TableCell padding="checkbox">
+                      <Checkbox
+                        size="small"
+                        checked={checked.has(line.lotId)}
+                        onChange={() => toggleLot(line.lotId)}
+                        slotProps={{ input: { 'aria-label': `Select lot ${line.lot}` } }}
+                      />
+                    </TableCell>
+                    <TableCell sx={{ py: 1 }}>
+                      <Typography variant="body2" fontWeight={700}>Lot {line.lot}</Typography>
+                      <Typography variant="caption" color="text.secondary" component="div">
+                        {(calendar
+                          ? [line.plan && `Plan ${line.plan}`]
+                          : [line.phase, line.building, line.plan && `Plan ${line.plan}`]
+                        ).filter(Boolean).join(', ') || (calendar ? '' : 'No phase')}
+                      </Typography>
+                      {calendar && (
+                        <Box sx={{ mt: 0.75 }}>
+                          <LineEvent item={evaluationOf.get(line.lotId)} calendar={calendar} lot={line.lot} />
+                        </Box>
+                      )}
+                    </TableCell>
+                    <TableCell sx={{ py: 1 }}>
+                      <TextField
+                        fullWidth
+                        multiline
+                        minRows={1}
+                        maxRows={4}
+                        size="small"
+                        placeholder="Scope of Work"
+                        value={line.scope}
+                        onChange={(event) => setOwn([line.lotId], 'scope', event.target.value)}
+                        sx={line.ownScope ? ownValueSx : undefined}
+                        slotProps={{ htmlInput: { 'aria-label': `Scope of Work, lot ${line.lot}` } }}
+                      />
+                    </TableCell>
+                    <TableCell sx={{ py: 1 }}>
+                      <PriceField
+                        fullWidth
+                        size="small"
+                        placeholder="0.00"
+                        value={line.amountText}
+                        onChange={(event) => setOwn(
+                          [line.lotId],
+                          'amount',
+                          sanitizePriceInput(event.target.value),
+                        )}
+                        onBlur={settleAmounts}
+                        sx={line.ownAmount ? { ...amountSx, ...ownValueSx } : amountSx}
+                        slotProps={{
+                          input: dollarAdornment,
+                          htmlInput: { 'aria-label': `Amount, lot ${line.lot}` },
+                        }}
+                      />
+                    </TableCell>
+                    <TableCell padding="checkbox" sx={{ whiteSpace: 'nowrap' }}>
+                      {(line.ownScope || line.ownAmount) && (
+                        <Tooltip title={byPlan ? "Use its Plan's values" : 'Use the default values'}>
+                          <IconButton
+                            size="small"
+                            aria-label={`Use the default values for lot ${line.lot}`}
+                            onClick={() => setOverrides(clearLineOverrides(values.lineOverrides, [line.lotId]))}
+                          >
+                            <RestartAltRoundedIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                      )}
+                      {values.coverageMode === 'lots' && (
+                        <Tooltip title="Take the lot off the order">
+                          <IconButton
+                            size="small"
+                            aria-label={`Remove lot ${line.lot}`}
+                            onClick={() => removeLot(line.lotId)}
+                          >
+                            <DeleteOutlineRoundedIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                      )}
+                    </TableCell>
+                  </TableRow>
+  )
 
   return (
     <Box>
@@ -196,7 +311,7 @@ export default function ChangeOrderLinesCard({ values, onChange }) {
             />
           </Field>
           <Field label="Amount per Lot">
-            <TextField
+            <PriceField
               fullWidth
               size="small"
               placeholder="0.00"
@@ -215,12 +330,34 @@ export default function ChangeOrderLinesCard({ values, onChange }) {
         </Box>
       )}
 
+      {calendar && byPlan && calendar.plans.length > 0 && (
+        <Box sx={{ mb: 2.5 }}>
+          <Typography variant="subtitle2" sx={{ mb: 0.5 }}>Calendar event of each Plan</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+            The Lots of a Plan added later follow its event too.
+          </Typography>
+          <Stack direction="row" useFlexGap spacing={1.5} sx={{ flexWrap: 'wrap' }}>
+            {calendar.plans.map((plan) => (
+              <Stack key={plan.id} direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                <Typography variant="body2" fontWeight={700}>Plan {plan.code}</Typography>
+                <EventSelect
+                  value={plan.event}
+                  onChange={(value) => calendar.onPlan(plan.id, value)}
+                  label={`Event of Plan ${plan.code}`}
+                />
+              </Stack>
+            ))}
+          </Stack>
+        </Box>
+      )}
+
       {lines.length === 0 ? (
         <Typography variant="body2" color="text.secondary">
           Choose the Job and its coverage above: each lot it reaches shows up here as a line.
         </Typography>
       ) : (
         <>
+          {calendar && <CalendarStatus calendar={calendar} />}
           <Stack
             direction={{ xs: 'column', md: 'row' }}
             spacing={1.5}
@@ -263,7 +400,7 @@ export default function ChangeOrderLinesCard({ values, onChange }) {
               <Typography variant="body2" fontWeight={700} sx={{ whiteSpace: 'nowrap' }}>
                 {plural(selectedIds.length, 'lot')} selected
               </Typography>
-              <TextField
+              <PriceField
                 size="small"
                 placeholder="Amount"
                 value={bulk.amount}
@@ -277,6 +414,15 @@ export default function ChangeOrderLinesCard({ values, onChange }) {
                   htmlInput: { 'aria-label': 'Amount for the selected lots' },
                 }}
               />
+              {calendar && (
+                <EventSelect
+                  value={bulk.event}
+                  placeholder="Event"
+                  minWidth={130}
+                  onChange={(value) => setBulk((current) => ({ ...current, event: value }))}
+                  label="Calendar event for the selected lots"
+                />
+              )}
               <TextField
                 size="small"
                 placeholder="Scope of Work"
@@ -289,7 +435,7 @@ export default function ChangeOrderLinesCard({ values, onChange }) {
                 variant="contained"
                 size="small"
                 disableElevation
-                disabled={bulk.amount === '' && bulk.scope.trim() === ''}
+                disabled={bulk.amount === '' && bulk.scope.trim() === '' && !bulk.event}
                 onClick={applyToSelected}
               >
                 Apply to selected
@@ -329,101 +475,30 @@ export default function ChangeOrderLinesCard({ values, onChange }) {
                       slotProps={{ input: { 'aria-label': 'Select all lines' } }}
                     />
                   </TableCell>
-                  <TableCell sx={{ width: 240 }}>Lot</TableCell>
-                  <TableCell sx={{ minWidth: 300 }}>Scope of Work</TableCell>
-                  <TableCell sx={{ width: 140 }}>Amount</TableCell>
+                  <TableCell sx={{ width: calendar ? 190 : 240 }}>{calendar ? 'Lot and Calendar event' : 'Lot'}</TableCell>
+                  <TableCell sx={{ minWidth: calendar ? 220 : 300 }}>Scope of Work</TableCell>
+                  <TableCell sx={{ width: 190 }}>Amount</TableCell>
                   <TableCell padding="checkbox" />
                 </TableRow>
               </TableHead>
               <TableBody>
                 {visible.length === 0 && (
                   <TableRow>
-                    <TableCell colSpan={5}>
+                    <TableCell colSpan={columns}>
                       <Typography variant="body2" color="text.secondary">
                         Nothing matches the search.
                       </Typography>
                     </TableCell>
                   </TableRow>
                 )}
-                {visible.map((line) => (
-                  <TableRow key={line.lotId} hover selected={checked.has(line.lotId)}>
-                    <TableCell padding="checkbox">
-                      <Checkbox
-                        size="small"
-                        checked={checked.has(line.lotId)}
-                        onChange={() => toggleLot(line.lotId)}
-                        slotProps={{ input: { 'aria-label': `Select lot ${line.lot}` } }}
-                      />
-                    </TableCell>
-                    <TableCell sx={{ py: 1 }}>
-                      <Typography variant="body2" fontWeight={700}>Lot {line.lot}</Typography>
-                      <Typography variant="caption" color="text.secondary" component="div">
-                        {[
-                          line.phase,
-                          line.building,
-                          line.plan && `Plan ${line.plan}`,
-                        ].filter(Boolean).join(', ') || 'No phase'}
-                      </Typography>
-                    </TableCell>
-                    <TableCell sx={{ py: 1 }}>
-                      <TextField
-                        fullWidth
-                        multiline
-                        minRows={1}
-                        maxRows={4}
-                        size="small"
-                        placeholder="Scope of Work"
-                        value={line.scope}
-                        onChange={(event) => setOwn([line.lotId], 'scope', event.target.value)}
-                        sx={line.ownScope ? ownValueSx : undefined}
-                        slotProps={{ htmlInput: { 'aria-label': `Scope of Work, lot ${line.lot}` } }}
-                      />
-                    </TableCell>
-                    <TableCell sx={{ py: 1 }}>
-                      <TextField
-                        fullWidth
-                        size="small"
-                        placeholder="0.00"
-                        value={line.amountText}
-                        onChange={(event) => setOwn(
-                          [line.lotId],
-                          'amount',
-                          sanitizePriceInput(event.target.value),
-                        )}
-                        onBlur={settleAmounts}
-                        sx={line.ownAmount ? ownValueSx : undefined}
-                        slotProps={{
-                          input: dollarAdornment,
-                          htmlInput: { 'aria-label': `Amount, lot ${line.lot}` },
-                        }}
-                      />
-                    </TableCell>
-                    <TableCell padding="checkbox" sx={{ whiteSpace: 'nowrap' }}>
-                      {(line.ownScope || line.ownAmount) && (
-                        <Tooltip title={byPlan ? "Use its Plan's values" : 'Use the default values'}>
-                          <IconButton
-                            size="small"
-                            aria-label={`Use the default values for lot ${line.lot}`}
-                            onClick={() => setOverrides(clearLineOverrides(values.lineOverrides, [line.lotId]))}
-                          >
-                            <RestartAltRoundedIcon fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
-                      )}
-                      {values.coverageMode === 'lots' && (
-                        <Tooltip title="Take the lot off the order">
-                          <IconButton
-                            size="small"
-                            aria-label={`Remove lot ${line.lot}`}
-                            onClick={() => removeLot(line.lotId)}
-                          >
-                            <DeleteOutlineRoundedIcon fontSize="small" />
-                          </IconButton>
-                        </Tooltip>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
+                {calendar ? groups.map((group) => {
+                  const shown = group.items.map((item) => lineOf.get(item.row.lotId)).filter(Boolean)
+                  if (shown.length === 0) return null
+                  return [
+                    <GroupRow key={`group-${group.key}`} group={group} columns={columns} loading={calendar.loading || Boolean(calendar.error)} onEvent={(value) => calendar.onLots(group.items.map((item) => item.row.lotId), value)} />,
+                    ...shown.map(renderLine),
+                  ]
+                }) : visible.map(renderLine)}
               </TableBody>
             </Table>
           </Box>
@@ -438,8 +513,85 @@ export default function ChangeOrderLinesCard({ values, onChange }) {
         coveredLotIds={coveredLotIds}
         canUseLot={values.coverageMode === 'lots'}
         onUseLot={makeLotLine}
+        calendar={calendar ? {
+          records: calendar.records ?? [],
+          evaluations: calendar.placeEvaluations ?? [],
+          events: calendar.events,
+          loading: calendar.loading,
+          error: calendar.error,
+        } : null}
       />
 
+    </Box>
+  )
+}
+
+/** "8 of 12 lots charged with a Calendar event", or that the Calendar is being read or could not be. */
+function CalendarStatus({ calendar }) {
+  if (calendar.loading) {
+    return <Typography variant="body2" color="text.secondary" role="status" sx={{ mb: 1.5 }}>Reading the Calendar…</Typography>
+  }
+  if (calendar.error) {
+    return (
+      <Alert severity="warning" sx={{ mb: 1.5 }}>
+        {calendar.error} Reload the page to try again, or set the Lots to Own CO event to go on without the Calendar.
+      </Alert>
+    )
+  }
+  const { linked, total, own } = calendar.summary
+  return (
+    <Typography variant="body2" fontWeight={600} role="status" aria-live="polite" sx={{ mb: 1.5 }}>
+      {linked} of {total} {total === 1 ? 'lot' : 'lots'} charged with a Calendar event
+      {own > 0 && (
+        <Typography component="span" variant="body2" color="text.secondary" fontWeight={400}>
+          {' '}· {own} will need an event of {own === 1 ? 'its' : 'their'} own
+        </Typography>
+      )}
+    </Typography>
+  )
+}
+
+/** The header of a Phase / Building: its name, when its three events are, and the event of all its Lots. */
+function GroupRow({ group, columns, loading, onEvent }) {
+  return (
+    <TableRow>
+      <TableCell colSpan={columns} sx={{ bgcolor: 'action.hover', py: 1 }}>
+        <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 1 }}>
+          <Box sx={{ minWidth: 0 }}>
+            <Typography variant="subtitle2">{group.label || 'No phase'}</Typography>
+            {!loading && <RecordDates dates={group.dates} allPassed={group.allPassed} />}
+          </Box>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Typography variant="caption" color="text.secondary">
+              Event of all {group.items.length} {group.items.length === 1 ? 'lot' : 'lots'}
+            </Typography>
+            <EventSelect value={group.event} mixed onChange={onEvent} label={`Event of every Lot of ${group.label}`} />
+          </Box>
+        </Box>
+      </TableCell>
+    </TableRow>
+  )
+}
+
+/** The event of one Lot and, under it, what the Calendar says about it. */
+function LineEvent({ item, calendar, lot }) {
+  if (!item) return null
+  const color = item.kept ? 'info.main' : EVENT_TEXT_COLORS[item.status] ?? 'text.secondary'
+  return (
+    <Box>
+      <EventSelect
+        value={item.event}
+        minWidth={150}
+        onChange={(value) => calendar.onLots([item.row.lotId], value)}
+        label={`Event of Lot ${lot}`}
+      />
+      {!calendar.loading && !calendar.error && (
+        <Typography variant="caption" component="p" sx={{ m: 0, mt: 0.5, color }}>
+          {item.status === EVENT_STATUS.OWN
+            ? 'Its own event, scheduled once approved'
+            : item.kept ? `${eventLine(item)} · kept, it was saved with it` : eventLine(item)}
+        </Typography>
+      )}
     </Box>
   )
 }

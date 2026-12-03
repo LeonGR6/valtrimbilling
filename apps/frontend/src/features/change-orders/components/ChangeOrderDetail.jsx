@@ -229,17 +229,24 @@ function PlaceGroup({ place }) {
   )
 }
 
-/** "Phase 2, Building 1", or "Lots" when the Job has neither. */
-const spotLabel = (spot) => [
-  spot.phase && `Phase ${spot.phase}`,
-  spot.building && `Building ${spot.building}`,
-].filter(Boolean).join(', ') || 'Lots'
+/** "Phase 2, Building 1", or '' when there is neither. */
+const phaseText = (phase, building) => [
+  phase && `Phase ${phase}`,
+  building && `Building ${building}`,
+].filter(Boolean).join(', ')
+
+/** "Phase 2, Building 1", or "Lots" when the Job has neither ("Other lines" when it only holds lines without a Lot). */
+const spotLabel = (spot) => phaseText(spot.phase, spot.building) || (spot.lots ? 'Lots' : 'Other lines')
 
 const lotsText = (lots) => (/[,–]/.test(lots) ? `Lots ${lots}` : `Lot ${lots}`)
 
+/** What a spot of an event holds: its Lots, then the lines without a Lot charged with it, by their place. */
+const spotText = (spot) => [spot.lots && lotsText(spot.lots), ...(spot.places ?? [])].filter(Boolean).join(' · ')
+
 /**
  * Which Calendar event the lots are charged with (and the date it had when it was saved), and which
- * lots have none and need an event of their own in the Extra / CO calendar.
+ * lots have none and need an event of their own in the Extra / CO calendar. The lines without a Lot are in
+ * both too: charged with the event of a Phase / Building, or waiting for an event of their own.
  */
 function EventCard({ order }) {
   const { profile } = useAuth()
@@ -281,7 +288,7 @@ function EventCard({ order }) {
             >
               {spots.map((spot) => (
                 <Row key={`${spot.phase}-${spot.building}-${spot.date}`} label={spotLabel(spot)}>
-                  {lotsText(spot.lots)}
+                  {spotText(spot)}
                   <Typography component="span" variant="body2" color="text.secondary" fontWeight={400}>
                     {' '}· {event} on {formatEventDate(spot.date)}
                   </Typography>
@@ -396,6 +403,13 @@ function LinesTable({ order, totals, linePos }) {
                 {line.billingEvent
                   ? `${line.billingEvent} · ${formatDate(line.billingEventDate)}`
                   : <Box component="span" sx={{ color: 'text.secondary' }}>Own CO event</Box>}
+                {line.isPlace && line.billingEvent && (
+                  <Typography variant="caption" color="text.secondary" component="div">
+                    {line.billingPhaseId == null
+                      ? 'Its Phase is no longer in the Job'
+                      : `of ${phaseText(line.billingPhase, line.billingBuilding) || 'its Phase'}`}
+                  </Typography>
+                )}
               </TableCell>
               <TableCell sx={{ whiteSpace: 'nowrap' }}>
                 {linePos ? (

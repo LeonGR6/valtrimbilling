@@ -1,6 +1,7 @@
 // Pure helpers for the events of their own of an Extra / CO: the Lots of an approved one that are not
-// charged with an EXT, DM or HW event get a date (and a note) on the Production Calendar. What is read,
-// which Lots still need one, what the screen says and how an event shows on the Calendar.
+// charged with an EXT, DM or HW event get a date (and a note) on the Production Calendar, and so do its
+// lines without a Lot (the Sales Office, a Lot the Sequence Sheet does not have yet). What is read, what
+// still needs one, what the screen says and how an event shows on the Calendar.
 // Nothing here touches the network or React.
 
 import { canWork } from '../../auth/authorization/roleAccess.js'
@@ -17,18 +18,29 @@ export const isSchedulable = (status) => status === 'APPROVED'
 // How long the note can be (the database takes the same).
 export const maxEventNoteLength = 500
 
-/** A Lot of an event, as the overview gives it. */
+/** A line of an event, as the overview gives it: a Lot, or a line without a Lot (`isPlace`, with its `location`). */
 function toEventLot(lot) {
   return {
     lineId: lot.line_id,
-    lotId: lot.lot_id,
+    lotId: lot.lot_id ?? null,
+    isPlace: lot.lot_id === null || lot.lot_id === undefined,
     phase: lot.phase_code ?? '',
     building: lot.building ?? '',
     lot: lot.lot_number ?? '',
     plan: lot.plan_code ?? '',
+    location: lot.location ?? '',
     scope: lot.scope_of_work ?? '',
   }
 }
+
+/** How the lines without a Lot are called where they are listed next to the Lots. */
+export const OTHER_LINES_LABEL = 'Other lines'
+
+/** True for a line without a Lot, of an Extra / CO or of an event (it says where in `location`). */
+export const isOtherLine = (line) => Boolean(line.isPlace) || (!line.lot && Boolean(line.location))
+
+/** What a line is called: "Lot 12", or the place of a line without a Lot ("Sales Office"). */
+export const lineLabel = (line) => (isOtherLine(line) ? line.location : `Lot ${line.lot}`)
 
 /** A row of `change_order_event_overview`. */
 export function toChangeOrderEvent(row) {
@@ -60,39 +72,58 @@ const placeOf = (lot) => [
 /**
  * Lots by Phase / Building, in the order given: `[{ place: 'Phase 2, Building 1', lots: '1–3, 5', count }]`.
  * Works for the lines of an Extra / CO and for the Lots of an event alike (both have phase, building, lot).
+ * The lines without a Lot come last as one group, `{ place: 'Other lines', lots: 'Sales Office, Lot 45',
+ * count, other: true }`: its `lots` are the places as written, not Lot numbers.
  */
 export function lotsByPlace(lots) {
   const places = new Map()
+  const others = []
   for (const lot of lots) {
+    if (isOtherLine(lot)) {
+      others.push(lot.location)
+      continue
+    }
     const place = placeOf(lot)
     if (!places.has(place)) places.set(place, [])
     places.get(place).push(lot.lot)
   }
-  return [...places.entries()].map(([place, numbers]) => ({
+  const groups = [...places.entries()].map(([place, numbers]) => ({
     place,
     lots: formatLotRanges(numbers),
     count: numbers.length,
   }))
+  if (others.length > 0) {
+    groups.push({ place: OTHER_LINES_LABEL, lots: others.join(', '), count: others.length, other: true })
+  }
+  return groups
 }
 
 const lotWord = (text) => (/[,–]/.test(text) ? `Lots ${text}` : `Lot ${text}`)
 
-/** "Phase 2, Building 1: Lots 1–3 · Phase 3: Lot 7", or just "Lots 1–3" when one place has them all. */
+/** What a group of `lotsByPlace` holds, in words: "Lots 1–3", or the places of the lines without a Lot. */
+export const groupText = (group) => (group.other ? group.lots : lotWord(group.lots))
+
+/**
+ * "Phase 2, Building 1: Lots 1–3 · Phase 3: Lot 7", or just "Lots 1–3" when one place has them all. The
+ * lines without a Lot are named by their place, last: "Lots 1–3 · Sales Office".
+ */
 export function describeEventLots(lots) {
   const places = lotsByPlace(lots)
-  if (places.length === 1) {
-    return places[0].place ? `${places[0].place}: ${lotWord(places[0].lots)}` : lotWord(places[0].lots)
-  }
-  return places.map((item) => [item.place, lotWord(item.lots)].filter(Boolean).join(': ')).join(' · ')
+  const lotPlaces = places.filter((item) => !item.other)
+  const parts = lotPlaces.length === 1 && !lotPlaces[0].place
+    ? [lotWord(lotPlaces[0].lots)]
+    : lotPlaces.map((item) => [item.place, lotWord(item.lots)].filter(Boolean).join(': '))
+  return [...parts, ...places.filter((item) => item.other).map((item) => item.lots)].join(' · ')
 }
 
 /**
- * The Lot lines of an Extra / CO that still need an event of their own: not charged with an EXT, DM or HW
- * event and in no event yet. `lines` as `toChangeOrderLine` reads them; `events` as `toChangeOrderEvent`.
+ * The lines of an Extra / CO that still need an event of their own: not charged with an EXT, DM or HW
+ * event and in no event yet, Lots and lines without a Lot alike. `lines` as `toChangeOrderLine` reads them;
+ * `events` as `toChangeOrderEvent`.
  */
 export function linesNeedingEvent(lines, events) {
   const scheduled = new Set(events.flatMap((event) => event.lots.map((lot) => String(lot.lineId))))
-  return lines.filter((line) => !line.isPlace && !line.billingEvent && !scheduled.has(String(line.id)))
+  return lines.filter((line) => !line.billingEvent && !scheduled.has(String(line.id)))
 }
 
 /** Today as "2026-11-12" in the person's own day (the date input works in it). */
@@ -109,7 +140,7 @@ export function todayKey(now = new Date()) {
 export function eventProblems(values, { creating = true, today = todayKey(), savedDate = '' } = {}) {
   const problems = []
   if (creating && (values.lineIds?.length ?? 0) === 0) {
-    problems.push({ field: 'lines', message: 'Choose at least one Lot for the event.' })
+    problems.push({ field: 'lines', message: 'Choose at least one Lot or line for the event.' })
   }
   if (!values.date) {
     problems.push({ field: 'date', message: 'Choose the date of the event.' })
@@ -175,10 +206,12 @@ export const calendarEventId = (eventId) => `change-order-event-${eventId}`
  * An event as the Production Calendar draws it: an all-day event with `activityType` CHANGE_ORDER and the
  * same `extendedProps` the Calendar's filters and search read (Builder, Community, Job, Phase, Building,
  * Lots), plus what the Extra / CO event card shows. It cannot be dragged: its date changes from its card.
+ * The lines without a Lot are in `lotsText` by their place, never among the Lot numbers.
  */
 export function toCalendarEvent(event) {
-  const places = lotsByPlace(event.lots)
-  const onePlace = places.length === 1 ? event.lots[0] : null
+  const realLots = event.lots.filter((lot) => !isOtherLine(lot))
+  const places = lotsByPlace(realLots)
+  const onePlace = places.length === 1 ? realLots[0] : null
 
   return {
     id: calendarEventId(event.id),
@@ -198,7 +231,7 @@ export function toCalendarEvent(event) {
       builder: event.builderName,
       phase: onePlace?.phase ? `Phase ${onePlace.phase}` : '',
       building: onePlace?.building ? `Building ${onePlace.building}` : '',
-      lotNumbers: event.lots.map((lot) => lot.lot),
+      lotNumbers: realLots.map((lot) => lot.lot),
       lotsText: describeEventLots(event.lots),
       note: event.note,
       confirmed: Boolean(event.confirmed),

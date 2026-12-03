@@ -2,6 +2,7 @@ import {
   CalendarPage,
   ChangeOrdersPage,
   NewChangeOrderPage,
+  ChangeOrdersFromPoPage,
   ChangeOrderDetailPage,
   EditChangeOrderPage,
   BuilderDrawSchedulesPage,
@@ -46,6 +47,8 @@ const changeOrdersRoute = {
 
 const changeOrdersContextualRoutes = [
   { path: '/change-orders/new', element: <NewChangeOrderPage />, allowedRoles: changeOrdersPage },
+  // The builder's PO first: its Job is worked out and a Draft is created for every order in it.
+  { path: '/change-orders/from-po', element: <ChangeOrdersFromPoPage />, allowedRoles: changeOrdersPage },
   // Draw & Invoice opens an Extra / CO from its Change Orders tab to see it and invoice it, and changes nothing
   // else of it. Scheduling works Extras / COs like Project Management (and opens one from a CO event of the Calendar).
   {

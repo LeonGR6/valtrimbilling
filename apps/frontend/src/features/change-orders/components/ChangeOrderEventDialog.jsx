@@ -17,9 +17,12 @@ import {
 
 import DateField from '../../../components/common/DateField.jsx'
 import {
+  OTHER_LINES_LABEL,
   describeEventLots,
   eventProblems,
   formatEventDay,
+  isOtherLine,
+  lineLabel,
   maxEventNoteLength,
   todayKey,
   confirmedChanged,
@@ -33,10 +36,11 @@ import {
 } from '../services/changeOrderRepository.js'
 import { ConfirmedCheckbox } from '../../calendar/components/ProductionFormControls.jsx'
 
-const placeLabel = (line) => [
+// The lines without a Lot are one group of their own, after the Phases / Buildings.
+const placeLabel = (line) => (isOtherLine(line) ? OTHER_LINES_LABEL : [
   line.phase && `Phase ${line.phase}`,
   line.building && `Building ${line.building}`,
-].filter(Boolean).join(', ') || 'Lots'
+].filter(Boolean).join(', ') || 'Lots')
 
 const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
@@ -97,17 +101,21 @@ export function DateLeaf({ date, today }) {
   )
 }
 
-/** The Lots that can go in the event, by Phase / Building, each Phase / Building with a box for all of it. */
+/**
+ * What can go in the event: the Lots, by Phase / Building, and the lines without a Lot ("Other lines"), each
+ * group with a box for all of it.
+ */
 function LotPicker({ lines, chosen, onChange, error }) {
   const places = useMemo(() => {
     const byPlace = new Map()
-    for (const line of lines) {
+    for (const line of [...lines.filter((item) => !isOtherLine(item)), ...lines.filter(isOtherLine)]) {
       const label = placeLabel(line)
       if (!byPlace.has(label)) byPlace.set(label, [])
       byPlace.get(label).push(line)
     }
     return [...byPlace.entries()]
   }, [lines])
+  const hasOther = lines.some(isOtherLine)
 
   const toggle = (ids, on) => {
     const next = new Set(chosen)
@@ -122,7 +130,7 @@ function LotPicker({ lines, chosen, onChange, error }) {
     <Box component="fieldset" sx={{ m: 0, p: 0, border: 0, minWidth: 0 }}>
       <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 1, mb: 0.75 }}>
         <Typography component="legend" variant="subtitle2" sx={{ p: 0 }}>
-          Lots in this event
+          {hasOther ? 'Lots and other lines in this event' : 'Lots in this event'}
         </Typography>
         <Typography variant="caption" color={chosen.size === 0 ? 'error.main' : 'text.secondary'} aria-live="polite">
           {chosen.size} of {lines.length} chosen
@@ -160,7 +168,7 @@ function LotPicker({ lines, chosen, onChange, error }) {
                     checked={count === ids.length}
                     indeterminate={count > 0 && count < ids.length}
                     onChange={(event) => toggle(ids, event.target.checked)}
-                    slotProps={{ input: { 'aria-label': `Every Lot of ${label}` } }}
+                    slotProps={{ input: { 'aria-label': label === OTHER_LINES_LABEL ? 'Every other line' : `Every Lot of ${label}` } }}
                   />
                 )}
               />
@@ -172,12 +180,13 @@ function LotPicker({ lines, chosen, onChange, error }) {
                       key={line.id}
                       size="small"
                       clickable
-                      label={`Lot ${line.lot}`}
+                      label={lineLabel(line)}
                       color={on ? 'primary' : 'default'}
                       variant={on ? 'filled' : 'outlined'}
                       onClick={() => toggle([String(line.id)], !on)}
                       aria-pressed={on}
-                      aria-label={`Lot ${line.lot}, ${label}`}
+                      aria-label={`${lineLabel(line)}, ${label}`}
+                      sx={{ maxWidth: '100%' }}
                     />
                   )
                 })}
@@ -191,8 +200,8 @@ function LotPicker({ lines, chosen, onChange, error }) {
 }
 
 /**
- * Creates an event of its own for Lots of an approved Extra / CO (`lines`: the Lots that still need one,
- * all ticked to start with), or changes the date and note of one (`event`). `onSaved(eventId)` runs after it
+ * Creates an event of its own for Lots and lines without a Lot of an approved Extra / CO (`lines`: the ones
+ * that still need one, all ticked to start with), or changes the date and note of one (`event`). `onSaved(eventId)` runs after it
  * was saved; a refusal of the database is shown inside the dialog.
  */
 export default function ChangeOrderEventDialog({ order, lines = [], event = null, onClose, onSaved }) {
@@ -218,7 +227,7 @@ export default function ChangeOrderEventDialog({ order, lines = [], event = null
   // What saving will do, in one line next to the buttons.
   const chosenLines = creating ? lines.filter((line) => chosen.has(String(line.id))) : (event?.lots ?? [])
   const summary = [
-    chosenLines.length > 0 ? describeEventLots(chosenLines) : creating ? 'No Lots chosen' : '',
+    chosenLines.length > 0 ? describeEventLots(chosenLines) : creating ? 'Nothing chosen' : '',
     values.date ? formatEventDay(values.date) : '',
   ].filter(Boolean).join(' · ')
 
@@ -269,8 +278,8 @@ export default function ChangeOrderEventDialog({ order, lines = [], event = null
         <DialogContent>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5 }}>
             {creating
-              ? 'It goes on the Production Calendar for the Lots below, which are not charged with an EXT, DM or HW event.'
-              : 'Only the date, the note and Confirmed change. Its Lots stay as they are.'}
+              ? 'It goes on the Production Calendar for what is ticked below: the Lots and other lines not charged with an EXT, DM or HW event.'
+              : 'Only the date, the note and Confirmed change. What is in it stays as it is.'}
           </Typography>
           {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
 

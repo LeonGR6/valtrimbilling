@@ -12,6 +12,7 @@ import {
 } from '@mui/material'
 
 import { sanitizePriceInput, settlePriceText } from '../utils/pricing.js'
+import PriceField from './ChangeOrderPriceField.jsx'
 
 const dollarAdornment = { startAdornment: <InputAdornment position="start">$</InputAdornment> }
 
@@ -77,7 +78,7 @@ export default function ChangeOrderPlanRules({ plans, planRules, onChange, onAmo
                     />
                   </TableCell>
                   <TableCell sx={{ py: 1, verticalAlign: 'top' }}>
-                    <TextField
+                    <PriceField
                       fullWidth
                       size="small"
                       placeholder="0.00"

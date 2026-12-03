@@ -3,6 +3,7 @@ import {
   foldSupportPages,
   buildPoDocument,
   lotsInText,
+  lotsNamedInScope,
   type PoPage,
   readOrdersWithAi,
   verifyPoAnswer,
@@ -178,9 +179,65 @@ Deno.test("a model that stops sending is cut, and with no time left it is not as
   assertEquals(asked, ["mistral-large-latest"]);
 });
 
+Deno.test("Gemini reads first, with its own endpoint and key", async () => {
+  const calls: Array<{ url: string; model: string; auth: string }> = [];
+  const fetcher = ((url: string, init: RequestInit) => {
+    calls.push({
+      url,
+      model: JSON.parse(String(init.body)).model,
+      auth: String((init.headers as Record<string, string>).Authorization),
+    });
+    return Promise.resolve(sse([answer()]));
+  }) as typeof fetch;
+  const result = await readOrdersWithAi(document, { apiKey: "mistral", gemini: { apiKey: "gemini" }, fetcher });
+  assertEquals(calls, [{
+    url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+    model: "gemini-pro-latest",
+    auth: "Bearer gemini",
+  }]);
+  assertEquals(result.provider, "gemini");
+  assertEquals(result.orders[0].totalCents, 45308);
+});
+
+Deno.test("when Gemini fails, Mistral reads instead", async () => {
+  const asked: string[] = [];
+  const fetcher = ((url: string, init: RequestInit) => {
+    asked.push(JSON.parse(String(init.body)).model);
+    if (url.includes("googleapis")) {
+      return Promise.resolve(new Response(JSON.stringify({ error: { message: "quota" } }), { status: 429 }));
+    }
+    return Promise.resolve(sse([answer()]));
+  }) as typeof fetch;
+  const result = await readOrdersWithAi(document, { apiKey: "mistral", gemini: { apiKey: "gemini" }, fetcher });
+  assertEquals(asked, ["gemini-pro-latest", "mistral-large-latest"]);
+  assertEquals(result.provider, "mistral");
+  assertEquals(result.model, "mistral-large-latest");
+});
+
+Deno.test("an answer from Gemini that cannot be used also goes to Mistral", async () => {
+  const asked: string[] = [];
+  const fetcher = ((url: string, init: RequestInit) => {
+    asked.push(JSON.parse(String(init.body)).model);
+    return Promise.resolve(sse([url.includes("googleapis") ? "not json" : answer()]));
+  }) as typeof fetch;
+  const result = await readOrdersWithAi(document, { apiKey: "mistral", gemini: { apiKey: "gemini" }, fetcher });
+  assertEquals(asked, ["gemini-pro-latest", "mistral-large-latest"]);
+  assertEquals(result.orders[0].number, "50593297");
+});
+
+Deno.test("with Gemini only, its error is said plainly", async () => {
+  const fetcher = (() => Promise.resolve(new Response(JSON.stringify({ error: { message: "bad key" } }), { status: 400 }))) as typeof fetch;
+  await assertRejects(
+    () => readOrdersWithAi(document, { gemini: { apiKey: "gemini" }, fetcher }),
+    Error,
+    "The AI could not read this PDF (error 400: bad key).",
+  );
+});
+
 const po = (fields: Partial<import("./changeOrderPoRead.ts").ReadPo>) => ({
   position: 1, number: null, numberLabel: null, kind: "PURCHASE_ORDER" as const, pages: [1], date: null, builder: null,
-  project: null, description: null, totalCents: null, netTotalCents: null, otherNumbers: [], lines: [], warnings: [],
+  project: null, community: null, requestedBy: null, description: null, totalCents: null, netTotalCents: null,
+  otherNumbers: [], lines: [], warnings: [],
   ...fields,
 });
 
@@ -210,4 +267,135 @@ Deno.test("a page with no number stays apart when it matches no order, or severa
   assertEquals(foldSupportPages(twoMatches).length, 3);
   const noAmountTwoOrders = [po({ number: "A" }), po({ position: 2, number: "B", pages: [2] }), po({ position: 3, pages: [3] })];
   assertEquals(foldSupportPages(noAmountTwoOrders).length, 3);
+});
+
+// --- What the Job is worked out from, and the builders' own ways of printing a Lot -------------------
+
+const mixed = buildPoDocument([
+  page(1, [
+    "ADC Rialto LLC Purchase Order M2068526708",
+    "Project: 20685 - Rialto - Althea JV Phase: 1 Lot: 012",
+    "Contact: JOHN GONZALEZ To: ValTrim Inc tony@valtriminc.com",
+    "Scope of Work: Lots 12 - 17. Man Door frame changed from 8/0 to 6/8 in height.",
+    "TotalAmount: $688.58",
+  ]),
+  page(2, [
+    "Purchase Order # 15411504 Issuer Kristen Stamatis",
+    "Community Name Lot Account Category Amount",
+    "Pickwick Lane 04500 - 108 Sorrel Court Interior Trim - Material $190.00",
+  ]),
+  page(3, [
+    "DRAFT Purchase Order: 9012-C-000854 Lot: 0000",
+    "0010 - San Juan Design Center - Finish Carpentry Baseboards 1,963.87",
+  ]),
+]);
+const mixedRef = (cents: number) => [...mixed.refs.values()].find((ref) => ref.cents === cents)!.ref;
+
+Deno.test("the community and who asked for it are kept only as printed; ValTrim is never who asked", () => {
+  const [printed, invented, valtrim] = verifyPoAnswer([
+    { number: "M2068526708", pages: [1], community: "Althea JV", requested_by: "John Gonzalez", lines: [] },
+    { number: "M2068526708", pages: [1], community: "Heritage Walk", requested_by: "Maria Lopez", lines: [] },
+    { number: "M2068526708", pages: [1], requested_by: "ValTrim Inc", lines: [] },
+  ], mixed);
+  assertEquals([printed.community, printed.requestedBy], ["Althea JV", "John Gonzalez"]);
+  assertEquals([invented.community, invented.requestedBy], [null, null]);
+  assertEquals(valtrim.requestedBy, null);
+});
+
+Deno.test("an order issued for one Lot whose scope names others says so", () => {
+  const [order] = verifyPoAnswer([{
+    number: "M2068526708", pages: [1], total_ref: mixedRef(68858),
+    lines: [{
+      lots: ["012"], lots_text: "Lot: 012", amount_ref: mixedRef(68858),
+      description: "Lots 12 - 17. Man Door frame changed from 8/0 to 6/8 in height.",
+    }],
+  }], mixed);
+  assertEquals(order.lines[0].lots, ["012"]);
+  assertEquals(order.warnings, [
+    "The order is issued for Lot 12, but its Scope of Work names Lots 12–17: check which Lots it covers.",
+  ]);
+});
+
+Deno.test("the Lots a scope names: only numbers after the word Lot", () => {
+  assertEquals([...lotsNamedInScope("FOR ALL LOTS. (Lots 3, 4, 8, 9 & 14) based on sequence sheet dated 8/25/26")].sort(), [
+    "14", "3", "4", "8", "9",
+  ]);
+  assertEquals([...lotsNamedInScope("replace lot 7 man door deadbolt, frame changed from 8/0 to 6/8")], ["7"]);
+  assertEquals([...lotsNamedInScope("Lots 1-3; 29-30 Install Base shoe")].sort(), ["1", "2", "29", "3", "30"]);
+  assertEquals(lotsNamedInScope("Plan 1 - 5-Stack at primary closet, 4 units").size, 0);
+});
+
+Deno.test("Pulte prints Lot 45 as 04500: it counts as printed", () => {
+  const [order] = verifyPoAnswer([{
+    number: "15411504", pages: [2], total_ref: mixedRef(19000),
+    lines: [{ lots: ["45"], lots_text: "04500 - 108 Sorrel Court", amount_ref: mixedRef(19000) }],
+  }], mixed);
+  assertEquals([order.lines[0].lotsChecked, order.warnings], [true, []]);
+});
+
+Deno.test("a Lot of only zeros is no Lot; the place is kept when it is printed", () => {
+  const [order] = verifyPoAnswer([{
+    number: "9012-C-000854", pages: [3],
+    lines: [
+      { lots: ["0000"], place: "San Juan Design Center", amount_ref: mixedRef(196387) },
+      { lots: [], place: "Sales Office", amount_ref: mixedRef(196387) },
+    ],
+  }], mixed);
+  assertEquals(order.lines.map((line) => [line.lots, line.place]), [
+    [[], "San Juan Design Center"],
+    [[], null],
+  ]);
+});
+
+Deno.test("an amount reference in brackets, or the printed amount itself, is still taken from the PDF", () => {
+  const [order] = verifyPoAnswer([{
+    number: "15411504", pages: [2], total_ref: "[#2]",
+    lines: [
+      { lots: ["45"], lots_text: "04500 - 108 Sorrel Court", amount_ref: "$190.00" },
+      // Printed, but on another page of the PDF: not this order's.
+      { lots: ["45"], lots_text: "04500 - 108 Sorrel Court", amount_ref: "688.58" },
+      { lots: ["45"], lots_text: "04500 - 108 Sorrel Court", amount_ref: "123.45" },
+    ],
+  }], mixed);
+  assertEquals(order.totalCents, 19000);
+  assertEquals(order.lines.map((line) => line.amountCents), [19000, null, null]);
+  assertEquals(order.warnings.filter((warning) => warning.includes("not an amount printed")).length, 2);
+});
+
+Deno.test("the Lots a scope names are compared with every Lot of the order, once, wherever the scope is written", () => {
+  // The scope is on the order and the line only has its cost code.
+  const [single] = verifyPoAnswer([{
+    number: "M2068526708", pages: [1], total_ref: mixedRef(68858),
+    description: "Lots 12 - 17. Man Door frame changed from 8/0 to 6/8 in height.",
+    lines: [{ lots: ["012"], lots_text: "Lot: 012", amount_ref: mixedRef(68858), description: "40-240 Finish Carpentry-Exterior Frames" }],
+  }], mixed);
+  assertEquals(single.warnings, [
+    "The order is issued for Lot 12, but its Scope of Work names Lots 12–17: check which Lots it covers.",
+  ]);
+
+  // Every Lot the scope names has its own line: nothing to say.
+  const [covered] = verifyPoAnswer([{
+    number: "M2068526708", pages: [1], description: "Lots 12 - 13. Man Door frame changed.",
+    lines: [
+      { lots: ["12"], lots_text: "Lots 12 - 17", amount_ref: mixedRef(68858) },
+      { lots: ["13"], lots_text: "Lots 12 - 17", amount_ref: mixedRef(68858) },
+    ],
+  }], mixed);
+  assertEquals(covered.warnings.filter((warning) => warning.includes("Scope of Work names")), []);
+});
+
+Deno.test("a Lot printed as L27 is Lot 27, and a copied amount reference is not part of a text", () => {
+  const doc = buildPoDocument([page(1, [
+    "Contract No.: 62989 OP - 000",
+    "32066 Frame Walk Change - Dbl french door L27 Extra No 01 $237.51",
+  ])]);
+  const [order] = verifyPoAnswer([{
+    number: "62989 OP - 000", pages: [1], total_ref: "#1",
+    lines: [{
+      lots: ["27"], lots_text: "L27", amount_ref: "#1",
+      description: "Frame Walk Change - Dbl french door L27 Extra No 01 $237.51 [#1]",
+    }],
+  }], doc);
+  assertEquals([order.lines[0].lotsChecked, order.warnings], [true, []]);
+  assertEquals(order.lines[0].description, "Frame Walk Change - Dbl french door L27 Extra No 01 $237.51");
 });

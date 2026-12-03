@@ -104,3 +104,80 @@ Deno.test({
     assertEquals(refFor(document, 275181), null);
   },
 });
+
+// --- What the Job, the place and who asked are read from, on the real PDFs -----------------------------
+
+Deno.test({
+  name: "Althea: the PO is issued for Lot 012 and its scope names Lots 12 - 17: the reading says so",
+  ignore: !available("ALTHEA P1 L68.pdf"),
+  async fn() {
+    const { document } = await load("ALTHEA P1 L68.pdf");
+    const [order] = verifyPoAnswer([{
+      number: "M2068526708", kind: "PURCHASE_ORDER", project: "20685 - Rialto - Althea JV",
+      total_ref: refFor(document, 68858),
+      lines: [{
+        lots: ["012"], lots_text: "Lot: 012", amount_ref: refFor(document, 68858),
+        description: "Lots 12 - 17. Man Door frame changed from 8/0 to 6/8 in height.",
+      }],
+    }], document);
+    assertEquals(order.lines[0].lotsChecked, true);
+    assertEquals(order.warnings, [
+      "The order is issued for Lot 12, but its Scope of Work names Lots 12–17: check which Lots it covers.",
+    ]);
+  },
+});
+
+Deno.test({
+  name: "KB work order: the Lot after the community, the contact who asked and the community are printed",
+  ignore: !available("ASTAIRE P10 L26.pdf"),
+  async fn() {
+    const { document } = await load("ASTAIRE P10 L26.pdf");
+    const [order] = verifyPoAnswer([{
+      number: "185233360-1", kind: "WORK_ORDER", project: "Astaire at Starlite",
+      community: "Astaire at Starlite", requested_by: "George Castillo", total_ref: refFor(document, 52598),
+      lines: [{ lots: ["026"], lots_text: "Astaire at Starlite/83399/026", amount_ref: refFor(document, 52598) }],
+    }], document);
+    assertEquals([order.number, order.community, order.requestedBy], ["185233360-1", "Astaire at Starlite", "George Castillo"]);
+    assertEquals([order.lines[0].lotsChecked, order.warnings], [true, []]);
+  },
+});
+
+Deno.test({
+  name: "Pulte: Lot 45 is printed as 04500",
+  ignore: !available("PICKWICK  P3 B11 L45.pdf"),
+  async fn() {
+    const { document } = await load("PICKWICK  P3 B11 L45.pdf");
+    const [order] = verifyPoAnswer([{
+      number: "15411504", kind: "PURCHASE_ORDER", project: "Pickwick Lane", requested_by: "Kristen Stamatis",
+      total_ref: refFor(document, 19000),
+      lines: [{ lots: ["45"], lots_text: "04500 - 108 Sorrel Court", amount_ref: refFor(document, 19000) }],
+    }], document);
+    assertEquals([order.lines[0].lotsChecked, order.requestedBy, order.warnings], [true, "Kristen Stamatis", []]);
+  },
+});
+
+Deno.test({
+  name: "a Design Center and a Sales Office: no Lot, the place as printed",
+  ignore: !available("SAN JUAN DESIGN CENTER.pdf") || !available("INDIGO RESTROOM & SALES OFFICE.pdf"),
+  async fn() {
+    const sanJuan = await load("SAN JUAN DESIGN CENTER.pdf");
+    const [design] = verifyPoAnswer([{
+      number: "9012-C-000854", kind: "PURCHASE_ORDER", total_ref: refFor(sanJuan.document, 196387),
+      lines: [{ lots: ["0000"], place: "San Juan Design Center", amount_ref: refFor(sanJuan.document, 196387) }],
+    }], sanJuan.document);
+    assertEquals([design.lines[0].lots, design.lines[0].place, design.warnings], [[], "San Juan Design Center", []]);
+
+    const indigo = await load("INDIGO RESTROOM & SALES OFFICE.pdf");
+    const [office] = verifyPoAnswer([{
+      number: "4400000/021", kind: "PURCHASE_ORDER", project: "HAWTHORNEM 2025, LLC",
+      community: "Indigo Sales Office & Restroom", total_ref: refFor(indigo.document, 488600),
+      lines: [
+        { lots: [], place: "Restroom", description: "Restroom Construction", amount_ref: refFor(indigo.document, 237200) },
+        { lots: [], place: "Sales Office", description: "Sales Office Construction", amount_ref: refFor(indigo.document, 251400) },
+      ],
+    }], indigo.document);
+    assertEquals(office.community, "Indigo Sales Office & Restroom");
+    assertEquals(office.lines.map((line) => line.place), ["Restroom", "Sales Office"]);
+    assertEquals(office.warnings, []);
+  },
+});

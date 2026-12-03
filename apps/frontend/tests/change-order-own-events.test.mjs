@@ -7,7 +7,10 @@ import {
   describeEventLots,
   eventCreatedNotice,
   eventProblems,
+  groupText,
+  isOtherLine,
   isSchedulable,
+  lineLabel,
   linesNeedingEvent,
   lotsByPlace,
   parseCalendarEventParam,
@@ -54,7 +57,9 @@ test('a row of the overview is read with its Lots', () => {
   const event = toChangeOrderEvent(overviewRow())
   assert.equal(event.changeOrderNumber, 'CO-0005')
   assert.equal(event.date, '2026-11-26')
-  assert.deepEqual(event.lots[0], { lineId: 101, lotId: 11, phase: '2', building: '1', lot: '1', plan: 'A', scope: 'Attic ladder' })
+  assert.deepEqual(event.lots[0], {
+    lineId: 101, lotId: 11, isPlace: false, phase: '2', building: '1', lot: '1', plan: 'A', location: '', scope: 'Attic ladder',
+  })
   assert.equal(toChangeOrderEvent(overviewRow({ note: null, lots: null })).note, '')
   assert.deepEqual(toChangeOrderEvent(overviewRow({ lots: null })).lots, [])
 })
@@ -70,21 +75,71 @@ test('the Lots read by Phase / Building, with their ranges', () => {
   assert.equal(describeEventLots(mixed), 'Phase 2, Building 1: Lots 1–3 · Phase 3: Lot 7')
 })
 
-test('a Lot needs an event of its own when it is not tied to EXT, DM or HW and is in no event yet', () => {
+test('a line needs an event of its own when it is not tied to EXT, DM or HW and is in no event yet, with or without a Lot', () => {
   const lines = [
     { id: 101, isPlace: false, lot: '1', billingEvent: null },
     { id: 102, isPlace: false, lot: '2', billingEvent: 'DM' },
     { id: 103, isPlace: false, lot: '3', billingEvent: null },
-    { id: 104, isPlace: true, lot: '', billingEvent: null },
+    { id: 104, isPlace: true, lot: '', location: 'Sales Office', billingEvent: null },
+    // Charged with the DM of a Phase: it does not need its own.
+    { id: 105, isPlace: true, lot: '', location: 'Restroom', billingEvent: 'DM' },
   ]
   const events = [{ lots: [{ lineId: 101 }] }]
-  assert.deepEqual(linesNeedingEvent(lines, events).map((line) => line.id), [103])
-  assert.deepEqual(linesNeedingEvent(lines, []).map((line) => line.id), [101, 103])
+  assert.deepEqual(linesNeedingEvent(lines, events).map((line) => line.id), [103, 104])
+  assert.deepEqual(linesNeedingEvent(lines, []).map((line) => line.id), [101, 103, 104])
+  // Once the line without a Lot is in an event, it waits no more.
+  assert.deepEqual(linesNeedingEvent(lines, [{ lots: [{ lineId: 101 }, { lineId: 104 }] }]).map((line) => line.id), [103])
+})
+
+test('a line without a Lot is read with its place, and named by it everywhere', () => {
+  const event = toChangeOrderEvent(overviewRow({
+    lots: [
+      ...overviewRow().lots,
+      { line_id: 104, lot_id: null, phase_code: null, building: null, lot_number: null, plan_code: null, location: 'Sales Office', scope_of_work: 'Baseboards' },
+      { line_id: 105, lot_id: null, phase_code: null, building: null, lot_number: null, plan_code: null, location: 'Lot 45', scope_of_work: 'Attic ladder' },
+    ],
+  }))
+  assert.deepEqual(event.lots[3], {
+    lineId: 104, lotId: null, isPlace: true, phase: '', building: '', lot: '', plan: '', location: 'Sales Office', scope: 'Baseboards',
+  })
+  assert.equal(isOtherLine(event.lots[3]), true)
+  assert.equal(isOtherLine(event.lots[0]), false)
+  assert.deepEqual([lineLabel(event.lots[0]), lineLabel(event.lots[3]), lineLabel(event.lots[4])], ['Lot 1', 'Sales Office', 'Lot 45'])
+
+  // The lines without a Lot are one group, last, with their places as written.
+  assert.deepEqual(lotsByPlace(event.lots), [
+    { place: 'Phase 2, Building 1', lots: '1–3', count: 3 },
+    { place: 'Other lines', lots: 'Sales Office, Lot 45', count: 2, other: true },
+  ])
+  assert.deepEqual(lotsByPlace(event.lots).map(groupText), ['Lots 1–3', 'Sales Office, Lot 45'])
+  assert.equal(describeEventLots(event.lots), 'Phase 2, Building 1: Lots 1–3 · Sales Office, Lot 45')
+  assert.equal(describeEventLots(event.lots.slice(3)), 'Sales Office, Lot 45')
+  assert.equal(describeEventLots([{ phase: '', building: '', lot: '7' }, event.lots[3]]), 'Lot 7 · Sales Office')
+  assert.equal(describeEventLots([]), '')
+  // The same for the lines of an Extra / CO, which say `isPlace`.
+  assert.equal(describeEventLots([{ isPlace: true, lot: '', location: 'Restroom', phase: '', building: '' }]), 'Restroom')
+
+  // On the Calendar its place is in the text, never among the Lot numbers, and it does not hide the Phase.
+  const calendarEvent = toCalendarEvent(event)
+  assert.deepEqual(calendarEvent.extendedProps.lotNumbers, ['1', '2', '3'])
+  assert.equal(calendarEvent.extendedProps.lotsText, 'Phase 2, Building 1: Lots 1–3 · Sales Office, Lot 45')
+  assert.deepEqual([calendarEvent.extendedProps.phase, calendarEvent.extendedProps.building], ['Phase 2', 'Building 1'])
+  const onlyPlaces = toCalendarEvent(toChangeOrderEvent(overviewRow({
+    lots: [{ line_id: 104, lot_id: null, location: 'Sales Office', scope_of_work: 'Baseboards' }],
+  })))
+  assert.deepEqual(onlyPlaces.extendedProps.lotNumbers, [])
+  assert.equal(onlyPlaces.extendedProps.lotsText, 'Sales Office')
+  assert.deepEqual([onlyPlaces.extendedProps.phase, onlyPlaces.extendedProps.building], ['', ''])
+  assert.equal(
+    eventCreatedNotice(toChangeOrderEvent(overviewRow({ lots: [{ line_id: 104, lot_id: null, location: 'Sales Office' }] }))),
+    'CO event created for Sales Office on Thu, Nov 26, 2026. It is on the Production Calendar.',
+  )
 })
 
 test('an event needs Lots, a date not before today and a note up to 500 characters', () => {
   const today = '2026-11-12'
   assert.deepEqual(eventProblems({ date: '', note: '', lineIds: [] }, { today }).map((p) => p.field), ['lines', 'date'])
+  assert.equal(eventProblems({ date: today, note: '', lineIds: [] }, { today })[0].message, 'Choose at least one Lot or line for the event.')
   assert.deepEqual(eventProblems({ date: '2026-11-11', note: '', lineIds: ['1'] }, { today }).map((p) => p.message), [
     'The date cannot be before today.',
   ])

@@ -57,6 +57,9 @@ const LINE_COLUMNS = [
   'po_number',
   'billing_event',
   'billing_event_date',
+  // A line without a Lot charged with an event: the Phase / Building whose event it is.
+  'billing_phase_id',
+  'billing_phase:phases!change_order_lines_billing_phase_id_fkey(code, building)',
 ].join(', ')
 
 const HISTORY_COLUMNS = 'id, previous_status, new_status, note, changed_at'
@@ -437,7 +440,7 @@ export async function setChangeOrderEventConfirmed(eventId, confirmed) {
   if (error) failEventWrite(error, 'Whether the event is confirmed could not be saved.')
 }
 
-/** Removes an event: its Lots need one again. */
+/** Removes an event: its Lots and lines need one again. */
 export async function deleteChangeOrderEvent(eventId) {
   const client = await requireSupabase()
   const { error } = await client.rpc('delete_change_order_event', { p_event_id: Number(eventId) })

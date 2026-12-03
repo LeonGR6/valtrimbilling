@@ -136,7 +136,7 @@ Deno.test("an Extra / CO with no lot charged with an event has nothing to say", 
   await assertRejects(
     () => loadChangeOrderEmailSnapshot(fakeClient(data), "A", "5"),
     Error,
-    "No lot of this Extra / Change Order",
+    "No lot or line of this Extra / Change Order",
   );
 });
 
@@ -165,4 +165,45 @@ Deno.test("the lots of the events of their own come with the date and note of th
   const onlyEvents = { ...withEvents, change_order_lines: [] };
   const own = await loadChangeOrderEmailSnapshot(fakeClient(onlyEvents), "Andrés Pérez", "5");
   assertEquals(own.lotCount, 1);
+});
+
+Deno.test("a line without a Lot is told by its place: under the Phase of its event, or in its own event", async () => {
+  const data = tables();
+  data.change_order_lines.push({
+    lot_id: null,
+    line_number: 3,
+    phase_code: null,
+    building: null,
+    lot_number: null,
+    plan_code: null,
+    location: "Sales Office",
+    scope_of_work: "Baseboards",
+    billing_event: "EXT",
+    billing_event_date: "2026-11-20",
+    billing_phase: { code: "2", building: "1" },
+  });
+  data.change_order_event_overview = [{
+    id: 9,
+    scheduled_date: "2026-11-26",
+    note: null,
+    lots: [
+      { line_id: 4, lot_id: null, phase_code: null, building: null, lot_number: null, plan_code: null, location: "Lot 45", scope_of_work: "Attic ladder" },
+    ],
+  }];
+  const loaded = await loadChangeOrderEmailSnapshot(fakeClient(data), "Andrés Pérez", "5");
+
+  assertEquals(loaded.lotCount, 4);
+  assertEquals(
+    loaded.snapshot.groups.map((group) => [
+      group.event,
+      group.place,
+      group.lots.map((lot) => lot.location ?? `Lot ${lot.lotNumber}`),
+    ]),
+    [
+      // With the Lots of the Phase whose EXT it is charged with, after them.
+      ["EXT", "Phase 2 · Building 1", ["Lot 7", "Lot 8", "Sales Office"]],
+      // An event of its own has no Phase to stand under.
+      ["CO", "", ["Lot 45"]],
+    ],
+  );
 });

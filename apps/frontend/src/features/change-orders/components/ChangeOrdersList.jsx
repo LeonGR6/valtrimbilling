@@ -26,6 +26,7 @@ import FolderOpenRoundedIcon from '@mui/icons-material/FolderOpenRounded'
 import PostAddRoundedIcon from '@mui/icons-material/PostAddRounded'
 import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined'
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
+import UploadFileRoundedIcon from '@mui/icons-material/UploadFileRounded'
 
 import {
   CatalogEmptyState,
@@ -41,6 +42,7 @@ import { usePersistentState } from '../../../hooks/usePersistentState.js'
 import { formatCurrency, formatDate } from '../../draw-invoice/utils/drawInvoiceFormatters.js'
 import { useAuth } from '../../auth/context/useAuth.js'
 import { useChangeOrders } from '../hooks/useChangeOrderData.js'
+import { useWaitingPoFileCount } from '../hooks/useWaitingPoFileCount.js'
 import { useChangeOrderMoves } from '../hooks/useChangeOrderMoves.jsx'
 import {
   canEditChangeOrders,
@@ -106,12 +108,26 @@ export default function ChangeOrdersList() {
     setPage(0)
   }
 
+  // The builder's PO comes first: it fills the Extra / CO. Filling one by hand stays next to it.
   const createAction = canEdit && (
-    <ResponsiveCreateButton
-      label="New Extra / Change Order"
-      onClick={() => navigate('/change-orders/new')}
-    />
+    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ width: { xs: '100%', sm: 'auto' } }}>
+      <ResponsiveCreateButton
+        label="Upload PO"
+        mobileLabel="Upload PO"
+        startIcon={<UploadFileRoundedIcon />}
+        onClick={() => navigate('/change-orders/from-po')}
+      />
+      <ResponsiveCreateButton
+        label="New by hand"
+        mobileLabel="New by hand"
+        variant="outlined"
+        aria-label="New Extra / Change Order by hand"
+        onClick={() => navigate('/change-orders/new')}
+      />
+    </Stack>
   )
+  // PDFs uploaded whose Job could not be worked out: they wait until someone chooses it.
+  const waitingPos = useWaitingPoFileCount(canEdit)
 
   return (
     <Box sx={{ minHeight: '100%', bgcolor: 'background.default' }}>
@@ -146,6 +162,21 @@ export default function ChangeOrdersList() {
         <ChangeOrderDocumentsCatalog orders={orders} loading={loading} />
       ) : (
       <Box sx={{ p: { xs: 2.5, md: 4 } }}>
+        {waitingPos > 0 && (
+          <Alert
+            severity="warning"
+            sx={{ mb: 2 }}
+            action={(
+              <Button color="inherit" size="small" component={RouterLink} to="/change-orders/from-po">
+                Choose {waitingPos === 1 ? 'its' : 'their'} Job
+              </Button>
+            )}
+          >
+            {waitingPos === 1
+              ? 'A PO you uploaded is waiting for its Job: its Extra / CO is not created yet.'
+              : `${waitingPos} POs you uploaded are waiting for their Job: their Extras / COs are not created yet.`}
+          </Alert>
+        )}
         <Box
           sx={{
             bgcolor: 'background.paper',
@@ -319,7 +350,7 @@ export default function ChangeOrdersList() {
                         <CatalogEmptyState
                           icon={<ReceiptLongOutlinedIcon color="disabled" sx={{ fontSize: 36 }} />}
                           title="No Extras / Change Orders yet"
-                          description="Extra work asked by a builder shows up here once it is created."
+                          description="Upload the builder's PO and its Extra / CO is filled in for you, or fill one by hand."
                           action={createAction || undefined}
                         />
                       ) : (

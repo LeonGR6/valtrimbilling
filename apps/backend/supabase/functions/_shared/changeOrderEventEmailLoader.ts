@@ -5,7 +5,8 @@
 //
 // The email has the lines that are charged with an event (EXT, DM or HW) and the lines that have an
 // event of their own (CO) on the Calendar, with its date and note. A line that still waits for its own
-// event is not in it.
+// event is not in it. A line without a Lot (the Sales Office) is in it by its place: charged with an
+// event, it stands under the Phase / Building whose event that is.
 //
 // The email carries no prices, so none is read. Kept apart from the Edge Function so it can be tested
 // with a fake client.
@@ -64,7 +65,7 @@ export async function loadChangeOrderEmailSnapshot(
     caller
       .from("change_order_lines")
       .select(
-        "lot_id, line_number, phase_code, building, lot_number, plan_code, scope_of_work, billing_event, billing_event_date",
+        "lot_id, line_number, phase_code, building, lot_number, plan_code, location, scope_of_work, billing_event, billing_event_date, billing_phase:phases!change_order_lines_billing_phase_id_fkey(code, building)",
       )
       .eq("change_order_id", changeOrder.id)
       .not("billing_event", "is", null)
@@ -83,7 +84,7 @@ export async function loadChangeOrderEmailSnapshot(
   const eventRows = many(ownEvents);
   if (lineRows.length === 0 && eventRows.length === 0) {
     throw new Error(
-      "No lot of this Extra / Change Order is charged with a Calendar event or has an event of its own.",
+      "No lot or line of this Extra / Change Order is charged with a Calendar event or has an event of its own.",
     );
   }
 
@@ -104,8 +105,10 @@ export async function loadChangeOrderEmailSnapshot(
     ...lineRows.map((line) => ({
       lotNumber: String(line.lot_number ?? ""),
       planCode: String(line.plan_code ?? ""),
-      phaseCode: String(line.phase_code ?? ""),
-      building: String(line.building ?? ""),
+      // A line without a Lot has no Phase of its own: it goes under the Phase whose event it is charged with.
+      phaseCode: String(line.phase_code ?? line.billing_phase?.code ?? ""),
+      building: String(line.building ?? line.billing_phase?.building ?? ""),
+      location: String(line.location ?? ""),
       scopeOfWork: String(line.scope_of_work ?? ""),
       event: String(line.billing_event ?? ""),
       eventDate: line.billing_event_date
@@ -118,6 +121,7 @@ export async function loadChangeOrderEmailSnapshot(
         planCode: String(lot.plan_code ?? ""),
         phaseCode: String(lot.phase_code ?? ""),
         building: String(lot.building ?? ""),
+        location: String(lot.location ?? ""),
         scopeOfWork: String(lot.scope_of_work ?? ""),
         event: "CO",
         eventDate: event.scheduled_date

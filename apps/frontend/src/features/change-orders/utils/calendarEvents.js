@@ -28,6 +28,8 @@ export const EVENT_STATUS = {
   PASSED: 'PASSED',
   NOT_SCHEDULED: 'NOT_SCHEDULED',
   OWN: 'OWN',
+  // Only on a line without a Lot: EXT, DM or HW was chosen, but not yet the Phase / Building whose event it is.
+  NO_PHASE: 'NO_PHASE',
 }
 
 /** Every choice a Lot or a Plan has: EXT, DM, HW, or an event of its own. */
@@ -218,9 +220,9 @@ export function summarizeEvaluations(evaluations) {
 /**
  * The evaluations by Phase / Building (one record of the Job each), in the order of the Lots, each Lot on
  * its own: what the screen lists to choose the event Lot by Lot. `event` is the one all its Lots share, or
- * '' when they differ.
+ * '' when they differ; `dates` and `allPassed` when its EXT, DM and HW are (see `recordEventDates`).
  */
-export function groupLotsByRecord(evaluations) {
+export function groupLotsByRecord(evaluations, events = []) {
   const groups = new Map()
   for (const evaluation of evaluations) {
     const { row } = evaluation
@@ -235,7 +237,151 @@ export function groupLotsByRecord(evaluations) {
   }
 
   return [...groups.values()].map((group) => {
-    const events = new Set(group.items.map((item) => item.event))
-    return { ...group, event: events.size === 1 ? [...events][0] : '' }
+    const chosen = new Set(group.items.map((item) => item.event))
+    const { dates, allPassed } = recordEventDates(group.items.map((item) => item.row.lotId), events)
+    return { ...group, event: chosen.size === 1 ? [...chosen][0] : '', dates, allPassed }
   })
+}
+
+/** The three Calendar events of a Phase / Building, in this order. */
+export const RECORD_EVENT_TYPES = CHARGE_EVENT_VALUES
+
+/**
+ * When the EXT, DM and HW events of some Lots (one Phase / Building) are, read from `events`
+ * (`toLotEvent` rows): `{ dates: [{ type, from, to, passed }], allPassed }`. `from`/`to` are the first and
+ * last date among the Lots ('' when none is scheduled); `passed` is true when the event already passed for
+ * every Lot. `allPassed` is true when the three passed for every Lot: nothing can be charged along with.
+ */
+export function recordEventDates(lotIds, events) {
+  const wanted = new Set(lotIds.map(String))
+  const dates = RECORD_EVENT_TYPES.map((type) => {
+    const found = events.filter((event) => event.type === type && wanted.has(String(event.lotId)))
+    const days = found.map((event) => event.date).filter(Boolean).sort()
+    const passed = wanted.size > 0
+      && found.length > 0
+      && [...wanted].every((lotId) => found.some((event) => String(event.lotId) === lotId && event.status === EVENT_STATUS.PASSED))
+    return { type, from: days[0] ?? '', to: days.at(-1) ?? '', passed }
+  })
+  return { dates, allPassed: dates.every((date) => date.passed) }
+}
+
+/** A date short, as the Phase header shows it: "Sep 22", with the year when it is not this year. */
+export function formatShortEventDate(dateKey, today = new Date()) {
+  const date = new Date(`${dateKey}T00:00:00`)
+  if (!dateKey || Number.isNaN(date.getTime())) return ''
+  const options = { month: 'short', day: 'numeric' }
+  if (date.getFullYear() !== today.getFullYear()) options.year = 'numeric'
+  return date.toLocaleDateString('en-US', options)
+}
+
+// Lines without a Lot -------------------------------------------------------------------------------------
+//
+// A line without a Lot (the Sales Office, "Lot 45" while the Sequence Sheet does not have it) has no event of
+// its own on the Calendar, so it is charged with the event of a Phase / Building of the Job: the earliest
+// date that event has among the Lots of that Phase. The database works it out the same way, and decides.
+
+/** What a tie of a line without a Lot is known by: the Phase / Building and the event, "12|DM". */
+export const placeLinkKey = (phaseId, event) => `${phaseId}|${event}`
+
+/**
+ * The Phases / Buildings of a Job a line without a Lot can be charged with: one per record that has Lots, in
+ * the order of the Lots. `rows` are every Lot of the Job (`listCoverageLots`). Each is `{ id, label, lotIds }`.
+ */
+export function listEventRecords(rows = []) {
+  const records = new Map()
+  for (const row of rows) {
+    if (!records.has(row.recordId)) {
+      records.set(row.recordId, {
+        id: row.recordId,
+        label: [row.phase, row.building].filter(Boolean).join(', ') || 'No phase',
+        lotIds: [],
+      })
+    }
+    records.get(row.recordId).lotIds.push(row.lotId)
+  }
+  return [...records.values()]
+}
+
+/**
+ * The event of one type of a Phase / Building: the one with the earliest date among its Lots (`events` as
+ * `toLotEvent` reads them), or null when none of its Lots has it. What the database says of that date (its
+ * status, the business days left) is what it says of the Phase.
+ */
+export function recordEvent(lotIds, type, events = []) {
+  const wanted = new Set(lotIds.map(String))
+  let earliest = null
+  for (const event of events) {
+    if (event.type !== type || !event.date || !wanted.has(String(event.lotId))) continue
+    if (!earliest || event.date < earliest.date) earliest = event
+  }
+  return earliest
+}
+
+/**
+ * Where each line without a Lot stands for the event chosen for it. `places` are the lines (`{ id, location,
+ * event, phaseId }`; no `event` means "Own CO event"), `records` the Phases / Buildings of the Job
+ * (`listEventRecords`), `events` what the database read for the Job and `savedPlaceLinks` the ties the
+ * Extra / CO already had when it was opened, `{ [placeLinkKey(phaseId, event)]: { date } }`.
+ * As with a Lot, a line is `linked` when the event can still be charged along with, or when that very tie
+ * (same Phase and event) was already saved (`kept`). With EXT, DM or HW but no Phase / Building of the Job
+ * yet the status is NO_PHASE: it cannot be saved like that.
+ */
+export function evaluatePlaces(places = [], { records = [], events = [], savedPlaceLinks = {} } = {}) {
+  const recordOf = new Map(records.map((record) => [String(record.id), record]))
+
+  return places.map((place) => {
+    const chosen = isCalendarEvent(place.event) ? place.event : OWN_EVENT
+    const phaseId = String(place.phaseId ?? '')
+    const base = { place, event: chosen, phaseId, record: null, date: '', owner: '', businessDays: 0, linked: false, kept: false }
+
+    if (chosen === OWN_EVENT) return { ...base, phaseId: '', status: EVENT_STATUS.OWN }
+    if (!phaseId) return { ...base, status: EVENT_STATUS.NO_PHASE }
+
+    const record = recordOf.get(phaseId) ?? null
+    const saved = savedPlaceLinks[placeLinkKey(phaseId, chosen)] ?? null
+    // A Phase the Job does not have (another Job was chosen since) is no Phase, unless the tie was saved
+    // with it: a Phase taken off the Sequence Sheet afterwards keeps the ties it had.
+    if (!record && !saved) return { ...base, status: EVENT_STATUS.NO_PHASE }
+    const event = record ? recordEvent(record.lotIds, chosen, events) : null
+    const available = event?.status === EVENT_STATUS.AVAILABLE
+    const kept = Boolean(saved) && !available
+
+    return {
+      ...base,
+      record,
+      status: event ? event.status : EVENT_STATUS.NOT_SCHEDULED,
+      date: event?.date ?? saved?.date ?? '',
+      owner: event?.owner ?? '',
+      businessDays: event?.businessDays ?? 0,
+      linked: available || kept,
+      kept,
+    }
+  })
+}
+
+/** `{ [place.id]: { event, phaseId } }` for the lines without a Lot that are tied: what is sent with each. */
+export function linkedPlaces(placeEvaluations = []) {
+  const links = {}
+  for (const evaluation of placeEvaluations) {
+    if (evaluation.linked) links[evaluation.place.id] = { event: evaluation.event, phaseId: evaluation.phaseId }
+  }
+  return links
+}
+
+/** True when some line without a Lot is to be charged with an EXT, DM or HW event: the Calendar must be read. */
+export const placesNeedCalendar = (places = []) => places.some((place) => isCalendarEvent(place.event))
+
+/**
+ * The ties of the lines without a Lot as `shouldOfferSchedulingEmail` reads ties (`links` being saved and
+ * `savedLinks` it had), under keys no Lot can have: `{ links: { 'place:12|DM': 'DM' }, savedLinks: {
+ * 'place:12|DM': { event: 'DM' } } }`.
+ */
+export function placeOfferTies(placeEvaluations = [], savedPlaceLinks = {}) {
+  const links = {}
+  for (const evaluation of placeEvaluations) {
+    if (evaluation.linked) links[`place:${placeLinkKey(evaluation.phaseId, evaluation.event)}`] = evaluation.event
+  }
+  const savedLinks = {}
+  for (const key of Object.keys(savedPlaceLinks)) savedLinks[`place:${key}`] = { event: key.split('|')[1] }
+  return { links, savedLinks }
 }

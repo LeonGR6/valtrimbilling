@@ -1,10 +1,12 @@
-// Reads a builder Purchase Order PDF uploaded to a Job for its Extras / Change Orders: finds every order
-// in it (number, kind, date, Lots, printed amounts) and saves them, replacing an earlier reading.
+// Reads a builder Purchase Order PDF uploaded for the Extras / Change Orders (to a Job, or with no Job yet:
+// the screen works out the Job from what is read): finds every order in it (number, kind, date, builder,
+// project, who asked for it, Lots, printed amounts) and saves them, replacing an earlier reading.
 //
 // POST body: { file_id: uuid }
 //
-// The text of the PDF is read here; scanned pages go to Mistral OCR, and the whole text goes to a
-// Mistral model (MISTRAL_API_KEY) that says where each order is. The model only points at printed
+// The text of the PDF is read here; scanned pages go to Mistral OCR, and the whole text goes to Gemini
+// (GEMINI_API_KEY, model CHANGE_ORDER_PO_GEMINI_MODEL) that says where each order is. When Gemini fails
+// or is not set up, a Mistral model (MISTRAL_API_KEY) reads it instead. The model only points at printed
 // amounts, and every number it gives is checked against the PDF (changeOrderPoRead.ts).
 //
 // Trust boundary: the caller's JWT and role are checked first (ADMIN, PROJECT_MANAGEMENT, SCHEDULING, the
@@ -44,6 +46,8 @@ function toSaved(order: ReadPo) {
     date: order.date,
     builder: order.builder,
     project: order.project,
+    community: order.community,
+    requested_by: order.requestedBy,
     description: order.description,
     total: dollars(order.totalCents),
     net_total: dollars(order.netTotalCents),
@@ -56,6 +60,7 @@ function toSaved(order: ReadPo) {
       phase: line.phase,
       building: line.building,
       plan: line.plan,
+      place: line.place,
       description: line.description,
       amount: dollars(line.amountCents),
     })),
@@ -86,8 +91,9 @@ Deno.serve(async (req) => {
   const fileId = typeof body?.file_id === 'string' ? body.file_id : ''
   if (!UUID_PATTERN.test(fileId)) return json({ error: 'Send the file_id of a Purchase Order PDF.' }, 400)
 
-  const apiKey = Deno.env.get('MISTRAL_API_KEY')?.trim()
-  if (!apiKey) return json({ error: 'Reading Purchase Orders is not set up (the AI key is missing).' }, 503)
+  const apiKey = Deno.env.get('MISTRAL_API_KEY')?.trim() ?? ''
+  const geminiKey = Deno.env.get('GEMINI_API_KEY')?.trim() ?? ''
+  if (!apiKey && !geminiKey) return json({ error: 'Reading Purchase Orders is not set up (the AI key is missing).' }, 503)
 
   // Who is asking, with their own permissions.
   const caller = userClient(req)
@@ -127,7 +133,7 @@ Deno.serve(async (req) => {
     const content = await readReleasePdf(bytes, { maxContentPages: MAX_ANALYZED_PAGES })
     let pages = pagesFromPdf(content)
     const scanned = pagesWithoutText(pages)
-    if (scanned.length > 0) pages = withOcrText(pages, await readWithOcr(bytes, { apiKey }), scanned)
+    if (scanned.length > 0 && apiKey) pages = withOcrText(pages, await readWithOcr(bytes, { apiKey }), scanned)
     if (pagesWithoutText(pages).length === pages.length) {
       throw new ChangeOrderPoReadError('No text could be read from this PDF, not even with OCR.')
     }
@@ -135,6 +141,7 @@ Deno.serve(async (req) => {
     const { model, orders } = await readOrdersWithAi(buildPoDocument(pages), {
       apiKey,
       model: Deno.env.get('CHANGE_ORDER_PO_AI_MODEL') ?? undefined,
+      gemini: { apiKey: geminiKey, model: Deno.env.get('CHANGE_ORDER_PO_GEMINI_MODEL') ?? undefined },
       deadline: startedAt + READ_BUDGET_MS,
     })
     const { data: saved, error: saveError } = await db.rpc('save_change_order_po_read', {

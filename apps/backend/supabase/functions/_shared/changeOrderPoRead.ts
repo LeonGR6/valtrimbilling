@@ -6,7 +6,7 @@ import type { ReleasePdfContent } from "./releasePdf.ts";
 //
 // A PDF can hold several orders (a Purchase Order, a Change Order, a customer service Work Order, a Field
 // PO, an Olson Contract), each of them over one or more pages, for one Lot or many. The text of the PDF is
-// read (pages without text, a scan, are read with OCR) and an AI model says where each order is and what
+// read (pages without text, a scan, are read with OCR) and an AI model (Gemini, or Mistral as backup) says where each order is and what
 // it says. The model never writes an amount: every amount printed in the PDF is tagged with a reference
 // ([#12]) and the model answers with those. Every number it gives (the order number, the Lots) is checked
 // against the printed text, and what cannot be checked is dropped or flagged before anyone sees it.
@@ -14,6 +14,14 @@ import type { ReleasePdfContent } from "./releasePdf.ts";
 // Nothing from a document is logged here.
 
 export const AI_ENDPOINT = "https://api.mistral.ai/v1/chat/completions";
+// Gemini reads first, through its OpenAI-compatible endpoint (GEMINI_API_KEY); Mistral is the backup.
+export const GEMINI_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
+export const GEMINI_DEFAULT_MODEL = "gemini-pro-latest";
+// Gemini thinks before it writes: nothing streams in meanwhile, so it gets a longer quiet time.
+export const GEMINI_IDLE_MS = 75_000;
+// Gemini never takes the whole budget: Mistral must still have time to read when Gemini fails.
+export const GEMINI_TIMEOUT_MS = 80_000;
+const GEMINI_ANSWER_TOKENS = 32_000;
 export const OCR_ENDPOINT = "https://api.mistral.ai/v1/ocr";
 export const AI_DEFAULT_MODEL = "mistral-large-latest";
 // Asked once more when the first model stalls or runs away; it answers faster.
@@ -126,6 +134,13 @@ export function lotKey(value: string) {
   return stripped;
 }
 
+/** A token as the Lots it can stand for: itself and, for "L27", "LT27" or "LOT27", the number alone. */
+function lotKeysOf(token: string): string[] {
+  const key = lotKey(token);
+  const short = /^(?:L|LT|LOT)0*(\d+[A-Z]?)$/u.exec(key);
+  return short ? [key, short[1]] : [key];
+}
+
 export function amountCents(text: string): number | null {
   const negative = /\(|-/u.test(text);
   const digits = text.replace(/[()$,\s-]/gu, "");
@@ -146,7 +161,9 @@ export function buildPoDocument(pages: PoPage[]): PoDocument {
     out.push(`=== Page ${page.page}${page.source === "ocr" ? " (scanned, read with OCR)" : ""} ===`);
     const pageNumbers = new Set<string>();
     for (const line of page.lines) {
-      for (const token of line.match(/[A-Za-z]*\d[\dA-Za-z]*/gu) ?? []) pageNumbers.add(lotKey(token));
+      for (const token of line.match(/[A-Za-z]*\d[\dA-Za-z]*/gu) ?? []) {
+        for (const key of lotKeysOf(token)) pageNumbers.add(key);
+      }
       out.push(line.replace(AMOUNT, (match) => {
         const cents = amountCents(match);
         if (cents === null) return match;
@@ -169,22 +186,25 @@ export function buildPoDocument(pages: PoPage[]): PoDocument {
 // --- The request -------------------------------------------------------------------------
 
 const INSTRUCTIONS = `You read documents a home builder sent to ValTrim Inc., a finish carpentry subcontractor, for extra work:
-purchase orders, change orders, customer service work orders, field purchase orders, contract change authorizations.
-One PDF can hold several separate orders. Pages of terms and conditions, lien releases or signature pages that
-belong to an order are part of that order, not a new order.
+purchase orders, change orders, customer service work orders, field purchase orders, work agreements, contract
+change authorizations. One PDF can hold several separate orders, even several on one page. Pages of terms and
+conditions, lien releases, signature pages or a certificate of completion that belong to an order are part of
+that order, not a new order.
 
 Every amount printed in the document is followed by a reference like [#12]. You NEVER write an amount: you
 answer with the reference of the printed amount. Copy every other value exactly as printed.
 
 Answer with JSON only, in this shape:
 {"orders":[{
-  "number": "the identifier the builder pays this order by: the Purchase Order #, Change Order #, Work order #, Contract No.",
+  "number": "the identifier the builder pays this order by: the Purchase Order #, Change Order #, Work order #, Builder's Order Number, Contract No.",
   "number_label": "the label printed next to it, e.g. Purchase Order #",
   "kind": "PURCHASE_ORDER | CHANGE_ORDER | WORK_ORDER | FIELD_PO | CONTRACT | OTHER",
   "pages": [1, 2],
   "date": "YYYY-MM-DD issue or order date, or null",
   "builder": "the builder or company that issued it, as printed",
-  "project": "project, community or subdivision, as printed",
+  "project": "the project the order is for (Project, Project Name, Job, Subdivision, Sub-division, Community Name), as printed",
+  "community": "any other name of the community or subdivision the order prints (in its notes, its description, next to its Lot), as printed, when it is not already in project; never a street address; else null",
+  "requested_by": "the person at the builder who asked for or issued the work (Requestor, Your contact, Contact, Contact Name, Issuer, Order By), as printed; never someone of ValTrim; null when none is printed",
   "description": "the scope of work, short, as printed",
   "total_ref": "#n of the total of this order, or null",
   "net_total_ref": "#n of the amount after an OCIP or other deduction when one is printed, else null",
@@ -195,6 +215,7 @@ Answer with JSON only, in this shape:
     "phase": "as printed or null",
     "building": "as printed or null",
     "plan": "as printed or null",
+    "place": "where the work is when it is not on a Lot (Sales Office, Restroom, Design Center, Rec Center), as printed, else null",
     "description": "as printed or null",
     "amount_ref": "#n of the amount of this line, or null"
   }]
@@ -205,16 +226,31 @@ Rules:
 - On a Field Purchase Order the number is the "Purchase Order #", not the "FPO Request" (put that in other_numbers).
 - "lines": one line per Lot (or per group of Lots that share one printed amount) with the amount printed for it.
   When the order prints no amount per Lot, give one line with all its Lots and the order total as amount_ref.
-  When no Lot is printed (a sales office, a design center), give one line with "lots": [].
+  When no Lot is printed (a sales office, a design center), give one line with "lots": [] and its "place".
+- The Lots of a line are the Lot the order is issued for (its Lot, Unit or Lot / Block field, or the Lot column of
+  its price table). Lots named only inside the scope of work ("for Lots 12 - 17") stay in the description; they are
+  the Lots of the line only when the order has no Lot of its own.
 - Lots are written without words: "Lot: 012" -> "012"; "Lots 12 - 17" -> "12","13","14","15","16","17".
+  A Lot with letters is copied as printed ("H0051", "20adu"). A Lot of only zeros ("0000") means no Lot: "lots": [].
+- KB Home prints the community, a number and the Lot together: "Astaire at Starlite/83399/026" is Lot "026",
+  "Rancho Madrina 425921/32247/66" is Lot "66"; "Lot / Block 1 / 32247" is Lot "1".
+- Pulte prints the Lot as five digits ending in 00 before the address: "04500 - 108 Sorrel Court" is Lot "45".
+- The amount of a line is its extended or line total, never a quantity, a unit price or a percentage.
+- A total that prints the sales tax and then the amount ("Grand total 0.00 [#5] 438.03 [#6]") is the last one (#6).
+- The description of a line is the work to do as the builder wrote it for that line: its "Scope of Work",
+  "Description", repair note or notes. A cost code, an activity, a trade or an account category
+  ("40-240 Finish Carpentry-Exterior Frames", "Interior Trim - Material") is not a description: when a line
+  has nothing else, give it the scope of work of the order.
+- An amount reference is written exactly as "#12": no brackets, never the amount itself.
 - Ignore amounts of earlier change orders, original contract sums, unit costs and quantities: only this order's line amounts and total.
 - Use null when something is not printed. Do not guess.`;
 
-export function buildPoRequest(document: PoDocument, model: string) {
+export function buildPoRequest(document: PoDocument, model: string, provider: AiProvider = "mistral") {
   return {
     model,
     temperature: 0,
-    max_tokens: MAX_ANSWER_TOKENS,
+    max_tokens: provider === "gemini" ? GEMINI_ANSWER_TOKENS : MAX_ANSWER_TOKENS,
+    ...(provider === "gemini" ? { reasoning_effort: "low" } : {}),
     stream: true,
     response_format: { type: "json_object" },
     messages: [
@@ -233,6 +269,8 @@ export interface ReadPoLine {
   phase: string | null;
   building: string | null;
   plan: string | null;
+  // Where the work is when it is not on a Lot ("Sales Office"), as printed.
+  place: string | null;
   description: string | null;
   amountCents: number | null;
 }
@@ -246,6 +284,9 @@ export interface ReadPo {
   date: string | null;
   builder: string | null;
   project: string | null;
+  // Another name of the community the order prints, and who at the builder asked for it: both as printed.
+  community: string | null;
+  requestedBy: string | null;
   description: string | null;
   totalCents: number | null;
   netTotalCents: number | null;
@@ -259,6 +300,10 @@ const text = (value: unknown, max: number) => {
   const result = String(value).replace(/\s+/gu, " ").trim().slice(0, max);
   return result === "" || result.toLowerCase() === "null" ? null : result;
 };
+
+/** A text the model copied, without the amount references it may have copied along ("$498.29 [#3]"). */
+const plain = (value: unknown, max: number) =>
+  text(typeof value === "string" ? value.replace(/\s*\[#\d+\]/gu, "") : value, max);
 
 const list = (value: unknown) => (Array.isArray(value) ? value : []);
 
@@ -289,13 +334,43 @@ export function lotsInText(value: string): Set<string> {
       for (let lot = from; lot <= to; lot += 1) found.add(String(lot));
     }
   }
-  for (const token of value.match(/[A-Za-z]*\d[\dA-Za-z]*/gu) ?? []) found.add(lotKey(token));
+  for (const token of value.match(/[A-Za-z]*\d[\dA-Za-z]*/gu) ?? []) {
+    for (const key of lotKeysOf(token)) found.add(key);
+  }
   return found;
 }
 
 /**
- * The orders as they can be trusted: every amount comes from the PDF, a number that is not printed is
- * dropped, and every Lot that cannot be found printed is flagged.
+ * The Lots a scope of work names in words: "Lots 12 - 17", "(Lots 3, 4, 8 & 9)", "lot 7". Only numbers
+ * that follow the word Lot count, so a door size or a plan number in the same text is not taken for one.
+ */
+export function lotsNamedInScope(value: string): Set<string> {
+  const found = new Set<string>();
+  const phrases = /\blots?\b\s*[:#]?\s*((?:\d+[A-Za-z]?\s*(?:,|;|&|and|-|–|—|to|thru|through)?\s*)+)/giu;
+  for (const match of value.matchAll(phrases)) {
+    for (const lot of lotsInText(match[1])) found.add(lot);
+  }
+  return found;
+}
+
+/** Lots in short, in order: "12–17, 20". */
+function shortLots(lots: string[]) {
+  const numeric = lots.filter((lot) => /^\d+$/u.test(lot)).map(Number).sort((left, right) => left - right);
+  const other = lots.filter((lot) => !/^\d+$/u.test(lot)).sort();
+  const parts: string[] = [];
+  for (let index = 0; index < numeric.length; index += 1) {
+    let end = index;
+    while (end + 1 < numeric.length && numeric[end + 1] === numeric[end] + 1) end += 1;
+    if (end - index >= 2) parts.push(`${numeric[index]}–${numeric[end]}`);
+    else for (let at = index; at <= end; at += 1) parts.push(String(numeric[at]));
+    index = end;
+  }
+  return [...parts, ...other].join(", ");
+}
+
+/**
+ * The orders as they can be trusted: every amount comes from the PDF, a number or a name that is not
+ * printed is dropped, and every Lot that cannot be found printed is flagged.
  */
 export function verifyPoAnswer(orders: unknown[], document: PoDocument): ReadPo[] {
   return foldSupportPages(verifyOrders(orders, document));
@@ -350,9 +425,17 @@ function verifyOrders(orders: unknown[], document: PoDocument): ReadPo[] {
     const pageNumbers = new Set(pages.flatMap((page) => [...(document.numbers.get(page) ?? [])]));
 
     const amount = (ref: unknown, what: string) => {
-      const key = text(ref, 12);
+      const key = text(ref, 24);
       if (key === null) return null;
-      const found = document.refs.get(key.startsWith("#") ? key : `#${key}`);
+      // "#12", "[#12]" and "12" are the same reference.
+      const reference = /^\[?\s*#?\s*(\d+)\s*\]?$/u.exec(key);
+      let found = reference ? document.refs.get(`#${reference[1]}`) : undefined;
+      if (!found && /\d\.\d{2}/u.test(key)) {
+        // The model wrote the amount itself instead of its reference: it counts only when that very
+        // amount is printed on the pages of the order, so the number still comes from the PDF.
+        const cents = amountCents(key);
+        found = [...document.refs.values()].find((printed) => printed.cents === cents && pages.includes(printed.page));
+      }
       if (!found) {
         warnings.push(`The ${what} the AI gave is not an amount printed in the PDF; it was left out.`);
         return null;
@@ -382,15 +465,30 @@ function verifyOrders(orders: unknown[], document: PoDocument): ReadPo[] {
       ? dateText
       : null;
 
+    // A name is kept only as it is printed on the order's pages: the model does not get to make one up.
+    const printedText = (value: unknown, max: number) => {
+      const found = plain(value, max);
+      return found !== null && isPrinted(found) ? found : null;
+    };
+    const orderDescription = plain(order.description, 2000);
+
     const lines: ReadPoLine[] = list(order.lines).slice(0, MAX_LINES).map((item) => {
       const line = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
-      const lots = [...new Set(list(line.lots).map((lot) => text(lot, 40)).filter((lot): lot is string => lot !== null))];
-      const lotsText = text(line.lots_text, 300);
+      const lots = [...new Set(
+        list(line.lots).map((lot) => text(lot, 40))
+          // A Lot of only zeros ("0000") is how some builders print "no Lot".
+          .filter((lot): lot is string => lot !== null && !/^0+$/u.test(lot)),
+      )];
+      const lotsText = plain(line.lots_text, 300);
       const named = lotsText !== null && isPrinted(lotsText) ? lotsInText(lotsText) : new Set<string>();
-      const unchecked = lots.filter((lot) => !named.has(lotKey(lot)) && !pageNumbers.has(lotKey(lot)));
+      // Pulte prints Lot 45 as "04500": the Lot followed by two zeros counts as printed.
+      const unchecked = lots.filter((lot) =>
+        !named.has(lotKey(lot)) && !pageNumbers.has(lotKey(lot)) && !pageNumbers.has(`${lotKey(lot)}00`)
+      );
       if (unchecked.length > 0) {
         warnings.push(`Lot${unchecked.length === 1 ? "" : "s"} ${unchecked.join(", ")} could not be found printed in the PDF.`);
       }
+      const description = plain(line.description, 1000);
       return {
         lots,
         lotsText,
@@ -398,10 +496,25 @@ function verifyOrders(orders: unknown[], document: PoDocument): ReadPo[] {
         phase: text(line.phase, 40),
         building: text(line.building, 80),
         plan: text(line.plan, 80),
-        description: text(line.description, 1000),
+        place: printedText(line.place, 100),
+        description,
         amountCents: amount(line.amount_ref, "line amount"),
       };
     });
+
+    // An order issued for one Lot whose scope names others ("Lot: 012 ... Lots 12 - 17"): someone must
+    // say which Lots the Extra / CO covers. The scope is the order's and its lines' descriptions together.
+    const orderLots = new Set(lines.flatMap((line) => line.lots.map(lotKey)));
+    if (orderLots.size > 0) {
+      const scope = [orderDescription, ...lines.map((line) => line.description)].filter(Boolean).join(" | ");
+      const others = [...lotsNamedInScope(scope)].filter((lot) => !orderLots.has(lot));
+      if (others.length > 0) {
+        const all = shortLots([...new Set([...orderLots, ...others])]);
+        warnings.push(
+          `The order is issued for Lot${orderLots.size === 1 ? "" : "s"} ${shortLots([...orderLots])}, but its Scope of Work names Lots ${all}: check which Lots it covers.`,
+        );
+      }
+    }
 
     const totalCents = amount(order.total_ref, "total");
     const netTotalCents = amount(order.net_total_ref, "net total");
@@ -414,6 +527,9 @@ function verifyOrders(orders: unknown[], document: PoDocument): ReadPo[] {
     }
     if (totalCents === null && lineAmounts.length === 0) warnings.push("No amount was found.");
 
+    // Who asked for it is someone of the builder, never ValTrim (the PDF prints both).
+    const requestedBy = printedText(order.requested_by, 100);
+
     return {
       position: index + 1,
       number,
@@ -421,9 +537,11 @@ function verifyOrders(orders: unknown[], document: PoDocument): ReadPo[] {
       kind,
       pages,
       date,
-      builder: text(order.builder, 200),
-      project: text(order.project, 200),
-      description: text(order.description, 2000),
+      builder: plain(order.builder, 200),
+      project: plain(order.project, 200),
+      community: printedText(order.community, 200),
+      requestedBy: requestedBy !== null && !/val\s*trim/iu.test(requestedBy) ? requestedBy : null,
+      description: orderDescription,
       totalCents,
       netTotalCents,
       otherNumbers,
@@ -486,7 +604,7 @@ const STALLED_MESSAGE = "The AI did not answer in time. Try again in a moment.";
  */
 async function streamAnswer(
   body: unknown,
-  options: { apiKey: string; fetcher: typeof fetch; timeoutMs: number; idleMs: number },
+  options: { endpoint: string; apiKey: string; fetcher: typeof fetch; timeoutMs: number; idleMs: number },
 ): Promise<string> {
   const controller = new AbortController();
   const total = setTimeout(() => controller.abort(), options.timeoutMs);
@@ -498,7 +616,7 @@ async function streamAnswer(
   try {
     let response: Response;
     try {
-      response = await options.fetcher(AI_ENDPOINT, {
+      response = await options.fetcher(options.endpoint, {
         method: "POST",
         headers: { Authorization: `Bearer ${options.apiKey}`, "Content-Type": "application/json" },
         body: JSON.stringify(body),
@@ -577,38 +695,87 @@ async function streamAnswer(
   }
 }
 
+export type AiProvider = "gemini" | "mistral";
+
+interface AiAttempt {
+  provider: AiProvider;
+  model: string;
+  endpoint: string;
+  apiKey: string;
+  maxMs: number;
+  idleMs: number;
+}
+
 /**
- * The orders of the document, read by the model and checked against the PDF. When the model stalls,
- * the faster fallback model is asked once, if the time left (until `deadline`) is enough.
+ * The orders of the document, read by the model and checked against the PDF. Gemini reads first when
+ * its key is given; if it fails for any reason (an error, a stall, an answer that cannot be used) Mistral
+ * reads instead. When the Mistral model stalls, the faster Mistral model is asked once. A try only starts
+ * if the time left (until `deadline`) is enough.
  */
 export async function readOrdersWithAi(
   document: PoDocument,
   options: {
-    apiKey: string;
+    apiKey?: string;
     model?: string;
+    gemini?: { apiKey?: string; model?: string };
     fetcher?: typeof fetch;
     deadline?: number;
     idleMs?: number;
     now?: () => number;
   },
-): Promise<{ model: string; orders: ReadPo[] }> {
+): Promise<{ model: string; provider: AiProvider; orders: ReadPo[] }> {
   const now = options.now ?? Date.now;
-  const first = options.model?.trim() || AI_DEFAULT_MODEL;
-  const models = first === AI_FALLBACK_MODEL ? [first] : [first, AI_FALLBACK_MODEL];
-  let lastError: unknown = null;
-  for (const [attempt, model] of models.entries()) {
-    const left = options.deadline === undefined ? AI_TIMEOUT_MS : options.deadline - now();
-    if (attempt > 0 && left < MIN_RETRY_MS) break;
-    try {
-      const content = await streamAnswer(buildPoRequest(document, model), {
-        apiKey: options.apiKey,
-        fetcher: options.fetcher ?? fetch,
-        timeoutMs: Math.max(1_000, Math.min(AI_TIMEOUT_MS, left)),
+  const attempts: AiAttempt[] = [];
+  const geminiKey = options.gemini?.apiKey?.trim();
+  if (geminiKey) {
+    attempts.push({
+      provider: "gemini",
+      model: options.gemini?.model?.trim() || GEMINI_DEFAULT_MODEL,
+      endpoint: GEMINI_ENDPOINT,
+      apiKey: geminiKey,
+      maxMs: options.apiKey ? GEMINI_TIMEOUT_MS : AI_TIMEOUT_MS,
+      idleMs: options.idleMs ?? GEMINI_IDLE_MS,
+    });
+  }
+  const mistralKey = options.apiKey?.trim();
+  if (mistralKey) {
+    const first = options.model?.trim() || AI_DEFAULT_MODEL;
+    for (const model of first === AI_FALLBACK_MODEL ? [first] : [first, AI_FALLBACK_MODEL]) {
+      attempts.push({
+        provider: "mistral",
+        model,
+        endpoint: AI_ENDPOINT,
+        apiKey: mistralKey,
+        maxMs: AI_TIMEOUT_MS,
         idleMs: options.idleMs ?? AI_IDLE_MS,
       });
-      return { model, orders: verifyPoAnswer(parsePoAnswer(content), document) };
+    }
+  }
+  if (attempts.length === 0) throw new ChangeOrderPoReadError("Reading Purchase Orders is not set up (the AI key is missing).");
+
+  let lastError: unknown = null;
+  for (const [index, attempt] of attempts.entries()) {
+    const left = options.deadline === undefined ? attempt.maxMs : options.deadline - now();
+    if (index > 0 && left < MIN_RETRY_MS) break;
+    try {
+      const content = await streamAnswer(buildPoRequest(document, attempt.model, attempt.provider), {
+        endpoint: attempt.endpoint,
+        apiKey: attempt.apiKey,
+        fetcher: options.fetcher ?? fetch,
+        timeoutMs: Math.max(1_000, Math.min(attempt.maxMs, left)),
+        idleMs: attempt.idleMs,
+      });
+      return {
+        model: attempt.model,
+        provider: attempt.provider,
+        orders: verifyPoAnswer(parsePoAnswer(content), document),
+      };
     } catch (error) {
-      if (!(error instanceof AiStalledError)) throw error;
+      // Gemini gives way to Mistral on any failure; a Mistral model only on a stall.
+      const giveWay = attempt.provider === "gemini"
+        ? error instanceof ChangeOrderPoReadError || error instanceof SyntaxError
+        : error instanceof AiStalledError;
+      if (!giveWay) throw error;
       lastError = error;
     }
   }

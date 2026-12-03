@@ -89,9 +89,11 @@ export function toCoverage(values) {
 /**
  * The lines in the order they are shown: the Lot lines, then the lines without a Lot. A Lot line
  * carries the id of its Lot and the Calendar event it is charged with (`links`, `{ [lotId]: 'DM' }`;
- * none when it needs an event of its own); a line without a Lot says where in words.
+ * none when it needs an event of its own); a line without a Lot says where in words and, when it is
+ * charged with an event (`placeLinks`, `{ [place.id]: { event, phaseId } }`), the event and the Phase /
+ * Building whose event it is.
  */
-export function toLinesPayload({ lines, places, links = {} }) {
+export function toLinesPayload({ lines, places, links = {}, placeLinks = {} }) {
   return [
     ...lines.map((line) => ({
       lot_id: Number(line.lotId),
@@ -99,11 +101,15 @@ export function toLinesPayload({ lines, places, links = {} }) {
       amount: line.amount,
       billing_event: links[line.lotId] ?? null,
     })),
-    ...places.map((place) => ({
-      location: place.location.trim(),
-      scope_of_work: place.scope.trim(),
-      amount: place.amount,
-    })),
+    ...places.map((place) => {
+      const link = placeLinks[place.id]
+      return {
+        location: place.location.trim(),
+        scope_of_work: place.scope.trim(),
+        amount: place.amount,
+        ...(link ? { billing_event: link.event, billing_phase_id: Number(link.phaseId) } : {}),
+      }
+    }),
   ]
 }
 
@@ -138,13 +144,14 @@ export function cleanPoCoNumber(value) {
 /**
  * The arguments of `create_change_order` for what is filled in. `status` is the one it is saved with.
  * The title is not asked any more, but it is still an argument of the function: it goes empty.
+ * `placeLinks` (optional) are the ties of the lines without a Lot, see `toLinesPayload`.
  */
-export function toCreateChangeOrderRpc(values, { lines, places, links, status }) {
+export function toCreateChangeOrderRpc(values, { lines, places, links, placeLinks, status }) {
   return {
     p_job_id: Number(values.jobId),
     p_title: null,
     p_requested_by: values.requestedBy.trim(),
-    p_lines: toLinesPayload({ lines, places, links }),
+    p_lines: toLinesPayload({ lines, places, links, placeLinks }),
     p_internal_number: values.internalNumber.trim() || null,
     p_request_date: values.requestDate || null,
     p_needed_by_date: values.neededByDate || null,
@@ -156,13 +163,13 @@ export function toCreateChangeOrderRpc(values, { lines, places, links, status })
 }
 
 /** The arguments of `update_change_order`: the whole form again; the status is moved apart. */
-export function toUpdateChangeOrderRpc(changeOrderId, values, { lines, places, links }) {
+export function toUpdateChangeOrderRpc(changeOrderId, values, { lines, places, links, placeLinks }) {
   return {
     p_change_order_id: Number(changeOrderId),
     p_job_id: Number(values.jobId),
     p_title: null,
     p_requested_by: values.requestedBy.trim(),
-    p_lines: toLinesPayload({ lines, places, links }),
+    p_lines: toLinesPayload({ lines, places, links, placeLinks }),
     p_internal_number: values.internalNumber.trim() || null,
     p_request_date: values.requestDate || null,
     p_needed_by_date: values.neededByDate || null,
@@ -247,7 +254,8 @@ const amountText = (amount) => Number(amount).toFixed(2)
  * the Lots that differ keep their own, as if it had been typed that way; the lines without a Lot come
  * back as they are. With Specific Plan Types each Plan gets the Scope and Amount saved for it (or, when
  * none was saved, the ones most of its Lots share) and a Lot keeps its own only where it differs from
- * its Plan's.
+ * its Plan's. A line without a Lot keeps the Calendar event and the Phase / Building it was charged with
+ * (`event`, `phaseId`), and `savedPlaceLinks` says which of those ties were already saved.
  */
 export function toChangeOrderFormValues(order, { job = null } = {}) {
   const lotLines = order.lines.filter((line) => !line.isPlace)
@@ -304,6 +312,14 @@ export function toChangeOrderFormValues(order, { job = null } = {}) {
     if (line.billingEvent !== followed) eventByLot[String(line.lotId)] = line.billingEvent
   }
 
+  // The ties the lines without a Lot had, by Phase / Building and event ("12|DM"), with their date.
+  const savedPlaceLinks = {}
+  for (const line of placeLines) {
+    if (line.billingEvent && line.billingPhaseId != null) {
+      savedPlaceLinks[`${line.billingPhaseId}|${line.billingEvent}`] = { date: line.billingEventDate }
+    }
+  }
+
   return {
     ...emptyChangeOrder,
     internalNumber: order.internalNumber,
@@ -319,12 +335,18 @@ export function toChangeOrderFormValues(order, { job = null } = {}) {
     defaultAmount,
     lineOverrides,
     planRules,
+    // A line without a Lot charged with an event comes back with it and its Phase / Building; one with no
+    // event carries nothing (that is "Own CO event").
     placeLines: placeLines.map((line, index) => ({
       id: index + 1,
       location: line.location,
       scope: line.scope,
       amount: amountText(line.amount),
+      ...(line.billingEvent
+        ? { event: line.billingEvent, phaseId: line.billingPhaseId == null ? '' : String(line.billingPhaseId) }
+        : {}),
     })),
+    savedPlaceLinks,
     coverageMode: coverage.mode,
     lotIds: coverage.lotIds,
     recordIds: coverage.recordIds,
@@ -348,8 +370,9 @@ export function changeOrderProblems(values, { lines = [], places = [] } = {}) {
   const add = (field, message) => problems.push({ field, message })
   const requestedBy = values.requestedBy.trim()
 
-  if (!values.builderId) add('builderId', 'Select the Builder.')
-  if (!values.jobId) add('jobId', 'Select the Job / Community.')
+  // The Builder comes with the Job: only a Job is asked for.
+  if (!values.jobId) add('jobId', 'Select the Job.')
+  else if (!values.builderId) add('builderId', 'The Job has no Builder. Choose another Job.')
   if (!requestedBy) add('requestedBy', 'Write who requested it.')
   else if (requestedBy.length > CHANGE_ORDER_REQUESTED_BY_MAX) {
     add('requestedBy', `Who requested it can have up to ${CHANGE_ORDER_REQUESTED_BY_MAX} characters.`)
@@ -404,6 +427,9 @@ export function changeOrderProblems(values, { lines = [], places = [] } = {}) {
     [(place) => !place.location.trim(), 'without a place'],
     [(place) => place.location.trim().length > maxPlaceLength,
       `with a place over ${maxPlaceLength} characters`],
+    // EXT, DM or HW is the event of a Phase / Building: without one there is nothing to charge it with.
+    [(place) => CALENDAR_EVENT_ORDER.includes(place.event) && !String(place.phaseId ?? '').trim(),
+      'charged with EXT, DM or HW without its Phase / Building'],
   ])
 
   return problems
@@ -509,6 +535,11 @@ export function toChangeOrderLine(row) {
     // saved; none when the line needs an event of its own.
     billingEvent: row.billing_event ?? null,
     billingEventDate: row.billing_event_date ?? '',
+    // Only on a line without a Lot charged with an event: the Phase / Building whose event it is (null once
+    // that Phase was deleted), with its code and Building to show it.
+    billingPhaseId: row.billing_phase_id ?? null,
+    billingPhase: row.billing_phase?.code ?? '',
+    billingBuilding: row.billing_phase?.building ?? '',
   }
 }
 
@@ -625,24 +656,28 @@ const CALENDAR_EVENT_ORDER = ['EXT', 'DM', 'HW']
 /**
  * The lines of an Extra / CO by the Calendar event they are charged with. `ties` has one entry per event
  * (EXT, DM, HW in that order) with where and when it is (`spots`: Phase, Building, the date the event
- * had when it was saved and the Lots, as a range). `own` is what has no event of the Calendar: the Lots,
- * by Phase and Building, and how many lines are not on a Lot; each of those needs an event of its own in
- * the Extra / CO calendar.
+ * had when it was saved, the Lots, as a range, and `places`, the lines without a Lot charged with the event
+ * of that Phase / Building). `own` is what has no event of the Calendar: the Lots, by Phase and Building,
+ * and the lines without a Lot (`places`, how many; `placeNames`, where each is); each of those needs an
+ * event of its own in the Extra / CO calendar.
  */
 export function groupDetailEvents(lines) {
   const ties = new Map()
   const ownSpots = new Map()
-  let places = 0
+  const placeNames = []
 
   for (const line of lines) {
-    if (line.isPlace) {
-      places += 1
+    if (line.isPlace && !line.billingEvent) {
+      placeNames.push(line.location)
       continue
     }
 
-    const spot = `${line.phase}\u0000${line.building}`
+    // A line without a Lot stands where the Phase / Building of its event is.
+    const phase = line.isPlace ? (line.billingPhase ?? '') : line.phase
+    const building = line.isPlace ? (line.billingBuilding ?? '') : line.building
+    const spot = `${phase}\u0000${building}`
     if (!line.billingEvent) {
-      if (!ownSpots.has(spot)) ownSpots.set(spot, { phase: line.phase, building: line.building, lots: [] })
+      if (!ownSpots.has(spot)) ownSpots.set(spot, { phase, building, lots: [] })
       ownSpots.get(spot).lots.push(line.lot)
       continue
     }
@@ -651,9 +686,10 @@ export function groupDetailEvents(lines) {
     const spots = ties.get(line.billingEvent)
     const key = `${spot}\u0000${line.billingEventDate}`
     if (!spots.has(key)) {
-      spots.set(key, { phase: line.phase, building: line.building, date: line.billingEventDate, lots: [] })
+      spots.set(key, { phase, building, date: line.billingEventDate, lots: [], places: [] })
     }
-    spots.get(key).lots.push(line.lot)
+    if (line.isPlace) spots.get(key).places.push(line.location)
+    else spots.get(key).lots.push(line.lot)
   }
 
   const finish = (spot) => ({ ...spot, lots: formatLotRanges(spot.lots) })
@@ -666,7 +702,7 @@ export function groupDetailEvents(lines) {
         spots: [...ties.get(event).values()].map(finish)
           .sort((left, right) => left.date.localeCompare(right.date)),
       })),
-    own: { spots: [...ownSpots.values()].map(finish), places },
+    own: { spots: [...ownSpots.values()].map(finish), places: placeNames.length, placeNames },
   }
 }
 

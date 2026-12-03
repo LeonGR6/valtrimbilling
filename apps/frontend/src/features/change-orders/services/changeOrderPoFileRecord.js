@@ -1,4 +1,5 @@
-// The builders' Purchase Order PDFs kept per Job for its Extras / Change Orders.
+// The builders' Purchase Order PDFs kept for the Extras / Change Orders: in the Documents of a Job, or
+// waiting for one (uploaded first, its Job worked out from what is read).
 
 export const PO_FILE_BUCKET = 'change-order-pos'
 export const MAX_PO_FILE_SIZE = 25 * 1024 * 1024
@@ -32,12 +33,14 @@ export const PO_ORDER_COLUMNS = [
   'pages',
   'builder_text',
   'project_text',
+  'community_text',
+  'requested_by_text',
   'description',
   'total_amount',
   'net_amount',
   'other_numbers',
   'warnings',
-  'change_order_po_lines(line_number, lots, lots_text, lots_checked, phase, building, plan, description, amount)',
+  'change_order_po_lines(line_number, lots, lots_text, lots_checked, phase, building, plan, place, description, amount)',
 ].join(', ')
 
 export const PO_KIND_LABELS = {
@@ -52,7 +55,8 @@ export const PO_KIND_LABELS = {
 export function toPoFile(row) {
   return {
     id: row.id,
-    jobId: row.job_id,
+    // null while the PDF waits for its Job.
+    jobId: row.job_id ?? null,
     bucket: row.storage_bucket,
     storagePath: row.storage_path,
     name: row.original_name,
@@ -75,7 +79,7 @@ export function toPoOrder(row) {
   return {
     id: row.id,
     fileId: row.file_id,
-    jobId: row.job_id,
+    jobId: row.job_id ?? null,
     position: row.position,
     number: row.po_number ?? '',
     numberLabel: row.number_label ?? '',
@@ -85,6 +89,9 @@ export function toPoOrder(row) {
     pages: row.pages ?? [],
     builder: row.builder_text ?? '',
     project: row.project_text ?? '',
+    // Another name of the community printed on the order, and who at the builder asked for it.
+    community: row.community_text ?? '',
+    requestedBy: row.requested_by_text ?? '',
     description: row.description ?? '',
     total: amount(row.total_amount),
     netTotal: amount(row.net_amount),
@@ -100,6 +107,8 @@ export function toPoOrder(row) {
         phase: line.phase ?? '',
         building: line.building ?? '',
         plan: line.plan ?? '',
+        // Where the work is when it is not on a Lot ("Sales Office").
+        place: line.place ?? '',
         description: line.description ?? '',
         amount: amount(line.amount),
       })),
@@ -148,19 +157,32 @@ export function readStatusLabel(file, orderCount) {
   return 'Not read yet'
 }
 
-/** "<job id>/<id>.pdf": the first folder is the Job, which Storage checks. */
+// The folder of the PDFs that wait for a Job.
+export const PO_WAITING_FOLDER = 'inbox'
+
+/**
+ * "<job id>/<id>.pdf", or "inbox/<id>.pdf" for a PDF uploaded before its Job is known: the first folder is
+ * what Storage checks.
+ */
 export function poFileStoragePath(jobId, fileId) {
-  return `${Number(jobId)}/${fileId}.pdf`
+  const folder = jobId === null || jobId === undefined || jobId === '' ? PO_WAITING_FOLDER : Number(jobId)
+  return `${folder}/${fileId}.pdf`
 }
 
-/** The PDFs of each Job (key: Job id as text), newest first as they are read. */
+/** The PDFs of each Job (key: Job id as text), newest first as they are read; the ones waiting for a Job are left out. */
 export function groupPoFilesByJob(files = []) {
   const byJob = {}
   for (const file of files) {
+    if (file.jobId === null || file.jobId === undefined) continue
     const key = String(file.jobId)
     ;(byJob[key] ??= []).push(file)
   }
   return byJob
+}
+
+/** The PDFs still waiting for someone to choose their Job. */
+export function waitingPoFiles(files = []) {
+  return files.filter((file) => file.jobId === null || file.jobId === undefined)
 }
 
 /** Why a PDF cannot be uploaded, or '' when it can. */

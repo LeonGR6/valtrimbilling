@@ -35,7 +35,8 @@ function Empty({ children }) {
 
 /**
  * The Extra / CO as it adds up, always in view beside the form: who it is for, how many Lots it reaches, how
- * they are charged on the Calendar, the total, and the four steps with a way to jump to each.
+ * they (and the lines without a Lot) are charged on the Calendar, the total, and the four steps with a way to
+ * jump to each.
  * `builderName`, `job` (`{ code, community }`), `coverageMode`, `coverage` (`{ lots, phases, buildings }`),
  * `plans` (`[{ id, code }]` for Specific plan types), `breakdown` (`eventBreakdown`), `amounts`
  * (`summarizeChangeOrderLines`) and `steps` (`formSteps`) come from the form.
@@ -65,7 +66,7 @@ export default function ChangeOrderSummaryCard({
         {builderName ? (
           <Typography fontWeight={700} sx={{ overflowWrap: 'anywhere' }}>{builderName}</Typography>
         ) : (
-          <Empty>Not chosen yet</Empty>
+          <Empty>Comes with the Job</Empty>
         )}
         <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 1 }}>Job</Typography>
         {job ? (
@@ -76,7 +77,7 @@ export default function ChangeOrderSummaryCard({
             )}
           </Typography>
         ) : (
-          <Empty>{builderName ? 'Choose the Job' : 'Choose a Builder first'}</Empty>
+          <Empty>Choose the Job</Empty>
         )}
       </Box>
 
@@ -123,14 +124,14 @@ export default function ChangeOrderSummaryCard({
           <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 1.75, rowGap: 0.25, mt: 0.75 }}>
             {breakdown.parts.map((part) => (
               <Typography key={part.key} variant="body2" sx={{ ...figures, display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                <Box aria-hidden sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: EVENT_COLORS[part.key] }} />
+                <Box component="span" aria-hidden sx={{ display: 'inline-block', flexShrink: 0, width: 8, height: 8, borderRadius: '50%', bgcolor: EVENT_COLORS[part.key] }} />
                 {part.label} <strong>{part.count}</strong>
               </Typography>
             ))}
           </Box>
           {breakdown.needOwn > 0 && (
             <Typography variant="caption" color="warning.main" component="div" sx={{ mt: 0.5, fontWeight: 600 }}>
-              {plural(breakdown.needOwn, 'lot')} will need an event of {breakdown.needOwn === 1 ? 'its' : 'their'} own.
+              {plural(breakdown.needOwn, breakdown.otherLines > 0 ? 'line' : 'lot')} will need an event of {breakdown.needOwn === 1 ? 'its' : 'their'} own.
             </Typography>
           )}
         </Block>

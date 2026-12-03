@@ -58,7 +58,7 @@ import JobNotesPanel from './JobNotesPanel.jsx'
 import PackageChargesPreview from '../../../change-orders/components/PackageChargesPreview.jsx'
 import { stagePackageChangeOrderSelection } from '../../../change-orders/services/changeOrderRepository.js'
 import { usePackageCharges } from '../../../change-orders/hooks/useChangeOrderData.js'
-import { chosenCandidatePayload, packageLotIds } from '../../../change-orders/utils/packageCharges.js'
+import { chargeTicked, chosenCandidatePayload, packageLotIds } from '../../../change-orders/utils/packageCharges.js'
 import PackageSplitNotice from './PackageSplitNotice.jsx'
 import {
   buildDrawWorksheet,
@@ -728,10 +728,11 @@ export default function CreateDrawDialog({
   })
   const split = createdPackages.length > 1 ? { packages: createdPackages } : null
   // The Lots these Packages bill that a Plan with an approved Specific Plan Types Extra / CO charges; all
-  // charged unless the person unticks them.
+  // charged unless the person unticks them, except a Lot another Extra / CO already charges for the same
+  // amount, which starts unticked.
   const chargeCandidates = usePackageCharges(job?.id, packageLotIds(createdPackages))
   const chosenChargeIds = new Set(chargeCandidates.rows
-    .filter((row) => chargeDecisions.get(row.lotId) !== false)
+    .filter((row) => chargeTicked(row, chargeDecisions.get(row.lotId)))
     .map((row) => row.lotId))
   const changeCharges = (next) => setChargeDecisions((current) => {
     const decisions = new Map(current)

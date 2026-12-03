@@ -43,6 +43,8 @@ export interface ChangeOrderEmailLot {
   lotNumber: string;
   planCode: string;
   scopeOfWork: string;
+  // Only on a line without a Lot: where it is, in words ("Sales Office"). It has no Lot number or Plan.
+  location?: string;
 }
 
 // The lots of one Phase / Building that are charged with the same event on the same date.
@@ -105,6 +107,9 @@ export interface ChangeOrderEmailLine {
   scopeOfWork: string;
   event: string;
   eventDate: string | null;
+  // A line without a Lot: where it is, in words; its lotNumber and planCode are empty. Its phaseCode and
+  // building are the ones of the Phase whose event it is charged with (empty for an event of its own).
+  location?: string;
   // For CO: which event of its own (lots of different events are never grouped together) and its note.
   eventKey?: string;
   note?: string;
@@ -168,10 +173,12 @@ export function buildChangeOrderEmailSnapshot(
       note: (line.note ?? "").trim(),
       lots: [],
     };
+    const location = (line.location ?? "").trim();
     group.lots.push({
       lotNumber: line.lotNumber,
       planCode: line.planCode,
       scopeOfWork: line.scopeOfWork.trim(),
+      ...(location && !line.lotNumber ? { location } : {}),
     });
     groups.set(key, group);
   }
@@ -196,8 +203,11 @@ export function buildChangeOrderEmailSnapshot(
     groups: [...groups.values()]
       .map((group) => ({
         ...group,
+        // The Lots by number, then the lines without a Lot by their place.
         lots: [...group.lots].sort((a, b) =>
-          naturally(a.lotNumber, b.lotNumber)
+          Number(Boolean(a.location)) - Number(Boolean(b.location)) ||
+          naturally(a.lotNumber, b.lotNumber) ||
+          naturally(a.location ?? "", b.location ?? "")
         ),
       }))
       .sort((a, b) =>
@@ -234,11 +244,28 @@ function eventsOf(snapshot: ChangeOrderEmailSnapshot) {
   );
 }
 
-function lotsWith(snapshot: ChangeOrderEmailSnapshot, own: boolean) {
-  return snapshot.groups
+/** How many Lots and how many lines without a Lot are charged with an event (`own` false) or have their own. */
+function linesWith(snapshot: ChangeOrderEmailSnapshot, own: boolean) {
+  const lines = snapshot.groups
     .filter((group) => (group.event === "CO") === own)
-    .reduce((total, group) => total + group.lots.length, 0);
+    .flatMap((group) => group.lots);
+  const others = lines.filter((line) => line.location).length;
+  return { lots: lines.length - others, others, total: lines.length };
 }
+
+/** "3 lots have", "1 line without a lot has", "2 lots and 1 other line have". */
+function whoHave(count: { lots: number; others: number }) {
+  if (count.others === 0) return plural(count.lots, "lot has", "lots have");
+  if (count.lots === 0) {
+    return plural(count.others, "line without a lot has", "lines without a lot have");
+  }
+  return `${plural(count.lots, "lot", "lots")} and ${
+    plural(count.others, "other line", "other lines")
+  } have`;
+}
+
+const hasOtherLines = (snapshot: ChangeOrderEmailSnapshot) =>
+  snapshot.groups.some((group) => group.lots.some((lot) => lot.location));
 
 /** "EXT", "EXT and DM", "EXT, DM and HW". */
 function joinEvents(events: string[]) {
@@ -301,8 +328,10 @@ export function buildChangeOrderEmailDraft(
 }
 
 function intro(snapshot: ChangeOrderEmailSnapshot) {
-  const tied = lotsWith(snapshot, false);
-  const own = lotsWith(snapshot, true);
+  const tiedLines = linesWith(snapshot, false);
+  const ownLines = linesWith(snapshot, true);
+  const tied = tiedLines.total;
+  const own = ownLines.total;
   const events = eventsOf(snapshot).filter((event) => event !== "CO");
   const where = events.length === 1
     ? `${EVENT_NAMES[events[0]]} (${events[0]}) event`
@@ -310,14 +339,14 @@ function intro(snapshot: ChangeOrderEmailSnapshot) {
   const parts = [];
   if (tied > 0) {
     parts.push(
-      `${plural(tied, "lot has", "lots have")} extra work that will be done and charged with ${
+      `${whoHave(tiedLines)} extra work that will be done and charged with ${
         tied === 1 ? "its" : "their"
       } ${where} already on the Calendar.`,
     );
   }
   if (own > 0) {
     parts.push(
-      `${plural(own, "lot has", "lots have")} an Extra / CO event of ${
+      `${whoHave(ownLines)} an Extra / CO event of ${
         own === 1 ? "its" : "their"
       } own on the Calendar for this extra work, on the date below.`,
     );
@@ -354,11 +383,11 @@ function groupHtml(group: ChangeOrderEmailGroup) {
     const border = last ? "border-bottom:1px solid #e2e8f0;" : "";
     return `
     <tr style="background-color:${index % 2 === 0 ? "#ffffff" : "#f8fafc"};">
-      <td style="width:110px;${CELL}${border}font-weight:700;">Lot ${
-      escapeHtml(lot.lotNumber)
+      <td style="width:110px;${CELL}${border}font-weight:700;">${
+      lot.location ? escapeHtml(lot.location) : `Lot ${escapeHtml(lot.lotNumber)}`
     }</td>
       <td style="width:90px;${CELL}${border}">${
-      escapeHtml(lot.planCode || "—")
+      escapeHtml(lot.location ? "—" : lot.planCode || "—")
     }</td>
       <td style="${CELL}${border}">${escapeHtml(lot.scopeOfWork)}</td>
     </tr>`;
@@ -383,7 +412,9 @@ export function renderChangeOrderEmail(
     groupHeading(group),
     ...(group.note ? [`Note: ${group.note}`] : []),
     ...group.lots.map((lot) =>
-      [`Lot ${lot.lotNumber}`, `Plan ${lot.planCode || "unavailable"}`, lot.scopeOfWork]
+      (lot.location
+        ? [lot.location, lot.scopeOfWork]
+        : [`Lot ${lot.lotNumber}`, `Plan ${lot.planCode || "unavailable"}`, lot.scopeOfWork])
         .join("\t")
     ),
     "",
@@ -458,7 +489,9 @@ export function renderChangeOrderEmail(
             <table width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border:1px solid #e2e8f0;border-radius:8px;border-collapse:separate;border-spacing:0;overflow:hidden;">
               <thead>
                 <tr style="background-color:#f8fafc;">
-                  <th align="left" style="padding:11px 14px;border-bottom:1px solid #cbd5e1;color:#475569;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.35px;">Lot</th>
+                  <th align="left" style="padding:11px 14px;border-bottom:1px solid #cbd5e1;color:#475569;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.35px;">${
+    hasOtherLines(snapshot) ? "Lot / Place" : "Lot"
+  }</th>
                   <th align="left" style="padding:11px 14px;border-bottom:1px solid #cbd5e1;color:#475569;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.35px;">Plan</th>
                   <th align="left" style="padding:11px 14px;border-bottom:1px solid #cbd5e1;color:#475569;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:0.35px;">Scope of Work</th>
                 </tr>

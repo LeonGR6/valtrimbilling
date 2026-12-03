@@ -15,7 +15,6 @@ import {
   TableCell,
   TableContainer,
   TableHead,
-  TablePagination,
   TableRow,
   Tabs,
   TextField,
@@ -90,27 +89,14 @@ export default function ChangeOrdersList() {
 
   const [status, setStatus] = useState('ALL')
   const [search, setSearch] = useState('')
-  const [page, setPage] = useState(0)
-  const [rowsPerPage, setRowsPerPage] = useState(25)
 
   const tabs = useMemo(() => changeOrderStatusTabs(orders), [orders])
   const totals = useMemo(() => summarizeChangeOrders(orders), [orders])
+  // Every Extra / CO that matches is listed: no pages.
   const filtered = useMemo(
     () => filterChangeOrders(orders, { status, search }),
     [orders, status, search],
   )
-  // Deleting the last Extra / CO of the last page leaves that page empty: show the one before.
-  const currentPage = Math.min(page, Math.max(0, Math.ceil(filtered.length / rowsPerPage) - 1))
-  const visible = filtered.slice(currentPage * rowsPerPage, (currentPage + 1) * rowsPerPage)
-
-  const changeStatus = (next) => {
-    setStatus(next)
-    setPage(0)
-  }
-  const changeSearch = (next) => {
-    setSearch(next)
-    setPage(0)
-  }
 
   // The builder's PO comes first: it fills the Extra / CO. Filling one by hand stays next to it.
   const createAction = canEdit && (
@@ -203,14 +189,14 @@ export default function ChangeOrdersList() {
               <StatusTabs
                 label="Filter Extras / Change Orders by status"
                 value={status}
-                onChange={changeStatus}
+                onChange={setStatus}
                 options={tabs}
               />
             </Box>
             <Box sx={{ p: 1.25 }}>
               <TextField
                 value={search}
-                onChange={(event) => changeSearch(event.target.value)}
+                onChange={(event) => setSearch(event.target.value)}
                 size="small"
                 placeholder="Search number, PO / CO #, builder, job or who requested"
                 sx={{ width: { xs: '100%', lg: 460 } }}
@@ -228,7 +214,7 @@ export default function ChangeOrdersList() {
                           size="small"
                           edge="end"
                           aria-label="Clear search"
-                          onClick={() => changeSearch('')}
+                          onClick={() => setSearch('')}
                         >
                           <ClearRoundedIcon fontSize="small" />
                         </IconButton>
@@ -278,7 +264,7 @@ export default function ChangeOrdersList() {
               </TableHead>
               <TableBody>
                 {loading && <CatalogSkeletonRows columns={columns} />}
-                {!loading && visible.map((order) => (
+                {!loading && filtered.map((order) => (
                   <TableRow
                     key={order.id}
                     hover
@@ -366,7 +352,7 @@ export default function ChangeOrdersList() {
                               size="small"
                               onClick={() => {
                                 setStatus('ALL')
-                                changeSearch('')
+                                setSearch('')
                               }}
                             >
                               Clear filters
@@ -380,20 +366,6 @@ export default function ChangeOrdersList() {
               </TableBody>
             </Table>
           </TableContainer>
-
-          <TablePagination
-            component="div"
-            count={filtered.length}
-            page={currentPage}
-            onPageChange={(_, nextPage) => setPage(nextPage)}
-            rowsPerPage={rowsPerPage}
-            onRowsPerPageChange={(event) => {
-              setRowsPerPage(Number(event.target.value))
-              setPage(0)
-            }}
-            rowsPerPageOptions={[10, 25, 50]}
-            labelRowsPerPage="Rows"
-          />
         </Box>
       </Box>
       )}

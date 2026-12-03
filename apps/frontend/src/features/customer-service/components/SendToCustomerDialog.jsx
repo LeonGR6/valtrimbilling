@@ -52,8 +52,11 @@ function ChoiceCard({ value, title, description, selected, disabled }) {
 // onSend({ acceptance, confirmationEmail, customerEmail }) registers; onSendProposal({
 // includeSecond, invitation, customerEmail }) sends; customerEmail is set only when it was
 // corrected. Both reject with the error to show.
+// proposalBlocked: why the form's day cannot be emailed as a proposal (too soon for the
+// customer to answer, plan v2 step 1.11); it can still be registered.
 export default function SendToCustomerDialog({
   request, values, summary, secondOffer, senderEmail, onClose, onSend, onSendProposal, customerChoice = false,
+  proposalBlocked = '',
 }) {
   const savedEmail = String(request.contactEmail ?? '').trim().toLowerCase()
   const [emailInput, setEmailInput] = useState(String(request.contactEmail ?? '').trim())
@@ -61,7 +64,7 @@ export default function SendToCustomerDialog({
   const emailInvalid = emailInput.trim() !== '' && !customerEmail
   const emailChanged = Boolean(customerEmail) && customerEmail !== savedEmail
   // The day the customer picked on the proposal page: approving it registers the visit.
-  const [path, setPath] = useState(customerEmail && !customerChoice ? 'PROPOSAL' : 'ACCEPTED')
+  const [path, setPath] = useState(customerEmail && !customerChoice && !proposalBlocked ? 'PROPOSAL' : 'ACCEPTED')
   const [acceptance, setAcceptance] = useState(customerChoice ? 'COUNTER_PROPOSAL_ACCEPTED' : acceptanceOptions[0].value)
   const [emailOn, setEmailOn] = useState(Boolean(customerEmail))
   const [confirmationText, setConfirmationText] = useState(() => defaultConfirmationText({ homeownerName: request.contactName }))
@@ -143,13 +146,14 @@ export default function SendToCustomerDialog({
           <Section title="How to send">
             <RadioGroup aria-label="How to send" value={path} sx={{ gap: 1 }}
               onChange={(event) => { setPath(event.target.value); setError('') }}>
-              <ChoiceCard value="PROPOSAL" selected={proposing} disabled={!customerEmail || saving}
+              <ChoiceCard value="PROPOSAL" selected={proposing} disabled={!customerEmail || saving || Boolean(proposalBlocked)}
                 title="Send a proposal"
                 description="Email the customer the days to choose from. They are held until you record the answer." />
               <ChoiceCard value="ACCEPTED" selected={!proposing} disabled={saving}
                 title="Customer accepted by phone"
                 description="Register the visit now: it moves to Confirmed, appears in Calendar and reserves the technicians' time." />
             </RadioGroup>
+            {proposalBlocked && <Alert severity="info" variant="outlined">{proposalBlocked}</Alert>}
           </Section>
 
           <Section title="Customer email">

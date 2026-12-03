@@ -10,7 +10,7 @@ import {
   getPrototypePlanningTechnicians, getPrototypeTechnicianAgenda, proposalDraftFormValues, proposalDraftHasChanges,
   proposalPlanningSignature, timeOnSameDay, validatePrototypeProposalDraft,
 } from '../utils/proposalDraft.js'
-import { travelLegKey } from '../utils/customerServiceScheduling.js'
+import { proposalLeadError, travelLegKey } from '../utils/customerServiceScheduling.js'
 import { proposalAlternatives } from '../utils/nearbySlotSuggestions.js'
 import { customerChosenSlot } from '../utils/proposalAnswers.js'
 import {
@@ -207,10 +207,15 @@ export default function ProposalDraftPlanner({
   })
   const formIsCustomerChoice = Boolean(customerChoice) && values.date === customerChoice.date
     && values.windowStart === customerChoice.windowStart
+  // Plan v2 step 1.11: a day sooner than the 2 business days the customer gets to answer
+  // can be registered (accepted by phone) but not emailed as a proposal; the server agrees.
+  const leadError = (date) => proposalLeadError({ date, today: getCustomerServiceClock().date, dueOn: request.dueOn })
+  const proposalBlocked = sending ? leadError(values.date) : ''
   // Checked again when the dialog opens, against the same schedule as the form.
   const secondOffer = (() => {
     if (!sending || !secondSlot || secondSlot.firstDate !== values.date) return null
     if (!secondSlot.date) return { available: false, reason: secondSlot.reason }
+    if (leadError(secondSlot.date)) return { available: false, reason: 'The suggested second day is too soon to offer.' }
     if (secondSlot.pending) {
       return { available: false, reason: 'Travel for the second day is still being checked with traffic; close this and try again in a moment to offer it.' }
     }
@@ -545,6 +550,7 @@ export default function ProposalDraftPlanner({
               technicianNames(values.technicianIds).join(', ')}`,
           }}
           secondOffer={secondOffer} senderEmail={profile?.email ?? ''} customerChoice={formIsCustomerChoice}
+          proposalBlocked={proposalBlocked}
           onClose={() => setSending(false)} onSend={send} onSendProposal={sendInvitation} />
       )}
     </Paper>

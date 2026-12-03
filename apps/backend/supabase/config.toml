@@ -412,6 +412,12 @@ verify_jwt = true
 [functions.google-calendar-oauth-callback]
 verify_jwt = false
 
+# Hyphen SPConnect posts Orders here with no Valtrim session. The gate is the
+# X-API-Key header (SPCONNECT_UAT_API_KEY / SPCONNECT_PROD_API_KEY secrets),
+# checked by the function before anything is read or stored.
+[functions.spconnect-orders]
+verify_jwt = false
+
 # A signed-in administrator initiates the QuickBooks OAuth connection. Intuit then
 # returns through the callback without a Supabase JWT; its one-time, expiring
 # state is the trust boundary before the callback performs any privileged write.

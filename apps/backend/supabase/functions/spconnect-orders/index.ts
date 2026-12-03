@@ -1,0 +1,112 @@
+// Receives the Orders and Change Orders Hyphen SPConnect posts (spec v13,
+// sections 2-4) and the Goods Receipts it sends after our ASN (not in the
+// spec; told apart by header.receiptId), and answers with the acknowledgement
+// of section 4. Any other JSON object or array is stored as UNKNOWN so it is
+// never lost.
+//
+// POST, JSON body, header `X-API-Key: <key>`.
+//   200 { message: "Received" | "Already received", additionalInfo: {...} }
+//   400 the body is not JSON, is not an object or array, or is nested too deep
+//   401 missing or wrong API key
+//   405 not a POST
+//   413 body over 5 MB
+//   500 the message could not be stored -- Hyphen should retry
+//
+// Trust boundary: Hyphen has no Valtrim session, so verify_jwt is off (see
+// config.toml) and the API key is the only gate. Two keys can be set as function
+// secrets, SPCONNECT_UAT_API_KEY and SPCONNECT_PROD_API_KEY; the key used decides
+// the environment the message is stored under, so test traffic never mixes with
+// real orders. Once the key matches, the function acts as the system (service
+// role) and only stores the raw message: nothing else is touched.
+//
+// Nothing from the body or the key is logged. Errors are logged by class only.
+
+import { json } from '../_shared/cors.ts'
+import {
+  API_KEY_HEADER,
+  environmentForKey,
+  errorAcknowledgement,
+  MAX_BODY_BYTES,
+  parseSpconnectBody,
+  receivedAcknowledgement,
+  sha256Hex,
+  SpconnectBodyError,
+} from '../_shared/spconnectInbound.ts'
+import { createClient } from 'jsr:@supabase/supabase-js@2'
+
+const supabaseUrl = Deno.env.get('SUPABASE_URL')!
+const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
+
+// A request answered without reading its body (401, 405, 413) must drop the
+// body first: on Supabase an unread body over ~500 KB leaves the connection
+// hanging until the client times out instead of returning the answer.
+async function refuse(req: Request, status: number, message: string, detail: string) {
+  try {
+    await req.body?.cancel()
+  } catch {
+    // The body was already closed: nothing to drop.
+  }
+  return json(errorAcknowledgement(message, detail), status)
+}
+
+Deno.serve(async (req) => {
+  if (req.method !== 'POST') {
+    return refuse(req, 405, 'Method not allowed', 'Use POST.')
+  }
+
+  const environment = await environmentForKey(req.headers.get(API_KEY_HEADER), {
+    UAT: Deno.env.get('SPCONNECT_UAT_API_KEY'),
+    PROD: Deno.env.get('SPCONNECT_PROD_API_KEY'),
+  })
+  if (!environment) {
+    return refuse(req, 401, 'Unauthorized', 'Missing or invalid X-API-Key header.')
+  }
+
+  const declaredLength = Number(req.headers.get('content-length') ?? '0')
+  if (declaredLength > MAX_BODY_BYTES) {
+    return refuse(req, 413, 'Payload too large', 'The body is over 5 MB.')
+  }
+
+  try {
+    const bytes = new Uint8Array(await req.arrayBuffer())
+    if (bytes.byteLength > MAX_BODY_BYTES) {
+      return json(errorAcknowledgement('Payload too large', 'The body is over 5 MB.'), 413)
+    }
+
+    const message = parseSpconnectBody(new TextDecoder().decode(bytes))
+    const bodySha256 = await sha256Hex(bytes)
+
+    // The RPC lives in public so this works on a project that does not expose
+    // the valtrim schema through the API.
+    const database = createClient(supabaseUrl, serviceRoleKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    })
+    const { data, error } = await database.rpc('spconnect_record_message', {
+      p_environment: environment,
+      p_kind: message.kind,
+      p_order_id: message.orderId,
+      p_builder_order_number: message.builderOrderNumber,
+      p_purpose: message.purpose,
+      p_change_order_number: message.changeOrderNumber,
+      p_change_order_sequence: message.changeOrderSequence,
+      p_body_sha256: bodySha256,
+      p_payload: message.payload,
+    })
+    if (error) throw new Error(`store failed (${error.code || 'no code'})`)
+
+    const row = Array.isArray(data) ? data[0] : data
+    if (!row) throw new Error('store returned no row')
+
+    return json(receivedAcknowledgement(message, {
+      messageId: Number(row.message_id),
+      duplicate: Boolean(row.duplicate),
+      receivedAt: new Date(row.received_at).toISOString(),
+    }))
+  } catch (error) {
+    if (error instanceof SpconnectBodyError) {
+      return json(errorAcknowledgement('Bad request', error.message), 400)
+    }
+    console.error('spconnect-orders failed', (error as Error).message)
+    return json(errorAcknowledgement('Internal error', 'The message was not stored. Please retry.'), 500)
+  }
+})

@@ -179,6 +179,8 @@ export default function CustomerServicePrototypeProvider({ children }) {
       testMode: schedule.testMode === true,
       // US holidays Valtrim closes: shown in Calendar, not business days.
       holidays: schedule.holidays ?? [],
+      // Expiry of the Microsoft 365 key, for ADMIN's system status (plan v2 step 1.7).
+      microsoftKeyExpiresOn: schedule.microsoftKeyExpiresOn ?? null,
       estimateTravel: estimateCustomerServiceTravel,
       estimateNearby: estimateCustomerServiceNearby,
       scheduleError,

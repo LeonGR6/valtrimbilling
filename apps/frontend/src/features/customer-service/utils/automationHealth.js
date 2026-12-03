@@ -3,6 +3,7 @@
 // and their last error in service_automation_runs (part M2). This decides which tasks are
 // late and describes the automatic emails that failed, for the notice above the four tabs
 // (P2) and the request view (P3).
+import { formatLongDate, getCustomerServiceClock } from './dates.js'
 import { formatCaliforniaDateTime } from './proposalAnswers.js'
 
 // P1 (27 Nov 2026): a bit more than two missed runs, so one stray error does not warn.
@@ -89,18 +90,52 @@ export function holidayListStatus(holidays, now = new Date()) {
   return { lastDate: last, endsSoon: last < limit }
 }
 
+// Plan v2 step 1.7 (3 Dec 2026): the Microsoft 365 key (MS365_CLIENT_SECRET) expires on the
+// date Azure shows, entered by hand in service_scheduling_settings. When it expires, emails
+// stop importing and sending at once, so ADMIN is warned 30 days before. Days count in
+// California; the expiry day itself still warns, the day after is an error.
+export const microsoftKeyWarningDays = 30
+
+export function microsoftKeyStatus(expiresOn, now = new Date()) {
+  if (!/^\d{4}-\d{2}-\d{2}$/u.test(expiresOn ?? '')) return { state: 'NOT_RECORDED', expiresOn: null, daysLeft: null }
+  const daysLeft = Math.round((Date.parse(expiresOn) - Date.parse(getCustomerServiceClock(now).date)) / 86_400_000)
+  const state = daysLeft < 0 ? 'EXPIRED' : daysLeft <= microsoftKeyWarningDays ? 'ENDS_SOON' : 'OK'
+  return { state, expiresOn, daysLeft }
+}
+
+// What ADMIN reads, e.g. "The Microsoft 365 key expires on Jan 21, 2027 (in 19 days)…".
+export function microsoftKeyText(key) {
+  const renew = 'create a new one in Azure, update MS365_CLIENT_SECRET in Supabase and record the new expiry date in service_scheduling_settings'
+  if (!key || key.state === 'NOT_RECORDED') {
+    return 'The Microsoft 365 key\'s expiry date is not recorded. Record it in service_scheduling_settings to be warned '
+      + `${microsoftKeyWarningDays} days before.`
+  }
+  const date = formatLongDate(key.expiresOn)
+  if (key.state === 'EXPIRED') return `The Microsoft 365 key expired on ${date}: emails are not being imported or sent. To fix it, ${renew}.`
+  if (key.state === 'OK') return `The Microsoft 365 key expires on ${date}.`
+  const when = key.daysLeft === 0 ? 'today' : key.daysLeft === 1 ? 'tomorrow' : `in ${key.daysLeft} days`
+  return `The Microsoft 365 key expires on ${date} (${when}). Before then, ${renew}: when it expires, emails stop importing and sending.`
+}
+
 // The status chip in the header (decided 30 Nov 2026, replacing the notices above the
-// tabs). ADMIN sees the automatic processes, the Outlook connection, the holiday list and
-// the automatic emails that failed; SCHEDULING only those emails, the part a coordinator
-// acts on by calling the customer. SCHEDULING sees no chip while nothing failed.
-export function systemStatus({ role, runs, outlookIssue = false, failedEmails = [], holidays = [] }, now = new Date()) {
+// tabs). ADMIN sees the automatic processes, the Outlook connection, the holiday list, the
+// Microsoft 365 key and the automatic emails that failed; SCHEDULING only those emails, the
+// part a coordinator acts on by calling the customer. SCHEDULING sees no chip while nothing
+// failed.
+export function systemStatus({
+  role, runs, outlookIssue = false, failedEmails = [], holidays = [], microsoftKeyExpiresOn = null,
+}, now = new Date()) {
   const admin = role === 'ADMIN'
   const late = admin ? lateAutomationTasks(runs, now) : []
   const outlook = admin && Boolean(outlookIssue)
   const emails = failedEmails ?? []
   const holidayList = admin ? holidayListStatus(holidays, now) : null
   const holidaysEnding = Boolean(holidayList?.endsSoon)
+  const microsoftKey = admin ? microsoftKeyStatus(microsoftKeyExpiresOn, now) : null
+  const keyExpired = microsoftKey?.state === 'EXPIRED'
+  const keyEnding = microsoftKey?.state === 'ENDS_SOON'
   const issues = late.length + (outlook ? 1 : 0) + emails.length + (holidaysEnding ? 1 : 0)
+    + (keyExpired || keyEnding ? 1 : 0)
   const emailLabel = `${emails.length} automatic ${emails.length === 1 ? 'email' : 'emails'} failed`
   return {
     admin,
@@ -108,8 +143,10 @@ export function systemStatus({ role, runs, outlookIssue = false, failedEmails = 
     outlook,
     emails,
     holidayList,
+    microsoftKey,
     issues,
-    severity: late.length || outlook ? 'error' : emails.length || holidaysEnding ? 'warning' : 'success',
+    severity: late.length || outlook || keyExpired ? 'error'
+      : emails.length || holidaysEnding || keyEnding ? 'warning' : 'success',
     label: !admin ? emailLabel : issues ? `${issues} ${issues === 1 ? 'issue' : 'issues'}` : 'All systems OK',
     visible: admin || emails.length > 0,
   }

@@ -11,7 +11,7 @@ export default function EmailAutomationStatus({ status, error, onRefresh }) {
       '& .MuiAlert-message': { flex: 1, minWidth: 0 }, '& .MuiAlert-action': { width: { xs: '100%', sm: 'auto' }, m: 0, pl: { xs: 4, sm: 2 } } }}
       action={message.severity === 'warning' && onRefresh ? <Button color="inherit" onClick={() => { void onRefresh() }}>Check connection</Button> : undefined}>
       <Stack spacing={0.5}>
-        <Typography variant="body2">{message.text}</Typography>
+        <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>{message.text}</Typography>
         {codes.length > 0 && <Box component="details"><Typography component="summary" variant="caption">Connection details</Typography>
           <Typography variant="caption">{codes.join(' · ')}</Typography></Box>}
       </Stack>

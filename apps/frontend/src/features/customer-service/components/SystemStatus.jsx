@@ -7,7 +7,7 @@ import { useAuth } from '../../auth/context/useAuth.js'
 import { useCustomerServicePrototype } from '../context/customerServicePrototypeContext.js'
 import { emailAutomationMessage } from '../services/customerServiceEmailAutomation.js'
 import {
-  failedEmailDays, failedEmailText, lateTaskImpact, lateTaskText, systemStatus,
+  failedEmailDays, failedEmailText, lateTaskImpact, lateTaskText, microsoftKeyText, systemStatus,
 } from '../utils/automationHealth.js'
 import { formatLongDate } from '../utils/dates.js'
 import EmailAutomationStatus from './EmailAutomationStatus.jsx'
@@ -18,6 +18,8 @@ const icons = {
   warning: <WarningAmberRoundedIcon />,
   error: <ErrorOutlineRoundedIcon />,
 }
+
+const keyColors = { OK: 'text.secondary', NOT_RECORDED: 'text.secondary', ENDS_SOON: 'warning.main', EXPIRED: 'error.main' }
 
 function Section({ title, children }) {
   return (
@@ -35,7 +37,7 @@ function Section({ title, children }) {
 // failed emails, and only while there are some.
 export default function SystemStatus({ requests, onOpenRequest }) {
   const {
-    automationHealth, emailAutomation, emailAutomationError, refreshEmailAutomation, holidays,
+    automationHealth, emailAutomation, emailAutomationError, refreshEmailAutomation, holidays, microsoftKeyExpiresOn,
   } = useCustomerServicePrototype()
   const { profile } = useAuth()
   const [anchor, setAnchor] = useState(null)
@@ -50,6 +52,7 @@ export default function SystemStatus({ requests, onOpenRequest }) {
     outlookIssue: outlookMessage.severity === 'warning',
     failedEmails: automationHealth.failedEmails,
     holidays,
+    microsoftKeyExpiresOn,
   }, new Date(automationHealth.checkedAt))
   if (!status.visible) return null
   const requestById = new Map(requests.map((request) => [String(request.id), request]))
@@ -115,6 +118,13 @@ export default function SystemStatus({ requests, onOpenRequest }) {
                   Holidays are listed through {formatLongDate(status.holidayList.lastDate)}.
                 </Typography>
               )}
+            </Section>
+          )}
+          {status.admin && (
+            <Section title="Microsoft 365 key">
+              <Typography variant="body2" sx={{ color: keyColors[status.microsoftKey.state] }}>
+                {microsoftKeyText(status.microsoftKey)}
+              </Typography>
             </Section>
           )}
           {status.admin && (

@@ -70,3 +70,14 @@ test('missing contacts and sent emails read as sentences', () => {
     'Email sent to a@x.com, b@x.com.',
   )
 })
+
+test('the DM reminder says who it comes from: the Scheduling contact, or the general sender', async () => {
+  const { dmEmailSenderText, describeDmEmailSent: describe } = await import('../src/features/calendar/services/dmReminderRecord.js')
+  assert.equal(
+    dmEmailSenderText({ sender: { name: 'Anelda Calvillo', email: 'anelda@valtriminc.com' } }),
+    'Anelda Calvillo <anelda@valtriminc.com>, the Scheduling contact of the Job',
+  )
+  assert.equal(dmEmailSenderText({ sender: null }), 'The general ValTrim sender: the Job has no Scheduling contact with an email.')
+  assert.equal(describe({ recipients: ['a@x.com'], sentFrom: 'anelda@valtriminc.com' }), 'Email sent to a@x.com, from anelda@valtriminc.com.')
+  assert.equal(describe({ recipients: ['a@x.com'], alreadySent: true }), 'Email sent to a@x.com. It had already gone out with this request.')
+})

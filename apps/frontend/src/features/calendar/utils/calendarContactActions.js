@@ -26,8 +26,13 @@ export function getEventContacts(eventProps, jobs, people, builderContacts) {
     job?.superintendentId,
     eventProps.superintendent,
   )
+  // The Job's Scheduling contact (Company Contacts): the Calendar's emails go out in that person's name.
+  const scheduling = job?.schedulingId
+    ? people.find((record) => record.id === job.schedulingId) ?? null
+    : null
 
   return {
+    scheduling: scheduling ? createContact('SCHEDULING', 'Scheduling', '', scheduling) : null,
     supervisor: createContact(
       'SUPERVISOR',
       'Supervisor',
@@ -47,11 +52,23 @@ export function normalizeSmsPhone(phone) {
   return normalizePhoneNumber(phone) ?? ''
 }
 
-export function buildEmailUrl(email, subject, body) {
+export function buildEmailUrl(email, subject, body, { cc = '' } = {}) {
   const recipient = String(email ?? '').trim()
   if (!recipient) return ''
+  const copy = String(cc ?? '').trim()
 
-  return `mailto:${recipient}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+  return `mailto:${recipient}?${copy ? `cc=${encodeURIComponent(copy)}&` : ''}subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`
+}
+
+/**
+ * Who goes in copy of an email written from the Calendar: the Job's Scheduling contact, unless that person
+ * is the one writing it or the one it is written to. Returns the contact, or null.
+ */
+export function schedulingCopy(scheduling, { recipientEmail = '', userEmail = '' } = {}) {
+  const email = String(scheduling?.email ?? '').trim().toLowerCase()
+  if (!email) return null
+  const same = (value) => String(value ?? '').trim().toLowerCase() === email
+  return same(recipientEmail) || same(userEmail) ? null : scheduling
 }
 
 export function buildSmsUrl(phone, body) {

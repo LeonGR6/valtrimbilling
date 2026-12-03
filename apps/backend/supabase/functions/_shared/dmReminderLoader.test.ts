@@ -145,3 +145,22 @@ Deno.test("naming one DM loads only that one, and a day with none is empty", asy
   assertEquals(await loadDmReminders(fakeClient(tables()), DATE, "999"), []);
   assertEquals(await loadDmReminders(fakeClient({}), DATE), []);
 });
+
+Deno.test("it is sent by the Job's Scheduling contact, while that person is active and has an email", async () => {
+  const withScheduling = () => {
+    const data = tables();
+    data.jobs[0].scheduling_id = 9;
+    data.people.push({ id: 9, name: "Anelda Calvillo", email: "Anelda@valtriminc.com", is_active: true });
+    return data;
+  };
+  const [event] = await loadDmReminders(fakeClient(withScheduling()), DATE);
+  assertEquals(event.sender, { role: "Scheduling", name: "Anelda Calvillo", email: "anelda@valtriminc.com" });
+
+  const inactive = withScheduling();
+  inactive.people.find((person) => person.id === 9)!.is_active = false;
+  const [withoutSender] = await loadDmReminders(fakeClient(inactive), DATE);
+  assertEquals(withoutSender.sender, null);
+
+  const [noScheduling] = await loadDmReminders(fakeClient(tables()), DATE);
+  assertEquals(noScheduling.sender, null);
+});

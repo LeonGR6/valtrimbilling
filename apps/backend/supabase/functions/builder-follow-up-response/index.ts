@@ -7,6 +7,8 @@ import {
   sendBuilderFollowUpResponseWithResend,
 } from '../_shared/builderFollowUpEmail.ts'
 import { handlePreflight, json } from '../_shared/cors.ts'
+import { microsoftSecretsFromEnv } from '../_shared/microsoftMail.ts'
+import { deliverCalendarEmail, schedulingSenderOfSchedule } from '../_shared/schedulingSender.ts'
 import { serviceClient } from '../_shared/supabase.ts'
 
 type ResponseAction = 'view' | 'submit'
@@ -125,12 +127,22 @@ async function deliverResponseEmail(
 
   const rendered = renderBuilderFollowUpResponseEmail(data)
   try {
-    const providerMessageId = await sendBuilderFollowUpResponseWithResend({
-      apiKey,
-      from,
-      replyTo,
-      snapshot: data,
+    // It leaves from the mailbox of the Job's Scheduling contact (schedulingSender.ts).
+    const { providerMessageId } = await deliverCalendarEmail({
+      sender: await schedulingSenderOfSchedule(admin, data.scheduleId),
+      microsoft: microsoftSecretsFromEnv(),
+      to: data.recipientEmails,
       rendered,
+      reference: data.idempotencyKey,
+      resendFrom: from,
+      sendWithResend: (envelope) =>
+        sendBuilderFollowUpResponseWithResend({
+          apiKey,
+          from: envelope.from ?? from,
+          replyTo: envelope.replyTo ?? replyTo,
+          snapshot: data,
+          rendered,
+        }),
     })
     await finishResponseEmail(admin, data, rendered, true, providerMessageId, null)
     return { notificationId, sent: true, providerMessageId }

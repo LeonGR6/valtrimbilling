@@ -16,7 +16,9 @@
 // is recorded, so the list can say when a DM was last announced. A scheduled run would reuse
 // loadDmReminders and the same sending code; it does not exist yet.
 //
-// Sending uses Resend, like the Sequence Sheet email, and reuses its sender secrets.
+// It is sent from the mailbox of the Job's Scheduling contact through Microsoft 365 (MS365_* secrets).
+// Without one, or when Microsoft does not take it, Resend sends it like the Sequence Sheet email, with
+// that person's name and replies going to them (schedulingSender.ts).
 
 import { handlePreflight, json } from "../_shared/cors.ts";
 import {
@@ -33,6 +35,8 @@ import {
   requiredPositiveId,
   subjectOverride,
 } from "../_shared/optionsEmailRequestParsing.ts";
+import { microsoftSecretsFromEnv } from "../_shared/microsoftMail.ts";
+import { deliverCalendarEmail } from "../_shared/schedulingSender.ts";
 import { sendSequenceSheetWithResend } from "../_shared/sequenceSheetEmail.ts";
 import { serviceClient, userClient } from "../_shared/supabase.ts";
 
@@ -161,28 +165,52 @@ Deno.serve(async (req: Request) => {
     const chosen = recipientEmails(body.recipientEmails);
     const rendered = renderDmReminderEmail(event);
     const subject = subjectOverride(body.subject, dmReminderSubject(event));
-    const providerMessageId = await sendSequenceSheetWithResend({
-      apiKey: firstEnv(["RESEND_API_KEY"]),
-      from: firstEnv([
-        "DM_REMINDER_FROM_EMAIL",
-        "SEQUENCE_SHEET_FROM_EMAIL",
-        "FOLLOW_UP_FROM_EMAIL",
-      ]),
-      replyTo: firstEnv([
-        "DM_REMINDER_REPLY_TO",
-        "SEQUENCE_SHEET_REPLY_TO",
-        "FOLLOW_UP_REPLY_TO",
-      ]),
-      idempotencyKey: [
-        "dm-reminder",
-        event.scheduleId,
-        event.eventDate,
-        requestId(body.requestId),
-        await fingerprint([chosen.join(","), subject]),
-      ].join("-"),
-      recipients: chosen,
-      rendered: { ...rendered, subject },
+    const reference = [
+      "dm-reminder",
+      event.scheduleId,
+      event.eventDate,
+      requestId(body.requestId),
+      await fingerprint([chosen.join(","), subject]),
+    ].join("-");
+
+    // Microsoft has no idempotency key: the same request sent again (a retry) is not emailed twice.
+    const { data: earlier, error: earlierError } = await serviceClient().from("dm_reminder_emails")
+      .select("sent_at")
+      .eq("provider_message_id", `microsoft:${reference}`)
+      .maybeSingle();
+    if (earlierError) throw earlierError;
+    if (earlier) {
+      return json({ sent: true, alreadySent: true, sentAt: earlier.sent_at, recipients: chosen, subject });
+    }
+
+    const resendFrom = firstEnv([
+      "DM_REMINDER_FROM_EMAIL",
+      "SEQUENCE_SHEET_FROM_EMAIL",
+      "FOLLOW_UP_FROM_EMAIL",
+    ]);
+    const delivery = await deliverCalendarEmail({
+      sender: event.sender ?? null,
+      microsoft: microsoftSecretsFromEnv(),
+      to: chosen,
+      rendered: { subject, html: rendered.html },
+      reference,
+      resendFrom,
+      sendWithResend: (envelope) =>
+        sendSequenceSheetWithResend({
+          apiKey: firstEnv(["RESEND_API_KEY"]),
+          from: envelope.from ?? resendFrom,
+          replyTo: envelope.replyTo ?? firstEnv([
+            "DM_REMINDER_REPLY_TO",
+            "SEQUENCE_SHEET_REPLY_TO",
+            "FOLLOW_UP_REPLY_TO",
+          ]),
+          idempotencyKey: reference,
+          recipients: chosen,
+          rendered: { ...rendered, subject },
+        }),
     });
+    const providerMessageId = delivery.providerMessageId;
+    if (delivery.fallbackReason) console.error("DM reminder left through Resend:", delivery.fallbackReason);
 
     // The email is out. Recording it is what lets the list say when the DM was announced; a
     // failure here is logged, not reported as a failed send.
@@ -203,6 +231,9 @@ Deno.serve(async (req: Request) => {
       sent: true,
       sentAt,
       providerMessageId,
+      // Who it left from: the Scheduling contact's mailbox, or the general sender (and why).
+      sentFrom: delivery.mailbox,
+      fallbackReason: delivery.fallbackReason,
       recipients: chosen,
       rendered: { ...rendered, subject },
     });

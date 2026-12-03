@@ -43,8 +43,10 @@ import {
 } from '../data/calendarEvents.js'
 import DrawerHeader from './DrawerHeader.jsx'
 import { formatDate } from './calendarSchedulerUtils.js'
+import { useAuth } from '../../auth/context/useAuth.js'
 import {
   buildEmailUrl,
+  schedulingCopy,
   buildSmsUrl,
   createEventContactMessage,
   getContactEventLabel,
@@ -85,11 +87,11 @@ function ContactDetailRow({ contact, onClick }) {
   )
 }
 
-function ContactActionDialog({ contact, eventProps, eventLabel, message, onMessageChange, onClose }) {
+function ContactActionDialog({ contact, copy = null, eventProps, eventLabel, message, onMessageChange, onClose }) {
   if (!contact) return null
 
   const subject = `Valtrim Job #${eventProps.jobCode} · ${eventLabel}`
-  const emailUrl = buildEmailUrl(contact.email, subject, message)
+  const emailUrl = buildEmailUrl(contact.email, subject, message, { cc: copy?.email ?? '' })
   const smsUrl = buildSmsUrl(contact.phone, message)
 
   return (
@@ -118,6 +120,12 @@ function ContactActionDialog({ contact, eventProps, eventLabel, message, onMessa
               </Box>
             </Box>
           </Box>
+
+          {emailUrl && copy && (
+            <Typography variant="body2" color="text.secondary">
+              The email goes with {copy.name || copy.email} ({copy.role}, {copy.email}) in copy.
+            </Typography>
+          )}
 
           {!emailUrl && !smsUrl && (
             <Alert severity="warning">
@@ -382,6 +390,7 @@ export default function ActivityDetail({
   notice = '',
   onDismissNotice,
 }) {
+  const { profile } = useAuth()
   const [contactTarget, setContactTarget] = useState(null)
   const [contactMessage, setContactMessage] = useState('')
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
@@ -593,6 +602,7 @@ export default function ActivityDetail({
 
       <ContactActionDialog
         contact={contactTarget}
+        copy={schedulingCopy(eventContacts.scheduling, { recipientEmail: contactTarget?.email, userEmail: profile?.email })}
         eventProps={props}
         eventLabel={getContactEventLabel(props)}
         message={contactMessage}

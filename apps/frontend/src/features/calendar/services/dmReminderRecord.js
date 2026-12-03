@@ -87,5 +87,18 @@ export function dmDraftFromPreview(preview) {
 }
 
 export function describeDmEmailSent(result) {
-  return `Email sent to ${(result?.recipients ?? []).join(', ')}.`
+  const to = `Email sent to ${(result?.recipients ?? []).join(', ')}`
+  if (result?.alreadySent) return `${to}. It had already gone out with this request.`
+  if (result?.sentFrom) return `${to}, from ${result.sentFrom}.`
+  return `${to}.`
+}
+
+/**
+ * Who the DM reminder comes from, as the dialog says it: the Job's Scheduling contact (from that person's
+ * mailbox), or the general sender when the Job has none.
+ */
+export function dmEmailSenderText(event) {
+  const sender = event?.sender
+  if (!sender?.email) return 'The general ValTrim sender: the Job has no Scheduling contact with an email.'
+  return `${sender.name ? `${sender.name} <${sender.email}>` : sender.email}, the Scheduling contact of the Job`
 }

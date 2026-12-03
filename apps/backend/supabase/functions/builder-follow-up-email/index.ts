@@ -14,6 +14,8 @@ import {
   createBuilderFollowUpResponseToken,
 } from '../_shared/builderFollowUpResponse.ts'
 import { handlePreflight, json } from '../_shared/cors.ts'
+import { microsoftSecretsFromEnv } from '../_shared/microsoftMail.ts'
+import { deliverCalendarEmail, schedulingSenderOfSchedule } from '../_shared/schedulingSender.ts'
 import { serviceClient, userClient } from '../_shared/supabase.ts'
 
 type Action =
@@ -312,12 +314,23 @@ async function processCheckpoint(
       snapshot,
       await issueResponseLinks(admin, snapshot),
     )
-    const providerMessageId = await sendBuilderFollowUpWithResend({
-      apiKey,
-      from,
-      replyTo,
-      snapshot,
-      rendered,
+    const sent = rendered
+    // It leaves from the mailbox of the Job's Scheduling contact (schedulingSender.ts).
+    const { providerMessageId } = await deliverCalendarEmail({
+      sender: await schedulingSenderOfSchedule(admin, snapshot.scheduleId),
+      microsoft: microsoftSecretsFromEnv(),
+      to: [snapshot.recipientEmail],
+      rendered: sent,
+      reference: snapshot.idempotencyKey,
+      resendFrom: from,
+      sendWithResend: (envelope) =>
+        sendBuilderFollowUpWithResend({
+          apiKey,
+          from: envelope.from ?? from,
+          replyTo: envelope.replyTo ?? replyTo,
+          snapshot,
+          rendered: sent,
+        }),
     })
     const sentAt = await finishEmail(
       admin,
@@ -373,12 +386,21 @@ async function processEscalation(
   const replyTo = requiredLiveEnv('FOLLOW_UP_REPLY_TO')
 
   try {
-    const providerMessageId = await sendBuilderFollowUpEscalationWithResend({
-      apiKey,
-      from,
-      replyTo,
-      snapshot,
+    const { providerMessageId } = await deliverCalendarEmail({
+      sender: await schedulingSenderOfSchedule(admin, snapshot.scheduleId),
+      microsoft: microsoftSecretsFromEnv(),
+      to: snapshot.recipientEmails,
       rendered,
+      reference: snapshot.idempotencyKey,
+      resendFrom: from,
+      sendWithResend: (envelope) =>
+        sendBuilderFollowUpEscalationWithResend({
+          apiKey,
+          from: envelope.from ?? from,
+          replyTo: envelope.replyTo ?? replyTo,
+          snapshot,
+          rendered,
+        }),
     })
     const sentAt = await finishEscalation(
       admin,
@@ -429,12 +451,22 @@ async function processResponseEmail(
 
   const rendered = renderBuilderFollowUpResponseEmail(data)
   try {
-    const providerMessageId = await sendBuilderFollowUpResponseWithResend({
-      apiKey: requiredLiveEnv('RESEND_API_KEY'),
-      from: requiredLiveEnv('FOLLOW_UP_FROM_EMAIL'),
-      replyTo: requiredLiveEnv('FOLLOW_UP_REPLY_TO'),
-      snapshot: data,
+    const from = requiredLiveEnv('FOLLOW_UP_FROM_EMAIL')
+    const { providerMessageId } = await deliverCalendarEmail({
+      sender: await schedulingSenderOfSchedule(admin, data.scheduleId),
+      microsoft: microsoftSecretsFromEnv(),
+      to: data.recipientEmails,
       rendered,
+      reference: data.idempotencyKey,
+      resendFrom: from,
+      sendWithResend: (envelope) =>
+        sendBuilderFollowUpResponseWithResend({
+          apiKey: requiredLiveEnv('RESEND_API_KEY'),
+          from: envelope.from ?? from,
+          replyTo: envelope.replyTo ?? requiredLiveEnv('FOLLOW_UP_REPLY_TO'),
+          snapshot: data,
+          rendered,
+        }),
     })
     const sentAt = await finishResponseEmail(
       admin,

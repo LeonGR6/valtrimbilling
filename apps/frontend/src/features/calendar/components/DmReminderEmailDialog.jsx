@@ -29,6 +29,7 @@ import {
 } from '../../sequence-sheets/services/sequenceSheetEmailRecord.js'
 import {
   describeDmEmailSent,
+  dmEmailSenderText,
   describeMissingDmRoles,
   dmDraftFromPreview,
   formatDmDate,
@@ -176,6 +177,11 @@ export default function DmReminderEmailDialog({ event, onClose, onSent }) {
             <Paper variant="outlined" sx={{ p: 2 }}>
               <Stack spacing={2}>
                 {missingMessage && <Alert severity="info">{missingMessage}</Alert>}
+
+                <Typography variant="body2">
+                  <Box component="span" sx={{ color: 'text.secondary', mr: 0.75 }}>From</Box>
+                  {dmEmailSenderText(preview.event)}
+                </Typography>
 
                 <Autocomplete
                   multiple

@@ -47,6 +47,8 @@ export interface DmReminderEvent {
   lots: DmReminderLot[];
   supervisor: DmReminderContact | null;
   projectManager: DmReminderContact | null;
+  // Who sends it: the Job's Scheduling contact (from that person's mailbox), or null for the general sender.
+  sender?: DmReminderContact | null;
   // The roles that should receive it but have no email on file.
   missingRoles: string[];
   // When an email for this DM and day last went out, or null.

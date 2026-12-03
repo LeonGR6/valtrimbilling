@@ -51,7 +51,7 @@ export default function MoveVisitDialog({ request, previous, next, warnings = []
       slotProps={{ paper: { sx: { height: { md: 'calc(100% - 64px)' }, maxHeight: { md: 900 } } } }}>
       <DialogTitle>
         Move visit
-        <Typography component="span" variant="body2" color="text.secondary" sx={{ display: 'block' }}>
+        <Typography component="span" variant="body2" sx={{ color: 'text.secondary', display: 'block' }}>
           {[request.requestNumber, request.contactName].filter(Boolean).join(' · ')}
         </Typography>
       </DialogTitle>
@@ -69,7 +69,7 @@ export default function MoveVisitDialog({ request, previous, next, warnings = []
                 {warnings.map((warning) => warning.message).join(' ')} It can move there because the customer asked.
               </Alert>
             )}
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{ color: 'text.secondary' }}>
               The schedule is checked again when you move it. The current date is released for other visits.
             </Typography>
           </Section>

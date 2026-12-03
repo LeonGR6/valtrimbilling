@@ -138,11 +138,11 @@ import ResendReminderButton from './ResendReminderButton.jsx'
 function SectionHeading({ title, description }) {
   return (
     <Box>
-      <Typography variant="subtitle1" fontWeight={800}>
+      <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>
         {title}
       </Typography>
       {description && (
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+        <Typography variant="body2" sx={{ color: 'text.secondary', mt: 0.25 }}>
           {description}
         </Typography>
       )}
@@ -161,10 +161,10 @@ function ReviewCheck({ check }) {
         sx={{ mt: 0.25, flexShrink: 0 }}
       />
       <Box>
-        <Typography variant="body2" fontWeight={800}>
+        <Typography variant="body2" sx={{ fontWeight: 800 }}>
           {check.label}
         </Typography>
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" sx={{ color: 'text.secondary' }}>
           {check.complete ? check.completeDetail : check.incompleteDetail}
         </Typography>
       </Box>
@@ -1280,7 +1280,7 @@ export default function NewRequestPrototypeDialog({
         <Stack direction="row" spacing={2} sx={{ justifyContent: 'space-between' }}>
           <Box>
             <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-              <Typography id="request-form-title" variant="h6" fontWeight={800}>
+              <Typography id="request-form-title" variant="h6" sx={{ fontWeight: 800 }}>
                 {isReadOnlyMode
                   ? `View request · ${request.requestNumber}`
                   : isEditMode ? `${isCompleted ? 'Edit internal notes' : planningLocked ? 'Edit priority & notes' : 'Edit request'} · ${request.requestNumber}`
@@ -1296,7 +1296,7 @@ export default function NewRequestPrototypeDialog({
                 />
               )}
             </Stack>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+            <Typography variant="body2" sx={{ color: 'text.secondary', mt: 0.5 }}>
               {isEditMode
                 ? isReadOnlyMode
                   ? onEdit
@@ -1460,7 +1460,7 @@ export default function NewRequestPrototypeDialog({
           {isEditMode && request?.id != null && <RequestPhotos requestId={request.id} />}
           {!isReadOnlyMode && showValidationSummary && validationErrorSummary.length > 0 && (
             <Alert severity="error" variant="outlined">
-              <Typography variant="body2" fontWeight={800}>
+              <Typography variant="body2" sx={{ fontWeight: 800 }}>
                 Review {validationErrorSummary.length}{' '}
                 {validationErrorSummary.length === 1 ? 'field' : 'fields'} before saving the request.
               </Typography>
@@ -1542,7 +1542,7 @@ export default function NewRequestPrototypeDialog({
 
               {requestReview.warnings.length > 0 ? (
                 <Alert severity="warning" variant="outlined" sx={{ mt: 2 }}>
-                  <Typography variant="body2" fontWeight={800}>
+                  <Typography variant="body2" sx={{ fontWeight: 800 }}>
                     AI extraction review
                   </Typography>
                   <Typography variant="body2">
@@ -1572,10 +1572,10 @@ export default function NewRequestPrototypeDialog({
                 )}
                 label={(
                   <Box sx={{ pt: 0.75 }}>
-                    <Typography variant="body2" fontWeight={800}>
+                    <Typography variant="body2" sx={{ fontWeight: 800 }}>
                       I confirmed that the requested work items belong to Valtrim.
                     </Typography>
-                    <Typography variant="caption" color="text.secondary">
+                    <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                       Items assigned to another vendor must not be included in this request.
                     </Typography>
                   </Box>
@@ -1600,7 +1600,7 @@ export default function NewRequestPrototypeDialog({
                 {approving ? 'Approving…' : 'Mark ready to propose'}
               </Button>
               {!valtrimItemsConfirmed && requestReview.isComplete && (
-                <Typography variant="caption" display="block" color="text.secondary" sx={{ mt: 1 }}>
+                <Typography variant="caption" sx={{ display: 'block', color: 'text.secondary', mt: 1 }}>
                   Confirm the Valtrim work items above to enable approval.
                 </Typography>
               )}
@@ -1785,10 +1785,10 @@ export default function NewRequestPrototypeDialog({
                 )}
                 label={(
                   <Box sx={{ pt: 0.75 }}>
-                    <Typography variant="body2" fontWeight={700}>
+                    <Typography variant="body2" sx={{ fontWeight: 700 }}>
                       Remember “{communityOffer.name}” as a name for {selectedJob.label}
                     </Typography>
-                    <Typography variant="caption" color="text.secondary" component="div">
+                    <Typography variant="caption" sx={{ color: 'text.secondary' }} component="div">
                       The source named the community this way. Future emails that use this name will link to this
                       Job by themselves. You can remove the name from the Job details.
                     </Typography>
@@ -1797,7 +1797,7 @@ export default function NewRequestPrototypeDialog({
               />
             )}
             {communityOffer?.status === 'TAKEN' && (
-              <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 1 }}>
+              <Typography variant="caption" component="div" sx={{ color: 'text.secondary', mt: 1 }}>
                 “{communityOffer.name}” is already a name of {communityOffer.otherJobs.map((job) => job.label).join(', ')},
                 so it cannot be remembered for this Job.
               </Typography>
@@ -1879,7 +1879,7 @@ export default function NewRequestPrototypeDialog({
           <Box>
             <SectionHeading title="Customer" />
             {!isFormDataReadOnly && (
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+              <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 0.5 }}>
                 <Box component="span" sx={{ color: 'error.main' }}>*</Box>{' '}
                 {canSavePartialImport
                   ? 'Homeowner name is required. Phone or Email can be completed before approval.'
@@ -1930,7 +1930,7 @@ export default function NewRequestPrototypeDialog({
                     spacing={1}
                     sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 1.5 }}
                   >
-                    <Typography variant="subtitle2" fontWeight={800}>
+                    <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>
                       Customer {customerIndex + 2}
                     </Typography>
                     {!isFormDataReadOnly && <Button
@@ -2048,7 +2048,7 @@ export default function NewRequestPrototypeDialog({
             </Box>
             <Box ref={workItemsSectionRef} tabIndex={-1} sx={{ mt: 0.5, mb: 1 }}>
               <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                <Typography variant="subtitle2" fontWeight={800}>
+                <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>
                   Work items
                 </Typography>
                 <Chip
@@ -2057,7 +2057,7 @@ export default function NewRequestPrototypeDialog({
                   variant="outlined"
                 />
               </Stack>
-              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+              <Typography variant="body2" sx={{ color: 'text.secondary', mt: 0.25 }}>
                 {isFormDataReadOnly
                   ? 'Repairs or replacements included in this request.'
                   : 'Add each repair or replacement as a separate item.'}
@@ -2095,8 +2095,7 @@ export default function NewRequestPrototypeDialog({
                           <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
                             <Typography
                               variant="subtitle2"
-                              fontWeight={800}
-                              color={itemHasError ? 'error.main' : 'text.primary'}
+                              sx={{ fontWeight: 800, color: itemHasError ? 'error.main' : 'text.primary' }}
                             >
                               Item #{item.itemNumber}
                             </Typography>
@@ -2107,7 +2106,7 @@ export default function NewRequestPrototypeDialog({
                               <Chip label="Chargeable" size="small" variant="outlined" />
                             )}
                           </Stack>
-                          <Typography variant="body2" color="text.secondary" noWrap>
+                          <Typography variant="body2" sx={{ color: 'text.secondary' }} noWrap>
                             {item.description || 'Description pending'}
                           </Typography>
                         </Box>
@@ -2306,7 +2305,7 @@ export default function NewRequestPrototypeDialog({
               Add work item
             </Button>}
             {!isFormDataReadOnly && requestedWorkItems.length >= maxRequestedWorkItems && (
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: -1.5, mb: 2 }}>
+              <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: -1.5, mb: 2 }}>
                 Maximum of {maxRequestedWorkItems} work items reached.
               </Typography>
             )}
@@ -2468,7 +2467,7 @@ export default function NewRequestPrototypeDialog({
                   {request.sourceEmail?.body && (
                     <Accordion disableGutters elevation={0}>
                       <AccordionSummary expandIcon={<ExpandMoreRoundedIcon />}>
-                        <Typography variant="body2" fontWeight={800}>
+                        <Typography variant="body2" sx={{ fontWeight: 800 }}>
                           View original email content
                         </Typography>
                       </AccordionSummary>
@@ -2517,10 +2516,10 @@ export default function NewRequestPrototypeDialog({
                   }}
                 >
                   <PictureAsPdfRoundedIcon color={isPdfDragging ? 'primary' : 'action'} />
-                  <Typography fontWeight={800} sx={{ mt: 0.75 }}>
+                  <Typography sx={{ fontWeight: 800, mt: 0.75 }}>
                     Drop the source email PDF here
                   </Typography>
-                  <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+                  <Typography variant="body2" sx={{ color: 'text.secondary', mt: 0.25 }}>
                     One PDF only · maximum 10 MB
                   </Typography>
                   <Button
@@ -2661,7 +2660,7 @@ export default function NewRequestPrototypeDialog({
                       severity={pdfAutofillReview.missingFields.length > 0 ? 'warning' : 'success'}
                       variant="outlined"
                     >
-                      <Typography variant="body2" fontWeight={800}>
+                      <Typography variant="body2" sx={{ fontWeight: 800 }}>
                         Form fields were filled from the{' '}
                         {sourceExtraction.sourceType === 'EMAIL_TEXT' ? 'email text' : 'PDF'}.
                         {' '}Review them before creating the request.
@@ -2686,7 +2685,7 @@ export default function NewRequestPrototypeDialog({
                   )}
                   {pdfAutofillReview?.reviewNotes.length > 0 && (
                     <Alert severity="warning" variant="outlined">
-                      <Typography variant="body2" fontWeight={800}>
+                      <Typography variant="body2" sx={{ fontWeight: 800 }}>
                         Coordinator review
                       </Typography>
                       <Box component="ul" sx={{ my: 0.5, pl: 2.5 }}>
@@ -2711,10 +2710,10 @@ export default function NewRequestPrototypeDialog({
                     >
                       <AccordionSummary expandIcon={<ExpandMoreRoundedIcon />}>
                         <Box sx={{ minWidth: 0 }}>
-                          <Typography variant="body2" fontWeight={800}>
+                          <Typography variant="body2" sx={{ fontWeight: 800 }}>
                             Items assigned to another vendor
                           </Typography>
-                          <Typography variant="caption" color="text.secondary">
+                          <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                             {excludedSourceItems.length} excluded by default
                             {includedExcludedItems.length > 0
                               ? ` · ${includedExcludedItems.length} manually included`
@@ -2765,7 +2764,7 @@ export default function NewRequestPrototypeDialog({
                                     {item.description || item.requestedAction || 'No description provided'}
                                   </Typography>
                                   {item.location && (
-                                    <Typography variant="caption" color="text.secondary">
+                                    <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                                       Location: {item.location}
                                     </Typography>
                                   )}
@@ -2846,10 +2845,10 @@ export default function NewRequestPrototypeDialog({
                   >
                     <AccordionSummary expandIcon={<ExpandMoreRoundedIcon />}>
                       <Box>
-                        <Typography variant="body2" fontWeight={800}>
+                        <Typography variant="body2" sx={{ fontWeight: 800 }}>
                           Technical details
                         </Typography>
-                        <Typography variant="caption" color="text.secondary">
+                        <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                           Source text and structured JSON for troubleshooting
                         </Typography>
                       </Box>
@@ -2900,10 +2899,12 @@ export default function NewRequestPrototypeDialog({
       <DialogActions sx={{ px: 3, py: 2 }}>
         {!isReadOnlyMode && <Typography
           variant="caption"
-          color={showValidationSummary && validationErrorSummary.length > 0
-            ? 'error.main'
-            : isValid ? 'success.main' : 'text.secondary'}
-          sx={{ mr: 'auto' }}
+          sx={{
+            color: showValidationSummary && validationErrorSummary.length > 0
+              ? 'error.main'
+              : isValid ? 'success.main' : 'text.secondary',
+            mr: 'auto',
+          }}
         >
           {showValidationSummary && validationErrorSummary.length > 0
             ? `${validationErrorSummary.length} ${validationErrorSummary.length === 1 ? 'field needs' : 'fields need'} attention.`

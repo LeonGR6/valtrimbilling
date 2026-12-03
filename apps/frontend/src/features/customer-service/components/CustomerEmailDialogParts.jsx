@@ -7,7 +7,7 @@ import { Box, Stack, Typography } from '@mui/material'
 export function Section({ title, children }) {
   return (
     <Stack component="section" spacing={1.5}>
-      <Typography variant="subtitle2" component="h3" fontWeight={700}>{title}</Typography>
+      <Typography variant="subtitle2" component="h3" sx={{ fontWeight: 700 }}>{title}</Typography>
       {children}
     </Stack>
   )
@@ -24,15 +24,15 @@ export function DayDetails({ label, day, struck = false }) {
   return (
     <Box sx={{ minWidth: 0 }}>
       {label && (
-        <Typography variant="caption" color={struck ? 'text.secondary' : 'primary'} fontWeight={700} component="div"
-          sx={{ letterSpacing: 0.5 }}>
+        <Typography variant="caption" component="div"
+          sx={{ color: struck ? 'text.secondary' : 'primary.main', fontWeight: 700, letterSpacing: 0.5 }}>
           {label}
         </Typography>
       )}
-      <Typography variant="body2" fontWeight={700} sx={struck ? { textDecoration: 'line-through', color: 'text.secondary' } : null}>
+      <Typography variant="body2" sx={[{ fontWeight: 700 }, struck && { textDecoration: 'line-through', color: 'text.secondary' }]}>
         {day.date}
       </Typography>
-      <Typography variant="body2" color="text.secondary" sx={struck ? { textDecoration: 'line-through' } : null}>
+      <Typography variant="body2" sx={[{ color: 'text.secondary' }, struck && { textDecoration: 'line-through' }]}>
         {day.detail}
       </Typography>
     </Box>
@@ -46,7 +46,7 @@ export function NoEmailNote({ children }) {
       height: { md: '100%' }, minHeight: 160, display: 'grid', placeItems: 'center', p: 3, textAlign: 'center',
       border: 1, borderStyle: 'dashed', borderColor: 'divider', borderRadius: 2,
     }}>
-      <Typography variant="body2" color="text.secondary">{children}</Typography>
+      <Typography variant="body2" sx={{ color: 'text.secondary' }}>{children}</Typography>
     </Box>
   )
 }

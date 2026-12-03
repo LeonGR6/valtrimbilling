@@ -32,8 +32,8 @@ export default function CustomerEmailPreview({ preview, fill = false }) {
       overflow: 'hidden', display: 'flex', flexDirection: 'column', ...(fillsHeight && { height: '100%' }),
     }}>
       <Box sx={{ px: 2, py: 1.5, bgcolor: 'action.hover', borderBottom: 1, borderColor: 'divider' }}>
-        <Typography variant="caption" color="text.secondary" component="div">Preview · as the customer sees it</Typography>
-        <Typography variant="body2" fontWeight={700} sx={{ mt: 0.5 }}>{preview.subject}</Typography>
+        <Typography variant="caption" sx={{ color: 'text.secondary' }} component="div">Preview · as the customer sees it</Typography>
+        <Typography variant="body2" sx={{ fontWeight: 700, mt: 0.5 }}>{preview.subject}</Typography>
       </Box>
       <Box ref={area} sx={{ p: 1.5, minHeight: 0, overflow: 'hidden', ...(fillsHeight && { flex: '1 1 auto' }) }}>
         <Box sx={{

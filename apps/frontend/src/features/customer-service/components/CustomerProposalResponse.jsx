@@ -26,9 +26,9 @@ function DayCard({ title, date, windowLabel, highlighted, children }) {
     }}>
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ alignItems: { sm: 'center' }, justifyContent: 'space-between' }}>
         <Box>
-          {title && <Typography variant="caption" color="primary" fontWeight={700} sx={{ textTransform: 'uppercase' }}>{title}</Typography>}
-          <Typography variant="subtitle1" fontWeight={800}>{longDate(date)}</Typography>
-          {windowLabel && <Typography variant="body2" color="text.secondary">Arrival window: {windowLabel}</Typography>}
+          {title && <Typography variant="caption" color="primary" sx={{ fontWeight: 700, textTransform: 'uppercase' }}>{title}</Typography>}
+          <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>{longDate(date)}</Typography>
+          {windowLabel && <Typography variant="body2" sx={{ color: 'text.secondary' }}>Arrival window: {windowLabel}</Typography>}
         </Box>
         {children}
       </Stack>
@@ -51,7 +51,7 @@ function Answered({ proposal }) {
   return (
     <Stack spacing={2} sx={{ alignItems: 'center', textAlign: 'center', py: 2 }}>
       <CheckCircleRoundedIcon color={proposal.status === 'ACCEPTED' ? 'success' : 'primary'} sx={{ fontSize: 48 }} />
-      <Typography variant="h6" fontWeight={800}>{proposal.status === 'ACCEPTED' ? 'You are all set' : 'Thank you'}</Typography>
+      <Typography variant="h6" sx={{ fontWeight: 800 }}>{proposal.status === 'ACCEPTED' ? 'You are all set' : 'Thank you'}</Typography>
       <Typography variant="body1">{message}</Typography>
     </Stack>
   )
@@ -99,7 +99,7 @@ export default function CustomerProposalResponse() {
       <Container maxWidth="sm">
         <Paper variant="outlined" sx={{ overflow: 'hidden', borderRadius: 4 }}>
           <Box sx={{ bgcolor: 'grey.900', color: 'common.white', textAlign: 'center', py: 3 }}>
-            <Typography variant="h6" fontWeight={700} component="div">Valtrim</Typography>
+            <Typography variant="h6" sx={{ fontWeight: 700 }} component="div">Valtrim</Typography>
           </Box>
           <Stack spacing={3} sx={{ p: { xs: 3, sm: 5 } }}>
             {loading && <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><CircularProgress /></Box>}
@@ -110,10 +110,10 @@ export default function CustomerProposalResponse() {
             {proposal && waiting && (
               <>
                 <Box sx={{ textAlign: 'center' }}>
-                  <Typography variant="h5" fontWeight={800}>
+                  <Typography variant="h5" sx={{ fontWeight: 800 }}>
                     {several ? 'Choose a day for your service visit' : 'Can we visit on this day?'}
                   </Typography>
-                  <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                  <Typography variant="body2" sx={{ color: 'text.secondary', mt: 1 }}>
                     {proposal.customerName ? `Hi ${proposal.customerName}, ` : ''}we are holding {several ? 'these times' : 'this time'} for you.
                     Confirm the one that works with its button.
                   </Typography>
@@ -124,7 +124,7 @@ export default function CustomerProposalResponse() {
                     <DayCard key={option.number} title={several ? `Option ${option.number}` : ''} date={option.date}
                       windowLabel={option.windowLabel} highlighted={choice === `option-${option.number}`}>
                       {option.started ? (
-                        <Typography variant="body2" color="text.secondary">This day has already started.</Typography>
+                        <Typography variant="body2" sx={{ color: 'text.secondary' }}>This day has already started.</Typography>
                       ) : (
                         <Button variant="contained" disabled={Boolean(saving)}
                           onClick={() => answer(`option-${option.number}`, () => acceptCustomerProposal(token, option.number))}>
@@ -139,7 +139,7 @@ export default function CustomerProposalResponse() {
                   {[['Address', proposal.address], ['Work', proposal.work], ['Reference', proposal.folio]]
                     .filter(([, value]) => value).map(([label, value]) => (
                       <Stack key={label} direction="row" spacing={2} sx={{ py: 0.25 }}>
-                        <Typography variant="body2" color="text.secondary" sx={{ width: 80, flexShrink: 0 }}>{label}</Typography>
+                        <Typography variant="body2" sx={{ color: 'text.secondary', width: 80, flexShrink: 0 }}>{label}</Typography>
                         <Typography variant="body2">{value}</Typography>
                       </Stack>
                     ))}
@@ -152,8 +152,8 @@ export default function CustomerProposalResponse() {
                 ) : (
                   <Stack spacing={1.5}>
                     <Box>
-                      <Typography variant="subtitle1" fontWeight={800}>Other days that work for us</Typography>
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>Other days that work for us</Typography>
+                      <Typography variant="body2" sx={{ color: 'text.secondary' }}>
                         {proposal.alternatives.length
                           ? 'Pick one and Valtrim will confirm it with you.'
                           : 'We have no other days to offer right now.'}
@@ -169,10 +169,10 @@ export default function CustomerProposalResponse() {
                     ))}
                     {/* "Please call me": when and where to call, both optional. */}
                     <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 2, p: 2 }}>
-                      <Typography variant="subtitle2" fontWeight={800}>
+                      <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>
                         {proposal.alternatives.length ? 'None of these work?' : 'Prefer a call?'}
                       </Typography>
-                      <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+                      <Typography variant="body2" sx={{ color: 'text.secondary', mb: 1.5 }}>
                         Valtrim will call you to find another time.
                       </Typography>
                       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
@@ -194,7 +194,7 @@ export default function CustomerProposalResponse() {
             )}
           </Stack>
           <Box sx={{ bgcolor: 'action.hover', borderTop: 1, borderColor: 'divider', textAlign: 'center', p: 2.5 }}>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{ color: 'text.secondary' }}>
               Valtrim Customer Service{proposal?.folio ? ` · Service request ${proposal.folio}` : ''}. You can also reply to our email.
             </Typography>
           </Box>

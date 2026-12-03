@@ -275,7 +275,7 @@ export default function CustomerServiceCalendar({ requests, settings, onViewRequ
               </ButtonGroup>
             </Stack>
 
-            <Typography variant="h6" fontWeight={750} className="calendar-period__title">
+            <Typography variant="h6" sx={{ fontWeight: 750 }} className="calendar-period__title">
               {viewTitle}
             </Typography>
 

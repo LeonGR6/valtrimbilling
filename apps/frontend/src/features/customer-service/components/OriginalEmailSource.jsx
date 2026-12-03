@@ -57,7 +57,7 @@ function ImportedAttachments({ importId, originalNames, webLink }) {
 
   return (
     <Stack spacing={1.5}>
-      <Typography variant="subtitle2" fontWeight={800}>Email attachments & extraction</Typography>
+      <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>Email attachments & extraction</Typography>
       <OutlookLink webLink={files?.webLink || webLink} />
       {error ? <Alert severity="error" action={<Button color="inherit" onClick={reload}>Retry loading</Button>}>{error}</Alert>
         : !files ? <Typography role="status" variant="body2">Loading original attachments…</Typography>
@@ -66,7 +66,7 @@ function ImportedAttachments({ importId, originalNames, webLink }) {
               ? 'The original source was rejected.' : 'The complete original source is not yet available.'}
               {' '}A recovery PDF, when present, is a separate source.
               {originalNames.length > 0 && ` Original filenames: ${originalNames.join(', ')}.`}</Alert>}
-            {files.attachments.length === 0 ? <Typography variant="body2" color="text.secondary">{files.available && originalNames.length === 0
+            {files.attachments.length === 0 ? <Typography variant="body2" sx={{ color: 'text.secondary' }}>{files.available && originalNames.length === 0
               ? 'This email has no registered attachments.'
               : 'No attachment details are available. Any original filenames are metadata only.'}</Typography>
               : <>
@@ -90,7 +90,7 @@ function ImportedAttachments({ importId, originalNames, webLink }) {
                   <ImportAttachmentAnalysis attachment={selected} />
                   {canOpenImportSource(selected) && <SourceFilePreview key={selected.fileId} loadUrls={loadUrls} />}
                 </Stack>
-                  : <Typography variant="body2" color="text.secondary">Select an attachment to review its extraction and any stored original file.</Typography>}
+                  : <Typography variant="body2" sx={{ color: 'text.secondary' }}>Select an attachment to review its extraction and any stored original file.</Typography>}
               </>}
           </>}
     </Stack>
@@ -112,11 +112,11 @@ export default function OriginalEmailSource({ request }) {
           ['Subject', email.subject || 'No subject'],
           ['Sent', emailDate(email.sentAt)], ['Received', emailDate(email.receivedAt)],
         ].map(([label, value]) => <Box key={label} sx={{ display: 'contents' }}>
-          <Typography component="dt" variant="body2" fontWeight={700}>{label}</Typography>
+          <Typography component="dt" variant="body2" sx={{ fontWeight: 700 }}>{label}</Typography>
           <Typography component="dd" variant="body2" sx={{ m: 0, overflowWrap: 'anywhere' }}>{value}</Typography>
         </Box>)}
       </Box>
-      <Typography variant="caption" color="text.secondary">Dates are shown in California time.</Typography>
+      <Typography variant="caption" sx={{ color: 'text.secondary' }}>Dates are shown in California time.</Typography>
       {!request.emailImportId && <OutlookLink webLink={webLink} />}
       {email.bodyFormat === 'HTML' && <Alert severity="info">The retained HTML email is displayed as plain text. Scripts, links and remote images are not loaded.</Alert>}
       {readableBody ? <Box component="pre" sx={{ m: 0, p: 2, maxHeight: '55vh', overflow: 'auto', whiteSpace: 'pre-wrap',

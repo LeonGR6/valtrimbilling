@@ -38,13 +38,13 @@ export default function CloseRequestDialog({ request, requests, initialChange = 
     <Dialog open onClose={() => !saving && onClose()} fullWidth maxWidth="sm">
       <DialogTitle>
         Close request
-        <Typography component="span" variant="body2" color="text.secondary" sx={{ display: 'block' }}>
+        <Typography component="span" variant="body2" sx={{ color: 'text.secondary', display: 'block' }}>
           {[request.requestNumber, request.contactName].filter(Boolean).join(' · ')}
         </Typography>
       </DialogTitle>
       <DialogContent dividers>
         <Stack spacing={2.5}>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>
             The request leaves Requests and Proposal Workspace and stays in History with the reason. The customer is
             not emailed.
           </Typography>

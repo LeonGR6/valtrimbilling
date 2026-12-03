@@ -351,7 +351,7 @@ export default function CustomerServiceCatalog() {
         >
           <Box>
             <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-              <Typography variant="h5" fontWeight={800} color="text.primary">
+              <Typography variant="h5" sx={{ fontWeight: 800, color: 'text.primary' }}>
                 {viewCopy[activeView].title}
               </Typography>
               <Chip size="small" label="Requests saved" color="info" variant="outlined" />
@@ -363,7 +363,7 @@ export default function CustomerServiceCatalog() {
                 setViewRequest(null)
               }} />
             </Stack>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+            <Typography variant="body2" sx={{ color: 'text.secondary', mt: 0.5 }}>
               {viewCopy[activeView].description}
             </Typography>
           </Box>
@@ -598,14 +598,14 @@ export default function CustomerServiceCatalog() {
                 }}
               >
                 <Box>
-                  <Typography variant="subtitle1" fontWeight={800}>
+                  <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>
                     Request inbox
                   </Typography>
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                     {visibleRequests.length} of {reviewRequests.length} requests in review
                   </Typography>
                 </Box>
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                   View the full record, edit its details or open the source PDF.
                 </Typography>
               </Stack>
@@ -638,7 +638,7 @@ export default function CustomerServiceCatalog() {
         transformOrigin={{ vertical: 'top', horizontal: 'right' }}
         slotProps={{ paper: { sx: { width: 300, p: 2 } } }}
       >
-        <Typography variant="subtitle2" fontWeight={800}>More filters</Typography>
+        <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>More filters</Typography>
         <Stack spacing={1.5} sx={{ mt: 1.5 }}>
           <FormControl size="small" fullWidth>
             <Select

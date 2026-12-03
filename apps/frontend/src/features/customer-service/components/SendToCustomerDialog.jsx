@@ -25,8 +25,8 @@ function ChoiceCard({ value, title, description, selected, disabled }) {
   return (
     <FormControlLabel value={value} disabled={disabled} control={<Radio />} label={(
       <Box>
-        <Typography variant="body2" fontWeight={700}>{title}</Typography>
-        <Typography variant="caption" color="text.secondary" component="div">{description}</Typography>
+        <Typography variant="body2" sx={{ fontWeight: 700 }}>{title}</Typography>
+        <Typography variant="caption" sx={{ color: 'text.secondary' }} component="div">{description}</Typography>
       </Box>
     )} sx={{
       m: 0, py: 1.25, pr: 1.5, pl: 0.5, alignItems: 'flex-start', border: 1, borderRadius: 2,
@@ -133,7 +133,7 @@ export default function SendToCustomerDialog({
       slotProps={{ paper: { sx: { height: { md: 'calc(100% - 64px)' }, maxHeight: { md: 900 } } } }}>
       <DialogTitle>
         Send to customer
-        <Typography component="span" variant="body2" color="text.secondary" sx={{ display: 'block' }}>
+        <Typography component="span" variant="body2" sx={{ color: 'text.secondary', display: 'block' }}>
           {[request.requestNumber, request.contactName].filter(Boolean).join(' · ')}
         </Typography>
       </DialogTitle>
@@ -190,11 +190,11 @@ export default function SendToCustomerDialog({
                     )} />
                 </Stack>
               ) : (
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                   Only this day is offered. {secondOffer?.reason ?? ''}
                 </Typography>
               )}
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                 The schedule is checked again before sending, and each day stays held until you record the customer&apos;s
                 answer in Awaiting customer.
               </Typography>
@@ -232,7 +232,7 @@ export default function SendToCustomerDialog({
               height: { md: '100%' }, minHeight: 160, display: 'grid', placeItems: 'center', p: 3, textAlign: 'center',
               border: 1, borderStyle: 'dashed', borderColor: 'divider', borderRadius: 2,
             }}>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" sx={{ color: 'text.secondary' }}>
                 No email is sent: the visit is registered without one.
               </Typography>
             </Box>

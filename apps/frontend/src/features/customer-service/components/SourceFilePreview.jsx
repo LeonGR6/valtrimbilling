@@ -10,7 +10,7 @@ function FilePreview({ name, mimeType = 'application/pdf', viewUrl, downloadUrl 
   const isPdf = mimeType === 'application/pdf'
   return (
     <Stack spacing={1.5}>
-      <Typography variant="body2" fontWeight={700} sx={{ overflowWrap: 'anywhere' }}>{name}</Typography>
+      <Typography variant="body2" sx={{ fontWeight: 700, overflowWrap: 'anywhere' }}>{name}</Typography>
       {(!displayError || isPdf) && <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
         <Button component="a" href={viewUrl} target="_blank" rel="noopener noreferrer"
           variant="outlined" size="small" startIcon={<OpenInNewRoundedIcon />}>
@@ -24,7 +24,7 @@ function FilePreview({ name, mimeType = 'application/pdf', viewUrl, downloadUrl 
         : 'The original image is unavailable or could not be displayed. It may have been deleted or access may have expired. Any retained extraction remains available. Refresh access to try again.'}</Alert>}
       {!displayError && (isPdf ? (
         <>
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" sx={{ color: 'text.secondary' }}>
             If your browser does not display the PDF, open it in a new tab or download it.
           </Typography>
           <Box component="iframe" src={viewUrl} title="Original source PDF" onError={() => setDisplayError(true)}

@@ -60,10 +60,10 @@ function NearbyRow({ candidate, drivingById, distanceBands, showCommunity = true
     <Paper variant="outlined"
       sx={{ p: 1.25, display: 'flex', gap: 1, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
       <Box sx={{ minWidth: 0, flex: '1 1 200px' }}>
-        <Typography variant="body2" fontWeight={700}>
+        <Typography variant="body2" sx={{ fontWeight: 700 }}>
           {[candidate.requestNumber, showCommunity ? candidate.community : ''].filter(Boolean).join(' · ')}
         </Typography>
-        <Typography variant="caption" color="text.secondary">{candidateDetail(candidate)}</Typography>
+        <Typography variant="caption" sx={{ color: 'text.secondary' }}>{candidateDetail(candidate)}</Typography>
       </Box>
       <DistanceChip candidate={candidate} drivingById={drivingById} distanceBands={distanceBands} />
     </Paper>
@@ -82,8 +82,8 @@ function NearbyGroup({ group, drivingById, distanceBands }) {
     <Paper variant="outlined" sx={{ p: 1.25 }}>
       <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
         <Box sx={{ minWidth: 0, flex: '1 1 200px' }}>
-          <Typography variant="body2" fontWeight={700}>{group.title}</Typography>
-          <Typography variant="caption" color="text.secondary">{nearbyGroupSummary(group.candidates)}</Typography>
+          <Typography variant="body2" sx={{ fontWeight: 700 }}>{group.title}</Typography>
+          <Typography variant="caption" sx={{ color: 'text.secondary' }}>{nearbyGroupSummary(group.candidates)}</Typography>
         </Box>
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
           <DistanceChip candidate={nearest} drivingById={drivingById} distanceBands={distanceBands} />
@@ -114,10 +114,10 @@ function NearbySection({ section, drivingById, distanceBands }) {
       <Button size="small" variant="text" onClick={() => setOpen((current) => !current)} aria-expanded={open}
         startIcon={open ? <ExpandLessRoundedIcon /> : <ExpandMoreRoundedIcon />}
         sx={{ textTransform: 'none', color: 'text.primary', px: 0.5 }}>
-        <Typography component="span" variant="body2" fontWeight={800} sx={{ color: bandColors[section.band] }}>
+        <Typography component="span" variant="body2" sx={{ fontWeight: 800, color: bandColors[section.band] }}>
           {section.label}
         </Typography>
-        <Typography component="span" variant="body2" color="text.secondary" sx={{ ml: 0.75 }}>
+        <Typography component="span" variant="body2" sx={{ color: 'text.secondary', ml: 0.75 }}>
           {`· ${[section.range, section.count].filter(Boolean).join(' · ')}`}
         </Typography>
       </Button>
@@ -188,9 +188,9 @@ export default function ProposalNearbyVisits({
       <Stack spacing={1}>
         <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
           <Box sx={{ minWidth: 0, flex: '1 1 240px' }}>
-            <Typography variant="subtitle2" fontWeight={800}>Nearby visits</Typography>
+            <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>Nearby visits</Typography>
             {hasCoordinates && (
-              <Typography variant="caption" color="text.secondary">{nearbySummary({ candidates, near, limit })}</Typography>
+              <Typography variant="caption" sx={{ color: 'text.secondary' }}>{nearbySummary({ candidates, near, limit })}</Typography>
             )}
           </Box>
           {hasCoordinates && candidates.length > 0 && (
@@ -214,14 +214,14 @@ export default function ProposalNearbyVisits({
         )}
         <Collapse in={open} unmountOnExit>
           <Stack spacing={1}>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{ color: 'text.secondary' }}>
               {through.byDueDate
                 ? `Scheduled visits and days held for proposals through the due date (${formatVisitDate(through.date)})`
                 : `Overdue: scheduled visits and held days through ${formatVisitDate(through.date)} (${proposalSuggestionSearchBusinessDays} business days)`}
               {' '}and open requests by driving distance, nearest first, one row per community. Colors use Google Maps
               {' '}driving miles, with minutes without traffic; ≈ marks straight-line miles.
             </Typography>
-            {driving.loading && <Typography variant="caption" color="text.secondary">Checking driving miles with Google Maps…</Typography>}
+            {driving.loading && <Typography variant="caption" sx={{ color: 'text.secondary' }}>Checking driving miles with Google Maps…</Typography>}
             {sections.map((section) => (
               <NearbySection key={section.band} section={section} drivingById={driving.byId} distanceBands={distanceBands} />
             ))}

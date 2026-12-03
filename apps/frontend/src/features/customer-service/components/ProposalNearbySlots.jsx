@@ -55,10 +55,10 @@ function SlotRow({ title, detail, deadline, chips, warning, onUse }) {
     <Paper variant="outlined"
       sx={{ p: 1.25, display: 'flex', gap: 1, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
       <Box sx={{ minWidth: 0, flex: '1 1 220px' }}>
-        <Typography variant="body2" fontWeight={700}>{title}</Typography>
-        <Typography variant="caption" color="text.secondary" component="div">{detail}</Typography>
-        {deadline && <Typography variant="caption" color="text.secondary" component="div">{deadline}</Typography>}
-        {warning && <Typography variant="caption" color="warning.main" component="div">{warning}</Typography>}
+        <Typography variant="body2" sx={{ fontWeight: 700 }}>{title}</Typography>
+        <Typography variant="caption" sx={{ color: 'text.secondary' }} component="div">{detail}</Typography>
+        {deadline && <Typography variant="caption" sx={{ color: 'text.secondary' }} component="div">{deadline}</Typography>}
+        {warning && <Typography variant="caption" sx={{ color: 'warning.main' }} component="div">{warning}</Typography>}
       </Box>
       <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
         {chips}
@@ -72,7 +72,7 @@ function SlotRow({ title, detail, deadline, chips, warning, onUse }) {
 function RecommendedSlot({ children }) {
   return (
     <Paper variant="outlined" sx={{ p: 2, borderColor: 'primary.main', borderWidth: 2 }}>
-      <Typography variant="overline" color="primary" fontWeight={800} component="div">Recommended slot</Typography>
+      <Typography variant="overline" color="primary" sx={{ fontWeight: 800 }} component="div">Recommended slot</Typography>
       {children}
     </Paper>
   )
@@ -248,8 +248,8 @@ export default function ProposalNearbySlots({
   return (
     <Stack spacing={1.5}>
       <Box>
-        <Typography variant="subtitle2" fontWeight={800}>Suggested slots</Typography>
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>Suggested slots</Typography>
+        <Typography variant="caption" sx={{ color: 'text.secondary' }}>
           Using a slot fills the form below and calculates its travel; nothing is sent or reserved.
         </Typography>
       </Box>
@@ -262,7 +262,7 @@ export default function ProposalNearbySlots({
         <RecommendedSlot>
           <Stack direction="row" spacing={1.5} role="status" sx={{ alignItems: 'center', py: 1 }}>
             <CircularProgress size={22} aria-hidden />
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" sx={{ color: 'text.secondary' }}>
               {drivingLoading
                 ? 'Finding the best slot: checking driving miles with Google Maps…'
                 : 'Finding the best slot: comparing nearby visits, the final days and the earliest time…'}
@@ -274,7 +274,7 @@ export default function ProposalNearbySlots({
           <Fade in timeout={300}>
             <Stack spacing={1}>
               <Box>
-                <Typography variant="subtitle1" fontWeight={800}>
+                <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>
                   {formatWeekdayDate(recommended.slot.date)} · {recommended.slot.windowLabel} window
                 </Typography>
                 <Typography variant="body2">
@@ -282,16 +282,16 @@ export default function ProposalNearbySlots({
                   {' · '}{recommended.slot.technicianNames.join(', ')}
                 </Typography>
                 {deadline(recommended.slot.date) && (
-                  <Typography variant="caption" color="text.secondary" component="div">{deadline(recommended.slot.date)}</Typography>
+                  <Typography variant="caption" sx={{ color: 'text.secondary' }} component="div">{deadline(recommended.slot.date)}</Typography>
                 )}
               </Box>
-              <Typography variant="body2" color="text.secondary">{recommended.reason}</Typography>
-              {slotWarning(recommended.slot) && <Typography variant="caption" color="warning.main">{slotWarning(recommended.slot)}</Typography>}
+              <Typography variant="body2" sx={{ color: 'text.secondary' }}>{recommended.reason}</Typography>
+              {slotWarning(recommended.slot) && <Typography variant="caption" sx={{ color: 'warning.main' }}>{slotWarning(recommended.slot)}</Typography>}
               <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
                 {fitChips(recommended.slot, recommended.sharesDay)}
               </Stack>
               {Number.isInteger(recommended.slot.margin) && (
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                   Margin {Math.max(0, recommended.slot.margin)} min: the visit can start that late and still finish, with
                   pickup, inside its customer window.
                 </Typography>
@@ -311,8 +311,8 @@ export default function ProposalNearbySlots({
       {showSecondDay && firstOption && second && (
         <Stack spacing={1}>
           <Box>
-            <Typography variant="subtitle2" fontWeight={800}>Second day for the customer</Typography>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>Second day for the customer</Typography>
+            <Typography variant="caption" sx={{ color: 'text.secondary' }}>
               A proposal offers two days so the customer can choose. This one goes with{' '}
               {formatWeekdayDate(firstOption.date)}, {firstOption.label}. {second.slot && second.reason}
             </Typography>
@@ -322,17 +322,17 @@ export default function ProposalNearbySlots({
               deadline={deadline(second.slot.date)} warning={slotWarning(second.slot)}
               chips={fitChips(second.slot, second.slot.sharesDay ?? false)} />
           ) : (
-            <Typography variant="body2" color="text.secondary">{second.reason}</Typography>
+            <Typography variant="body2" sx={{ color: 'text.secondary' }}>{second.reason}</Typography>
           )}
         </Stack>
       )}
-      {fetchKey && !findingSlot && <Typography variant="caption" color="text.secondary">Checking traffic for the suggested slots…</Typography>}
+      {fetchKey && !findingSlot && <Typography variant="caption" sx={{ color: 'text.secondary' }}>Checking traffic for the suggested slots…</Typography>}
       {traffic.error && (
-        <Typography variant="caption" color="warning.main">Traffic could not be checked: {traffic.error}</Typography>
+        <Typography variant="caption" sx={{ color: 'warning.main' }}>Traffic could not be checked: {traffic.error}</Typography>
       )}
       {!findingSlot && hasOthers && (
         <Stack spacing={1}>
-          <Typography variant="caption" color="text.secondary" fontWeight={700}>Other options</Typography>
+          <Typography variant="caption" sx={{ color: 'text.secondary', fontWeight: 700 }}>Other options</Typography>
           {otherNextTo.map((slot) => (slot.fits ? (
             <SlotRow key={anchorKey(slot.anchor)} title={anchorTitle(slot.anchor)} detail={slotDetail(slot)}
               deadline={deadline(slot.date)} warning={slotWarning(slot)} chips={fitChips(slot)} onUse={use(slot)} />
@@ -352,7 +352,7 @@ export default function ProposalNearbySlots({
           )}
         </Stack>
       )}
-      <Typography variant="caption" color="text.secondary">
+      <Typography variant="caption" sx={{ color: 'text.secondary' }}>
         Suggestions start {proposalSuggestionLeadBusinessDays} business days from today so the customer can answer, or on
         the due date when it is sooner. Order: next to a nearby scheduled visit or a day held for a proposal before the due date, then the final days
         from the due date back, then the earliest time. Margin is how late a visit can start and still finish inside its

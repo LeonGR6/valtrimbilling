@@ -82,16 +82,16 @@ export default function ServiceSummaryCards({
                 <Icon sx={{ fontSize: 19 }} />
               </Box>
               <Box sx={{ minWidth: 0 }}>
-                <Typography variant="body2" color="text.primary" fontWeight={600}>
+                <Typography variant="body2" sx={{ color: 'text.primary', fontWeight: 600 }}>
                   {label}
                 </Typography>
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                   {caption}
                 </Typography>
               </Box>
             </Stack>
 
-            <Typography variant="h4" fontWeight={800} sx={{ mt: 1.5 }}>
+            <Typography variant="h4" sx={{ fontWeight: 800, mt: 1.5 }}>
               {summary[key]}
             </Typography>
           </ButtonBase>

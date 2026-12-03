@@ -290,10 +290,10 @@ export default function ProposalDraftPlanner({
     <Paper variant="outlined" sx={{ p: { xs: 2, md: 3 } }}>
       <Stack spacing={2.5}>
         <Box>
-          <Typography variant="h6" fontWeight={800}>
+          <Typography variant="h6" sx={{ fontWeight: 800 }}>
             {moving ? 'Move visit' : 'Prepare proposal'} · {request.requestNumber}
           </Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>
             {moving
               ? 'Choose the day you agreed with the customer. The current visit does not take up its own time, so it can also move within the same day. Nothing changes until you confirm Move visit.'
               : 'A saved draft lasts until the page is reloaded; it reserves no time and contacts nobody. Send to customer emails a proposal that holds its days until the customer answers, or registers the visit they already accepted by phone.'}
@@ -301,7 +301,7 @@ export default function ProposalDraftPlanner({
         </Box>
         {moving && (
           <Alert severity="info" variant="outlined">
-            <Typography variant="body2" fontWeight={700}>Current visit</Typography>
+            <Typography variant="body2" sx={{ fontWeight: 700 }}>Current visit</Typography>
             {moving.previous.summary.date} · {moving.previous.summary.detail}
           </Alert>
         )}
@@ -326,7 +326,7 @@ export default function ProposalDraftPlanner({
             action={choiceCheck?.isValid && !formIsCustomerChoice && (
               <Button color="inherit" size="small" onClick={() => applyNearbySlot(customerChoice)}>Use this slot</Button>
             )}>
-            <Typography variant="body2" fontWeight={700}>The customer picked this day on the proposal page</Typography>
+            <Typography variant="body2" sx={{ fontWeight: 700 }}>The customer picked this day on the proposal page</Typography>
             {formatWeekdayDate(customerChoice.date)} · {serviceCustomerWindowOptions.find((window) => window.start === customerChoice.windowStart)?.label}
             {' '}window · work from {formatTime(customerChoice.internalStart)} · {technicianNames(customerChoice.technicianIds).join(', ')}.
             {' '}{choiceCheck?.isValid
@@ -395,8 +395,8 @@ export default function ProposalDraftPlanner({
               <Stack spacing={1.5}>
                 <Stack direction="row" spacing={1} useFlexGap sx={sectionHeaderSx}>
                   <Box sx={sectionTitleSx}>
-                    <Typography variant="subtitle2" fontWeight={800}>Travel between visits</Typography>
-                    <Typography variant="caption" color="text.secondary">
+                    <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>Travel between visits</Typography>
+                    <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                       Minutes from leaving one visit (after pickup) to starting the next. Calculate empty legs with
                       Google Maps or type them; you can adjust any value. Leave blank if unknown.
                     </Typography>
@@ -461,7 +461,7 @@ export default function ProposalDraftPlanner({
               </Alert>
             ) : (
               <Alert severity={draftStatus === 'FITS' ? 'success' : 'warning'} variant="outlined">
-                <Typography variant="body2" fontWeight={700}>{fitStatusLabels[draftStatus]}</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 700 }}>{fitStatusLabels[draftStatus]}</Typography>
                 {draftStatus === 'FITS' && 'The technicians’ recorded Customer Service schedule has room for it.'}
                 {draftStatus === 'FITS' && Number.isInteger(margin) && ` Margin ${Math.max(0, margin)} min: it can start that late and still finish, with pickup, inside its customer window.`}
                 {draftStatus === 'TRAVEL_PENDING' && 'Calculate or type the travel marked below to confirm it fits.'}
@@ -503,7 +503,7 @@ export default function ProposalDraftPlanner({
                 </>
               )}
             </Stack>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{ color: 'text.secondary' }}>
               {moving
                 ? (!validation.isValid
                   ? (formIncomplete

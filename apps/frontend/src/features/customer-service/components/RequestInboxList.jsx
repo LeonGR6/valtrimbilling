@@ -95,7 +95,7 @@ function ProposalWaiting({ request, technicians }) {
   return (
     <>
       {(waiting || answer) && (
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+        <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 0.5 }}>
           {waiting ? sentAgoLabel(proposal) : answer}
         </Typography>
       )}
@@ -175,7 +175,7 @@ function DesktopRequestTable({ requests, technicians, onView, onEdit, canEdit, o
             return (
               <TableRow key={request.id} hover>
                 <TableCell sx={{ minWidth: 150, verticalAlign: 'top' }}>
-                  <Typography variant="body2" fontWeight={800}>
+                  <Typography variant="body2" sx={{ fontWeight: 800 }}>
                     {request.requestNumber}
                   </Typography>
                   <Stack direction="row" spacing={0.5} useFlexGap sx={{ mt: 0.75, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -190,42 +190,42 @@ function DesktopRequestTable({ requests, technicians, onView, onEdit, canEdit, o
                   </Box>
                 </TableCell>
                 <TableCell sx={{ minWidth: 190, maxWidth: 260, verticalAlign: 'top' }}>
-                  <Typography variant="body2" fontWeight={700}>
+                  <Typography variant="body2" sx={{ fontWeight: 700 }}>
                     {requestLocationLabel(request) || 'Location not provided'}
                   </Typography>
                   {request.builderName && (
-                    <Typography variant="caption" color="text.secondary">
+                    <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                       {request.builderName}
                     </Typography>
                   )}
                 </TableCell>
                 <TableCell sx={{ minWidth: 180, verticalAlign: 'top' }}>
-                  <Typography variant="body2" fontWeight={700}>
+                  <Typography variant="body2" sx={{ fontWeight: 700 }}>
                     {request.contactName || 'Customer not provided'}
                   </Typography>
-                  <Typography variant="caption" color="text.secondary" display="block">
+                  <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
                     {formatPhoneNumber(request.contactPhone) || 'No phone'}
                   </Typography>
                 </TableCell>
                 <TableCell sx={{ minWidth: 220, maxWidth: 330, verticalAlign: 'top' }}>
-                  <Typography variant="body2" fontWeight={700}>
+                  <Typography variant="body2" sx={{ fontWeight: 700 }}>
                     {request.issue || request.description || 'Work not described'}
                   </Typography>
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                     {[request.serviceKind, workSummary(request)].filter(Boolean).join(' · ')}
                   </Typography>
                 </TableCell>
                 <TableCell sx={{ minWidth: 210, verticalAlign: 'top' }}>
-                  <Typography variant="body2" fontWeight={700}>
+                  <Typography variant="body2" sx={{ fontWeight: 700 }}>
                     {request.customerWindow
                       ? customerWindowLabel(request.customerWindow)
                       : stage.nextAction}
                   </Typography>
-                  <Typography variant="caption" color="text.secondary" display="block">
+                  <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
                     {request.dueOn ? `Due ${formatLongDate(request.dueOn)}` : 'Due date pending'}
                   </Typography>
                   {request.technicianName && (
-                    <Typography variant="caption" color="text.secondary">
+                    <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                       {request.technicianName}
                     </Typography>
                   )}
@@ -263,24 +263,24 @@ function MobileRequestCards({ requests, technicians, onView, onEdit, canEdit, on
                 useFlexGap
                 sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}
               >
-                <Typography fontWeight={800}>{request.requestNumber}</Typography>
+                <Typography sx={{ fontWeight: 800 }}>{request.requestNumber}</Typography>
                 <NewRequestChip request={request} />
                 <PossibleDuplicateChip request={request} />
                 <Pill dense label={stage.label} color={stage.color} />
                 {isRequestOverdue(request) && <Chip size="small" color="error" variant="outlined" label="Overdue" />}
               </Stack>
               <ProposalWaiting request={request} technicians={technicians} />
-              <Typography variant="body2" fontWeight={700} sx={{ mt: 1.25 }}>
+              <Typography variant="body2" sx={{ fontWeight: 700, mt: 1.25 }}>
                 {requestLocationLabel(request) || 'Location not provided'}
               </Typography>
               <Typography variant="body2" sx={{ mt: 0.75 }}>
                 {request.issue || request.description || 'Work not described'}
               </Typography>
-              <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.5 }}>
+              <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 0.5 }}>
                 {[request.contactName, workSummary(request)].filter(Boolean).join(' · ')}
               </Typography>
               <Stack direction="row" spacing={2} sx={{ mt: 1 }}>
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                   {request.dueOn ? `Due ${formatLongDate(request.dueOn)}` : 'Due date pending'}
                 </Typography>
                 <PriorityIndicator priority={request.priority} />
@@ -321,10 +321,10 @@ export default function RequestInboxList({
     return (
       <Stack sx={{ alignItems: 'center', py: 8, px: 3, textAlign: 'center' }}>
         <SearchRoundedIcon color="action" sx={{ fontSize: 42 }} />
-        <Typography fontWeight={700} sx={{ mt: 1.25 }}>
+        <Typography sx={{ fontWeight: 700, mt: 1.25 }}>
           No requests found
         </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+        <Typography variant="body2" sx={{ color: 'text.secondary', mt: 0.5 }}>
           Create a new request, or try another search or filter.
         </Typography>
       </Stack>

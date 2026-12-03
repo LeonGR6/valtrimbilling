@@ -38,7 +38,7 @@ function TechnicianDialog({ technician, onClose, onSave, saving }) {
       <DialogTitle>{technician ? 'Edit technician' : 'New technician'}</DialogTitle>
       <DialogContent sx={{ pt: '16px !important' }}>
         <Stack spacing={2}>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>
             Technicians are field staff, not application users. This does not send an invitation or create a login.
           </Typography>
           <TextField label="Name" {...register('name')} fullWidth required
@@ -138,8 +138,8 @@ export default function TechniciansCatalog() {
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}
         sx={{ p: 2.5, alignItems: { sm: 'center' }, justifyContent: 'space-between' }}>
         <Box>
-          <Typography variant="h6" fontWeight={700}>Service technicians</Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="h6" sx={{ fontWeight: 700 }}>Service technicians</Typography>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>
             Register the field staff who can be assigned to Customer Service visits.
           </Typography>
         </Box>
@@ -166,8 +166,8 @@ export default function TechniciansCatalog() {
           <TableBody>
             {visible.map((technician) => <TableRow key={technician.id} hover>
               <TableCell>
-                <Typography variant="body2" fontWeight={600}>{technician.name}</Typography>
-                <Typography variant="caption" color="text.secondary">{technician.email || 'No email'}</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 600 }}>{technician.name}</Typography>
+                <Typography variant="caption" sx={{ color: 'text.secondary' }}>{technician.email || 'No email'}</Typography>
               </TableCell>
               <TableCell>{technician.phone ? formatPhoneNumber(technician.phone) : '—'}</TableCell>
               <TableCell><Chip size="small" label={technician.isActive ? 'Active' : 'Inactive'}
@@ -195,7 +195,7 @@ export default function TechniciansCatalog() {
         onClose={saving ? undefined : () => setDeactivateTarget(null)} fullWidth maxWidth="xs">
         <DialogTitle>Deactivate technician?</DialogTitle>
         <DialogContent>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>
             {deactivateTarget?.name} will remain in the roster but cannot be selected for new visits.
           </Typography>
         </DialogContent>

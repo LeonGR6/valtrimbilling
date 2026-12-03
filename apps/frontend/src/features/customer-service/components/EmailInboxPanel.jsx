@@ -95,7 +95,7 @@ export default function EmailInboxPanel({ inboxRepository = repository, requests
       <Stack spacing={1.5} sx={{ p: 2 }}>
         <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
           <MailOutlineRoundedIcon color="action" />
-          <Typography component="h2" variant="subtitle1" fontWeight={800}>Outlook emails</Typography>
+          <Typography component="h2" variant="subtitle1" sx={{ fontWeight: 800 }}>Outlook emails</Typography>
           <Button size="small" variant={open ? 'contained' : 'outlined'} disabled={busy}
             aria-expanded={open} aria-controls="customer-service-email-inbox" onClick={() => {
               setOpen(!open)
@@ -104,14 +104,14 @@ export default function EmailInboxPanel({ inboxRepository = repository, requests
           </Button>
           <Button size="small" startIcon={<RefreshRoundedIcon />} disabled={busy || state.loading} onClick={() => { void refresh() }}>Refresh status</Button>
         </Stack>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" sx={{ color: 'text.secondary' }}>
           Each email shows its result and linked request. Registered requests still need human approval.
         </Typography>
         <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
           {emailInboxCounters.map((copy) => <Chip key={copy.key} size="small" variant="outlined"
             color={state.counts?.[copy.key] > 0 ? copy.color : 'default'} label={`${copy.label}: ${state.counts?.[copy.key] ?? '—'}`} />)}
         </Stack>
-        {state.counts?.unmatched > 0 && <Typography variant="body2" color="text.secondary">
+        {state.counts?.unmatched > 0 && <Typography variant="body2" sx={{ color: 'text.secondary' }}>
           Original emails and forwarded copies may need to be matched to an existing request. Confirming the correct match clears the email from review.
         </Typography>}
         {state.error && <Alert severity="warning">{state.error} Counts remain unconfirmed until refreshed.</Alert>}
@@ -122,7 +122,7 @@ export default function EmailInboxPanel({ inboxRepository = repository, requests
           sx={{ flexWrap: { xs: 'wrap', sm: 'nowrap' }, '& .MuiAlert-message': { flex: 1, minWidth: 0 },
             '& .MuiAlert-action': { width: { xs: '100%', sm: 'auto' }, m: 0, pl: { xs: 4, sm: 2 }, pt: 0 } }}
           action={result.requestId ? <Button color="inherit" disabled={busy} onClick={() => { void navigateToRequest(result) }}>Open request {result.requestFolio}</Button> : undefined}>
-          <Typography variant="body2" fontWeight={700} sx={{ overflowWrap: 'anywhere', mb: 0.5 }}>{result.subject}</Typography>
+          <Typography variant="body2" sx={{ fontWeight: 700, overflowWrap: 'anywhere', mb: 0.5 }}>{result.subject}</Typography>
           <Typography variant="body2">{result.state === 'REGISTERED'
             ? `Email successfully registered as ${result.requestFolio}. ${emailInboxRequestStage(result.requestWorkflowStage)}.`
             : emailInboxReason(result)}</Typography>
@@ -147,14 +147,14 @@ export default function EmailInboxPanel({ inboxRepository = repository, requests
                   <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
                     <Button color="inherit" disabled={busy} onClick={() => { void store.select(item) }}
                       aria-label={`Review email: ${item.subject}`} sx={{ p: 0, maxWidth: '100%', textAlign: 'left', textTransform: 'none', justifyContent: 'flex-start' }}>
-                      <Typography variant="body2" fontWeight={700}>{item.subject}</Typography>
+                      <Typography variant="body2" sx={{ fontWeight: 700 }}>{item.subject}</Typography>
                     </Button>
                     <Chip size="small" color={emailInboxItemState(item).color} label={emailInboxItemState(item).label} />
                   </Stack>
-                  {item.sender && <Typography variant="body2" color="text.secondary">{item.sender}</Typography>}
-                  {item.metadataPending && <Typography variant="caption" color="text.secondary">Subject and sender will appear after the next automatic Outlook check, within 15 minutes. You can open the original email from its details.</Typography>}
+                  {item.sender && <Typography variant="body2" sx={{ color: 'text.secondary' }}>{item.sender}</Typography>}
+                  {item.metadataPending && <Typography variant="caption" sx={{ color: 'text.secondary' }}>Subject and sender will appear after the next automatic Outlook check, within 15 minutes. You can open the original email from its details.</Typography>}
                   <Typography variant="body2">{emailInboxReason(item)}</Typography>
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                     {item.receivedAt ? 'Received' : 'Detected'}: {formatEmailImportDate(item.receivedAt ?? item.createdAt)}
                   </Typography>
                   {item.sourceKind === 'FOLDER_MESSAGE' && item.state === 'REQUIRES_ACTION' && <Box>
@@ -191,7 +191,7 @@ export default function EmailInboxPanel({ inboxRepository = repository, requests
               {selected.sourceKind === 'FOLDER_MESSAGE' && selected.state === 'REQUIRES_ACTION'
                 && <Button variant="contained" disabled={mutationBlocked} onClick={() => startConfirmation('CONFIRM')}>Match existing request</Button>}
             </Stack>
-            {selected.sourceKind === 'FOLDER_MESSAGE' && selected.state === 'REQUIRES_ACTION' && <Typography variant="body2" color="text.secondary">
+            {selected.sourceKind === 'FOLDER_MESSAGE' && selected.state === 'REQUIRES_ACTION' && <Typography variant="body2" sx={{ color: 'text.secondary' }}>
               For a new case, create a request from New Request, then return here to match the email. Compare the actual case details before confirming.
             </Typography>}
             {selected.nextAttemptAt && <Typography variant="caption">Next attempt after: {formatEmailImportDate(selected.nextAttemptAt)}</Typography>}
@@ -220,7 +220,7 @@ export default function EmailInboxPanel({ inboxRepository = repository, requests
           </Paper>}
           <FormControlLabel control={<Checkbox checked={reviewed} disabled={!target} onChange={(event) => setReviewed(event.target.checked)} />}
             label="I reviewed the details and confirm this is the same case." />
-          <Typography variant="body2" color="text.secondary">Your confirmation will be recorded. Saving the link removes this email from review without creating another request or approving it.</Typography>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>Your confirmation will be recorded. Saving the link removes this email from review without creating another request or approving it.</Typography>
         </Stack> : <DialogContentText>
           This import will resume using its completed valid analyses. It may require another AI service call.
           The saved result will be checked afterward. Human review of the request remains pending.

@@ -19,7 +19,7 @@ export default function RequestPhotos({ requestId }) {
     return (
       <Stack direction="row" spacing={1} role="status" sx={{ alignItems: 'center' }}>
         <CircularProgress size={16} />
-        <Typography variant="caption" color="text.secondary">Loading photos from the email…</Typography>
+        <Typography variant="caption" sx={{ color: 'text.secondary' }}>Loading photos from the email…</Typography>
       </Stack>
     )
   }
@@ -28,10 +28,10 @@ export default function RequestPhotos({ requestId }) {
 
   return (
     <Box component="section" aria-label="Photos from the email">
-      <Typography variant="subtitle2" fontWeight={800}>
+      <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>
         Photos from the email ({loaded.photos.length})
       </Typography>
-      <Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 1 }}>
+      <Typography variant="caption" component="p" sx={{ color: 'text.secondary', mb: 1 }}>
         Reduced copies. Select a photo to open it full size; the original stays in the email.
       </Typography>
       <Box sx={{ display: 'grid', gap: 1, gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))' }}>

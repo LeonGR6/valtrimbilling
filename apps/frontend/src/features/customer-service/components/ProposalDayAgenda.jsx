@@ -68,8 +68,8 @@ export default function ProposalDayAgenda({
   }
   return (
     <Stack spacing={1.5}>
-      <Typography variant="subtitle1" fontWeight={800}>Technician agenda · {formatLongDate(date)} · California time</Typography>
-      <Typography variant="caption" color="text.secondary">
+      <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>Technician agenda · {formatLongDate(date)} · California time</Typography>
+      <Typography variant="caption" sx={{ color: 'text.secondary' }}>
         Each visit reserves its work time plus 10 minutes of pickup; one without a recorded work time reserves its whole
         window. Days offered in a sent proposal stay reserved until the customer answers. Drafts reserve nothing. Margin
         is how late a visit can start and still finish inside its window. Select a visit to view its request.
@@ -111,7 +111,7 @@ export default function ProposalDayAgenda({
                 return (
                   <Box sx={{ px: 0.75, py: 0.25, overflow: 'hidden', fontSize: '0.72rem', color: 'secondary.contrastText', cursor: 'pointer' }}
                     title={`${event.title} · Not reserved until the proposal is sent`}>
-                    <Typography component="div" variant="caption" fontWeight={800}>{event.title}</Typography>
+                    <Typography component="div" variant="caption" sx={{ fontWeight: 800 }}>{event.title}</Typography>
                     <div>Work: {formatTime(entry.start)}–{formatTime(entry.workEnd)} · Pickup until {formatTime(entry.end)}</div>
                     <div>Preview · not reserved{marginText(entry.margin)}</div>
                   </Box>
@@ -120,7 +120,7 @@ export default function ProposalDayAgenda({
               return (
                 <Box sx={{ px: 0.75, py: 0.25, overflow: 'hidden', fontSize: '0.72rem', color: '#fff', cursor: 'pointer' }}
                   title={`${event.title} · ${entry.issue} · ${entry.stage === 'AWAITING_CUSTOMER' ? 'Reserved pending customer response' : entry.stage}`}>
-                  <Typography component="div" variant="caption" fontWeight={800}>{event.title}</Typography>
+                  <Typography component="div" variant="caption" sx={{ fontWeight: 800 }}>{event.title}</Typography>
                   <div>
                     {formatTime(entry.start)}–{formatTime(entry.end)} · {entry.blocksAvailability ? 'Reserved time' : 'Visit time'}
                     {marginText(margins[`${entry.requestId}-${entry.technicianId}`])}

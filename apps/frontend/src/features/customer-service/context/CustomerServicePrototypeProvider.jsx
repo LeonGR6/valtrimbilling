@@ -6,6 +6,7 @@ import { CustomerServicePrototypeContext } from './customerServicePrototypeConte
 import { requireSupabase } from '../../../services/api.js'
 import { createCustomerServiceEmailAutomationMonitor } from '../services/customerServiceEmailAutomation.js'
 import { loadAutomationHealth } from '../services/customerServiceAutomationHealth.js'
+import { loadScheduleRevision } from '../services/customerServiceScheduleRevision.js'
 import { listTechnicians } from '../services/techniciansRepository.js'
 import { setCustomerServiceHolidays } from '../utils/customerServiceScheduling.js'
 import { loadDuplicateSignals, markRequestsNotDuplicate } from '../services/customerServiceDuplicatesRepository.js'
@@ -84,17 +85,29 @@ export default function CustomerServicePrototypeProvider({ children }) {
 
   useEffect(() => {
     if (!canSchedule) return undefined
+    // Plan v2 step 1.9: the schedule this tab last saw, to reload it when another coordinator
+    // changes a visit or a held day. The first check only records it: the schedule just loaded.
+    let lastScheduleRevision = null
     const monitor = createCustomerServiceEmailAutomationMonitor({
       readStatus: async () => {
         const client = await requireSupabase()
-        // The same check every minute also reads the scheduled tasks (M3). If they cannot be
-        // read, the last notice stays and the Outlook status is not affected.
-        const [{ data, error }, health] = await Promise.all([
+        // The same check every minute also reads the scheduled tasks (M3) and whether the
+        // schedule changed (1.9). If they cannot be read, the last notice and the last
+        // schedule stay, and the Outlook status is not affected.
+        const [{ data, error }, health, scheduleRevision] = await Promise.all([
           client.rpc('read_customer_service_email_automation_status'),
           loadAutomationHealth(client).catch(() => null),
+          loadScheduleRevision(client).catch(() => null),
         ])
         if (health) setAutomationHealth(health)
         if (error) throw error
+        if (scheduleRevision !== null) {
+          // A held day is also released when its request moves on (closed, another stage),
+          // which changes only the request, so the requests' revision counts too.
+          const revision = `${data?.requestRevision ?? ''}|${scheduleRevision}`
+          if (lastScheduleRevision !== null && revision !== lastScheduleRevision) void reloadSchedule()
+          lastScheduleRevision = revision
+        }
         return data
       },
       reloadRequests: () => store.reloadRequests(),
@@ -116,7 +129,7 @@ export default function CustomerServicePrototypeProvider({ children }) {
       window.removeEventListener('focus', refresh)
       document.removeEventListener('visibilitychange', refresh)
     }
-  }, [canSchedule, store])
+  }, [canSchedule, store, reloadSchedule])
 
   const requests = useMemo(() => applyAppointmentsToRequests(
     state.requests, schedule.appointments, schedule.roster, schedule.proposalHolds, schedule.proposals,

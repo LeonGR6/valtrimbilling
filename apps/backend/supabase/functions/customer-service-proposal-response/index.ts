@@ -31,7 +31,11 @@ import {
 import { prepareConfirmation } from "../_shared/customerServiceConfirmationEmail.ts";
 import { loadCustomerServiceHolidays } from "../_shared/customerServiceHolidays.ts";
 import { coordinatorNoticeEmail, defaultConfirmationText } from "../_shared/customerServiceEmailTemplates.mjs";
-import { PROPOSAL_LINK_SECRET_ENV, verifyProposalToken } from "../_shared/customerServiceProposalLink.ts";
+import {
+  PROPOSAL_LINK_PREVIOUS_SECRET_ENV,
+  PROPOSAL_LINK_SECRET_ENV,
+  verifyProposalTokenWithPrevious,
+} from "../_shared/customerServiceProposalLink.ts";
 import {
   customerAnswerNote,
   type CustomerProposalRow,
@@ -58,7 +62,10 @@ type ProposalRecord = CustomerProposalRow & { request_id: number };
 async function loadProposal(admin: Admin, token: string): Promise<ProposalRecord> {
   const secret = Deno.env.get(PROPOSAL_LINK_SECRET_ENV)?.trim() ?? "";
   if (!secret) throw new PageError("This link is not available right now. Reply to the email instead.", 503);
-  const publicId = await verifyProposalToken(token, secret);
+  // A link signed with the previous secret still opens while the secret changes (step 1.10).
+  const publicId = await verifyProposalTokenWithPrevious(
+    token, secret, Deno.env.get(PROPOSAL_LINK_PREVIOUS_SECRET_ENV)?.trim() ?? "",
+  );
   if (!publicId) throw new PageError("This link is not valid. Reply to the email instead.", 404);
   const { data, error } = await admin.from("service_proposals").select(PROPOSAL_COLUMNS).eq("public_id", publicId)
     .maybeSingle();

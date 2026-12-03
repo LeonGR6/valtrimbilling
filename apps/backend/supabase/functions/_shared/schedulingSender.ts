@@ -58,7 +58,7 @@ export async function schedulingSenderOfSchedule(client: Client, scheduleId: str
 }
 
 /**
- * The Resend sender with the person's name shown instead of the general one: "Anelda Calvillo
+ * The Resend sender with the person's name shown instead of the general one: "Dana Ortiz
  * <scheduling@…>". The address stays the one Resend is allowed to send from.
  */
 export function fromWithName(from: string, name: string) {

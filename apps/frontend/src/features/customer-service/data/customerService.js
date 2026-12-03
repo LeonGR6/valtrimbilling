@@ -33,12 +33,12 @@ export const coordinatorLabelsById = Object.fromEntries(
   coordinatorOptions.map(({ value, label }) => [value, label]),
 )
 
-// Customer Service is Anelda's desk, so a new request starts logged under her
+// Customer Service is one coordinator's desk, so a new request starts logged under her
 // name instead of asking who is typing. Looked up by name rather than by a
 // bare id so the intent survives the catalog being reordered. Once Supabase
 // Auth is in place this comes from the session and stops being editable.
 export const defaultCoordinatorId =
-  coordinatorOptions.find(({ label }) => label === 'Anelda Calvillo')?.value ??
+  coordinatorOptions.find(({ label }) => label === 'Dana Ortiz')?.value ??
   coordinatorOptions[0]?.value ??
   ''
 

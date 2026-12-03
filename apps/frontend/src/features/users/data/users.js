@@ -234,8 +234,8 @@ export const initialUsers = [
   },
   {
     id: 9,
-    name: 'Anelda Calvillo',
-    email: 'anelda.calvillo@valtrim.com',
+    name: 'Dana Ortiz',
+    email: 'dana.ortiz@valtrim.com',
     phone: '(951) 555-0195',
     // Service requests come in from every community, so the coordinator who
     // works them is not scoped to a subset of projects.

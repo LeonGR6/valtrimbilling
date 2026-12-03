@@ -143,21 +143,21 @@ test('missing contact channels do not create unusable action URLs', () => {
 
 test('an email written from an event goes with the Job\'s Scheduling contact in copy, unless that person writes it or gets it', async () => {
   const { buildEmailUrl: url, getEventContacts: contacts, schedulingCopy } = await import('../src/features/calendar/utils/calendarContactActions.js')
-  const anelda = { id: 9, name: 'Anelda Calvillo', email: 'anelda@valtriminc.com', phone: '' }
-  const found = contacts({ jobId: 40 }, [{ id: 40, supervisorId: null, superintendentId: null, schedulingId: 9 }], [anelda], [])
+  const schedulingContact = { id: 9, name: 'Dana Ortiz', email: 'dana@example.com', phone: '' }
+  const found = contacts({ jobId: 40 }, [{ id: 40, supervisorId: null, superintendentId: null, schedulingId: 9 }], [schedulingContact], [])
   assert.deepEqual(found.scheduling, {
-    kind: 'SCHEDULING', role: 'Scheduling', name: 'Anelda Calvillo', email: 'anelda@valtriminc.com', phone: '', officePhone: '',
+    kind: 'SCHEDULING', role: 'Scheduling', name: 'Dana Ortiz', email: 'dana@example.com', phone: '', officePhone: '',
   })
-  assert.equal(contacts({ jobId: 40 }, [{ id: 40 }], [anelda], []).scheduling, null)
+  assert.equal(contacts({ jobId: 40 }, [{ id: 40 }], [schedulingContact], []).scheduling, null)
 
   assert.deepEqual(schedulingCopy(found.scheduling, { recipientEmail: 'super@kb.com', userEmail: 'victor@valtriminc.com' }), found.scheduling)
-  assert.equal(schedulingCopy(found.scheduling, { recipientEmail: 'super@kb.com', userEmail: 'ANELDA@valtriminc.com' }), null)
-  assert.equal(schedulingCopy(found.scheduling, { recipientEmail: 'anelda@valtriminc.com' }), null)
+  assert.equal(schedulingCopy(found.scheduling, { recipientEmail: 'super@kb.com', userEmail: 'DANA@example.com' }), null)
+  assert.equal(schedulingCopy(found.scheduling, { recipientEmail: 'dana@example.com' }), null)
   assert.equal(schedulingCopy(null), null)
 
   assert.equal(
-    url('super@kb.com', 'Job 1', 'Hi', { cc: 'anelda@valtriminc.com' }),
-    'mailto:super@kb.com?cc=anelda%40valtriminc.com&subject=Job%201&body=Hi',
+    url('super@kb.com', 'Job 1', 'Hi', { cc: 'dana@example.com' }),
+    'mailto:super@kb.com?cc=dana%40example.com&subject=Job%201&body=Hi',
   )
   assert.equal(url('super@kb.com', 'Job 1', 'Hi'), 'mailto:super@kb.com?subject=Job%201&body=Hi')
 })

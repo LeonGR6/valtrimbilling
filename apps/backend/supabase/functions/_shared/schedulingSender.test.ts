@@ -8,7 +8,7 @@ import {
 } from "./schedulingSender.ts";
 
 const microsoft = { tenantId: "tenant", clientId: "client", clientSecret: "secret" };
-const sender = { name: "Anelda Calvillo", email: "anelda@valtriminc.com" };
+const sender = { name: "Dana Ortiz", email: "dana@example.com" };
 
 /** A fake fetch: the token call, then the sendMail call with the status given. */
 function graph(sendStatus: number | "network", calls: Array<{ url: string; body: unknown }> = []) {
@@ -47,11 +47,11 @@ Deno.test("a Calendar email leaves from the Scheduling contact's mailbox, kept i
   assertEquals(delivery, {
     provider: "MICROSOFT",
     providerMessageId: "microsoft:dm-reminder-1",
-    mailbox: "anelda@valtriminc.com",
+    mailbox: "dana@example.com",
     fallbackReason: null,
   });
   assertEquals(resend, 0);
-  assertEquals(calls[1].url, "https://graph.microsoft.com/v1.0/users/anelda%40valtriminc.com/sendMail");
+  assertEquals(calls[1].url, "https://graph.microsoft.com/v1.0/users/dana%40example.com/sendMail");
   assertEquals(calls[1].body, {
     message: {
       subject: "DM tomorrow",
@@ -72,8 +72,8 @@ Deno.test("when Microsoft does not let it send from that mailbox, Resend sends i
   });
   assertEquals(delivery.provider, "RESEND");
   assertEquals(delivery.providerMessageId, "re_2");
-  assertEquals(delivery.fallbackReason?.includes("does not let the app send from anelda@valtriminc.com"), true);
-  assertEquals(envelopes, [{ from: '"Anelda Calvillo" <scheduling@valtrimbilling.com>', replyTo: "anelda@valtriminc.com" }]);
+  assertEquals(delivery.fallbackReason?.includes("does not let the app send from dana@example.com"), true);
+  assertEquals(envelopes, [{ from: '"Dana Ortiz" <scheduling@valtrimbilling.com>', replyTo: "dana@example.com" }]);
 });
 
 Deno.test("an email Microsoft may have sent is never sent again through Resend", async () => {
@@ -95,19 +95,19 @@ Deno.test("without a Scheduling contact, or without the MS365 secrets, it goes o
   assertEquals([none.provider, none.mailbox, none.fallbackReason], ["RESEND", null, null]);
   const noSecrets = await deliverCalendarEmail({ ...base, microsoft: null, sender, sendWithResend: send });
   assertEquals(noSecrets.fallbackReason, "Microsoft 365 is not set up (MS365 secrets).");
-  assertEquals(envelopes, [{}, { from: '"Anelda Calvillo" <scheduling@valtrimbilling.com>', replyTo: "anelda@valtriminc.com" }]);
+  assertEquals(envelopes, [{}, { from: '"Dana Ortiz" <scheduling@valtrimbilling.com>', replyTo: "dana@example.com" }]);
 });
 
 Deno.test("the person's name replaces the general one; the address Resend may send from stays", () => {
-  assertEquals(fromWithName("ValTrim <scheduling@valtrimbilling.com>", "Anelda Calvillo"), '"Anelda Calvillo" <scheduling@valtrimbilling.com>');
+  assertEquals(fromWithName("ValTrim <scheduling@valtrimbilling.com>", "Dana Ortiz"), '"Dana Ortiz" <scheduling@valtrimbilling.com>');
   assertEquals(fromWithName("scheduling@valtrimbilling.com", 'Bad "Name" <x>'), '"Bad Name x" <scheduling@valtrimbilling.com>');
   assertEquals(fromWithName("scheduling@valtrimbilling.com", ""), "scheduling@valtrimbilling.com");
 });
 
 Deno.test("a person is a sender only while active and with an email", () => {
-  assertEquals(toSchedulingSender({ name: "ANELDA  CALVILLO", email: " Anelda@ValtrimInc.com ", is_active: true }), {
-    name: "ANELDA CALVILLO",
-    email: "anelda@valtriminc.com",
+  assertEquals(toSchedulingSender({ name: "DANA  ORTIZ", email: " Dana@Example.com ", is_active: true }), {
+    name: "DANA ORTIZ",
+    email: "dana@example.com",
   });
   assertEquals(toSchedulingSender({ name: "Gone", email: "gone@valtriminc.com", is_active: false }), null);
   assertEquals(toSchedulingSender({ name: "No email", email: "" }), null);
@@ -119,7 +119,7 @@ Deno.test("the sender of a Calendar event is the Scheduling contact of its Job",
     production_schedules: { activity_id: 7 },
     production_activities: { job_id: 40 },
     jobs: { scheduling_id: 9 },
-    people: { name: "Anelda Calvillo", email: "anelda@valtriminc.com", is_active: true },
+    people: { name: "Dana Ortiz", email: "dana@example.com", is_active: true },
   };
   const client = {
     from: (table: string) => ({

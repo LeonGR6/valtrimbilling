@@ -5,10 +5,10 @@ import { formatCurrency } from '../../draw-invoice/utils/drawInvoiceFormatters.j
 import { describeLotChangeOrderEvent, groupPackageLotChangeOrders } from '../utils/packageLotChangeOrders.js'
 
 /**
- * On Create Package: the Lots it bills that already have an approved Extra / CO, saved before the Sequence Sheet
- * had them ("Lot 99"), with its amount and the event it goes with (EXT, DM, HW). It only tells: the Package does
- * not change. Each Extra / CO opens in a new tab, so the Package being made is not lost. `rows` as
- * `toPackageLotChangeOrderRow`; nothing is shown without rows.
+ * On Create Package and on the page of a Package: the Lots it bills that already have an approved Extra / CO,
+ * saved before the Sequence Sheet had them ("Lot 99"), with its amount and the event it goes with (EXT, DM, HW).
+ * It only tells: the Package does not change. Each Extra / CO opens in a new tab, so the Package being made is
+ * not lost. `rows` as `toPackageLotChangeOrderRow`; nothing is shown without rows.
  */
 export default function PackageLotChangeOrdersNotice({ rows, error = '' }) {
   const items = useMemo(() => groupPackageLotChangeOrders(rows), [rows])

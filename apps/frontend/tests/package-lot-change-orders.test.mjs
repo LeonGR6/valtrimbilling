@@ -3,6 +3,7 @@ import test from 'node:test'
 import {
   describeLotChangeOrderEvent,
   groupPackageLotChangeOrders,
+  savedPackageLotIds,
   toPackageLotChangeOrderRow,
 } from '../src/features/change-orders/utils/packageLotChangeOrders.js'
 
@@ -58,4 +59,18 @@ test('the notice says which event an entry goes with', () => {
   assert.equal(describeLotChangeOrderEvent({ events: ['EXT', 'HW'], ownEvent: false }), 'goes with EXT and HW')
   assert.equal(describeLotChangeOrderEvent({ events: ['EXT', 'DM', 'HW'], ownEvent: true }), 'goes with EXT, DM and HW; part needs an event of its own')
   assert.equal(describeLotChangeOrderEvent({ events: [], ownEvent: true }), 'needs an event of its own')
+})
+
+test('the Lots of a saved Package are the Lots of all its lines, once each, and none once it is cancelled', () => {
+  const record = {
+    status: 'DRAFT',
+    persistedDrawLines: [{ lotId: 12 }, { lotId: 3 }, { lotId: 12 }],
+    persistedHardwareLines: [{ lotId: 3 }],
+    persistedUtilityLines: [{ lotId: null }, { lotId: 40 }],
+    persistedOptionLines: [{ lotId: '7' }],
+  }
+  assert.deepEqual(savedPackageLotIds(record), ['3', '7', '12', '40'])
+  assert.deepEqual(savedPackageLotIds({ ...record, status: 'CANCELLED' }), [])
+  assert.deepEqual(savedPackageLotIds({ status: 'DRAFT' }), [])
+  assert.deepEqual(savedPackageLotIds(undefined), [])
 })

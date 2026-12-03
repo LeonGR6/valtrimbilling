@@ -4,6 +4,26 @@
 
 const EVENT_ORDER = ['EXT', 'DM', 'HW']
 
+/**
+ * The Lots a saved Package bills, as ids in text, once each and in number order: the Lots of its Draw, Hardware,
+ * Utility and Option lines (`record` as `drawInvoicePackageRecord` reads it). None for a cancelled Package.
+ */
+export function savedPackageLotIds(record) {
+  if (!record || record.status === 'CANCELLED') return []
+  const ids = new Set()
+  for (const lines of [
+    record.persistedDrawLines,
+    record.persistedHardwareLines,
+    record.persistedUtilityLines,
+    record.persistedOptionLines,
+  ]) {
+    for (const { lotId } of lines ?? []) {
+      if (lotId !== null && lotId !== undefined && lotId !== '') ids.add(String(lotId))
+    }
+  }
+  return [...ids].sort((left, right) => Number(left) - Number(right))
+}
+
 /** A row of `package_lot_change_orders`: one line of an approved Extra / CO that names one of the Lots. */
 export function toPackageLotChangeOrderRow(row) {
   return {

@@ -103,6 +103,9 @@ import PackageCorrectionHistory from './PackageCorrectionHistory.jsx'
 import PackageNotes from './PackageNotes.jsx'
 import PackagePriceAdjustmentTable from './PackagePriceAdjustmentTable.jsx'
 import PackagePriceDifferenceNotice from './PackagePriceDifferenceNotice.jsx'
+import PackageLotChangeOrdersNotice from '../../../change-orders/components/PackageLotChangeOrdersNotice.jsx'
+import { usePackageLotChangeOrders } from '../../../change-orders/hooks/useChangeOrderData.js'
+import { savedPackageLotIds } from '../../../change-orders/utils/packageLotChangeOrders.js'
 import PackageHeaderActions from './PackageHeaderActions.jsx'
 import {
   DrawWorksheetTable,
@@ -175,6 +178,8 @@ export default function DrawPackageDetail() {
   const [paymentError, setPaymentError] = useState(null)
   const quickbooksSync = useQuickbooksInvoiceSync(focusedPackageRecord, paymentRefresh)
   const finalReleaseSplit = usePackageFinalReleaseSplit(focusedPackageRecord)
+  // The approved Extras / COs saved before the Sequence Sheet had a Lot this Package bills ("Lot 99"): only told.
+  const lotChangeOrders = usePackageLotChangeOrders(jobId, savedPackageLotIds(focusedPackageRecord))
 
   // Asks QuickBooks how the invoice stands (open, overdue, paid...). A Package
   // that is paid there becomes Paid / Closed here. The roles that work in Draw
@@ -652,6 +657,7 @@ export default function DrawPackageDetail() {
             jobId={focusedJob?.id}
           />
         )}
+        <PackageLotChangeOrdersNotice rows={lotChangeOrders.rows} error={lotChangeOrders.error} />
         <PackageSingleInvoiceNotice split={savedInvoiceSplit} />
         <PackageFinalReleaseNotice split={finalReleaseSplitShown} />
         <QuickbooksPackageNotice

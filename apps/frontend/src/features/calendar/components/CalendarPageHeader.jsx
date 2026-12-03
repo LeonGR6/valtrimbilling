@@ -10,6 +10,7 @@ import {
 } from '@mui/material'
 import CalendarMonthRoundedIcon from '@mui/icons-material/CalendarMonthRounded'
 import EventBusyRoundedIcon from '@mui/icons-material/EventBusyRounded'
+import EventNoteRoundedIcon from '@mui/icons-material/EventNoteRounded'
 import Inventory2RoundedIcon from '@mui/icons-material/Inventory2Rounded'
 import ForwardToInboxRoundedIcon from '@mui/icons-material/ForwardToInboxRounded'
 import MarkEmailReadRoundedIcon from '@mui/icons-material/MarkEmailReadRounded'
@@ -38,6 +39,8 @@ export default function CalendarPageHeader({
   onSyncGoogleCalendar,
   onCreate,
   unscheduledCount = 0,
+  unscheduledChangeOrderCount = 0,
+  showUnscheduledChangeOrders = false,
   orderMaterialCount = 0,
   canConnectGoogleCalendar = false,
   canCreate = true,
@@ -64,6 +67,8 @@ export default function CalendarPageHeader({
         ? 'Tell each Job\'s Supervisor and Project Manager, the day before, about its DM.'
         : activeTab === 'UNSCHEDULED'
           ? 'Phases created in Sequence Sheets that have no EXT, DM or HW events yet.'
+          : activeTab === 'UNSCHEDULED_COS'
+            ? 'Approved Extras / Change Orders whose work has no event on the Calendar yet.'
           : activeTab === 'ORDER_MATERIALS'
             ? 'EXT events with Order material checked, the yellow ones in the Calendar.'
           : calendarMode === 'PRODUCTION'
@@ -182,6 +187,16 @@ export default function CalendarPageHeader({
               ? `Unscheduled phases (${unscheduledCount})`
               : 'Unscheduled phases'}
           />
+          {showUnscheduledChangeOrders && (
+            <Tab
+              value="UNSCHEDULED_COS"
+              icon={<EventNoteRoundedIcon />}
+              iconPosition="start"
+              label={unscheduledChangeOrderCount > 0
+                ? `Unscheduled COs (${unscheduledChangeOrderCount})`
+                : 'Unscheduled COs'}
+            />
+          )}
           <Tab
             value="ORDER_MATERIALS"
             icon={<Inventory2RoundedIcon />}

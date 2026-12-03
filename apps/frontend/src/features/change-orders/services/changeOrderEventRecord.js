@@ -165,6 +165,49 @@ export function toCreateEventRpc(changeOrderId, values) {
   }
 }
 
+/** How the lines still waiting are scheduled at once: one event with all of them, or one event for each. */
+export const EVENT_MODES = { ONE: 'ONE', EACH: 'EACH' }
+
+/**
+ * What stops "one event for each line" from being saved, as `{ field, message }`; empty when it can be.
+ * `values` are `{ lineIds, dates, note }`, `dates` being `{ [lineId]: 'YYYY-MM-DD' }`. A line left without a
+ * date is not scheduled now (it keeps waiting), so only one date is needed. Fields: 'dates' (no line has a
+ * date), `date:<lineId>` (that date cannot be used) and 'note'.
+ */
+export function eachLineProblems(values, { today = todayKey() } = {}) {
+  const problems = []
+  const dated = (values.lineIds ?? []).filter((id) => values.dates?.[id])
+  if (dated.length === 0) {
+    problems.push({ field: 'dates', message: 'Choose the date of at least one event.' })
+  }
+  for (const id of dated) {
+    const date = values.dates[id]
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      problems.push({ field: `date:${id}`, message: 'Write the date as mm/dd/yyyy.' })
+    } else if (date < today) {
+      problems.push({ field: `date:${id}`, message: 'The date cannot be before today.' })
+    }
+  }
+  if ((values.note ?? '').trim().length > maxEventNoteLength) {
+    problems.push({ field: 'note', message: `The note can have up to ${maxEventNoteLength} characters.` })
+  }
+  return problems
+}
+
+/**
+ * The arguments of `create_change_order_events` for "one event for each line": an event per line that has
+ * a date, in the order of `lineIds`, all with the same note.
+ */
+export function toCreateEventsRpc(changeOrderId, values) {
+  const note = (values.note ?? '').trim() || null
+  return {
+    p_change_order_id: Number(changeOrderId),
+    p_events: values.lineIds
+      .filter((id) => values.dates?.[id])
+      .map((id) => ({ scheduled_date: values.dates[id], line_ids: [Number(id)], note })),
+  }
+}
+
 /** Whether saving the dialog has to change the event's Confirmed too (a new event starts unconfirmed). */
 export function confirmedChanged(event, confirmed) {
   return Boolean(confirmed) !== Boolean(event?.confirmed)
@@ -189,6 +232,103 @@ export function formatEventDay(dateKey) {
 /** What the screen says once an event is created. */
 export function eventCreatedNotice(event) {
   return `CO event created for ${describeEventLots(event.lots)} on ${formatEventDay(event.date)}. It is on the Production Calendar.`
+}
+
+/** What the screen says once several events were created at once. */
+export function eventsCreatedNotice(count) {
+  return count === 1
+    ? 'The CO event was created. It is on the Production Calendar.'
+    : `${count} CO events were created. They are on the Production Calendar.`
+}
+
+// The approved Extras / COs still waiting for an event ---------------------------------------------------
+
+/** A line of `change_order_unscheduled`, in the shape the lines of an Extra / CO and of an event have. */
+function toWaitingLine(line) {
+  return {
+    id: line.line_id,
+    lotId: line.lot_id ?? null,
+    isPlace: line.lot_id === null || line.lot_id === undefined,
+    phase: line.phase_code ?? '',
+    building: line.building ?? '',
+    lot: line.lot_number ?? '',
+    plan: line.plan_code ?? '',
+    location: line.location ?? '',
+    scope: line.scope_of_work ?? '',
+  }
+}
+
+/** A row of `change_order_unscheduled`: an approved Extra / CO with the lines that still wait for an event. */
+export function toUnscheduledChangeOrder(row) {
+  return {
+    id: row.change_order_id,
+    number: row.change_order_number,
+    poCoNumber: row.po_co_number ?? '',
+    approvedAt: row.approved_at ?? null,
+    jobId: row.job_id,
+    jobCode: row.job_code ?? '',
+    community: row.community ?? '',
+    builderId: row.builder_id,
+    builderName: row.builder_name ?? '',
+    lines: (row.lines ?? []).map(toWaitingLine),
+  }
+}
+
+/**
+ * The waiting Extras / COs by Job, Jobs by their code and each Job's Extras / COs oldest approval first:
+ * `[{ jobId, jobCode, community, builderName, orders, lineCount }]`.
+ */
+export function groupUnscheduledByJob(orders) {
+  const jobs = new Map()
+  for (const order of orders) {
+    const key = String(order.jobId)
+    if (!jobs.has(key)) {
+      jobs.set(key, {
+        jobId: order.jobId,
+        jobCode: order.jobCode,
+        community: order.community,
+        builderName: order.builderName,
+        orders: [],
+        lineCount: 0,
+      })
+    }
+    const job = jobs.get(key)
+    job.orders.push(order)
+    job.lineCount += order.lines.length
+  }
+  return [...jobs.values()]
+    .map((job) => ({
+      ...job,
+      orders: [...job.orders].sort((left, right) => (
+        String(left.approvedAt ?? '').localeCompare(String(right.approvedAt ?? ''))
+        || String(left.number).localeCompare(String(right.number), 'en', { numeric: true })
+      )),
+    }))
+    .sort((left, right) => String(left.jobCode).localeCompare(String(right.jobCode), 'en', { numeric: true }))
+}
+
+/** The different Scopes of Work of some lines, in the order they come, each once. */
+export function distinctScopes(lines) {
+  const seen = new Set()
+  const scopes = []
+  for (const line of lines) {
+    const scope = String(line.scope ?? '').replace(/\s+/g, ' ').trim()
+    const key = scope.toLowerCase()
+    if (!scope || seen.has(key)) continue
+    seen.add(key)
+    scopes.push(scope)
+  }
+  return scopes
+}
+
+/** "3 lots and 1 other line", "1 lot", "2 lines without a lot": what waits for an event. */
+export function describeWaiting(lines) {
+  const others = lines.filter(isOtherLine).length
+  const lots = lines.length - others
+  const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`
+  if (others === 0) return plural(lots, 'lot', 'lots')
+  if (lots === 0) return plural(others, 'line without a lot', 'lines without a lot')
+  return `${plural(lots, 'lot', 'lots')} and ${plural(others, 'other line', 'other lines')}`
 }
 
 /** The Calendar, opened at the event. */

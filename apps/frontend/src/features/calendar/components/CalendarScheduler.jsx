@@ -16,6 +16,7 @@ import {
 import { useColorScheme } from '@mui/material/styles'
 import { usePersistentState } from '../../../hooks/usePersistentState.js'
 import { useAuth } from '../../auth/context/useAuth.js'
+import { canOpenPage } from '../../auth/authorization/roleAccess.js'
 import { useJobs } from '../../jobs/context/useJobs.js'
 import { useBuilders } from '../../builders/context/useBuilders.js'
 import { usePeople } from '../../people/context/usePeople.js'
@@ -27,9 +28,13 @@ import {
   createEmptyProductionDraft,
 } from '../data/calendarEvents.js'
 import { CHANGE_ORDERS_ENABLED } from '../../../config/appConfig.js'
-import { useCalendarChangeOrderEvents } from '../../change-orders/hooks/useChangeOrderData.js'
+import {
+  useCalendarChangeOrderEvents,
+  useUnscheduledChangeOrders,
+} from '../../change-orders/hooks/useChangeOrderData.js'
 import {
   calendarEventId,
+  canScheduleChangeOrderEvents,
   parseCalendarEventParam,
   toCalendarEvent,
 } from '../../change-orders/services/changeOrderEventRecord.js'
@@ -62,6 +67,7 @@ import DmReminders from './DmReminders.jsx'
 import CalendarPageHeader from './CalendarPageHeader.jsx'
 import CalendarWorkspace from './CalendarWorkspace.jsx'
 import UnscheduledPhases from './UnscheduledPhases.jsx'
+import UnscheduledChangeOrders from './UnscheduledChangeOrders.jsx'
 import OrderMaterials from './OrderMaterials.jsx'
 import ChangeOrdersPlaceholder from './ChangeOrdersPlaceholder.jsx'
 import {
@@ -91,7 +97,16 @@ import './CalendarScheduler.css'
 
 // Production is the only mode shown; a CHANGE_ORDERS value saved earlier is ignored.
 const CALENDAR_MODES = ['PRODUCTION']
-const CALENDAR_TABS = ['SCHEDULE', 'BUILDER_SETTINGS', 'FOLLOW_UPS', 'DM_REMINDERS', 'UNSCHEDULED', 'ORDER_MATERIALS']
+const CALENDAR_TABS = [
+  'SCHEDULE',
+  'BUILDER_SETTINGS',
+  'FOLLOW_UPS',
+  'DM_REMINDERS',
+  'UNSCHEDULED',
+  // The approved Extras / COs still without an event of their own; only while Extras / COs are open.
+  ...(CHANGE_ORDERS_ENABLED ? ['UNSCHEDULED_COS'] : []),
+  'ORDER_MATERIALS',
+]
 const CALENDAR_VIEWS = ['dayGridMonth', 'dayGridWeek', 'listWeek', 'multiMonthYear']
 // The events of their own of an approved Extra / CO show with the Production ones (in green).
 const ACTIVITY_TYPES = CHANGE_ORDERS_ENABLED
@@ -147,6 +162,8 @@ export default function CalendarScheduler() {
     () => changeOrderEvents.map(toCalendarEvent),
     [changeOrderEvents],
   )
+  // The approved Extras / COs whose work is not on the Calendar yet (the "Unscheduled COs" tab).
+  const unscheduledChangeOrders = useUnscheduledChangeOrders(CHANGE_ORDERS_ENABLED)
   // What the filters, the search and the grid work on: the Production events and the Extra / CO ones.
   const allEvents = useMemo(
     () => (changeOrderCalendarEvents.length > 0 ? [...events, ...changeOrderCalendarEvents] : events),
@@ -720,6 +737,8 @@ export default function CalendarScheduler() {
         onSyncGoogleCalendar={syncGoogleCalendar}
         onCreate={openCreateDrawer}
         unscheduledCount={phaseCoverage.ready ? phaseCoverage.unscheduled.length : 0}
+        unscheduledChangeOrderCount={unscheduledChangeOrders.orders.length}
+        showUnscheduledChangeOrders={CHANGE_ORDERS_ENABLED}
         orderMaterialCount={missingOrderMaterial.length}
         canConnectGoogleCalendar={profile?.role === 'ADMIN'}
         canCreate={canManageProductionActivities}
@@ -748,6 +767,20 @@ export default function CalendarScheduler() {
           onRetry={() => {
             Promise.allSettled([refreshJobs(), refreshProductionActivities()])
           }}
+        />
+      ) : activeTab === 'UNSCHEDULED_COS' ? (
+        <UnscheduledChangeOrders
+          orders={unscheduledChangeOrders.orders}
+          loading={unscheduledChangeOrders.loading}
+          error={unscheduledChangeOrders.error}
+          canSchedule={canScheduleChangeOrderEvents(profile?.role)}
+          canOpenOrders={canOpenPage(profile?.role, 'changeOrders')}
+          onScheduled={(message) => {
+            setNotice(message)
+            unscheduledChangeOrders.refresh()
+            refreshChangeOrderEvents()
+          }}
+          onRetry={unscheduledChangeOrders.reload}
         />
       ) : activeTab === 'ORDER_MATERIALS' ? (
         <OrderMaterials
@@ -861,6 +894,8 @@ export default function CalendarScheduler() {
               if (closed) closeDrawer()
               setNotice(message)
               refreshChangeOrderEvents()
+              // An event removed leaves its lines waiting again.
+              unscheduledChangeOrders.refresh()
             }}
           />
         ) : drawerMode === 'detail' ? (

@@ -241,6 +241,15 @@ export async function poFileSignedUrl(poFile) {
   return data.signedUrl
 }
 
+/** The PDF itself, to show it inside the page (a signed address lasts a minute; this does not expire). */
+export async function downloadPoFile(poFile) {
+  const client = await requireSupabase()
+  const { data, error } = await client.storage.from(PO_FILE_BUCKET).download(poFile.storagePath)
+  if (error || !data) fail(error, 'The PDF could not be loaded.')
+  // Storage does not always say what it is; the frame needs to know it is a PDF.
+  return data.type === 'application/pdf' ? data : new Blob([data], { type: 'application/pdf' })
+}
+
 /** Removes the PDF from Storage, then its record (which the database allows only once it is gone). */
 export async function deletePoFile(poFile) {
   if (!poFile?.id || poFile.bucket !== PO_FILE_BUCKET || !poFile.storagePath) {

@@ -2,7 +2,7 @@ import { requireSupabase } from '../../../services/api.js'
 import { listAllRows } from '../../../services/pagedQuery.js'
 import { toLotEvent } from '../utils/calendarEvents.js'
 import { toPackageChargeRow } from '../utils/packageCharges.js'
-import { toChangeOrderEvent } from './changeOrderEventRecord.js'
+import { toChangeOrderEvent, toUnscheduledChangeOrder } from './changeOrderEventRecord.js'
 import {
   changeOrderErrorMessage,
   toChangeOrderDates,
@@ -11,6 +11,7 @@ import {
   toChangeOrderLine,
   toChangeOrderPlanRule,
   toChangeOrderSummary,
+  toReopenPreview,
 } from './changeOrderRecord.js'
 
 const OVERVIEW_COLUMNS = [
@@ -208,6 +209,17 @@ export async function setChangeOrderPoCoNumber(payload) {
 }
 
 /** Moves an Extra / CO to another status; cancelling needs the reason as `note` in the payload. */
+/** What moving an approved Extra / CO back to Draft would change, and what stops it (Admin only). */
+export async function getChangeOrderReopenPreview(changeOrderId) {
+  const client = await requireSupabase()
+  const { data, error } = await client.rpc('change_order_reopen_preview', { p_change_order_id: Number(changeOrderId) })
+
+  if (error) {
+    throw new Error(changeOrderErrorMessage(error, 'What moving it back to Draft changes could not be read.'), { cause: error })
+  }
+  return toReopenPreview(data)
+}
+
 export async function setChangeOrderStatus(payload) {
   const client = await requireSupabase()
   const { error } = await client.rpc('set_change_order_status', payload)
@@ -421,6 +433,33 @@ export async function createChangeOrderEvent(payload) {
   const { data, error } = await client.rpc('create_change_order_event', payload)
   if (error) failEventWrite(error, 'The event could not be created.')
   return data
+}
+
+/** Creates several events of their own in one go (all or none); returns their ids, in the order given. */
+export async function createChangeOrderEvents(payload) {
+  const client = await requireSupabase()
+  const { data, error } = await client.rpc('create_change_order_events', payload)
+  if (error) failEventWrite(error, 'The events could not be created.')
+  return data ?? []
+}
+
+/** The approved Extras / COs with lines that still wait for an event of their own, oldest approval first. */
+export async function listUnscheduledChangeOrders() {
+  const client = await requireSupabase()
+  const rows = await listAllRows(
+    () => client
+      .from('change_order_unscheduled')
+      .select('change_order_id, change_order_number, po_co_number, approved_at, job_id, job_code, community, builder_id, builder_name, lines')
+      .order('approved_at', { ascending: true })
+      .order('change_order_id', { ascending: true }),
+    (error) => {
+      throw new Error(
+        changeOrderErrorMessage(error, 'The Extras / COs waiting for an event could not be loaded.'),
+        { cause: error },
+      )
+    },
+  )
+  return rows.map(toUnscheduledChangeOrder)
 }
 
 /** Changes the date and the note of an event. */

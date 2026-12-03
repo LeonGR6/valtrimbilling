@@ -261,6 +261,12 @@ export default function ChangeOrderForm({
       }
 
       const path = `/change-orders/${savedId}`
+      // Created already approved: its page asks what follows an approval (the email to the Job Coordinator
+      // and Scheduling, the events of its own), which takes the place of the question below.
+      if (!editing && values.status === 'APPROVED') {
+        navigate(path, { state: { approved: true } })
+        return
+      }
       // A new tie of a line without a Lot is worth telling Scheduling about too.
       const placeTies = placeOfferTies(placeEvaluations, editing ? values.savedPlaceLinks : {})
       const offer = shouldOfferSchedulingEmail({

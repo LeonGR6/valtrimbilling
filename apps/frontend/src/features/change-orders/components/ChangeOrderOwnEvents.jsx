@@ -23,6 +23,7 @@ import {
   canScheduleChangeOrderEvents,
   describeEventLots,
   eventCreatedNotice,
+  eventsCreatedNotice,
   formatEventDay,
   groupText,
   isSchedulable,
@@ -97,10 +98,14 @@ export default function ChangeOrderOwnEvents({ order, events, loading, error, on
     setRemoveError('')
   }
 
-  const afterSave = async (eventId, kind) => {
+  const afterSave = async (eventId, kind, count = 1) => {
     setDialog(null)
     onChanged()
-    if (kind === 'create') {
+    if (kind === 'create' && count > 1) {
+      // One event for each line: there is no single event to point at.
+      setCreated(null)
+      setNotice(eventsCreatedNotice(count))
+    } else if (kind === 'create') {
       setNotice('')
       setCreated(eventId)
     } else {
@@ -239,7 +244,7 @@ export default function ChangeOrderOwnEvents({ order, events, loading, error, on
           order={order}
           lines={waiting}
           onClose={closeDialog}
-          onSaved={(eventId) => afterSave(eventId, 'create')}
+          onSaved={(eventId, result) => afterSave(eventId, 'create', result?.count)}
         />
       )}
       {dialog?.kind === 'edit' && (

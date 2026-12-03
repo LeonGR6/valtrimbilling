@@ -3,13 +3,16 @@ import {
   Box,
   Button,
   CircularProgress,
+  IconButton,
   Paper,
   Skeleton,
   Stack,
+  Tooltip,
   Typography,
 } from '@mui/material'
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded'
 import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded'
+import PictureAsPdfOutlinedIcon from '@mui/icons-material/PictureAsPdfOutlined'
 import ReceiptLongRoundedIcon from '@mui/icons-material/ReceiptLongRounded'
 import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded'
 
@@ -20,8 +23,10 @@ const lotsText = (lots) => (lots.length === 1 ? `Lot ${lots[0]}` : `Lots ${lots.
 /**
  * The builder POs behind the Extra / CO: how many of its Lots have one, each PO with the Lots it backs
  * and its PDF, and the Lots still without a PO. It only informs; the POs come from the Documents tab.
+ * "View PDF" shows the PDF next to the page (`onView(file, po)`); the button beside it opens it in a browser
+ * tab (`onOpen(file)`). Without `onView` there is only the tab.
  */
-export default function ChangeOrderPosCard({ summary, loading, error, openingId, onOpen }) {
+export default function ChangeOrderPosCard({ summary, loading, error, openingId, onOpen, onView }) {
   const { total, backed, missing, pos } = summary
   const complete = total > 0 && backed === total
 
@@ -73,17 +78,44 @@ export default function ChangeOrderPosCard({ summary, loading, error, openingId,
                     {po.file.name}
                   </Typography>
                 </Box>
-                <Button
-                  size="small"
-                  variant="outlined"
-                  disabled={openingId === po.file.id}
-                  startIcon={openingId === po.file.id ? <CircularProgress size={14} /> : <OpenInNewRoundedIcon />}
-                  onClick={() => onOpen(po.file)}
-                  aria-label={`Open ${po.file.name}`}
-                  sx={{ flexShrink: 0, textTransform: 'none' }}
-                >
-                  Open PDF
-                </Button>
+                {onView ? (
+                  <Stack direction="row" spacing={0.5} sx={{ flexShrink: 0, alignItems: 'center' }}>
+                    <Button
+                      size="small"
+                      variant="outlined"
+                      startIcon={<PictureAsPdfOutlinedIcon />}
+                      onClick={() => onView(po.file, po)}
+                      aria-label={`View ${po.file.name}`}
+                      sx={{ textTransform: 'none' }}
+                    >
+                      View PDF
+                    </Button>
+                    <Tooltip title="Open in a new tab">
+                      <span>
+                        <IconButton
+                          size="small"
+                          disabled={openingId === po.file.id}
+                          onClick={() => onOpen(po.file)}
+                          aria-label={`Open ${po.file.name} in a new tab`}
+                        >
+                          {openingId === po.file.id ? <CircularProgress size={14} /> : <OpenInNewRoundedIcon fontSize="small" />}
+                        </IconButton>
+                      </span>
+                    </Tooltip>
+                  </Stack>
+                ) : (
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    disabled={openingId === po.file.id}
+                    startIcon={openingId === po.file.id ? <CircularProgress size={14} /> : <OpenInNewRoundedIcon />}
+                    onClick={() => onOpen(po.file)}
+                    aria-label={`Open ${po.file.name}`}
+                    sx={{ flexShrink: 0, textTransform: 'none' }}
+                  >
+                    Open PDF
+                  </Button>
+                )}
               </Stack>
             )
           })}

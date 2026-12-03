@@ -533,6 +533,13 @@ verify_jwt = true
 [functions.change-order-event-email]
 verify_jwt = true
 
+# Tells the Job Coordinator and Scheduling of a Job that an Extra / Change Order was approved, with its
+# Lots and Scope of Work (no amounts). Previews and sends as the signed-in Admin, Project Management or
+# Scheduling user; it leaves from the company mailbox through Microsoft 365 (the MS365 secrets and
+# CHANGE_ORDER_APPROVED_MAILBOX, or PACKAGE_SUBMISSION_MAILBOX when that one is not set).
+[functions.change-order-approved-email]
+verify_jwt = true
+
 [analytics]
 enabled = true
 port = 54327

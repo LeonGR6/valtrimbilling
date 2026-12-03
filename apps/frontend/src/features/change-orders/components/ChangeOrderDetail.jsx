@@ -1,9 +1,10 @@
-import { useMemo, useState } from 'react'
-import { Link as RouterLink, useLocation, useParams } from 'react-router-dom'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link as RouterLink, useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
   Alert,
   Box,
   Button,
+  Dialog,
   Link,
   Paper,
   Skeleton,
@@ -17,7 +18,9 @@ import {
   ToggleButton,
   ToggleButtonGroup,
   Typography,
+  useMediaQuery,
 } from '@mui/material'
+import PictureAsPdfOutlinedIcon from '@mui/icons-material/PictureAsPdfOutlined'
 import TableRowsOutlinedIcon from '@mui/icons-material/TableRowsOutlined'
 import ViewAgendaOutlinedIcon from '@mui/icons-material/ViewAgendaOutlined'
 import EmailOutlinedIcon from '@mui/icons-material/EmailOutlined'
@@ -34,9 +37,20 @@ import {
 } from '../../draw-invoice/utils/drawInvoiceFormatters.js'
 import { useAuth } from '../../auth/context/useAuth.js'
 import { canOpenPage } from '../../auth/authorization/roleAccess.js'
+import { usePersistentState } from '../../../hooks/usePersistentState.js'
 import { allChangeOrderStatuses } from '../data/changeOrders.js'
-import { useChangeOrder, useChangeOrderEvents, useSchedulingEmails } from '../hooks/useChangeOrderData.js'
-import { canTellScheduling, describeEmailHistory } from '../services/changeOrderEmailRecord.js'
+import {
+  useApprovalEmails,
+  useChangeOrder,
+  useChangeOrderEvents,
+  useSchedulingEmails,
+} from '../hooks/useChangeOrderData.js'
+import {
+  canAnnounceApproval,
+  canTellScheduling,
+  describeApprovalEmailHistory,
+  describeEmailHistory,
+} from '../services/changeOrderEmailRecord.js'
 import {
   canEditChangeOrders,
   canSetPoCoNumber,
@@ -45,15 +59,19 @@ import {
   summarizeDetailLines,
 } from '../services/changeOrderRecord.js'
 import { formatEventDate } from '../utils/calendarEvents.js'
+import ApprovedEmailDialog from './ApprovedEmailDialog.jsx'
 import ChangeOrderActions from './ChangeOrderActions.jsx'
+import ChangeOrderApprovalSteps from './ChangeOrderApprovalSteps.jsx'
 import ChangeOrderInvoiceButton from './ChangeOrderInvoiceButton.jsx'
 import ChangeOrderStatusChip from './ChangeOrderStatusChip.jsx'
 import PoCoNumberDialog from './PoCoNumberDialog.jsx'
 import SchedulingEmailDialog from './SchedulingEmailDialog.jsx'
 import ChangeOrderOwnEvents from './ChangeOrderOwnEvents.jsx'
 import ChangeOrderPosCard from './ChangeOrderPosCard.jsx'
+import ChangeOrderPoViewer from './ChangeOrderPoViewer.jsx'
 import LinePoChip from './LinePoChip.jsx'
 import { useChangeOrderLinePos } from '../hooks/useChangeOrderLinePos.js'
+import { useChangeOrderPoDocuments } from '../hooks/useChangeOrderPoDocuments.js'
 
 const plural = (count, singular) => `${count} ${singular}${count === 1 ? '' : 's'}`
 
@@ -366,10 +384,11 @@ function EventCard({ order }) {
   )
 }
 
-function LinesTable({ order, totals, linePos }) {
+function LinesTable({ order, totals, linePos, compact = false }) {
   return (
     <TableContainer>
-      <Table size="small" aria-label="Every line" sx={[{ minWidth: 1000 }, catalogTableSx]}>
+      {/* Next to the PO there is less room: the columns give way before the table scrolls sideways. */}
+      <Table size="small" aria-label="Every line" sx={[{ minWidth: compact ? 760 : 1000 }, catalogTableSx]}>
         <TableHead>
           <TableRow>
             <TableCell>Lot / Place</TableCell>
@@ -442,7 +461,7 @@ function LinesTable({ order, totals, linePos }) {
  * What is charged. It opens on "Every line", the full list, one row per lot with the PO of each; "By work"
  * reads the lines as the work they are (the same work on many lots is said once).
  */
-function WorkCard({ order, totals, linePos }) {
+function WorkCard({ order, totals, linePos, compact = false }) {
   // Every line first: one row per Lot, with the PO of each.
   const [view, setView] = useState('lines')
   const { works, places } = useMemo(() => groupDetailLines(order.lines), [order.lines])
@@ -524,7 +543,7 @@ function WorkCard({ order, totals, linePos }) {
           ))}
         </Stack>
       ) : (
-        <LinesTable order={order} totals={totals} linePos={linePos} />
+        <LinesTable order={order} totals={totals} linePos={linePos} compact={compact} />
       )}
     </Paper>
   )
@@ -628,6 +647,59 @@ function PackageOrdersCard({ orders }) {
   )
 }
 
+/**
+ * Whether the Job Coordinator and Scheduling were told that it was approved, and the email to tell them
+ * (again): its Lots and Scope of Work, without amounts.
+ */
+function ApprovalNoticeCard({ order }) {
+  const { profile } = useAuth()
+  const { emails, refresh } = useApprovalEmails(order.id)
+  const [asking, setAsking] = useState(false)
+  const [sentMessage, setSentMessage] = useState('')
+  const history = describeApprovalEmailHistory(emails, formatDateTime)
+
+  return (
+    <Paper variant="outlined" component="section" aria-label="Approval email" sx={{ p: 2.5, borderRadius: 2 }}>
+      <Typography variant="subtitle1" component="h2" fontWeight={700}>
+        Approval email
+      </Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, overflowWrap: 'anywhere' }}>
+        {history || 'The Job Coordinator and Scheduling have not been emailed about this approval yet.'}
+      </Typography>
+      {canEditChangeOrders(profile?.role) && (
+        <Button
+          size="small"
+          variant="outlined"
+          startIcon={<EmailOutlinedIcon />}
+          onClick={() => {
+            setSentMessage('')
+            setAsking(true)
+          }}
+          sx={{ mt: 1.5 }}
+        >
+          {emails.length > 0 ? 'Email the team again' : 'Email the team'}
+        </Button>
+      )}
+      {sentMessage && (
+        <Alert severity="success" onClose={() => setSentMessage('')} sx={{ mt: 1.5 }}>
+          {sentMessage}
+        </Alert>
+      )}
+      {asking && (
+        <ApprovedEmailDialog
+          changeOrderId={order.id}
+          onClose={() => setAsking(false)}
+          onSent={(message) => {
+            setAsking(false)
+            setSentMessage(message)
+            refresh()
+          }}
+        />
+      )}
+    </Paper>
+  )
+}
+
 function TotalCard({ totals }) {
   return (
     <Paper variant="outlined" component="section" aria-label="Total" sx={{ p: 2.5, borderRadius: 2 }}>
@@ -689,7 +761,9 @@ function HistoryCard({ history, cancelReason }) {
                 }}
               />
               <Typography variant="body2" fontWeight={current ? 700 : 500}>
-                {step.from === null ? `Created as ${label(step.to)}` : label(step.to)}
+                {step.from === null
+                  ? `Created as ${label(step.to)}`
+                  : step.from === 'APPROVED' && step.to === 'DRAFT' ? 'Moved back to Draft' : label(step.to)}
               </Typography>
               <Typography variant="caption" color="text.secondary" component="div">
                 {formatDateTime(step.changedAt)}
@@ -707,6 +781,29 @@ function HistoryCard({ history, cancelReason }) {
   )
 }
 
+/**
+ * How tall the box that scrolls the page is, so the PO can stay in sight from top to bottom while the
+ * Extra / CO scrolls next to it. Null until it is measured.
+ */
+function useScrollBoxHeight(ref, enabled) {
+  const [height, setHeight] = useState(null)
+
+  useEffect(() => {
+    if (!enabled) return undefined
+    let box = ref.current?.parentElement
+    while (box && !/(auto|scroll)/.test(window.getComputedStyle(box).overflowY)) box = box.parentElement
+    if (!box || typeof ResizeObserver === 'undefined') return undefined
+    // It answers once when it starts looking, then each time the box changes.
+    const observer = new ResizeObserver(() => setHeight(box.clientHeight))
+    observer.observe(box)
+    return () => observer.disconnect()
+  }, [ref, enabled])
+
+  return height
+}
+
+const VIEWER_CHOICES = ['auto', 'open', 'closed']
+
 /** One Extra / Change Order: who asked, the work it charges, what it adds up to and how it got here. */
 export default function ChangeOrderDetail() {
   const { changeOrderId } = useParams()
@@ -715,7 +812,17 @@ export default function ChangeOrderDetail() {
   const [actionError, setActionError] = useState('')
   // What the page that sent here wants said (the email to Scheduling went out), once.
   const location = useLocation()
+  const navigate = useNavigate()
   const [notice, setNotice] = useState(location.state?.notice ?? '')
+  // What follows an approval (the email to the team, the events of its own): asked right after approving
+  // here, or when the form saved it already approved. Asked once: going back does not ask again.
+  const arrivedApproved = Boolean(location.state?.approved)
+  const [approvalSteps, setApprovalSteps] = useState(arrivedApproved)
+  useEffect(() => {
+    if (arrivedApproved) navigate('.', { replace: true, state: null })
+  }, [arrivedApproved, navigate])
+  // Bumped when the steps end: the cards that read emails and events read them again.
+  const [stepsDone, setStepsDone] = useState(0)
   // The PO / CO # is written from here, also once the Extra / CO is approved and the form no longer opens.
   const { profile } = useAuth()
   const [editingPoCo, setEditingPoCo] = useState(false)
@@ -723,6 +830,52 @@ export default function ChangeOrderDetail() {
   // The builder POs read in Documents, matched to each Lot; read again when the Extra / CO is saved.
   const linePos = useChangeOrderLinePos(order?.id, order?.lines, order?.updatedAt)
   const canSetPoCo = order ? canSetPoCoNumber(order.status, profile?.role) : false
+
+  // The builder's PO next to the Extra / CO. On a wide screen it is a pane that stays in sight (shown by
+  // itself where there is plenty of room, then as the person last left it); on a narrow one it covers the
+  // page while it is open.
+  const { documents } = useChangeOrderPoDocuments(order, linePos.summary, linePos.loading || !order)
+  const wide = useMediaQuery((theme) => theme.breakpoints.up('lg'))
+  const roomy = useMediaQuery((theme) => theme.breakpoints.up('xl'))
+  const [viewerChoice, setViewerChoice] = usePersistentState(
+    'change-orders:po-viewer',
+    'auto',
+    (value) => VIEWER_CHOICES.includes(value),
+  )
+  const [activeDocument, setActiveDocument] = useState(null)
+  const [sheetOpen, setSheetOpen] = useState(false)
+  const paneOpen = wide && documents.length > 0
+    && (viewerChoice === 'open' || (viewerChoice === 'auto' && roomy))
+  const viewerOpen = wide ? paneOpen : sheetOpen && documents.length > 0
+  const pageRef = useRef(null)
+  const scrollBoxHeight = useScrollBoxHeight(pageRef, paneOpen)
+
+  const showViewer = (key = null) => {
+    if (key) setActiveDocument(key)
+    if (wide) setViewerChoice('open')
+    else setSheetOpen(true)
+  }
+  const hideViewer = () => {
+    if (wide) setViewerChoice('closed')
+    else setSheetOpen(false)
+  }
+  /** Shows a PDF next to the page, at its order when it is known; one that is not listed opens in a tab. */
+  const viewPo = (file, po = null) => {
+    const found = documents.find((item) => po?.poId != null && item.poId === po.poId)
+      ?? documents.find((item) => String(item.file.id) === String(file.id))
+    if (found) showViewer(found.key)
+    else linePos.open(file)
+  }
+  const viewer = viewerOpen ? (
+    <ChangeOrderPoViewer
+      documents={documents}
+      activeKey={activeDocument}
+      onSelect={setActiveDocument}
+      onOpenTab={linePos.open}
+      openingId={linePos.openingId}
+      onClose={hideViewer}
+    />
+  ) : null
   // Draw & Invoice comes from its Change Orders tab and goes back there; the list of Extras / COs is not theirs.
   // Whoever works Extras / COs (Project Management, Scheduling) goes back to the list.
   const list = canOpenPage(profile?.role, 'changeOrders') ? LIST
@@ -771,21 +924,73 @@ export default function ChangeOrderDetail() {
     )
   }
 
+  // The cards beside the work; stacked around it on a phone and next to the PO.
+  const showApprovalNotice = canAnnounceApproval(order.status)
+  const side = ['total', showApprovalNotice && 'notice', 'history'].filter(Boolean)
+  const stacked = `"total" "work" ${side.slice(1).map((area) => `"${area}"`).join(' ')}`
+  const beside = side.map((area) => `"work ${area}"`).join(' ')
+
   return (
-    <Box sx={{ minHeight: '100%', bgcolor: 'background.default' }}>
+    <Box
+      ref={pageRef}
+      sx={{
+        minHeight: '100%',
+        bgcolor: 'background.default',
+        ...(paneOpen && {
+          display: 'grid',
+          gridTemplateColumns: 'minmax(0, 1fr) clamp(420px, 42%, 900px)',
+          alignItems: 'start',
+        }),
+      }}
+    >
+     <Box sx={{ minWidth: 0 }}>
       <CatalogPageHeader
         breadcrumbs={[list, { label: order.number }]}
         title={order.number}
         titleAdornment={<ChangeOrderStatusChip status={order.status} />}
         meta={<Facts order={order} onEditPoCo={canSetPoCo ? () => setEditingPoCo(true) : undefined} />}
+        // Next to the PO, and on a screen too narrow for both, the buttons go under the facts.
+        stacked={paneOpen || !wide}
         actions={(
-          // The QuickBooks button first, as on a Package; then what can be done with the Extra / CO.
+          // The builder's PO, one click away; the QuickBooks button, as on a Package; then what can be done
+          // with the Extra / CO.
           <Stack direction="row" spacing={1.5} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+            {documents.length > 0 && (
+              <Button
+                variant={viewerOpen ? 'contained' : 'outlined'}
+                color="primary"
+                disableElevation
+                startIcon={<PictureAsPdfOutlinedIcon />}
+                onClick={() => (viewerOpen ? hideViewer() : showViewer())}
+                aria-pressed={viewerOpen}
+              >
+                {viewerOpen ? 'Hide PO' : documents.length > 1 ? 'View POs' : 'View PO'}
+              </Button>
+            )}
             <ChangeOrderInvoiceButton order={order} onChanged={refresh} startOpen={Boolean(location.state?.openInvoice)} />
-            <ChangeOrderActions order={order} onChanged={refresh} onError={setActionError} />
+            <ChangeOrderActions
+              order={order}
+              onChanged={async (target, move) => {
+                await refresh()
+                if (move?.to === 'APPROVED') setApprovalSteps(true)
+              }}
+              onError={setActionError}
+            />
           </Stack>
         )}
       />
+
+      {approvalSteps && order.status === 'APPROVED' && (
+        <ChangeOrderApprovalSteps
+          changeOrderId={order.id}
+          onFinished={(said) => {
+            setApprovalSteps(false)
+            setStepsDone((count) => count + 1)
+            if (said.length > 0) setNotice(said.join(' '))
+            refresh()
+          }}
+        />
+      )}
 
       {editingPoCo && canSetPoCo && (
         <PoCoNumberDialog
@@ -817,44 +1022,77 @@ export default function ChangeOrderDetail() {
           </Stack>
         )}
 
-        {/* On a phone the total comes first; from lg the work is on the left, the total and history beside it. */}
+        {/*
+          On a phone, and next to the PO, the total comes first and the rest follows the work; from lg the
+          work is on the left with the total, the approval email and the history beside it.
+        */}
         <Box
           sx={{
             display: 'grid',
             gap: 3,
             alignItems: 'start',
-            gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1fr) 300px' },
-            gridTemplateRows: { lg: 'auto 1fr' },
-            gridTemplateAreas: {
-              xs: '"total" "work" "history"',
-              lg: '"work total" "work history"',
-            },
+            gridTemplateColumns: paneOpen
+              ? 'minmax(0, 1fr)'
+              : { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1fr) 300px' },
+            gridTemplateRows: paneOpen ? undefined : { lg: `${'auto '.repeat(side.length - 1)}1fr` },
+            gridTemplateAreas: paneOpen ? stacked : { xs: stacked, lg: beside },
           }}
         >
           <Stack spacing={3} sx={{ gridArea: 'work', minWidth: 0 }}>
-            <WorkCard order={order} totals={totals} linePos={linePos} />
+            <WorkCard
+              order={order}
+              totals={totals}
+              linePos={{ ...linePos, open: viewPo }}
+              compact={paneOpen}
+            />
             <ChangeOrderPosCard
               summary={linePos.summary}
               loading={linePos.loading}
               error={linePos.error}
               openingId={linePos.openingId}
               onOpen={linePos.open}
+              onView={viewPo}
             />
             {order.planRules.length > 0 && <PlanRulesCard order={order} />}
             {(order.planRules.length > 0 && order.status !== 'DRAFT' && order.status !== 'PENDING')
               || order.packageOrders.length > 0
               ? <PackageOrdersCard orders={order.packageOrders} />
               : null}
-            <EventCard order={order} />
+            <EventCard key={stepsDone} order={order} />
           </Stack>
           <Box sx={{ gridArea: 'total' }}>
             <TotalCard totals={totals} />
           </Box>
+          {showApprovalNotice && (
+            <Box sx={{ gridArea: 'notice' }}>
+              <ApprovalNoticeCard key={stepsDone} order={order} />
+            </Box>
+          )}
           <Box sx={{ gridArea: 'history' }}>
             <HistoryCard history={order.history} cancelReason={order.cancelReason} />
           </Box>
         </Box>
       </Box>
+     </Box>
+
+      {paneOpen && (
+        <Box
+          sx={{
+            position: 'sticky',
+            top: 0,
+            // The height of the box that scrolls the page; until it is measured, the window less its frame.
+            height: scrollBoxHeight ?? 'calc(100dvh - 18px)',
+            borderLeft: 1,
+            borderColor: 'divider',
+            minWidth: 0,
+          }}
+        >
+          {viewer}
+        </Box>
+      )}
+      <Dialog fullScreen open={!wide && viewerOpen} onClose={hideViewer} aria-label="Builder's PO">
+        {!wide && viewer}
+      </Dialog>
     </Box>
   )
 }

@@ -11,8 +11,9 @@ import {
   listChangeOrderEvents,
   listPackageCharges,
   listRecentChangeOrders,
+  listUnscheduledChangeOrders,
 } from '../services/changeOrderRepository.js'
-import { listSchedulingEmails } from '../services/changeOrderEmailRepository.js'
+import { listApprovalEmails, listSchedulingEmails } from '../services/changeOrderEmailRepository.js'
 
 /**
  * Reads something when the screen opens: `{ data, loading, error, reload, refresh }`. `load` must keep the
@@ -108,6 +109,19 @@ export function useSchedulingEmails(changeOrderId, enabled = true) {
   return { emails: data ?? NO_EMAILS, ...rest }
 }
 
+/**
+ * The approval emails already sent about an Extra / CO, newest first: `{ emails, loading, error, refresh }`.
+ * A convenience too: a failure (the record does not exist yet) only leaves the list empty.
+ */
+export function useApprovalEmails(changeOrderId, enabled = true) {
+  const load = useCallback(
+    () => (enabled ? listApprovalEmails(changeOrderId).catch(() => []) : Promise.resolve([])),
+    [changeOrderId, enabled],
+  )
+  const { data, ...rest } = useLoaded(load)
+  return { emails: data ?? NO_EMAILS, ...rest }
+}
+
 const NO_EMAILS = []
 const NO_EVENTS = []
 
@@ -196,3 +210,18 @@ export function useCalendarChangeOrderEvents(enabled = true) {
   const { data, ...rest } = useLoaded(load)
   return { events: data ?? [], ...rest }
 }
+
+/**
+ * The approved Extras / COs with lines still waiting for an event of their own, for the Calendar:
+ * `{ orders, loading, error, reload, refresh }`. Nothing is read when `enabled` is false.
+ */
+export function useUnscheduledChangeOrders(enabled = true) {
+  const load = useCallback(
+    () => (enabled ? listUnscheduledChangeOrders() : Promise.resolve([])),
+    [enabled],
+  )
+  const { data, ...rest } = useLoaded(load)
+  return { orders: data ?? NO_ORDERS, ...rest }
+}
+
+const NO_ORDERS = []

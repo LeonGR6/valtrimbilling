@@ -10,15 +10,20 @@ import {
   DialogContent,
   DialogTitle,
   FormControlLabel,
+  Radio,
   Stack,
   TextField,
   Typography,
 } from '@mui/material'
+import EventRoundedIcon from '@mui/icons-material/EventRounded'
+import EventRepeatRoundedIcon from '@mui/icons-material/EventRepeatRounded'
 
 import DateField from '../../../components/common/DateField.jsx'
 import {
+  EVENT_MODES,
   OTHER_LINES_LABEL,
   describeEventLots,
+  eachLineProblems,
   eventProblems,
   formatEventDay,
   isOtherLine,
@@ -27,10 +32,12 @@ import {
   todayKey,
   confirmedChanged,
   toCreateEventRpc,
+  toCreateEventsRpc,
   toUpdateEventRpc,
 } from '../services/changeOrderEventRecord.js'
 import {
   createChangeOrderEvent,
+  createChangeOrderEvents,
   setChangeOrderEventConfirmed,
   updateChangeOrderEvent,
 } from '../services/changeOrderRepository.js'
@@ -199,40 +206,238 @@ function LotPicker({ lines, chosen, onChange, error }) {
   )
 }
 
+/** One of the two ways to schedule several lines: a card that is a radio button. */
+function ModeCard({ value, mode, onChoose, icon, title, detail }) {
+  const on = value === mode
+  return (
+    <Box
+      component="label"
+      sx={{
+        flex: '1 1 220px',
+        minWidth: 0,
+        display: 'flex',
+        alignItems: 'flex-start',
+        gap: 1.25,
+        p: 1.5,
+        borderRadius: 1.5,
+        border: 1,
+        borderColor: on ? 'primary.main' : 'divider',
+        bgcolor: on ? 'primary.light' : 'background.paper',
+        cursor: 'pointer',
+        transition: 'border-color 120ms, background-color 120ms',
+        '&:hover': { borderColor: 'primary.main' },
+        '&:focus-within': { outline: 2, outlineColor: 'primary.main', outlineOffset: 2 },
+      }}
+    >
+      <Radio
+        size="small"
+        name="change-order-event-mode"
+        checked={on}
+        onChange={() => onChoose(value)}
+        sx={{ p: 0, mt: 0.25 }}
+      />
+      <Box sx={{ minWidth: 0, flex: 1 }}>
+        <Typography variant="body2" fontWeight={700} sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+          {icon}
+          {title}
+        </Typography>
+        <Typography variant="caption" color="text.secondary" component="p" sx={{ m: 0 }}>
+          {detail}
+        </Typography>
+      </Box>
+    </Box>
+  )
+}
+
+/** Where a line is, under its name: "Phase 2, Building 1 · Plan A". */
+const lineWhere = (line) => [
+  !isOtherLine(line) && line.phase && `Phase ${line.phase}`,
+  !isOtherLine(line) && line.building && `Building ${line.building}`,
+  !isOtherLine(line) && line.plan && `Plan ${line.plan}`,
+].filter(Boolean).join(' · ')
+
+/**
+ * One event for each line: every line with its own date. "Same date for all" fills them in one go; a line
+ * left without a date is not scheduled now.
+ */
+function EachLineDates({ lines, dates, onChange, problemOf, today }) {
+  const [sameDate, setSameDate] = useState('')
+  const dated = lines.filter((line) => dates[String(line.id)]).length
+
+  return (
+    <Box component="fieldset" sx={{ m: 0, p: 0, border: 0, minWidth: 0 }}>
+      <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 1, mb: 0.75 }}>
+        <Typography component="legend" variant="subtitle2" sx={{ p: 0 }}>
+          The date of each event
+        </Typography>
+        <Typography variant="caption" color={dated === 0 ? 'error.main' : 'text.secondary'} aria-live="polite">
+          {dated} of {lines.length} with a date
+        </Typography>
+      </Box>
+      {problemOf('dates') && (
+        <Typography variant="caption" color="error" component="p" sx={{ m: 0, mb: 0.5 }}>{problemOf('dates')}</Typography>
+      )}
+
+      <Box
+        sx={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          gap: 1,
+          px: 1.5,
+          py: 1,
+          mb: 1,
+          borderRadius: 1.5,
+          bgcolor: 'action.hover',
+        }}
+      >
+        <Typography variant="body2" color="text.secondary" sx={{ flex: '1 1 140px' }}>
+          Same date for all
+        </Typography>
+        <DateField
+          size="small"
+          value={sameDate}
+          onChange={setSameDate}
+          sx={{ width: 170 }}
+          slotProps={{ htmlInput: { 'aria-label': 'Same date for all' } }}
+        />
+        <Button
+          size="small"
+          variant="outlined"
+          disabled={!sameDate}
+          onClick={() => onChange(Object.fromEntries(lines.map((line) => [String(line.id), sameDate])))}
+        >
+          Apply
+        </Button>
+      </Box>
+
+      <Stack
+        divider={<Box sx={{ borderTop: 1, borderColor: 'divider' }} />}
+        sx={{
+          maxHeight: 320,
+          overflowY: 'auto',
+          border: 1,
+          borderColor: problemOf('dates') ? 'error.main' : 'divider',
+          borderRadius: 1.5,
+        }}
+      >
+        {lines.map((line) => {
+          const id = String(line.id)
+          const where = lineWhere(line)
+          return (
+            <Box
+              key={id}
+              sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 1.5, px: 1.5, py: 1.25 }}
+            >
+              <Box sx={{ minWidth: 0, flex: '1 1 200px' }}>
+                <Typography variant="body2" fontWeight={700} sx={{ overflowWrap: 'anywhere' }}>
+                  {lineLabel(line)}
+                  {where && (
+                    <Typography component="span" variant="caption" color="text.secondary" fontWeight={400}>
+                      {' '}· {where}
+                    </Typography>
+                  )}
+                </Typography>
+                {line.scope && (
+                  <Typography
+                    variant="caption"
+                    color="text.secondary"
+                    component="p"
+                    sx={{
+                      m: 0,
+                      display: '-webkit-box',
+                      WebkitLineClamp: 2,
+                      WebkitBoxOrient: 'vertical',
+                      overflow: 'hidden',
+                      overflowWrap: 'anywhere',
+                    }}
+                  >
+                    {line.scope}
+                  </Typography>
+                )}
+              </Box>
+              <DateField
+                size="small"
+                value={dates[id] ?? ''}
+                onChange={(date) => onChange({ ...dates, [id]: date })}
+                error={Boolean(problemOf(`date:${id}`))}
+                helperText={problemOf(`date:${id}`) || (dates[id] && dates[id] >= today ? formatEventDay(dates[id]) : ' ')}
+                sx={{ width: 170 }}
+                slotProps={{ htmlInput: { 'aria-label': `Date of the event of ${lineLabel(line)}` } }}
+              />
+            </Box>
+          )
+        })}
+      </Stack>
+      <Typography variant="caption" color="text.secondary" component="p" sx={{ m: 0, mt: 0.75 }}>
+        A line left without a date keeps waiting: it stays in Unscheduled COs on the Calendar.
+      </Typography>
+    </Box>
+  )
+}
+
 /**
  * Creates an event of its own for Lots and lines without a Lot of an approved Extra / CO (`lines`: the ones
- * that still need one, all ticked to start with), or changes the date and note of one (`event`). `onSaved(eventId)` runs after it
- * was saved; a refusal of the database is shown inside the dialog.
+ * that still need one, all ticked to start with), or changes the date and note of one (`event`). With
+ * several lines waiting it first asks how they go on the Calendar: one event for all of them, or one event
+ * for each line, each with its own date. `onSaved(eventId, { count })` runs after it was saved (the first
+ * event's id and how many were created); a refusal of the database is shown inside the dialog. `step` is a
+ * line above the title when the dialog is one step of several, and `cancelLabel` what its other button says.
  */
-export default function ChangeOrderEventDialog({ order, lines = [], event = null, onClose, onSaved }) {
+export default function ChangeOrderEventDialog({
+  order,
+  lines = [],
+  event = null,
+  step = '',
+  cancelLabel = 'Cancel',
+  onClose,
+  onSaved,
+}) {
   const creating = !event
+  const canSplit = creating && lines.length > 1
+  const [mode, setMode] = useState(EVENT_MODES.ONE)
+  const each = canSplit && mode === EVENT_MODES.EACH
   const [values, setValues] = useState(() => ({
     date: event?.date ?? '',
     note: event?.note ?? '',
     confirmed: Boolean(event?.confirmed),
   }))
   const [chosen, setChosen] = useState(() => new Set(lines.map((line) => String(line.id))))
+  // One event for each line: the date of each, by the id of the line.
+  const [dates, setDates] = useState({})
   const [attempted, setAttempted] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
 
   const today = todayKey()
-  const problems = eventProblems(
-    { ...values, lineIds: [...chosen] },
-    { creating, today, savedDate: event?.date ?? '' },
-  )
+  const lineIds = lines.map((line) => String(line.id))
+  const problems = each
+    ? eachLineProblems({ lineIds, dates, note: values.note }, { today })
+    : eventProblems(
+      { ...values, lineIds: [...chosen] },
+      { creating, today, savedDate: event?.date ?? '' },
+    )
   const shown = attempted ? problems : []
   const problemOf = (field) => shown.find((problem) => problem.field === field)?.message ?? ''
 
   // What saving will do, in one line next to the buttons.
   const chosenLines = creating ? lines.filter((line) => chosen.has(String(line.id))) : (event?.lots ?? [])
-  const summary = [
-    chosenLines.length > 0 ? describeEventLots(chosenLines) : creating ? 'Nothing chosen' : '',
-    values.date ? formatEventDay(values.date) : '',
-  ].filter(Boolean).join(' · ')
+  const datedCount = lineIds.filter((id) => dates[id]).length
+  const summary = each
+    ? (datedCount === 0 ? 'No date yet' : `${datedCount} ${datedCount === 1 ? 'event' : 'events'}, one for each line`)
+    : [
+      chosenLines.length > 0 ? describeEventLots(chosenLines) : creating ? 'Nothing chosen' : '',
+      values.date ? formatEventDay(values.date) : '',
+    ].filter(Boolean).join(' · ')
 
   const close = () => {
     if (!saving) onClose()
+  }
+
+  const chooseMode = (next) => {
+    setMode(next)
+    setAttempted(false)
+    setError('')
   }
 
   const save = async () => {
@@ -241,19 +446,23 @@ export default function ChangeOrderEventDialog({ order, lines = [], event = null
     setSaving(true)
     setError('')
     try {
-      let eventId = event?.id
-      if (creating) {
+      let eventIds = event ? [event.id] : []
+      if (each) {
+        eventIds = await createChangeOrderEvents(toCreateEventsRpc(order.id, { lineIds, dates, note: values.note }))
+      } else if (creating) {
         // The order of the lines, as on the Extra / CO.
-        const lineIds = lines.map((line) => String(line.id)).filter((id) => chosen.has(id))
-        eventId = await createChangeOrderEvent(toCreateEventRpc(order.id, { ...values, lineIds }))
+        const ids = lineIds.filter((id) => chosen.has(id))
+        eventIds = [await createChangeOrderEvent(toCreateEventRpc(order.id, { ...values, lineIds: ids }))]
       } else {
         await updateChangeOrderEvent(toUpdateEventRpc(event.id, values))
       }
       if (confirmedChanged(event, values.confirmed)) {
-        await setChangeOrderEventConfirmed(eventId, values.confirmed)
+        for (const eventId of eventIds) {
+          await setChangeOrderEventConfirmed(eventId, values.confirmed)
+        }
       }
       setSaving(false)
-      await onSaved(eventId)
+      await onSaved(eventIds[0], { count: eventIds.length })
     } catch (failure) {
       setSaving(false)
       setError(failure.message)
@@ -270,45 +479,89 @@ export default function ChangeOrderEventDialog({ order, lines = [], event = null
         noValidate
       >
         <DialogTitle id="change-order-event-title" sx={{ pb: 0.5 }}>
+          {step && (
+            <Typography
+              variant="caption"
+              color="primary"
+              component="p"
+              sx={{ m: 0, fontWeight: 700, letterSpacing: 0.4, textTransform: 'uppercase' }}
+            >
+              {step}
+            </Typography>
+          )}
           <Typography variant="caption" color="text.secondary" component="p" sx={{ m: 0, fontWeight: 600 }}>
             {order.number}
           </Typography>
-          {creating ? 'Schedule CO event' : 'Change the CO event'}
+          {!creating ? 'Change the CO event' : each ? 'Schedule CO events' : 'Schedule CO event'}
         </DialogTitle>
         <DialogContent>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5 }}>
-            {creating
-              ? 'It goes on the Production Calendar for what is ticked below: the Lots and other lines not charged with an EXT, DM or HW event.'
-              : 'Only the date, the note and Confirmed change. What is in it stays as it is.'}
+            {!creating
+              ? 'Only the date, the note and Confirmed change. What is in it stays as it is.'
+              : each
+                ? 'Each line gets an event of its own on the Production Calendar, on the date you give it.'
+                : 'It goes on the Production Calendar for what is ticked below: the Lots and other lines not charged with an EXT, DM or HW event.'}
           </Typography>
           {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
 
           <Stack spacing={3}>
-            <Box>
-              <Box
-                sx={{
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  alignItems: 'flex-start',
-                  justifyContent: 'space-between',
-                  gap: 2,
-                }}
-              >
-                <DateField
-                  size="small"
-                  label="Date"
-                  value={values.date}
-                  onChange={(date) => setValues((current) => ({ ...current, date }))}
-                  error={Boolean(problemOf('date'))}
-                  helperText={problemOf('date') || 'mm/dd/yyyy'}
-                  sx={{ width: 200 }}
-                />
-                <DateLeaf date={values.date} today={today} />
+            {canSplit && (
+              <Box role="radiogroup" aria-label="How the lines go on the Calendar">
+                <Typography variant="subtitle2" sx={{ mb: 0.75 }}>
+                  {lines.length} lines need an event. How should they go on the Calendar?
+                </Typography>
+                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.25 }}>
+                  <ModeCard
+                    value={EVENT_MODES.ONE}
+                    mode={mode}
+                    onChoose={chooseMode}
+                    icon={<EventRoundedIcon fontSize="small" color="primary" />}
+                    title="One event for the whole CO"
+                    detail="Every line on the same date, in a single event."
+                  />
+                  <ModeCard
+                    value={EVENT_MODES.EACH}
+                    mode={mode}
+                    onChoose={chooseMode}
+                    icon={<EventRepeatRoundedIcon fontSize="small" color="primary" />}
+                    title="One event for each line"
+                    detail={`${lines.length} events, each with its own date.`}
+                  />
+                </Box>
               </Box>
-            </Box>
+            )}
 
-            {creating && (
-              <LotPicker lines={lines} chosen={chosen} onChange={setChosen} error={problemOf('lines')} />
+            {each ? (
+              <EachLineDates lines={lines} dates={dates} onChange={setDates} problemOf={problemOf} today={today} />
+            ) : (
+              <>
+                <Box>
+                  <Box
+                    sx={{
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      alignItems: 'flex-start',
+                      justifyContent: 'space-between',
+                      gap: 2,
+                    }}
+                  >
+                    <DateField
+                      size="small"
+                      label="Date"
+                      value={values.date}
+                      onChange={(date) => setValues((current) => ({ ...current, date }))}
+                      error={Boolean(problemOf('date'))}
+                      helperText={problemOf('date') || 'mm/dd/yyyy'}
+                      sx={{ width: 200 }}
+                    />
+                    <DateLeaf date={values.date} today={today} />
+                  </Box>
+                </Box>
+
+                {creating && (
+                  <LotPicker lines={lines} chosen={chosen} onChange={setChosen} error={problemOf('lines')} />
+                )}
+              </>
             )}
 
             <TextField
@@ -316,7 +569,7 @@ export default function ChangeOrderEventDialog({ order, lines = [], event = null
               minRows={2}
               maxRows={6}
               size="small"
-              label="Note (optional)"
+              label={each ? 'Note for every event (optional)' : 'Note (optional)'}
               placeholder="What the crew needs to know"
               value={values.note}
               onChange={(change) => setValues((current) => ({ ...current, note: change.target.value }))}
@@ -327,7 +580,7 @@ export default function ChangeOrderEventDialog({ order, lines = [], event = null
             <ConfirmedCheckbox
               checked={values.confirmed}
               onChange={(confirmed) => setValues((current) => ({ ...current, confirmed }))}
-              label="Extra / CO event confirmed"
+              label={each ? 'Extra / CO events confirmed' : 'Extra / CO event confirmed'}
             />
           </Stack>
         </DialogContent>
@@ -336,9 +589,15 @@ export default function ChangeOrderEventDialog({ order, lines = [], event = null
             {summary}
           </Typography>
           <Box sx={{ display: 'flex', gap: 1 }}>
-            <Button color="inherit" onClick={close} disabled={saving}>Cancel</Button>
+            <Button color="inherit" onClick={close} disabled={saving}>{cancelLabel}</Button>
             <Button type="submit" variant="contained" disableElevation disabled={saving}>
-              {saving ? 'Saving…' : creating ? 'Create event' : 'Save changes'}
+              {saving
+                ? 'Saving…'
+                : !creating
+                  ? 'Save changes'
+                  : each
+                    ? (datedCount > 1 ? `Create ${datedCount} events` : 'Create event')
+                    : 'Create event'}
             </Button>
           </Box>
         </DialogActions>

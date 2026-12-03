@@ -31,8 +31,9 @@ export function canApproveChangeOrders(role) {
  * and move it to another status. Each move says where it goes (`to`), what the button says (`label`),
  * whether the person must confirm it (`confirm`) and whether a reason is needed (`needsReason`).
  * The database allows the same: Project Management, Scheduling and Admin move it between Draft, Pending and
- * Cancelled; only Admin approves, or cancels an approved one. A Draft or a cancelled one can be deleted
- * (`canDelete`): keeping a cancelled one as history is the person's choice; anything else is cancelled first.
+ * Cancelled; only Admin approves, moves an approved one back to Draft (`reopen`, with a reason, after reading
+ * what that changes) or cancels an approved one. A Draft or a cancelled one can be deleted (`canDelete`):
+ * keeping a cancelled one as history is the person's choice; anything else is cancelled first.
  */
 export function changeOrderActions(status, role) {
   const mayWrite = canEditChangeOrders(role)
@@ -44,6 +45,9 @@ export function changeOrderActions(status, role) {
     if (status === 'DRAFT') moves.push({ to: 'PENDING', label: 'Submit for Approval' })
     if (status === 'PENDING') moves.push({ to: 'DRAFT', label: 'Back to Draft' })
     if (isAdmin && open) moves.push({ to: 'APPROVED', label: 'Approve', confirm: true })
+    if (isAdmin && status === 'APPROVED') {
+      moves.push({ to: 'DRAFT', label: 'Back to Draft', confirm: true, needsReason: true, reopen: true })
+    }
     if (open || (status === 'APPROVED' && isAdmin)) {
       moves.push({ to: 'CANCELLED', label: 'Cancel Extra / CO', confirm: true, needsReason: true })
     }
@@ -66,8 +70,13 @@ export function changeOrderMoveNotice(number, to) {
 
 /** Why the reason for cancelling cannot be sent, or '' when it can. */
 export function cancelReasonProblem(reason) {
+  return moveReasonProblem(reason, 'CANCELLED')
+}
+
+/** Why the reason of a move (`to`: 'CANCELLED', or 'DRAFT' for an approved one) cannot be sent, or ''. */
+export function moveReasonProblem(reason, to) {
   const text = String(reason ?? '').trim()
-  if (!text) return 'Write the reason for cancelling.'
+  if (!text) return to === 'DRAFT' ? 'Write why it goes back to Draft.' : 'Write the reason for cancelling.'
   if (text.length > CHANGE_ORDER_CANCEL_REASON_MAX) {
     return `The reason can have up to ${CHANGE_ORDER_CANCEL_REASON_MAX} characters.`
   }
@@ -754,4 +763,63 @@ export function summarizeChangeOrders(orders) {
   const cents = live.reduce((sum, order) => sum + Math.round(order.totalAmount * 100), 0)
 
   return { count: live.length, total: cents / 100 }
+}
+
+// Moving an approved Extra / CO back to Draft -----------------------------------------------------------
+
+const count = (value) => Number(value ?? 0) || 0
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
+
+/** What `change_order_reopen_preview` says, in the shape the page uses. */
+export function toReopenPreview(row) {
+  return {
+    status: row?.status ?? '',
+    blockers: Array.isArray(row?.blockers) ? row.blockers.filter(Boolean) : [],
+    approvedAt: row?.approved_at ?? null,
+    approvedBy: row?.approved_by ?? '',
+    lineCount: count(row?.line_count),
+    planRuleCount: count(row?.plan_rule_count),
+    events: (row?.events ?? []).map((event) => ({
+      date: event.scheduled_date ?? '',
+      confirmed: Boolean(event.is_confirmed),
+      lotCount: count(event.lot_count),
+    })),
+    approvalEmails: count(row?.approval_emails),
+    lastApprovalEmailAt: row?.last_approval_email_at ?? null,
+    eventEmails: count(row?.event_emails),
+    lastEventEmailAt: row?.last_event_email_at ?? null,
+  }
+}
+
+/**
+ * What moving an approved Extra / CO back to Draft changes, as the sentences the person reads before
+ * confirming: `{ blockers, effects }`. `blockers` are why it cannot be done now (the database refuses it
+ * too); `effects` what happens when it is. `formatDate(value)` writes a date or a moment.
+ */
+export function describeReopen(preview, { formatDate = (value) => String(value ?? '') } = {}) {
+  const effects = [
+    'It becomes a Draft: its lines and amounts can be edited again, and an Admin approves it again.',
+  ]
+  const { events } = preview
+  if (events.length > 0) {
+    const dates = events.map((event) => formatDate(event.date)).join(', ')
+    effects.push(events.length === 1
+      ? `Its own CO event on the Calendar (${dates}) is deleted.`
+      : `Its ${events.length} own CO events on the Calendar (${dates}) are deleted.`)
+  }
+  if (preview.approvalEmails > 0) {
+    effects.push(`The team was emailed that it was approved (${plural(preview.approvalEmails, 'email', 'emails')}, last on ${formatDate(preview.lastApprovalEmailAt)}). No email goes out now: tell them if it matters.`)
+  }
+  if (preview.eventEmails > 0) {
+    effects.push(`Scheduling was emailed about its Calendar dates (last on ${formatDate(preview.lastEventEmailAt)}). No email goes out now.`)
+  }
+  if (preview.planRuleCount > 0) {
+    effects.push('Its Plan rules stop charging Lots in new Packages until it is approved again.')
+  }
+  const approval = [
+    preview.approvedBy && `by ${preview.approvedBy}`,
+    preview.approvedAt && `on ${formatDate(preview.approvedAt)}`,
+  ].filter(Boolean).join(' ')
+  effects.push(`The approval${approval ? ` ${approval}` : ''} stays in its History, with your reason.`)
+  return { blockers: preview.blockers, effects }
 }

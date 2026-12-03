@@ -52,6 +52,7 @@ import {
   filterChangeOrders,
   summarizeChangeOrders,
 } from '../services/changeOrderRecord.js'
+import ChangeOrderApprovalSteps from './ChangeOrderApprovalSteps.jsx'
 import ChangeOrderDocumentsCatalog from './ChangeOrderDocumentsCatalog.jsx'
 import ChangeOrderRowActions from './ChangeOrderRowActions.jsx'
 import ChangeOrderStatusChip from './ChangeOrderStatusChip.jsx'
@@ -69,10 +70,13 @@ export default function ChangeOrdersList() {
   // What went wrong with a move made from the menu, and what was done once it worked.
   const [actionError, setActionError] = useState('')
   const [notice, setNotice] = useState('')
+  // The Extra / CO just approved from its row: the email to the team and its events are asked right here.
+  const [approvedId, setApprovedId] = useState(null)
   const { startMove, dialog } = useChangeOrderMoves({
     onChanged: async (order, move) => {
       await refresh()
       if (move) setNotice(changeOrderMoveNotice(order.number, move.to))
+      if (move?.to === 'APPROVED') setApprovedId(order.id)
     },
     onError: setActionError,
   })
@@ -395,9 +399,19 @@ export default function ChangeOrdersList() {
       )}
 
       {dialog}
+      {approvedId && (
+        <ChangeOrderApprovalSteps
+          key={approvedId}
+          changeOrderId={approvedId}
+          onFinished={(said) => {
+            setApprovedId(null)
+            if (said.length > 0) setNotice(said.join(' '))
+          }}
+        />
+      )}
       <Snackbar
         open={Boolean(notice)}
-        autoHideDuration={4000}
+        autoHideDuration={notice.length > 80 ? 8000 : 4000}
         onClose={(_, reason) => reason !== 'clickaway' && setNotice('')}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
       >

@@ -66,7 +66,7 @@ export function PoMatchSlip({ match, opening, onOpen }) {
           variant="outlined"
           disabled={opening}
           startIcon={opening ? <CircularProgress size={14} /> : <OpenInNewRoundedIcon />}
-          onClick={() => onOpen(match.file)}
+          onClick={() => onOpen(match.file, match)}
           aria-label={`Open ${match.file.name}`}
           sx={{ flexShrink: 0, textTransform: 'none' }}
         >

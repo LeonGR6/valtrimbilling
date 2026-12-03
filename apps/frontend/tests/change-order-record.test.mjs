@@ -3,6 +3,9 @@ import test from 'node:test'
 import { emptyChangeOrder } from '../src/features/change-orders/data/changeOrders.js'
 import {
   cancelReasonProblem,
+  describeReopen,
+  moveReasonProblem,
+  toReopenPreview,
   canApproveChangeOrders,
   canEditChangeOrders,
   canSetPoCoNumber,
@@ -435,8 +438,9 @@ test('who can edit and where each role can move an Extra / CO, as the database a
   assert.deepEqual(moveTargets('PENDING', 'PROJECT_MANAGEMENT'), ['DRAFT', 'CANCELLED'])
   assert.deepEqual(moveTargets('DRAFT', 'ADMIN'), ['PENDING', 'APPROVED', 'CANCELLED'])
   assert.deepEqual(moveTargets('PENDING', 'ADMIN'), ['DRAFT', 'APPROVED', 'CANCELLED'])
-  // Only an Admin cancels an approved one, and nobody moves a cancelled one.
-  assert.deepEqual(moveTargets('APPROVED', 'ADMIN'), ['CANCELLED'])
+  // Only an Admin moves an approved one back to Draft or cancels it, and nobody moves a cancelled one.
+  assert.deepEqual(moveTargets('APPROVED', 'ADMIN'), ['DRAFT', 'CANCELLED'])
+  assert.deepEqual(moveTargets('APPROVED', 'SCHEDULING'), [])
   assert.deepEqual(moveTargets('APPROVED', 'PROJECT_MANAGEMENT'), [])
   assert.deepEqual(moveTargets('CANCELLED', 'ADMIN'), [])
 })
@@ -1234,4 +1238,82 @@ test('a range of lots makes a line "Lot N" for each, skipping the ones that alre
   assert.deepEqual(result.places.map((place) => place.location), ['Lot 13', 'Lot 12', 'Lot 14'])
   assert.deepEqual(result.skipped, ['13'])
   assert.equal(result.added, 2)
+})
+
+// Moving an approved Extra / CO back to Draft -----------------------------------------------------------
+
+test('an Admin moves an approved Extra / CO back to Draft only after reading what changes, and says why', () => {
+  const back = changeOrderActions('APPROVED', 'ADMIN').moves.find((move) => move.to === 'DRAFT')
+  assert.deepEqual(back, { to: 'DRAFT', label: 'Back to Draft', confirm: true, needsReason: true, reopen: true })
+  // Pending goes back to Draft at once, as before.
+  const pending = changeOrderActions('PENDING', 'PROJECT_MANAGEMENT').moves.find((move) => move.to === 'DRAFT')
+  assert.equal(pending.reopen, undefined)
+  assert.equal(pending.confirm, undefined)
+
+  assert.equal(moveReasonProblem('', 'DRAFT'), 'Write why it goes back to Draft.')
+  assert.equal(moveReasonProblem('  ', 'CANCELLED'), 'Write the reason for cancelling.')
+  assert.equal(moveReasonProblem('Wrong Lots', 'DRAFT'), '')
+  assert.equal(moveReasonProblem('x'.repeat(501), 'DRAFT'), 'The reason can have up to 500 characters.')
+})
+
+const reopenRow = (overrides = {}) => ({
+  status: 'APPROVED',
+  blockers: [],
+  approved_at: '2026-12-03T16:36:29Z',
+  approved_by: 'Andres Perez',
+  line_count: 2,
+  plan_rule_count: 0,
+  events: [],
+  approval_emails: 0,
+  last_approval_email_at: null,
+  event_emails: 0,
+  last_event_email_at: null,
+  ...overrides,
+})
+const when = (value) => `<${value}>`
+
+test('with nothing done since the approval, going back to Draft only reopens it and keeps the approval in its history', () => {
+  const preview = toReopenPreview(reopenRow())
+  assert.equal(preview.lineCount, 2)
+  assert.deepEqual(describeReopen(preview, { formatDate: when }), {
+    blockers: [],
+    effects: [
+      'It becomes a Draft: its lines and amounts can be edited again, and an Admin approves it again.',
+      'The approval by Andres Perez on <2026-12-03T16:36:29Z> stays in its History, with your reason.',
+    ],
+  })
+})
+
+test('what the approval started is listed: events deleted, emails not called back, Plan rules paused', () => {
+  const preview = toReopenPreview(reopenRow({
+    events: [
+      { scheduled_date: '2026-12-12', is_confirmed: true, lot_count: 2 },
+      { scheduled_date: '2026-12-15', is_confirmed: false, lot_count: 1 },
+    ],
+    approval_emails: 2,
+    last_approval_email_at: '2026-12-03T17:00:00Z',
+    event_emails: 1,
+    last_event_email_at: '2026-12-04T09:00:00Z',
+    plan_rule_count: 3,
+  }))
+  const { effects } = describeReopen(preview, { formatDate: when })
+  assert.deepEqual(effects.slice(1, 5), [
+    'Its 2 own CO events on the Calendar (<2026-12-12>, <2026-12-15>) are deleted.',
+    'The team was emailed that it was approved (2 emails, last on <2026-12-03T17:00:00Z>). No email goes out now: tell them if it matters.',
+    'Scheduling was emailed about its Calendar dates (last on <2026-12-04T09:00:00Z>). No email goes out now.',
+    'Its Plan rules stop charging Lots in new Packages until it is approved again.',
+  ])
+  assert.equal(
+    describeReopen(toReopenPreview(reopenRow({ events: [{ scheduled_date: '2026-12-12', lot_count: 1 }] })), { formatDate: when }).effects[1],
+    'Its own CO event on the Calendar (<2026-12-12>) is deleted.',
+  )
+})
+
+test('what stops it comes from the database as it is, and an unknown approver is left out', () => {
+  const blockers = ['Invoice Package CP-00000377 holds it: void that Package first.']
+  const preview = toReopenPreview(reopenRow({ blockers: [...blockers, null], approved_by: null, approved_at: null }))
+  const result = describeReopen(preview, { formatDate: when })
+  assert.deepEqual(result.blockers, blockers)
+  assert.equal(result.effects.at(-1), 'The approval stays in its History, with your reason.')
+  assert.deepEqual(toReopenPreview(null).blockers, [])
 })

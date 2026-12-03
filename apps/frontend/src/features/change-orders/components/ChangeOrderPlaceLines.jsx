@@ -21,7 +21,7 @@ import { parseLotRange } from '../../sequence-sheets/utils/lotRange.js'
 import { maxPlaceLength } from '../data/changeOrders.js'
 import { EVENT_STATUS, OWN_EVENT, isCalendarEvent } from '../utils/calendarEvents.js'
 import { placeLotHint } from '../utils/coverage.js'
-import { phaseOptions, placeEventLine } from '../utils/eventText.js'
+import { placeEventLine } from '../utils/eventText.js'
 import {
   MAX_BULK_PLACE_LINES,
   addPlaceLine,
@@ -32,15 +32,12 @@ import {
   settlePriceText,
   updatePlaceLine,
 } from '../utils/pricing.js'
-import { EventSelect, PhaseSelect } from './ChangeOrderEventParts.jsx'
+import { EventSelect } from './ChangeOrderEventParts.jsx'
 import PriceField from './ChangeOrderPriceField.jsx'
 
-// The color of what the Calendar says about a line's event (the words say it too), as on a Lot.
+// The color of what a line's event means (the words say it too).
 const EVENT_TEXT_COLORS = {
-  [EVENT_STATUS.AVAILABLE]: 'success.main',
-  [EVENT_STATUS.TOO_CLOSE]: 'warning.main',
-  [EVENT_STATUS.PASSED]: 'error.main',
-  [EVENT_STATUS.NO_PHASE]: 'error.main',
+  [EVENT_STATUS.SAVED]: 'info.main',
 }
 
 const dollarAdornment = { startAdornment: <InputAdornment position="start">$</InputAdornment> }
@@ -107,23 +104,12 @@ const PlaceRow = memo(function PlaceRow({
           </TableCell>
           {event && (
             <TableCell sx={{ py: 1 }}>
-              <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
-                <EventSelect
-                  value={event.event}
-                  minWidth={150}
-                  onChange={(value) => onEvent(place.id, value)}
-                  label={`Calendar event, line without a lot ${index + 1}`}
-                />
-                {event.event !== OWN_EVENT && (
-                  <PhaseSelect
-                    value={event.phaseId}
-                    options={event.options}
-                    minWidth={150}
-                    onChange={(phaseId) => onChange(place.id, { phaseId })}
-                    label={`Phase / Building of the event, line without a lot ${index + 1}`}
-                  />
-                )}
-              </Box>
+              <EventSelect
+                value={event.event}
+                minWidth={150}
+                onChange={(value) => onEvent(place.id, value)}
+                label={`Calendar event, line without a lot ${index + 1}`}
+              />
               {event.text && (
                 <Typography variant="caption" component="p" sx={{ m: 0, mt: 0.5, color: event.color }}>
                   {event.text}
@@ -180,15 +166,9 @@ const PlaceRow = memo(function PlaceRow({
   )
 })
 
-const NO_RECORDS = []
-
-/**
- * What choosing `event` changes on a line without a Lot: EXT, DM or HW keeps the Phase / Building the line
- * had, or takes the only one the Job has (`records`); an event of its own has no Phase.
- */
-function eventChange(place, event, records) {
-  if (!isCalendarEvent(event)) return { event: OWN_EVENT, phaseId: '' }
-  return { event, phaseId: place.phaseId || (records.length === 1 ? records[0].id : '') }
+/** What choosing `event` changes on a line without a Lot: EXT, DM or HW, or an event of its own. */
+function eventChange(event) {
+  return { event: isCalendarEvent(event) ? event : OWN_EVENT }
 }
 
 /**
@@ -197,9 +177,8 @@ function eventChange(place, event, records) {
  * of its own; the defaults of the order are only for Lots. Several can be added at once: a number of empty
  * lines, or a range of Lots ("12-20") that makes one line "Lot 12" ... "Lot 20".
  *
- * With `calendar` (`{ records, evaluations, events, loading, error }`: the Phases / Buildings of the Job as
- * `listEventRecords`, each line as `evaluatePlaces` and the events the database read) each line also chooses
- * its Calendar event, like a Lot: EXT, DM or HW of a Phase / Building of the Job, or an event of its own.
+ * With `calendar` (`{ evaluations }`: each line as `evaluatePlaces`) each line also chooses its event: EXT, DM or
+ * HW, kept with the line (which event of the Lot it names the work goes with), or an event of its own.
  */
 export default function ChangeOrderPlaceLines({
   places,
@@ -269,10 +248,9 @@ export default function ChangeOrderPlaceLines({
   }
 
   // Stable handlers (reading the latest lines from a ref) so the rows that did not change are not drawn again.
-  const records = calendar?.records ?? NO_RECORDS
-  const latest = useRef({ places, onChange, onUseLot, records })
+  const latest = useRef({ places, onChange, onUseLot })
   useEffect(() => {
-    latest.current = { places, onChange, onUseLot, records }
+    latest.current = { places, onChange, onUseLot }
   })
   const handleChange = useCallback(
     (id, changes) => latest.current.onChange(updatePlaceLine(latest.current.places, id, changes)),
@@ -283,57 +261,30 @@ export default function ChangeOrderPlaceLines({
     (id) => latest.current.onChange(removePlaceLine(latest.current.places, id)),
     [],
   )
-  // EXT, DM or HW keeps the Phase / Building the line had, or takes the only one the Job has; an event of
-  // its own has no Phase.
   const handleEvent = useCallback((id, event) => {
     const current = latest.current
     current.onChange(current.places.map((place) => (
-      place.id === id ? { ...place, ...eventChange(place, event, current.records) } : place
+      place.id === id ? { ...place, ...eventChange(event) } : place
     )))
   }, [])
 
-  // What each line's Calendar event cell shows. It travels as text, like the hints, so a row only draws again
-  // when its own event changes. The Phases / Buildings are listed once per event (EXT, DM, HW).
-  const eventReady = Boolean(calendar) && !calendar.loading && !calendar.error
-  const optionsByEvent = new Map()
-  const optionsFor = (event) => {
-    if (!optionsByEvent.has(event)) {
-      optionsByEvent.set(event, eventReady
-        ? phaseOptions(records, event, calendar.events ?? [])
-        : records.map((record) => ({ id: record.id, label: record.label, note: '' })))
-    }
-    return optionsByEvent.get(event)
-  }
+  // What each line's event cell shows. It travels as text, like the hints, so a row only draws again when its
+  // own event changes.
   const evaluationOf = new Map((calendar?.evaluations ?? []).map((item) => [item.place.id, item]))
   const eventInfoOf = (place) => {
     if (!calendar) return ''
     const item = evaluationOf.get(place.id)
-    const event = item?.event ?? OWN_EVENT
-    const options = event === OWN_EVENT ? [] : [...optionsFor(event)]
-    // A tie saved with a Phase that is no longer on the Sequence Sheet still shows what it is tied to.
-    if (item?.kept && item.phaseId && !options.some((option) => option.id === item.phaseId)) {
-      options.push({ id: item.phaseId, label: 'A Phase no longer on the Sequence Sheet', note: '' })
-    }
     return JSON.stringify({
-      event,
-      phaseId: item?.phaseId ?? '',
-      options,
-      text: item && (eventReady || item.status === EVENT_STATUS.OWN || item.status === EVENT_STATUS.NO_PHASE)
-        ? placeEventLine(item)
-        : '',
-      color: item?.kept ? 'info.main' : EVENT_TEXT_COLORS[item?.status] ?? 'text.secondary',
+      event: item?.event ?? OWN_EVENT,
+      text: item ? placeEventLine(item) : '',
+      color: EVENT_TEXT_COLORS[item?.status] ?? 'text.secondary',
     })
   }
 
-  // Every line at once: the event they all share ('' when they differ) and, with EXT, DM or HW, their Phase.
+  // Every line at once: the event they all share ('' when they differ).
   const chosen = (calendar?.evaluations ?? []).map((item) => item.event)
   const sharedEvent = chosen.length > 0 && chosen.every((event) => event === chosen[0]) ? chosen[0] : ''
-  const phases = (calendar?.evaluations ?? []).map((item) => item.phaseId)
-  const sharedPhase = phases.length > 0 && phases.every((phaseId) => phaseId === phases[0]) ? phases[0] : ''
-  const setEveryEvent = (event) => onChange(places.map((place) => ({ ...place, ...eventChange(place, event, records) })))
-  const setEveryPhase = (phaseId) => onChange(places.map((place) => (
-    isCalendarEvent(place.event) ? { ...place, phaseId } : place
-  )))
+  const setEveryEvent = (event) => onChange(places.map((place) => ({ ...place, ...eventChange(event) })))
   const linkedCount = (calendar?.evaluations ?? []).filter((item) => item.linked).length
   const choosing = chosen.some((event) => event !== OWN_EVENT)
 
@@ -369,12 +320,10 @@ export default function ChangeOrderPlaceLines({
           }}
         >
           <Typography variant="body2" fontWeight={600} role="status" aria-live="polite" sx={{ minWidth: 0 }}>
-            {calendar.loading && choosing ? 'Reading the Calendar…'
-              : calendar.error && choosing ? 'The Calendar could not be read: set these lines to Own CO event to go on without it.'
-                : choosing
-                  ? `${linkedCount} of ${places.length} ${places.length === 1 ? 'line' : 'lines'} charged with a Calendar event`
-                  : 'Each line gets an event of its own, unless you choose EXT, DM or HW of a Phase / Building.'}
-            {!calendar.loading && !calendar.error && choosing && places.length - linkedCount > 0 && (
+            {choosing
+              ? `${linkedCount} of ${places.length} ${places.length === 1 ? 'line goes' : 'lines go'} with EXT, DM or HW`
+              : 'Each line gets an event of its own, unless you choose EXT, DM or HW.'}
+            {choosing && places.length - linkedCount > 0 && (
               <Typography component="span" variant="body2" color="text.secondary" fontWeight={400}>
                 {' '}· {places.length - linkedCount} will need an event of {places.length - linkedCount === 1 ? 'its' : 'their'} own
               </Typography>
@@ -384,15 +333,6 @@ export default function ChangeOrderPlaceLines({
             <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
               <Typography variant="caption" color="text.secondary">Event of all {places.length} lines</Typography>
               <EventSelect value={sharedEvent} mixed onChange={setEveryEvent} label="Calendar event of every line without a lot" />
-              {isCalendarEvent(sharedEvent) && (
-                <PhaseSelect
-                  value={sharedPhase}
-                  options={optionsFor(sharedEvent)}
-                  mixed={!sharedPhase && phases.some(Boolean)}
-                  onChange={setEveryPhase}
-                  label="Phase / Building of the event of every line without a lot"
-                />
-              )}
             </Box>
           )}
         </Box>
@@ -412,7 +352,7 @@ export default function ChangeOrderPlaceLines({
             <TableHead>
               <TableRow>
                 <TableCell sx={{ width: calendar ? 190 : 220 }}>Place</TableCell>
-                {calendar && <TableCell sx={{ width: 330 }}>Calendar event</TableCell>}
+                {calendar && <TableCell sx={{ width: 300 }}>Calendar event</TableCell>}
                 <TableCell sx={{ minWidth: calendar ? 220 : 260 }}>Scope of Work</TableCell>
                 <TableCell sx={{ width: 140 }}>Amount</TableCell>
                 <TableCell padding="checkbox" />

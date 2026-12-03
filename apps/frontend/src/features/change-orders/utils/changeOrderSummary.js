@@ -15,14 +15,14 @@ export const COVERAGE_LABELS = {
  * DM, HW, own event. Choices nobody uses are left out. `needOwn` counts the ones that will need an event of
  * their own whatever was chosen (the event is too close, passed or not on the Calendar). The lines without a
  * Lot count too when their evaluations are given (`placeEvaluations`, as `evaluatePlaces` gives them):
- * `otherLines` says how many of the total they are. One still waiting for its Phase / Building is not counted
- * in `needOwn`: that is something to fix, not a choice.
+ * `otherLines` says how many of the total they are. One kept with EXT, DM or HW is not counted in `needOwn`: it
+ * goes with that event of the Lot it names.
  */
 export function eventBreakdown(evaluations = [], placeEvaluations = []) {
   const order = ['EXT', 'DM', 'HW', 'NONE']
   const labels = { EXT: 'EXT', DM: 'DM', HW: 'HW', NONE: 'Own event' }
   const counts = new Map(order.map((key) => [key, 0]))
-  const settled = [EVENT_STATUS.AVAILABLE, EVENT_STATUS.OWN, EVENT_STATUS.NO_PHASE]
+  const settled = [EVENT_STATUS.AVAILABLE, EVENT_STATUS.OWN, EVENT_STATUS.SAVED]
   let needOwn = 0
   for (const evaluation of [...evaluations, ...placeEvaluations]) {
     counts.set(evaluation.event, (counts.get(evaluation.event) ?? 0) + 1)

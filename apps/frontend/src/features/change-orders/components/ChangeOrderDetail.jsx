@@ -58,7 +58,7 @@ import {
   groupDetailLines,
   summarizeDetailLines,
 } from '../services/changeOrderRecord.js'
-import { formatEventDate } from '../utils/calendarEvents.js'
+import { formatEventDate, placeLotNumber } from '../utils/calendarEvents.js'
 import ApprovedEmailDialog from './ApprovedEmailDialog.jsx'
 import ChangeOrderActions from './ChangeOrderActions.jsx'
 import ChangeOrderApprovalSteps from './ChangeOrderApprovalSteps.jsx'
@@ -256,6 +256,17 @@ const phaseText = (phase, building) => [
 /** "Phase 2, Building 1", or "Lots" when the Job has neither ("Other lines" when it only holds lines without a Lot). */
 const spotLabel = (spot) => phaseText(spot.phase, spot.building) || (spot.lots ? 'Lots' : 'Other lines')
 
+/**
+ * What the event of a line without a Lot goes with: the Lot it names once the Sequence Sheet has it, or (older
+ * lines) the Phase / Building whose event it was charged with.
+ */
+function placeEventCaption(line) {
+  if (line.billingPhaseId != null) return `of ${phaseText(line.billingPhase, line.billingBuilding) || 'its Phase'}`
+  if (line.billingEventDate) return 'Its Phase is no longer in the Job'
+  const lot = placeLotNumber(line.location)
+  return lot ? `of Lot ${lot}, once it is on the Sequence Sheet` : 'Not on the Calendar'
+}
+
 const lotsText = (lots) => (/[,–]/.test(lots) ? `Lots ${lots}` : `Lot ${lots}`)
 
 /** What a spot of an event holds: its Lots, then the lines without a Lot charged with it, by their place. */
@@ -264,7 +275,7 @@ const spotText = (spot) => [spot.lots && lotsText(spot.lots), ...(spot.places ??
 /**
  * Which Calendar event the lots are charged with (and the date it had when it was saved), and which
  * lots have none and need an event of their own in the Extra / CO calendar. The lines without a Lot are in
- * both too: charged with the event of a Phase / Building, or waiting for an event of their own.
+ * both too: kept with EXT, DM or HW (not on the Calendar until their Lot is), or waiting for an event of their own.
  */
 function EventCard({ order }) {
   const { profile } = useAuth()
@@ -308,7 +319,7 @@ function EventCard({ order }) {
                 <Row key={`${spot.phase}-${spot.building}-${spot.date}`} label={spotLabel(spot)}>
                   {spotText(spot)}
                   <Typography component="span" variant="body2" color="text.secondary" fontWeight={400}>
-                    {' '}· {event} on {formatEventDate(spot.date)}
+                    {spot.date ? ` · ${event} on ${formatEventDate(spot.date)}` : ' · not on the Calendar yet'}
                   </Typography>
                 </Row>
               ))}
@@ -420,13 +431,11 @@ function LinesTable({ order, totals, linePos, compact = false }) {
               <TableCell sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{line.scope}</TableCell>
               <TableCell sx={{ whiteSpace: 'nowrap' }}>
                 {line.billingEvent
-                  ? `${line.billingEvent} · ${formatDate(line.billingEventDate)}`
+                  ? [line.billingEvent, line.billingEventDate && formatDate(line.billingEventDate)].filter(Boolean).join(' · ')
                   : <Box component="span" sx={{ color: 'text.secondary' }}>Own CO event</Box>}
                 {line.isPlace && line.billingEvent && (
                   <Typography variant="caption" color="text.secondary" component="div">
-                    {line.billingPhaseId == null
-                      ? 'Its Phase is no longer in the Job'
-                      : `of ${phaseText(line.billingPhase, line.billingBuilding) || 'its Phase'}`}
+                    {placeEventCaption(line)}
                   </Typography>
                 )}
               </TableCell>

@@ -2,6 +2,7 @@ import { requireSupabase } from '../../../services/api.js'
 import { listAllRows } from '../../../services/pagedQuery.js'
 import { toLotEvent } from '../utils/calendarEvents.js'
 import { toPackageChargeRow } from '../utils/packageCharges.js'
+import { toPackageLotChangeOrderRow } from '../utils/packageLotChangeOrders.js'
 import { toChangeOrderEvent, toUnscheduledChangeOrder } from './changeOrderEventRecord.js'
 import {
   changeOrderErrorMessage,
@@ -268,6 +269,22 @@ export async function listPackageCharges(jobId, lotIds) {
 
   if (error) throw new Error('The Extras / Change Orders this Package would make could not be read.', { cause: error })
   return (data ?? []).map(toPackageChargeRow)
+}
+
+/**
+ * The lines of the approved Extras / COs of the Job that name one of `lotIds` ("Lot 99") because they were saved
+ * before the Sequence Sheet had that Lot, with their amount and the event they go with. Nothing is written.
+ */
+export async function listPackageLotChangeOrders(jobId, lotIds) {
+  if (!jobId || lotIds.length === 0) return []
+  const client = await requireSupabase()
+  const { data, error } = await client.rpc('package_lot_change_orders', {
+    p_job_id: Number(jobId),
+    p_lot_ids: lotIds.map(Number),
+  })
+
+  if (error) throw new Error('The approved Extras / Change Orders of these Lots could not be read.', { cause: error })
+  return (data ?? []).map(toPackageLotChangeOrderRow)
 }
 
 /**

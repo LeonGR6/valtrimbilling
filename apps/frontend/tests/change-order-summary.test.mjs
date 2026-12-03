@@ -22,8 +22,8 @@ test('the lines without a Lot count in the Calendar split with the Lots', () => 
       { event: 'DM', status: 'PASSED' },
       // Saved with it before the date moved closer: it stays tied.
       { event: 'HW', status: 'TOO_CLOSE', kept: true },
-      // Still waiting for its Phase / Building: something to fix, not a line that needs its own event.
-      { event: 'EXT', status: 'NO_PHASE' },
+      // Kept with EXT, DM or HW: it goes with that event of its Lot, it does not need one of its own.
+      { event: 'EXT', status: 'SAVED' },
       { event: 'NONE', status: 'OWN' },
     ],
   )

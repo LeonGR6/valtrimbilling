@@ -46,9 +46,9 @@ export const emptyChangeOrder = {
   // is approved, what a Lot of that Plan billed later by a Package is charged with.
   planRules: {},
   // Lines that are not on a Lot (Sales Office, restroom, a Lot the Sequence Sheet does not have yet):
-  // [{ id, location, scope, amount, event?, phaseId? }]. They always have a Scope and Amount of their own.
-  // `event` is the Calendar event the line is charged with ('EXT', 'DM', 'HW') of the Phase / Building
-  // `phaseId`; no `event` (or OWN_EVENT) means an event of its own.
+  // [{ id, location, scope, amount, event? }]. They always have a Scope and Amount of their own.
+  // `event` is the event the line goes with ('EXT', 'DM', 'HW': of the Lot it names, once the Sequence Sheet has
+  // it; it is not on the Calendar); no `event` (or OWN_EVENT) means an event of its own.
   placeLines: [],
   // The Calendar event the lots are charged with ('EXT', 'DM', 'HW') or OWN_EVENT: `chargeEvent` for every
   // Lot, `eventByLot` for a Lot that has its own ({ [lotId]: 'DM' }); with Specific Plan Types a Plan can
@@ -57,9 +57,6 @@ export const emptyChangeOrder = {
   chargeEvent: OWN_EVENT,
   eventByLot: {},
   savedLinks: {},
-  // The ties the lines without a Lot already had when the Extra / CO was opened, by Phase and event:
-  // { ['<phaseId>|<event>']: { date } }.
-  savedPlaceLinks: {},
   coverageMode: 'lots',
   // Each kind of coverage keeps its own selection while the person switches.
   lotIds: new Set(),

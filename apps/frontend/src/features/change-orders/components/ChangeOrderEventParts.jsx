@@ -56,39 +56,3 @@ export function EventSelect({ value, onChange, label, disabled, mixed = false, m
   )
 }
 
-
-/**
- * The Phase / Building whose event a line without a Lot is charged with. `options` are `[{ id, label, note }]`
- * (`note`: when that Phase has the event and what the Calendar says); nothing chosen shows as a gap to fill.
- */
-export function PhaseSelect({ value, options, onChange, label, disabled, minWidth = 150, mixed = false }) {
-  const known = options.some((option) => option.id === value)
-  return (
-    <FormControl size="small" sx={{ minWidth }} disabled={disabled} error={!known && !mixed}>
-      <Select
-        value={known ? value : ''}
-        displayEmpty
-        onChange={(event) => onChange(event.target.value)}
-        SelectDisplayProps={{ 'aria-label': label }}
-        renderValue={(selected) => (
-          options.find((option) => option.id === selected)?.label
-            ?? (mixed ? 'Mixed' : <Box component="span" sx={{ color: 'text.secondary' }}>Phase / Building…</Box>)
-        )}
-      >
-        {options.length === 0 && (
-          <MenuItem disabled value="">
-            <Typography variant="body2" color="text.secondary">The Job has no Phase with Lots yet</Typography>
-          </MenuItem>
-        )}
-        {options.map((option) => (
-          <MenuItem key={option.id} value={option.id}>
-            <Box>
-              <Typography variant="body2" fontWeight={600}>{option.label}</Typography>
-              {option.note && <Typography variant="caption" color="text.secondary">{option.note}</Typography>}
-            </Box>
-          </MenuItem>
-        ))}
-      </Select>
-    </FormControl>
-  )
-}

@@ -4,8 +4,6 @@ import {
   businessDaysLeftText,
   eventChoiceLabel,
   formatEventDate,
-  formatShortEventDate,
-  recordEvent,
 } from './calendarEvents.js'
 
 // What each status says, in words (the color only helps).
@@ -15,7 +13,7 @@ export const STATUS_CHIPS = {
   [EVENT_STATUS.PASSED]: { label: 'Already passed', color: 'error' },
   [EVENT_STATUS.NOT_SCHEDULED]: { label: 'Not scheduled', color: 'default' },
   [EVENT_STATUS.OWN]: { label: 'Own CO event', color: 'info' },
-  [EVENT_STATUS.NO_PHASE]: { label: 'No Phase chosen', color: 'warning' },
+  [EVENT_STATUS.SAVED]: { label: 'Saved with it', color: 'info' },
 }
 
 /** What the Calendar says about the event chosen for one Lot. */
@@ -42,31 +40,13 @@ export function eventLine(item) {
 
 
 /**
- * What the Calendar says about the event chosen for a line without a Lot (`item` as `evaluatePlaces` gives
- * it): the same words as for a Lot, about the event of its Phase / Building.
+ * What the event chosen for a line without a Lot means (`item` as `evaluatePlaces` gives it). EXT, DM or HW is
+ * only kept with the line: the Lot it names is not on the Calendar yet.
  */
 export function placeEventLine(item) {
   if (item.status === EVENT_STATUS.OWN) return 'Its own event, scheduled once approved'
-  if (item.status === EVENT_STATUS.NO_PHASE) {
-    return `Choose the Phase / Building whose ${eventChoiceLabel(item.event)} it goes with`
-  }
-  return item.kept ? `${eventLine(item)} · kept, it was saved with it` : eventLine(item)
-}
-
-/**
- * The Phases / Buildings a line without a Lot can be charged with, for the event `type`, as the picker lists
- * them: `[{ id, label, note }]`, where `note` says when that Phase has the event and whether it can still be
- * charged along with ("DM on Sep 22", "DM on Sep 22 · too close", "DM was on Sep 2 · passed", "DM not
- * scheduled"). `records` as `listEventRecords`, `events` as the database read them.
- */
-export function phaseOptions(records, type, events, today = new Date()) {
-  return records.map((record) => {
-    const event = recordEvent(record.lotIds, type, events)
-    const date = event ? formatShortEventDate(event.date, today) : ''
-    const note = !event ? `${type} not scheduled`
-      : event.status === EVENT_STATUS.PASSED ? `${type} was on ${date} · passed`
-        : event.status === EVENT_STATUS.TOO_CLOSE ? `${type} on ${date} · too close`
-          : `${type} on ${date}`
-    return { id: record.id, label: record.label, note }
-  })
+  const event = eventChoiceLabel(item.event)
+  return item.lotNumber
+    ? `Goes with the ${event} of Lot ${item.lotNumber}. Create Package will say so when it bills Lot ${item.lotNumber}.`
+    : `Saved with ${event}. It is not put on the Calendar.`
 }

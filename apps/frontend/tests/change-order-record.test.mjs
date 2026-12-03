@@ -722,17 +722,17 @@ test('the lines are sent with the event each Lot is charged with, and no event f
   assert.equal(toLinesPayload({ lines, places }).every((line) => line.billing_event == null), true)
 })
 
-test('a line without a Lot is sent with its event and the Phase / Building of that event, only when it is tied', () => {
+test('a line without a Lot is sent with the event it goes with, and no Phase', () => {
   const places = buildPlaceLines([
-    { id: 1, location: ' Sales Office ', scope: 'Locks', amount: '5', event: 'DM', phaseId: '10' },
-    // Chosen, but the Calendar does not allow it: it goes as a line with no event.
-    { id: 2, location: 'Restroom', scope: 'Locks', amount: '6', event: 'HW', phaseId: '10' },
+    { id: 1, location: ' Sales Office ', scope: 'Locks', amount: '5', event: 'DM' },
+    // Not among the links: it goes as a line with no event.
+    { id: 2, location: 'Restroom', scope: 'Locks', amount: '6', event: 'HW' },
     { id: 3, location: 'Lot 45', scope: 'Ladder', amount: '7' },
   ])
-  const placeLinks = { 1: { event: 'DM', phaseId: '10' } }
+  const placeLinks = { 1: { event: 'DM' } }
 
   assert.deepEqual(toLinesPayload({ lines: [], places, placeLinks }), [
-    { location: 'Sales Office', scope_of_work: 'Locks', amount: 5, billing_event: 'DM', billing_phase_id: 10 },
+    { location: 'Sales Office', scope_of_work: 'Locks', amount: 5, billing_event: 'DM' },
     { location: 'Restroom', scope_of_work: 'Locks', amount: 6 },
     { location: 'Lot 45', scope_of_work: 'Ladder', amount: 7 },
   ])
@@ -743,30 +743,25 @@ test('a line without a Lot is sent with its event and the Phase / Building of th
   const values = filled()
   assert.deepEqual(
     toCreateChangeOrderRpc(values, { lines: [], places, placeLinks, status: 'DRAFT' }).p_lines[0],
-    { location: 'Sales Office', scope_of_work: 'Locks', amount: 5, billing_event: 'DM', billing_phase_id: 10 },
+    { location: 'Sales Office', scope_of_work: 'Locks', amount: 5, billing_event: 'DM' },
   )
   assert.deepEqual(
     toUpdateChangeOrderRpc(12, values, { lines: [], places, placeLinks }).p_lines[0],
-    { location: 'Sales Office', scope_of_work: 'Locks', amount: 5, billing_event: 'DM', billing_phase_id: 10 },
+    { location: 'Sales Office', scope_of_work: 'Locks', amount: 5, billing_event: 'DM' },
   )
   assert.equal(toCreateChangeOrderRpc(values, { lines: [], places, status: 'DRAFT' }).p_lines[0].billing_event, undefined)
 })
 
-test('EXT, DM or HW on a line without a Lot needs its Phase / Building', () => {
+test('EXT, DM or HW on a line without a Lot needs no Phase / Building', () => {
   const values = filled({ lotIds: new Set() })
-  const withPhase = placeLines([{ id: 1, location: 'Sales Office', scope: 'Locks', amount: '5', event: 'DM', phaseId: '10' }])
-  const without = placeLines([
-    { id: 1, location: 'Sales Office', scope: 'Locks', amount: '5', event: 'DM', phaseId: '' },
-    { id: 2, location: 'Restroom', scope: 'Locks', amount: '5', event: 'HW' },
+  const places = placeLines([
+    { id: 1, location: 'Sales Office', scope: 'Locks', amount: '5', event: 'DM' },
+    { id: 2, location: 'Lot 99', scope: 'Ladder', amount: '5', event: 'EXT' },
     { id: 3, location: 'Lot 45', scope: 'Ladder', amount: '5', event: 'NONE' },
     { id: 4, location: 'Lot 46', scope: 'Ladder', amount: '5' },
   ])
 
-  assert.deepEqual(changeOrderProblems(values, { lines: [], places: withPhase }), [])
-  assert.deepEqual(changeOrderProblems(values, { lines: [], places: without }), [{
-    field: 'lines',
-    message: 'Lines without a lot: 2 charged with EXT, DM or HW without its Phase / Building.',
-  }])
+  assert.deepEqual(changeOrderProblems(values, { lines: [], places }), [])
 })
 
 test('a line without a Lot is read with the Phase / Building of its event', () => {
@@ -790,27 +785,26 @@ test('a line without a Lot is read with the Phase / Building of its event', () =
   assert.deepEqual([lot.billingPhaseId, lot.billingPhase, lot.billingBuilding], [null, '', ''])
 })
 
-test('a saved line without a Lot opens with the event and the Phase it was charged with, and its tie is remembered', () => {
+test('a saved line without a Lot opens with the event it goes with, and an older Phase is let go', () => {
   const values = toChangeOrderFormValues(savedOrder({
     lines: [
       { isPlace: false, lotId: 101, scope: 'Add', amount: 10, billingEvent: 'DM', billingEventDate: '2026-09-22' },
       { isPlace: true, lotId: null, location: 'Sales Office', scope: 'Locks', amount: 5, billingEvent: 'DM', billingEventDate: '2026-09-20', billingPhaseId: 10 },
       { isPlace: true, lotId: null, location: 'Restroom', scope: 'Locks', amount: 6, billingEvent: null, billingEventDate: '', billingPhaseId: null },
-      // Its Phase was deleted: the event comes back, the Phase has to be chosen again.
-      { isPlace: true, lotId: null, location: 'Lot 45', scope: 'Ladder', amount: 7, billingEvent: 'HW', billingEventDate: '2026-10-02', billingPhaseId: null },
+      { isPlace: true, lotId: null, location: 'Lot 45', scope: 'Ladder', amount: 7, billingEvent: 'HW', billingEventDate: '', billingPhaseId: null },
     ],
   }))
 
   assert.deepEqual(values.placeLines, [
-    { id: 1, location: 'Sales Office', scope: 'Locks', amount: '5.00', event: 'DM', phaseId: '10' },
+    // Saved by an older screen with a Phase: only its event comes back.
+    { id: 1, location: 'Sales Office', scope: 'Locks', amount: '5.00', event: 'DM' },
     // No event: nothing of its own, which is "Own CO event".
     { id: 2, location: 'Restroom', scope: 'Locks', amount: '6.00' },
-    { id: 3, location: 'Lot 45', scope: 'Ladder', amount: '7.00', event: 'HW', phaseId: '' },
+    { id: 3, location: 'Lot 45', scope: 'Ladder', amount: '7.00', event: 'HW' },
   ])
-  assert.deepEqual(values.savedPlaceLinks, { '10|DM': { date: '2026-09-20' } })
+  assert.equal('savedPlaceLinks' in values, false)
   // The Lot ties are kept apart, as before.
   assert.deepEqual(values.savedLinks, { 101: { event: 'DM', date: '2026-09-22' } })
-  assert.deepEqual(toChangeOrderFormValues(savedOrder()).savedPlaceLinks, {})
 })
 
 test('creating and editing send the same ties', () => {
@@ -885,9 +879,12 @@ test('a line without a Lot charged with an event stands with the Phase / Buildin
     // Its Phase was deleted: it keeps the event and the date.
     place(4, 'Restroom', 'HW', { billingEventDate: '2026-12-20', billingPhaseId: null }),
     place(5, 'Design Center', null),
+    // Kept with EXT and no Phase: not on the Calendar yet, it stands apart with no date.
+    place(6, 'Lot 99', 'EXT'),
   ])
 
   assert.deepEqual(events.ties, [
+    { event: 'EXT', spots: [{ phase: '', building: '', date: '', lots: '', places: ['Lot 99'] }] },
     {
       event: 'DM',
       spots: [

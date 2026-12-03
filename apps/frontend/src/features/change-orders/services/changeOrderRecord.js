@@ -102,9 +102,9 @@ export function toCoverage(values) {
 /**
  * The lines in the order they are shown: the Lot lines, then the lines without a Lot. A Lot line
  * carries the id of its Lot and the Calendar event it is charged with (`links`, `{ [lotId]: 'DM' }`;
- * none when it needs an event of its own); a line without a Lot says where in words and, when it is
- * charged with an event (`placeLinks`, `{ [place.id]: { event, phaseId } }`), the event and the Phase /
- * Building whose event it is.
+ * none when it needs an event of its own); a line without a Lot says where in words and, when it goes with
+ * EXT, DM or HW (`placeLinks`, `{ [place.id]: { event } }`), that event. It names no Phase: the line is not on
+ * the Calendar.
  */
 export function toLinesPayload({ lines, places, links = {}, placeLinks = {} }) {
   return [
@@ -120,7 +120,7 @@ export function toLinesPayload({ lines, places, links = {}, placeLinks = {} }) {
         location: place.location.trim(),
         scope_of_work: place.scope.trim(),
         amount: place.amount,
-        ...(link ? { billing_event: link.event, billing_phase_id: Number(link.phaseId) } : {}),
+        ...(link ? { billing_event: link.event } : {}),
       }
     }),
   ]
@@ -267,8 +267,7 @@ const amountText = (amount) => Number(amount).toFixed(2)
  * the Lots that differ keep their own, as if it had been typed that way; the lines without a Lot come
  * back as they are. With Specific Plan Types each Plan gets the Scope and Amount saved for it (or, when
  * none was saved, the ones most of its Lots share) and a Lot keeps its own only where it differs from
- * its Plan's. A line without a Lot keeps the Calendar event and the Phase / Building it was charged with
- * (`event`, `phaseId`), and `savedPlaceLinks` says which of those ties were already saved.
+ * its Plan's. A line without a Lot keeps the event it goes with (`event`).
  */
 export function toChangeOrderFormValues(order, { job = null } = {}) {
   const lotLines = order.lines.filter((line) => !line.isPlace)
@@ -325,14 +324,6 @@ export function toChangeOrderFormValues(order, { job = null } = {}) {
     if (line.billingEvent !== followed) eventByLot[String(line.lotId)] = line.billingEvent
   }
 
-  // The ties the lines without a Lot had, by Phase / Building and event ("12|DM"), with their date.
-  const savedPlaceLinks = {}
-  for (const line of placeLines) {
-    if (line.billingEvent && line.billingPhaseId != null) {
-      savedPlaceLinks[`${line.billingPhaseId}|${line.billingEvent}`] = { date: line.billingEventDate }
-    }
-  }
-
   return {
     ...emptyChangeOrder,
     internalNumber: order.internalNumber,
@@ -348,18 +339,15 @@ export function toChangeOrderFormValues(order, { job = null } = {}) {
     defaultAmount,
     lineOverrides,
     planRules,
-    // A line without a Lot charged with an event comes back with it and its Phase / Building; one with no
-    // event carries nothing (that is "Own CO event").
+    // A line without a Lot that goes with EXT, DM or HW comes back with it; one with no event carries nothing
+    // (that is "Own CO event"). An older line saved with a Phase / Building is saved again without it.
     placeLines: placeLines.map((line, index) => ({
       id: index + 1,
       location: line.location,
       scope: line.scope,
       amount: amountText(line.amount),
-      ...(line.billingEvent
-        ? { event: line.billingEvent, phaseId: line.billingPhaseId == null ? '' : String(line.billingPhaseId) }
-        : {}),
+      ...(line.billingEvent ? { event: line.billingEvent } : {}),
     })),
-    savedPlaceLinks,
     coverageMode: coverage.mode,
     lotIds: coverage.lotIds,
     recordIds: coverage.recordIds,
@@ -440,9 +428,6 @@ export function changeOrderProblems(values, { lines = [], places = [] } = {}) {
     [(place) => !place.location.trim(), 'without a place'],
     [(place) => place.location.trim().length > maxPlaceLength,
       `with a place over ${maxPlaceLength} characters`],
-    // EXT, DM or HW is the event of a Phase / Building: without one there is nothing to charge it with.
-    [(place) => CALENDAR_EVENT_ORDER.includes(place.event) && !String(place.phaseId ?? '').trim(),
-      'charged with EXT, DM or HW without its Phase / Building'],
   ])
 
   return problems
@@ -669,8 +654,8 @@ const CALENDAR_EVENT_ORDER = ['EXT', 'DM', 'HW']
 /**
  * The lines of an Extra / CO by the Calendar event they are charged with. `ties` has one entry per event
  * (EXT, DM, HW in that order) with where and when it is (`spots`: Phase, Building, the date the event
- * had when it was saved, the Lots, as a range, and `places`, the lines without a Lot charged with the event
- * of that Phase / Building). `own` is what has no event of the Calendar: the Lots, by Phase and Building,
+ * had when it was saved, the Lots, as a range, and `places`, the lines without a Lot that go with the event:
+ * of the Phase / Building of an older line, or with no Phase and no date, not on the Calendar yet). `own` is what has no event of the Calendar: the Lots, by Phase and Building,
  * and the lines without a Lot (`places`, how many; `placeNames`, where each is); each of those needs an
  * event of its own in the Extra / CO calendar.
  */

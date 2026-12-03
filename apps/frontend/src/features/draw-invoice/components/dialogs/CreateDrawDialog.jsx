@@ -56,8 +56,9 @@ import { priceChangeIssue, priceChangeRows, priceChangeTotals } from '../../util
 import { usePendingPriceDifferences } from '../../hooks/usePendingPriceDifferences.js'
 import JobNotesPanel from './JobNotesPanel.jsx'
 import PackageChargesPreview from '../../../change-orders/components/PackageChargesPreview.jsx'
+import PackageLotChangeOrdersNotice from '../../../change-orders/components/PackageLotChangeOrdersNotice.jsx'
 import { stagePackageChangeOrderSelection } from '../../../change-orders/services/changeOrderRepository.js'
-import { usePackageCharges } from '../../../change-orders/hooks/useChangeOrderData.js'
+import { usePackageCharges, usePackageLotChangeOrders } from '../../../change-orders/hooks/useChangeOrderData.js'
 import { chargeTicked, chosenCandidatePayload, packageLotIds } from '../../../change-orders/utils/packageCharges.js'
 import PackageSplitNotice from './PackageSplitNotice.jsx'
 import {
@@ -730,7 +731,10 @@ export default function CreateDrawDialog({
   // The Lots these Packages bill that a Plan with an approved Specific Plan Types Extra / CO charges; all
   // charged unless the person unticks them, except a Lot another Extra / CO already charges for the same
   // amount, which starts unticked.
-  const chargeCandidates = usePackageCharges(job?.id, packageLotIds(createdPackages))
+  const billedLotIds = packageLotIds(createdPackages)
+  const chargeCandidates = usePackageCharges(job?.id, billedLotIds)
+  // The approved Extras / COs saved before the Sequence Sheet had a Lot this Package bills ("Lot 99"): only told.
+  const lotChangeOrders = usePackageLotChangeOrders(job?.id, billedLotIds)
   const chosenChargeIds = new Set(chargeCandidates.rows
     .filter((row) => chargeTicked(row, chargeDecisions.get(row.lotId)))
     .map((row) => row.lotId))
@@ -1484,6 +1488,10 @@ export default function CreateDrawDialog({
                 />
               </CardContent>
             </Card>
+          )}
+
+          {hasScope && (
+            <PackageLotChangeOrdersNotice rows={lotChangeOrders.rows} error={lotChangeOrders.error} />
           )}
 
           {hasScope && (

@@ -10,6 +10,7 @@ import {
   listCalendarChangeOrderEvents,
   listChangeOrderEvents,
   listPackageCharges,
+  listPackageLotChangeOrders,
   listRecentChangeOrders,
   listUnscheduledChangeOrders,
 } from '../services/changeOrderRepository.js'
@@ -161,11 +162,11 @@ export function useLotCalendarEvents(jobId) {
 const NO_CHARGES = []
 
 /**
- * What a Package of the Job billing `lotIds` would charge to the "Specific Plan Types" Extras / COs:
- * `{ rows, loading, error }`. It is read again when the Lots change; what was shown stays until the new
- * answer arrives, and an answer for Lots no longer chosen is dropped.
+ * Something read for the Lots a Package of the Job bills (`read(jobId, lotIds)`): `{ rows, loading, error }`. It
+ * is read again when the Lots change; what was shown stays until the new answer arrives, and an answer for Lots
+ * no longer chosen is dropped.
  */
-export function usePackageCharges(jobId, lotIds) {
+function usePackageLotsRead(read, jobId, lotIds) {
   const key = jobId && lotIds.length > 0 ? `${jobId}:${lotIds.join(',')}` : ''
   const [state, setState] = useState({ key: '', rows: NO_CHARGES, error: '' })
 
@@ -174,7 +175,7 @@ export function usePackageCharges(jobId, lotIds) {
     let cancelled = false
     const [job, list] = key.split(':')
 
-    listPackageCharges(job, list.split(','))
+    read(job, list.split(','))
       .then((rows) => {
         if (!cancelled) setState({ key, rows, error: '' })
       })
@@ -185,10 +186,23 @@ export function usePackageCharges(jobId, lotIds) {
     return () => {
       cancelled = true
     }
-  }, [key])
+  }, [read, key])
 
   if (!key) return { rows: NO_CHARGES, loading: false, error: '' }
   return { rows: state.rows, loading: state.key !== key, error: state.key === key ? state.error : '' }
+}
+
+/** What a Package of the Job billing `lotIds` would charge to the "Specific Plan Types" Extras / COs. */
+export function usePackageCharges(jobId, lotIds) {
+  return usePackageLotsRead(listPackageCharges, jobId, lotIds)
+}
+
+/**
+ * The lines of approved Extras / COs that name one of the Lots a Package of the Job bills ("Lot 99", saved before
+ * the Sequence Sheet had it): `{ rows, loading, error }`, rows as `toPackageLotChangeOrderRow`.
+ */
+export function usePackageLotChangeOrders(jobId, lotIds) {
+  return usePackageLotsRead(listPackageLotChangeOrders, jobId, lotIds)
 }
 
 /** The events of their own of one Extra / CO: `{ events, loading, error, refresh }`. */

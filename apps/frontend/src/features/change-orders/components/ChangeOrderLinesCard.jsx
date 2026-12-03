@@ -65,8 +65,8 @@ const EVENT_TEXT_COLORS = {
  * With `calendar` (`{ plans, evaluations, events, summary, loading, error, onPlan, onLots }`, as the
  * Calendar event card takes them) it is also where each Lot's event is chosen: the lines go by Phase /
  * Building, with the dates of its EXT, DM and HW, and each Lot has its event next to its Scope and Amount.
- * With `calendar.records` and `calendar.placeEvaluations` (`listEventRecords`, `evaluatePlaces`) the lines
- * without a Lot choose theirs too: EXT, DM or HW of a Phase / Building, or an event of their own.
+ * With `calendar.placeEvaluations` (`evaluatePlaces`) the lines without a Lot choose theirs too: EXT, DM or HW
+ * (kept with the line: the event of the Lot it names, once the Sequence Sheet has it), or an event of their own.
  */
 export default function ChangeOrderLinesCard({ values, onChange, calendar = null }) {
   const { job, lines } = useChangeOrderCoverage(values)
@@ -513,13 +513,7 @@ export default function ChangeOrderLinesCard({ values, onChange, calendar = null
         coveredLotIds={coveredLotIds}
         canUseLot={values.coverageMode === 'lots'}
         onUseLot={makeLotLine}
-        calendar={calendar ? {
-          records: calendar.records ?? [],
-          evaluations: calendar.placeEvaluations ?? [],
-          events: calendar.events,
-          loading: calendar.loading,
-          error: calendar.error,
-        } : null}
+        calendar={calendar ? { evaluations: calendar.placeEvaluations ?? [] } : null}
       />
 
     </Box>

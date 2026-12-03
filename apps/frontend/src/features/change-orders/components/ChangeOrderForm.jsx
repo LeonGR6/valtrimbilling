@@ -24,23 +24,18 @@ import { createChangeOrder, updateChangeOrder } from '../services/changeOrderRep
 import { shouldOfferSchedulingEmail } from '../services/changeOrderEmailRecord.js'
 import { useLotCalendarEvents, useNextChangeOrderNumber } from '../hooks/useChangeOrderData.js'
 import {
-  EVENT_STATUS,
   OWN_EVENT,
   evaluateLots,
   evaluatePlaces,
   groupLotsByRecord,
   linkedEvents,
   linkedPlaces,
-  listEventRecords,
   lotEventChooser,
   needsCalendar,
-  placeOfferTies,
-  placesNeedCalendar,
   planEventOf,
   setLotEvents,
   summarizeEvaluations,
 } from '../utils/calendarEvents.js'
-import { listCoverageLots } from '../utils/coverage.js'
 import ChangeOrderBasicsCard from './ChangeOrderBasicsCard.jsx'
 import ChangeOrderPoPrefill from './ChangeOrderPoPrefill.jsx'
 import ChangeOrderPlanScopeNotice from './ChangeOrderPlanScopeNotice.jsx'
@@ -107,11 +102,11 @@ export default function ChangeOrderForm({
     () => lotEventChooser(values),
     [values],
   )
-  const choosingEvent = needsCalendar(rows, eventOf) || placesNeedCalendar(places)
-  // Read as soon as there are Lots or lines without a Lot: each Phase / Building shows when its EXT, DM and
-  // HW are.
+  const choosingEvent = needsCalendar(rows, eventOf)
+  // Read as soon as there are Lots: each Phase / Building shows when its EXT, DM and HW are. Lines without a
+  // Lot are not on the Calendar, so they do not need it.
   const { events, loading: eventsLoading, error: eventsError } = useLotCalendarEvents(
-    job && (rows.length > 0 || places.length > 0) ? job.id : '',
+    job && rows.length > 0 ? job.id : '',
   )
   const evaluations = useMemo(
     () => evaluateLots(rows, { eventOf, events, savedLinks: values.savedLinks }),
@@ -119,12 +114,8 @@ export default function ChangeOrderForm({
   )
   const eventSummary = useMemo(() => summarizeEvaluations(evaluations), [evaluations])
   const links = useMemo(() => linkedEvents(evaluations), [evaluations])
-  // A line without a Lot is charged with the event of a Phase / Building of the Job, or has its own.
-  const eventRecords = useMemo(() => listEventRecords(job ? listCoverageLots(job) : []), [job])
-  const placeEvaluations = useMemo(
-    () => evaluatePlaces(places, { records: eventRecords, events, savedPlaceLinks: values.savedPlaceLinks }),
-    [places, eventRecords, events, values.savedPlaceLinks],
-  )
+  // A line without a Lot keeps EXT, DM or HW (which event of the Lot it names it goes with), or has its own.
+  const placeEvaluations = useMemo(() => evaluatePlaces(places), [places])
   const placeLinks = useMemo(() => linkedPlaces(placeEvaluations), [placeEvaluations])
   // The Plans chosen with Specific Plan Types, with the event each follows.
   const eventPlans = useMemo(() => {
@@ -140,13 +131,10 @@ export default function ChangeOrderForm({
       }))
   }, [byPlan, job, values.planIds, values.planRules, values.chargeEvent, rows])
   // Saving without knowing what the Calendar says would let go of ties, so it waits for the Calendar.
-  const calendarProblem = !(choosingEvent && job && rows.length + places.length > 0) ? ''
+  const calendarProblem = !(choosingEvent && job && rows.length > 0) ? ''
     : eventsLoading ? 'The Calendar events are still loading. Wait a moment, or set the Lots to Own CO event.'
       : eventsError ? 'The Calendar events could not be read. Reload the page, or set the Lots to Own CO event.'
         : ''
-  // A line without a Lot that names a Phase / Building the Job does not have (the Job was changed since).
-  const stalePhases = placeEvaluations
-    .filter((item) => item.status === EVENT_STATUS.NO_PHASE && item.phaseId).length
 
   // Nothing is marked until the person tries to save; after that, it follows what they fix.
   const [attempted, setAttempted] = useState(false)
@@ -162,14 +150,8 @@ export default function ChangeOrderForm({
   // What is still missing, always: the steps and the bar follow it; the messages wait for a save.
   const allProblems = useMemo(() => {
     const found = changeOrderProblems(values, { lines, places })
-    if (stalePhases > 0) {
-      found.push({
-        field: 'lines',
-        message: `Lines without a lot: ${stalePhases} charged with a Phase / Building that is not in this Job. Choose it again.`,
-      })
-    }
     return calendarProblem ? [...found, { field: 'chargeEvent', message: calendarProblem }] : found
-  }, [values, lines, places, calendarProblem, stalePhases])
+  }, [values, lines, places, calendarProblem])
   const problems = useMemo(() => (attempted ? allProblems : []), [attempted, allProblems])
   const fieldErrors = useMemo(() => problemsByField(problems), [problems])
 
@@ -267,12 +249,11 @@ export default function ChangeOrderForm({
         navigate(path, { state: { approved: true } })
         return
       }
-      // A new tie of a line without a Lot is worth telling Scheduling about too.
-      const placeTies = placeOfferTies(placeEvaluations, editing ? values.savedPlaceLinks : {})
+      // Lines without a Lot are not on the Calendar: only the Lots tied to an event are worth telling Scheduling.
       const offer = shouldOfferSchedulingEmail({
         status: values.status,
-        links: { ...links, ...placeTies.links },
-        savedLinks: editing ? { ...values.savedLinks, ...placeTies.savedLinks } : {},
+        links,
+        savedLinks: editing ? values.savedLinks : {},
       })
       // The bar stays busy while the question is open: the Extra / CO is already saved.
       if (offer) setEmailOffer({ id: savedId, path })
@@ -423,7 +404,6 @@ export default function ChangeOrderForm({
                   error: eventsError,
                   onPlan: choosePlanEvent,
                   onLots: chooseLotEvents,
-                  records: eventRecords,
                   placeEvaluations,
                 }}
               />

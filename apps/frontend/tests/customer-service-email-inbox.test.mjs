@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createCustomerServiceEmailInboxRepository, toEmailInboxItem, toEmailInboxCounts } from '../src/features/customer-service/services/customerServiceEmailInboxRepository.js'
 import { createCustomerServiceEmailInboxStore } from '../src/features/customer-service/context/customerServiceEmailInboxStore.js'
-import { canRetryInboxItem, emailInboxItemState, emailInboxReason, emailInboxRequestStage, emailInboxReviewLabel } from '../src/features/customer-service/utils/emailInboxPresentation.js'
+import { canRetryInboxItem, emailInboxItemState, emailInboxReason, emailInboxAttention, emailInboxRequestStage, importedEmailLinkLabel } from '../src/features/customer-service/utils/emailInboxPresentation.js'
 
 const id = '11111111-1111-4111-8111-111111111111'
 const otherId = '22222222-2222-4222-8222-222222222222'
@@ -50,7 +50,7 @@ test('a registered badge requires an actual request ID and folio, and malformed 
 
 test('two unmatched originals are emails to match, not two failed requests; real import issues remain visible', () => {
   const totals = toEmailInboxCounts({ ...counts(2, 3), unmatched: 2, importIssues: 0 })
-  assert.equal(emailInboxReviewLabel(totals), 'View emails · 2 to match')
+  assert.deepEqual(emailInboxAttention(totals), { severity: 'warning', title: '2 Outlook emails need review', detail: '2 to match' })
   assert.deepEqual(emailInboxItemState(row({ sourceKind: 'FOLDER_MESSAGE', reasonCode: 'NO_IMPORT' })),
     { label: 'Unmatched email', color: 'info' })
   assert.deepEqual(emailInboxItemState(row()), { label: 'Import issue', color: 'warning' })
@@ -60,9 +60,15 @@ test('two unmatched originals are emails to match, not two failed requests; real
   const linked = row({ sourceKind: 'FOLDER_MESSAGE', state: 'REGISTERED', reasonCode: 'SAME_CONVERSATION', requestFolio: 'CS-4390' })
   assert.deepEqual(emailInboxItemState(linked), { label: 'Linked automatically', color: 'success' })
   assert.equal(emailInboxReason(linked), 'Linked automatically: it is part of the same email conversation as CS-4390.')
-  assert.equal(emailInboxReviewLabel({ ...totals, requiresAction: 3, importIssues: 1 }), 'View emails · 2 to match · 1 import issue')
-  assert.equal(emailInboxReviewLabel(counts(0, 3)), 'View emails · no pending review')
-  assert.equal(emailInboxReviewLabel(null), 'View emails · — to review')
+  assert.equal(importedEmailLinkLabel(linked), 'Linked automatically: same conversation')
+  assert.equal(emailInboxAttention({ ...totals, requiresAction: 3, importIssues: 1 }).detail, '2 to match · 1 with an import issue')
+  // Requests shows nothing while no email needs anyone; registered emails are listed in History (3 Dec 2026).
+  assert.equal(emailInboxAttention(counts(0, 3)), null)
+  assert.equal(emailInboxAttention(null), null)
+  assert.deepEqual(emailInboxAttention({ ...counts(0, 3), processing: 1, total: 4 }), { severity: 'info',
+    title: '1 Outlook email is being imported', detail: 'Its request appears in the list when ready.' })
+  assert.equal(emailInboxAttention({ ...counts(1, 3), processing: 2, total: 6 }).detail, '1 with an import issue · 2 being imported')
+  assert.equal(emailInboxAttention(counts(1)).title, '1 Outlook email needs review')
 })
 
 test('matching reads and captures the current version without selecting a target or mutating', async () => {
@@ -228,6 +234,16 @@ test('late page responses cannot replace a newer filter and an empty final page 
   assert.deepEqual(f.store.getSnapshot().items, [])
   await f.store.refresh('REQUIRES_ACTION', 5)
   assert.equal(f.store.getSnapshot().page, 0)
+})
+test('opening the Requests bar picks a filter without loading, and hiding it clears the last result (3 Dec 2026)', async () => {
+  const f = fixture()
+  f.store.setFilter('PROCESSING')
+  assert.deepEqual([f.store.getSnapshot().filter, f.store.getSnapshot().page, f.calls.length], ['PROCESSING', 0, 0])
+  await f.store.act('RETRY', f.item)
+  assert.equal(f.store.getSnapshot().result.requestFolio, 'CS-2031')
+  f.store.dismissResult()
+  assert.equal(f.store.getSnapshot().result, null)
+  assert.equal(f.store.getSnapshot().actionError, null)
 })
 test('retry availability honors due time and successful import state stays distinct from human review', () => {
   const now = Date.parse(stamp)

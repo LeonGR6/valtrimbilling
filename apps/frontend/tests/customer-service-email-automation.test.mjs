@@ -97,7 +97,7 @@ test('Connection status distinguishes pause/stalls/technical failures while emai
   assert.equal(emailAutomationMessage({ ...active, lastTickAt: '2026-10-30T11:50:00Z' }, now).severity, 'warning')
   assert.equal(emailAutomationMessage({ ...active, dispatches: [{ errorCode: 'HTTP_TIMEOUT' }] }, now).severity, 'warning')
   assert.equal(emailAutomationMessage({ ...active, missingCount: 2 }, now).severity, 'success')
-  assert.match(emailAutomationMessage({ ...active, problemCount: 1 }, now).text, /individual email results/)
+  assert.match(emailAutomationMessage({ ...active, problemCount: 1 }, now).text, /imported ones in History/)
 })
 
 test('A rejected Microsoft 365 key says that emails stop and how to renew it (plan v2 step 1.7)', () => {

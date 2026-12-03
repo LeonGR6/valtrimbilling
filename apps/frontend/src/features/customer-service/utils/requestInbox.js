@@ -70,9 +70,10 @@ export const requestWorkflowStages = {
     color: 'error',
     nextAction: 'Resolve overdue request',
   },
+  // Green, like Completed in the History table (3 Dec 2026).
   COMPLETED: {
     label: 'Completed',
-    color: 'neutral',
+    color: 'success',
     nextAction: 'View completed request',
   },
   // Closed without a visit: shown from closedAt, not stored as a stage.

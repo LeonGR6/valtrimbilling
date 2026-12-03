@@ -12,6 +12,7 @@
     "functions:new": "supabase functions new",
     "functions:deploy": "supabase functions deploy --use-api",
     "functions:check": "deno check --node-modules-dir=auto --config supabase/functions/deno.json --lock supabase/functions/deno.lock \"supabase/functions/**/*.ts\"",
+    "functions:test": "deno test --node-modules-dir=auto --config supabase/functions/deno.json --lock supabase/functions/deno.lock --frozen-lockfile --allow-read --allow-env supabase/functions/",
     "functions:check-email-worker": "deno check --node-modules-dir=auto --config supabase/functions/customer-service-email-worker/deno.json --lock supabase/functions/deno.lock --frozen-lockfile supabase/functions/customer-service-email-worker/index.ts",
     "functions:check-email-retry": "deno check --node-modules-dir=auto --config supabase/functions/customer-service-email-retry/deno.json --lock supabase/functions/deno.lock --frozen-lockfile supabase/functions/customer-service-email-retry/index.ts",
     "functions:test-email-retry": "deno test --node-modules-dir=auto --config supabase/functions/deno.json --lock supabase/functions/deno.lock supabase/functions/_shared/customerServiceEmailRetry.test.ts",

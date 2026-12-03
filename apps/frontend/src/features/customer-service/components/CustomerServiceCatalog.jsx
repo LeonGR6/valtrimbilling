@@ -54,6 +54,7 @@ import {
 } from '../utils/proposalDraft.js'
 import CustomerServiceCalendar from './CustomerServiceCalendar.jsx'
 import EmailInboxPanel from './EmailInboxPanel.jsx'
+import ImportedEmailHistory from './ImportedEmailHistory.jsx'
 import NewRequestPrototypeDialog from './NewRequestPrototypeDialog.jsx'
 import ProposalWorkspace from './ProposalWorkspace.jsx'
 import RequestHistory from './RequestHistory.jsx'
@@ -91,6 +92,8 @@ export default function CustomerServiceCatalog() {
   const activeView = customerServiceViewFromPath(location.pathname)
   const selectedWorkspaceId = new URLSearchParams(location.search).get('request')
   const currentUserName = profile?.name || profile?.email || user?.email || 'Signed-in user'
+  // The Outlook inbox functions only answer these roles.
+  const canReviewEmails = Boolean(profile?.id && profile.isActive && ['ADMIN', 'SCHEDULING'].includes(profile.role))
   const {
     requests, loading, error, reloadRequests, emailAutomation, refreshEmailAutomation,
     createRequest: persistRequest, updateRequest: persistUpdate, retrySourcePdf, pendingPdfIds,
@@ -427,8 +430,7 @@ export default function CustomerServiceCatalog() {
             not. Retry before planning. {scheduleError}
           </Alert>
         )}
-        {activeView === 'REQUESTS' && profile?.id && profile.isActive
-          && ['ADMIN', 'SCHEDULING'].includes(profile.role) && (
+        {activeView === 'REQUESTS' && canReviewEmails && (
           <EmailInboxPanel key={`${profile.id}-${profile.role}-${importPanelRevision}`}
             requests={requests} automation={emailAutomation}
             onRefreshAutomation={refreshEmailAutomation} onOpenRequest={openEmailRequest}
@@ -447,7 +449,13 @@ export default function CustomerServiceCatalog() {
             Requests could not be loaded. {error}
           </Alert>
         ) : activeView === 'HISTORY' ? (
-          <RequestHistory requests={requests} onViewRequest={setViewRequest} />
+          <Stack spacing={4}>
+            <RequestHistory requests={requests} onViewRequest={setViewRequest} />
+            {canReviewEmails && (
+              <ImportedEmailHistory key={`${profile.id}-${profile.role}`} requests={requests}
+                revision={emailAutomation?.inboxCounts?.revision} onOpenRequest={openEmailRequest} />
+            )}
+          </Stack>
         ) : activeView === 'CALENDAR' ? (
           <CustomerServiceCalendar
             requests={requests}

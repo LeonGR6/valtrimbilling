@@ -3,6 +3,7 @@ import {
   requestToPrototypeFormValues,
 } from './newRequestPrototype.js'
 import { getCustomerServiceClock } from './dates.js'
+import { proposalStartDate } from './customerServiceScheduling.js'
 
 export const requestViewStages = {
   REQUESTS: ['NEEDS_REVIEW', 'READY_TO_PROPOSE'],
@@ -69,9 +70,10 @@ export const requestWorkflowStages = {
     color: 'error',
     nextAction: 'Resolve overdue request',
   },
+  // Green, like Completed in the History table (3 Dec 2026).
   COMPLETED: {
     label: 'Completed',
-    color: 'neutral',
+    color: 'success',
     nextAction: 'View completed request',
   },
   // Closed without a visit: shown from closedAt, not stored as a stage.
@@ -166,6 +168,22 @@ export function isRequestOverdue(request, today = getCustomerServiceClock().date
   return stage === 'OVERDUE'
     || (typeof request.dueOn === 'string' && /^\d{4}-\d{2}-\d{2}$/u.test(request.dueOn)
       && request.dueOn < today)
+}
+
+// Plan v2 step 3.2 (3 Dec 2026): a request still in review or ready to propose that is due
+// today or on the next business day is at risk of being late. It shows an orange At risk
+// label and goes up in the default order with the overdue ones of those stages, so it is
+// proposed before its due date passes. Holidays count as in the due date itself.
+const dueDateStages = new Set(['NEEDS_REVIEW', 'READY_TO_PROPOSE'])
+
+function dueByNextBusinessDay(request, today) {
+  return dueDateStages.has(effectiveRequestWorkflowStage(request))
+    && typeof request.dueOn === 'string' && /^\d{4}-\d{2}-\d{2}$/u.test(request.dueOn)
+    && request.dueOn <= proposalStartDate({ today, leadBusinessDays: 1 }).leadDate
+}
+
+export function isRequestAtRisk(request, today = getCustomerServiceClock().date) {
+  return dueByNextBusinessDay(request, today) && request.dueOn >= today
 }
 
 function hasText(value) {
@@ -407,6 +425,16 @@ export function filterAndSortRequestInbox(
     const rightIsNew = isNewRequest(right, now)
     if (leftIsNew || rightIsNew) {
       return Number(rightIsNew) - Number(leftIsNew) || Date.parse(right.createdAt) - Date.parse(left.createdAt)
+    }
+    // Then the requests to review or propose that are overdue or at risk, earliest due first
+    // (plan v2 step 3.2).
+    const today = getCustomerServiceClock(now).date
+    const leftDue = dueByNextBusinessDay(left, today)
+    const rightDue = dueByNextBusinessDay(right, today)
+    if (leftDue !== rightDue) return Number(rightDue) - Number(leftDue)
+    if (leftDue) {
+      const byDueDate = compareKnownDates(left.dueOn, right.dueOn)
+      if (byDueDate) return byDueDate
     }
     return (
       actionRank[effectiveRequestWorkflowStage(left)]

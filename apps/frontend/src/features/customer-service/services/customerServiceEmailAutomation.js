@@ -21,8 +21,8 @@ export function emailAutomationMessage(status, now = Date.now()) {
   }
   const errors = status.errorCode || status.connectionError || status.scan?.errorCode ||
     emailAutomationDispatchErrors(status).length > 0
-  if (errors || stale) return { severity: 'warning', text: 'The automatic Outlook connection could not be confirmed. Check the connection; individual email results are in the inbox.' }
-  return { severity: 'success', text: 'Outlook connected. View individual email results in Outlook emails.' }
+  if (errors || stale) return { severity: 'warning', text: 'The automatic Outlook connection could not be confirmed. Check the connection; emails that need review show at the top of Requests.' }
+  return { severity: 'success', text: 'Outlook connected. Emails that need review show at the top of Requests, and imported ones in History.' }
 }
 
 // Poll only small operational metadata. Full requests are fetched on a changed

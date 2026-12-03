@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import {
-  Alert, Autocomplete, Box, Button, Checkbox, Chip, CircularProgress, Collapse, Dialog,
+  Alert, Autocomplete, Box, Button, Checkbox, CircularProgress, Collapse, Dialog,
   DialogActions, DialogContent, DialogContentText, DialogTitle, FormControlLabel, List, ListItem,
   Paper, Stack, Tab, TablePagination, Tabs, TextField, Typography,
 } from '@mui/material'
@@ -10,10 +10,14 @@ import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded'
 import { requireSupabase } from '../../../services/api.js'
 import { createCustomerServiceEmailInboxRepository, emailInboxImportReceipt } from '../services/customerServiceEmailInboxRepository.js'
 import { createCustomerServiceEmailInboxStore, EMAIL_INBOX_PAGE_SIZE } from '../context/customerServiceEmailInboxStore.js'
-import { canRetryInboxItem, emailInboxCounters, emailInboxItemState, emailInboxReason, emailInboxRequestLabel, emailInboxRequestStage, emailInboxReviewLabel } from '../utils/emailInboxPresentation.js'
+import { canRetryInboxItem, emailInboxAttention, emailInboxItemState, emailInboxReason, emailInboxRequestLabel, emailInboxRequestStage } from '../utils/emailInboxPresentation.js'
 import { formatEmailImportDate } from '../utils/emailImportProblems.js'
+import Pill from './Pill.jsx'
 
 const repository = createCustomerServiceEmailInboxRepository({ getClient: requireSupabase })
+// On a phone the bar's buttons go under its text instead of squeezing it.
+const barSx = { flexWrap: { xs: 'wrap', sm: 'nowrap' }, '& .MuiAlert-message': { flex: 1, minWidth: 0 },
+  '& .MuiAlert-action': { width: { xs: '100%', sm: 'auto' }, m: 0, pl: { xs: 4, sm: 2 }, pt: 0, alignItems: 'center' } }
 
 function Loading({ children }) {
   return <Stack role="status" direction="row" spacing={1} sx={{ alignItems: 'center', p: 2 }}>
@@ -89,57 +93,60 @@ export default function EmailInboxPanel({ inboxRepository = repository, requests
     } else if (current) await store.refresh()
   }
   const result = state.result
-  // The Outlook connection status moved to the system status in the header (30 Nov 2026).
+  const attention = emailInboxAttention(state.counts)
+  const review = () => {
+    store.setFilter(!state.counts?.requiresAction && state.counts?.processing ? 'PROCESSING' : 'REQUIRES_ACTION')
+    setOpen(true)
+  }
+  const hide = () => {
+    setOpen(false); setNavigationError(null)
+    store.clearSelection(); store.dismissResult()
+  }
+  // Requests shows nothing while no Outlook email needs anyone (3 Dec 2026): the connection is in
+  // the system status in the header, and registered emails are listed in History.
+  if (!attention && !open && !result && !confirmation && !state.busy && !state.error && !navigationError && !state.actionError) return null
+  const toggle = <Button color="inherit" size="small" disabled={busy} aria-expanded={open} aria-controls="customer-service-email-inbox"
+    onClick={open ? hide : review}>{open ? 'Hide' : 'Review'}</Button>
+  const refreshButton = <Button color="inherit" size="small" startIcon={<RefreshRoundedIcon />} disabled={busy || state.loading}
+    onClick={() => { void refresh() }}>Refresh</Button>
+  const mailIcon = <MailOutlineRoundedIcon fontSize="inherit" />
   return <Box sx={{ mb: 2 }}>
-    <Paper variant="outlined" sx={{ borderRadius: 2, overflow: 'hidden' }}>
-      <Stack spacing={1.5} sx={{ p: 2 }}>
-        <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-          <MailOutlineRoundedIcon color="action" />
-          <Typography component="h2" variant="subtitle1" sx={{ fontWeight: 800 }}>Outlook emails</Typography>
-          <Button size="small" variant={open ? 'contained' : 'outlined'} disabled={busy}
-            aria-expanded={open} aria-controls="customer-service-email-inbox" onClick={() => {
-              setOpen(!open)
-            }}>
-            {open ? 'Hide emails' : emailInboxReviewLabel(state.counts)}
-          </Button>
-          <Button size="small" startIcon={<RefreshRoundedIcon />} disabled={busy || state.loading} onClick={() => { void refresh() }}>Refresh status</Button>
-        </Stack>
-        <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-          Each email shows its result and linked request. Registered requests still need human approval.
-        </Typography>
-        <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
-          {emailInboxCounters.map((copy) => <Chip key={copy.key} size="small" variant="outlined"
-            color={state.counts?.[copy.key] > 0 ? copy.color : 'default'} label={`${copy.label}: ${state.counts?.[copy.key] ?? '—'}`} />)}
-        </Stack>
-        {state.counts?.unmatched > 0 && <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-          Original emails and forwarded copies may need to be matched to an existing request. Confirming the correct match clears the email from review.
-        </Typography>}
-        {state.error && <Alert severity="warning">{state.error} Counts remain unconfirmed until refreshed.</Alert>}
-        {navigationError && <Alert severity="warning">{navigationError}</Alert>}
-        {state.actionError && <Alert severity="warning">{state.actionError}</Alert>}
-        {state.busy && <Loading>Checking the saved result. Wait before starting another action…</Loading>}
-        {result && <Alert severity={result.state === 'REGISTERED' ? 'success' : result.state === 'PROCESSING' ? 'info' : 'warning'}
-          sx={{ flexWrap: { xs: 'wrap', sm: 'nowrap' }, '& .MuiAlert-message': { flex: 1, minWidth: 0 },
-            '& .MuiAlert-action': { width: { xs: '100%', sm: 'auto' }, m: 0, pl: { xs: 4, sm: 2 }, pt: 0 } }}
-          action={result.requestId ? <Button color="inherit" disabled={busy} onClick={() => { void navigateToRequest(result) }}>Open request {result.requestFolio}</Button> : undefined}>
-          <Typography variant="body2" sx={{ fontWeight: 700, overflowWrap: 'anywhere', mb: 0.5 }}>{result.subject}</Typography>
-          <Typography variant="body2">{result.state === 'REGISTERED'
-            ? `Email successfully registered as ${result.requestFolio}. ${emailInboxRequestStage(result.requestWorkflowStage)}.`
-            : emailInboxReason(result)}</Typography>
-        </Alert>}
-      </Stack>
-      <Collapse in={open}>
-        <Box id="customer-service-email-inbox">
-          <Tabs value={state.filter ?? 'ALL'} variant="scrollable" scrollButtons="auto" allowScrollButtonsMobile aria-label="Outlook email status"
-            onChange={(_, value) => { store.clearSelection(); void store.refresh(value === 'ALL' ? null : value, 0) }}>
-            <Tab value="REQUIRES_ACTION" label="To review" disabled={busy} />
-            <Tab value="PROCESSING" label="Processing" disabled={busy} />
-            <Tab value="REGISTERED" label="Registered" disabled={busy} />
-            <Tab value="ALL" label="All" disabled={busy} />
+    <Stack spacing={1}>
+      {attention && <Alert severity={attention.severity} icon={mailIcon} sx={barSx}
+        action={<Stack direction="row" spacing={0.5}>{toggle}{refreshButton}</Stack>}>
+        <Typography component="h2" variant="body2" sx={{ fontWeight: 700 }}>{attention.title}</Typography>
+        <Typography variant="body2">{attention.detail}</Typography>
+      </Alert>}
+      {!attention && !state.error && (open || result) && <Alert severity="success" icon={mailIcon} sx={barSx} action={toggle}>
+        No Outlook emails need review.
+      </Alert>}
+      {state.error && <Alert severity="warning" sx={barSx} action={<Stack direction="row" spacing={0.5}>{open && toggle}{refreshButton}</Stack>}>
+        {state.error} Counts remain unconfirmed until refreshed.
+      </Alert>}
+      {navigationError && <Alert severity="warning">{navigationError}</Alert>}
+      {state.actionError && <Alert severity="warning">{state.actionError}</Alert>}
+      {state.busy && <Loading>Checking the saved result. Wait before starting another action…</Loading>}
+      {result && <Alert severity={result.state === 'REGISTERED' ? 'success' : result.state === 'PROCESSING' ? 'info' : 'warning'} sx={barSx}
+        action={result.requestId ? <Button color="inherit" disabled={busy} onClick={() => { void navigateToRequest(result) }}>Open request {result.requestFolio}</Button> : undefined}>
+        <Typography variant="body2" sx={{ fontWeight: 700, overflowWrap: 'anywhere', mb: 0.5 }}>{result.subject}</Typography>
+        <Typography variant="body2">{result.state === 'REGISTERED'
+          ? `Email successfully registered as ${result.requestFolio}. ${emailInboxRequestStage(result.requestWorkflowStage)}.`
+          : emailInboxReason(result)}</Typography>
+      </Alert>}
+    </Stack>
+    <Collapse in={open}>
+      <Paper variant="outlined" id="customer-service-email-inbox" sx={{ mt: 1, borderRadius: 2, overflow: 'hidden' }}>
+          <Tabs value={state.filter} variant="scrollable" scrollButtons="auto" allowScrollButtonsMobile aria-label="Outlook email status"
+            onChange={(_, value) => { store.clearSelection(); void store.refresh(value, 0) }}>
+            <Tab value="REQUIRES_ACTION" label={`To review (${state.counts?.requiresAction ?? '—'})`} disabled={busy} />
+            <Tab value="PROCESSING" label={`Being imported (${state.counts?.processing ?? '—'})`} disabled={busy} />
           </Tabs>
+          {state.filter === 'REQUIRES_ACTION' && state.counts?.unmatched > 0 && <Typography variant="body2" sx={{ color: 'text.secondary', px: 2, pt: 1.5 }}>
+            Original emails and forwarded copies may need to be matched to an existing request. Confirming the correct match clears the email from review.
+          </Typography>}
           {state.loading ? <Loading>Loading emails…</Loading> : !state.error && state.items.length === 0
             ? <Typography role="status" variant="body2" sx={{ p: 2 }}>
-              {state.filter === 'REQUIRES_ACTION' ? 'No emails need review in this view.' : 'No emails have this status.'}
+              {state.filter === 'PROCESSING' ? 'No emails are being imported.' : 'No emails need review.'}
             </Typography> : <List disablePadding aria-label="Outlook email inbox">
               {state.items.map((item) => <ListItem key={`${item.sourceKind}:${item.id}`} sx={{ p: 2, borderBottom: 1, borderColor: 'divider',
                 bgcolor: selected?.id === item.id && selected.sourceKind === item.sourceKind ? 'action.selected' : undefined }}>
@@ -149,7 +156,7 @@ export default function EmailInboxPanel({ inboxRepository = repository, requests
                       aria-label={`Review email: ${item.subject}`} sx={{ p: 0, maxWidth: '100%', textAlign: 'left', textTransform: 'none', justifyContent: 'flex-start' }}>
                       <Typography variant="body2" sx={{ fontWeight: 700 }}>{item.subject}</Typography>
                     </Button>
-                    <Chip size="small" color={emailInboxItemState(item).color} label={emailInboxItemState(item).label} />
+                    <Pill dense color={emailInboxItemState(item).color} label={emailInboxItemState(item).label} />
                   </Stack>
                   {item.sender && <Typography variant="body2" sx={{ color: 'text.secondary' }}>{item.sender}</Typography>}
                   {item.metadataPending && <Typography variant="caption" sx={{ color: 'text.secondary' }}>Subject and sender will appear after the next automatic Outlook check, within 15 minutes. You can open the original email from its details.</Typography>}
@@ -196,9 +203,8 @@ export default function EmailInboxPanel({ inboxRepository = repository, requests
             </Typography>}
             {selected.nextAttemptAt && <Typography variant="caption">Next attempt after: {formatEmailImportDate(selected.nextAttemptAt)}</Typography>}
           </Stack>}
-        </Box>
-      </Collapse>
-    </Paper>
+      </Paper>
+    </Collapse>
     <Dialog open={Boolean(confirmation)} onClose={() => { if (!busy) setConfirmation(null) }} fullWidth maxWidth="sm"
       aria-labelledby="email-inbox-confirm-title">
       <DialogTitle id="email-inbox-confirm-title">{confirmation?.kind === 'CONFIRM' ? 'Match this email to a request' : 'Retry this email analysis'}</DialogTitle>

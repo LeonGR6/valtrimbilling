@@ -27,6 +27,10 @@ jobs:
       - run: npm run build
       - name: Type-check Edge Functions
         run: npm run fn:check
+      # Plan v2 step 5.1 (3 Dec 2026): every Edge Function test, so a broken reminder or
+      # proposal rule never reaches preview/roadmap.
+      - name: Test Edge Functions
+        run: npm run fn:test
 
   # Continuous deployment: every green dev/leon commit is merged into preview/roadmap,
   # and Vercel publishes that branch on push.

@@ -5,7 +5,7 @@ import { isRoleAllowed } from '../authorization/roleAccess.js'
 export default function RequireRole({ allowedRoles, children }) {
   const { profile } = useAuth()
 
-  if (isRoleAllowed(profile?.role, allowedRoles)) return children
+  if (isRoleAllowed(profile?.roles, allowedRoles)) return children
 
   return (
     <Box sx={{ p: { xs: 2.5, md: 4 } }}>

@@ -25,7 +25,7 @@ export function ProductionActivitiesProvider({ children }) {
   const [loading, setLoading] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const [error, setError] = useState(null)
-  const canManageProductionActivities = canWork(profile?.role, SCHEDULING_ROLES)
+  const canManageProductionActivities = canWork(profile?.roles, SCHEDULING_ROLES)
 
   const events = useMemo(
     () => activityRecords.flatMap((activity) => createActivityEvents(activity, jobs)),

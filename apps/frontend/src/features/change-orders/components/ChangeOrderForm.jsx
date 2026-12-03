@@ -77,8 +77,8 @@ export default function ChangeOrderForm({
   const [fromPoShown, setFromPoShown] = useState(true)
   const { profile } = useAuth()
   const editing = mode === 'edit'
-  const canEdit = canEditChangeOrders(profile?.role)
-  const canApprove = canApproveChangeOrders(profile?.role)
+  const canEdit = canEditChangeOrders(profile?.roles)
+  const canApprove = canApproveChangeOrders(profile?.roles)
   const detailPath = `/change-orders/${changeOrderId}`
 
   const [values, setValues] = useState(initialValues)

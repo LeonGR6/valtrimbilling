@@ -65,7 +65,7 @@ import ChangeOrderStatusChip from './ChangeOrderStatusChip.jsx'
 export default function ChangeOrdersList() {
   const navigate = useNavigate()
   const { profile } = useAuth()
-  const canEdit = canEditChangeOrders(profile?.role)
+  const canEdit = canEditChangeOrders(profile?.roles)
   const { orders, loading, error, reload, refresh } = useChangeOrders()
   // What went wrong with a move made from the menu, and what was done once it worked.
   const [actionError, setActionError] = useState('')
@@ -342,7 +342,7 @@ export default function ChangeOrdersList() {
                     {canEdit && (
                       // The menu is not part of the row's link: its clicks must not open the page.
                       <TableCell align="right" onClick={(event) => event.stopPropagation()}>
-                        <ChangeOrderRowActions order={order} role={profile?.role} onMove={startMove} />
+                        <ChangeOrderRowActions order={order} role={profile?.roles} onMove={startMove} />
                       </TableCell>
                     )}
                   </TableRow>

@@ -5,38 +5,19 @@
 // and the valtrim profile/access tables on the caller's behalf.
 //
 // POST body: { action: 'list' | 'invite' | 'resend-invite' | 'update' | 'deactivate' | 'reactivate', ... }
+// A user has a main role (`role`) and may have extra roles (`extraRoles`) they also work as.
 
 import { handlePreflight, json } from '../_shared/cors.ts'
 import { serviceClient, userClient } from '../_shared/supabase.ts'
 import { getAccountStatus } from './user-status.ts'
+import { type AccessPayload, normalizedAccess, rolesProblem, SCOPED_ROLES } from './user-access.ts'
 import type { User } from 'jsr:@supabase/supabase-js@2'
 
-const ROLES = [
-  'ADMIN',
-  'ACCOUNTING',
-  'DRAW_INVOICE',
-  'PROJECT_MANAGEMENT',
-  'SCHEDULING',
-  'CUSTOMER_SERVICE',
-  'FIELD',
-  'READ_ONLY',
-] as const
-
-type Role = (typeof ROLES)[number]
-
-const SCOPED_ROLES: readonly Role[] = [
-  'PROJECT_MANAGEMENT',
-  'SCHEDULING',
-  'FIELD',
-]
-
-interface UserPayload {
+// The main role, the roles the user also works as, and the projects (see user-access.ts).
+interface UserPayload extends AccessPayload {
   email: string
   name: string
   phone?: string
-  role?: Role
-  allProjects?: boolean
-  projectAccess?: number[]
 }
 
 interface InvitePayload extends UserPayload {
@@ -110,26 +91,11 @@ Deno.serve(async (req) => {
   }
 })
 
-function isRole(value: unknown): value is Role {
-  return typeof value === 'string' && ROLES.includes(value as Role)
-}
-
-function normalizedAccess(payload: UserPayload) {
-  const role = payload.role ?? 'READ_ONLY'
-  const allProjects = SCOPED_ROLES.includes(role)
-    ? payload.allProjects ?? true
-    : true
-  const projectAccess = allProjects
-    ? []
-    : [...new Set(payload.projectAccess ?? [])]
-
-  return { role, allProjects, projectAccess }
-}
-
 function validateUser(payload: UserPayload): string | null {
   if (!payload.email?.trim().includes('@')) return 'Enter a valid email address.'
   if (!payload.name?.trim()) return 'Enter the user’s name.'
-  if (payload.role && !isRole(payload.role)) return `Unknown role: ${payload.role}`
+  const invalidRoles = rolesProblem(payload)
+  if (invalidRoles) return invalidRoles
   if (
     payload.projectAccess !== undefined
     && (!Array.isArray(payload.projectAccess)
@@ -138,8 +104,9 @@ function validateUser(payload: UserPayload): string | null {
     return 'Project access contains an invalid community.'
   }
 
-  const { role, allProjects, projectAccess } = normalizedAccess(payload)
-  if (SCOPED_ROLES.includes(role) && !allProjects && projectAccess.length === 0) {
+  const { role, extraRoles, allProjects, projectAccess } = normalizedAccess(payload)
+  const scoped = [role, ...(extraRoles ?? [])].some((item) => SCOPED_ROLES.includes(item))
+  if (scoped && !allProjects && projectAccess.length === 0) {
     return 'Select at least one project for this role.'
   }
 
@@ -222,6 +189,7 @@ function toUser(
     email: profile.email,
     phone: profile.phone ?? '',
     role: profile.role,
+    extraRoles: profile.extra_roles ?? [],
     allProjects: profile.all_projects,
     isActive: profile.is_active,
     accountStatus: getAccountStatus(
@@ -244,7 +212,7 @@ async function getUser(db: AdminClient, userId: string) {
   const [profileResult, accessResult, authResult] = await Promise.all([
     db
       .from('app_users')
-      .select('id, name, email, phone, role, all_projects, is_active, last_login_at, last_password_login_at')
+      .select('id, name, email, phone, role, extra_roles, all_projects, is_active, last_login_at, last_password_login_at')
       .eq('id', userId)
       .single(),
     db
@@ -283,7 +251,7 @@ async function listUsers(): Promise<Response> {
   const [profilesResult, accessResult, communitiesResult, authUsers] = await Promise.all([
     db
       .from('app_users')
-      .select('id, name, email, phone, role, all_projects, is_active, last_login_at, last_password_login_at')
+      .select('id, name, email, phone, role, extra_roles, all_projects, is_active, last_login_at, last_password_login_at')
       .order('name', { ascending: true }),
     db
       .from('user_community_access')
@@ -338,7 +306,7 @@ async function inviteUser(payload: InvitePayload, callerId: string): Promise<Res
   const db = serviceClient()
   const email = payload.email.trim().toLowerCase()
   const name = payload.name.trim()
-  const { role, allProjects, projectAccess } = normalizedAccess(payload)
+  const { role, extraRoles, allProjects, projectAccess } = normalizedAccess(payload)
   const invalidCommunities = await validateCommunities(db, projectAccess)
   if (invalidCommunities) return json({ error: invalidCommunities }, 400)
 
@@ -364,6 +332,7 @@ async function inviteUser(payload: InvitePayload, callerId: string): Promise<Res
       name,
       phone: payload.phone?.trim() || null,
       role,
+      extra_roles: extraRoles ?? [],
       all_projects: allProjects,
       is_active: true,
     })
@@ -469,7 +438,7 @@ async function updateUser(payload: UpdatePayload, callerId: string): Promise<Res
   if (currentError) return json({ error: currentError.message }, 500)
   if (!current) return json({ error: 'User not found.' }, 404)
 
-  const { role, allProjects, projectAccess } = normalizedAccess(payload)
+  const { role, extraRoles, allProjects, projectAccess } = normalizedAccess(payload)
   const removesActiveAdmin = current.role === 'ADMIN'
     && current.is_active
     && (role !== 'ADMIN' || !payload.isActive)
@@ -501,6 +470,8 @@ async function updateUser(payload: UpdatePayload, callerId: string): Promise<Res
       email,
       phone: payload.phone?.trim() || null,
       role,
+      // Left as they are when the request does not say them (an app from before extra roles).
+      ...(extraRoles === null ? {} : { extra_roles: extraRoles }),
       all_projects: allProjects,
       is_active: payload.isActive,
     })

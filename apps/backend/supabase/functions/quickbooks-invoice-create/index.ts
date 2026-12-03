@@ -14,6 +14,7 @@ import { storeInvoicePdf } from '../_shared/quickbooksInvoicePdf.ts'
 import { realPdfStoreDeps } from '../_shared/quickbooksPdfStorage.ts'
 import { ENVIRONMENT_LABELS, loadActiveEnvironment, openSessionFor } from '../_shared/quickbooksEnvironment.ts'
 import { QuickbooksBusyError, QuickbooksNotConnectedError } from '../_shared/quickbooksSession.ts'
+import { hasAnyRole, ROLE_COLUMNS } from '../_shared/appRoles.ts'
 import { serviceClient, userClient } from '../_shared/supabase.ts'
 
 const ALLOWED_ROLES = ['ADMIN', 'ACCOUNTING', 'DRAW_INVOICE']
@@ -66,12 +67,12 @@ Deno.serve(async (req) => {
 
     const { data: profile, error: profileError } = await caller
       .from('app_users')
-      .select('role, is_active')
+      .select(`${ROLE_COLUMNS}, is_active`)
       .eq('id', user.id)
       .maybeSingle()
 
     if (profileError) throw profileError
-    if (!profile?.is_active || !ALLOWED_ROLES.includes(profile.role)) {
+    if (!profile?.is_active || !hasAnyRole(profile, ALLOWED_ROLES)) {
       return json({ error: 'Only an administrator, accounting or Draw & Invoice user can create QuickBooks invoices.' }, 403)
     }
 

@@ -47,7 +47,7 @@ let nextKey = 0
 export function usePoImport() {
   const { profile } = useAuth()
   const { jobs, loading: jobsLoading } = useJobs()
-  const canManage = canEditChangeOrders(profile?.role)
+  const canManage = canEditChangeOrders(profile?.roles)
   const [items, setItems] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')

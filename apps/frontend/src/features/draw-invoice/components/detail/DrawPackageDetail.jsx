@@ -180,7 +180,7 @@ export default function DrawPackageDetail() {
   // that is paid there becomes Paid / Closed here. The roles that work in Draw
   // & Invoice only: the same people who send the invoice.
   const checkedPackageId = focusedPackageRecord?.id ?? null
-  const canCheckPayment = canWork(profile?.role, DRAW_INVOICE_ROLES)
+  const canCheckPayment = canWork(profile?.roles, DRAW_INVOICE_ROLES)
     && focusedPackageRecord?.quickbooksStatus === 'CREATED'
   const checkPayment = useCallback(async ({ silent = false } = {}) => {
     if (checkedPackageId == null) return
@@ -367,7 +367,7 @@ export default function DrawPackageDetail() {
     && canChangeInvoiceDifference(focusedPackage)
   const canDeleteFocusedPackage = canManageDrawInvoicePackages
     && canDeleteDraftPackage(focusedPackage)
-  const canSendToQuickbooks = canCreateQuickbooksInvoice(focusedPackage, profile?.role)
+  const canSendToQuickbooks = canCreateQuickbooksInvoice(focusedPackage, profile?.roles)
   const quickbooksView = quickbooksPackageStatusView({
     record: focusedPackage,
     sync: quickbooksSync,
@@ -563,7 +563,7 @@ export default function DrawPackageDetail() {
               )}
               lockedReason={editLockedReason}
               hasPackage={Boolean(focusedPackage)}
-              canGenerate={RELEASE_ROLES.includes(profile?.role)}
+              canGenerate={canWork(profile?.roles, RELEASE_ROLES)}
               canEdit={canCorrectFocusedPackage || canEditInvoicedFocusedPackage}
               canMoveCells={canCorrectFocusedPackage}
               canDelete={canDeleteFocusedPackage}
@@ -659,7 +659,7 @@ export default function DrawPackageDetail() {
           sync={quickbooksSync}
           href={quickbooksView?.href}
           canSend={canSendToQuickbooks}
-          role={profile?.role}
+          role={profile?.roles}
           onSend={() => setQuickbooksDialogOpen(true)}
           onChanged={() => {
             setPaymentRefresh((value) => value + 1)
@@ -669,7 +669,7 @@ export default function DrawPackageDetail() {
         {phases.length === 0 ? (
           <Alert
             severity="info"
-            action={canOpenPage(profile?.role, 'scheduling') ? (
+            action={canOpenPage(profile?.roles, 'scheduling') ? (
               <Button component={RouterLink} to={jobSequenceSheetPath(focusedBuilderId, focusedJob.id)} color="inherit">
                 Open Sequence Sheet
               </Button>
@@ -874,7 +874,7 @@ export default function DrawPackageDetail() {
             {focusedPackage?.id != null && (
               <PackageNotes
                 package={focusedPackage}
-                canAdd={canAddPackageNotes(profile?.role)}
+                canAdd={canAddPackageNotes(profile?.roles)}
                 onAdd={(body) => addDrawPackageNote(focusedPackage.id, body)}
               />
             )}
@@ -915,7 +915,7 @@ export default function DrawPackageDetail() {
             {!hasNoDrawCells && !worksheet.hasSchedule && (
               <Alert
                 severity="warning"
-                action={canOpenPage(profile?.role, 'billing')
+                action={canOpenPage(profile?.roles, 'billing')
                   ? <Button component={RouterLink} to="/builder-draw-schedules" color="inherit">Configure schedule</Button>
                   : undefined}
               >
@@ -925,7 +925,7 @@ export default function DrawPackageDetail() {
             {!hasNoDrawCells && (worksheet.missingPlanCount > 0 || worksheet.unpricedLotCount > 0) && (
               <Alert
                 severity="warning"
-                action={canOpenPage(profile?.role, 'planning')
+                action={canOpenPage(profile?.roles, 'planning')
                   ? <Button component={RouterLink} to={jobPlanPricingPath(focusedBuilderId, focusedJob.id)} color="inherit">Open pricing</Button>
                   : undefined}
               >

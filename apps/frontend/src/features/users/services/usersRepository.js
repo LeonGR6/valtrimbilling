@@ -27,6 +27,7 @@ function userPayload(user) {
     email: user.email,
     phone: user.phone,
     role: user.role,
+    extraRoles: user.extraRoles ?? [],
     allProjects: user.allProjects,
     projectAccess: user.projectAccess,
   }

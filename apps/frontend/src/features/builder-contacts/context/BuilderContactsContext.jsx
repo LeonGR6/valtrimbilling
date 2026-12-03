@@ -32,7 +32,7 @@ export function BuilderContactsProvider({ children }) {
   const [contactTypes, setContactTypes] = useState([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
-  const canManageBuilderContacts = canWork(profile?.role, ADMIN_ROLES)
+  const canManageBuilderContacts = canWork(profile?.roles, ADMIN_ROLES)
 
   const refreshBuilderContacts = useCallback(async () => {
     if (!profile?.id) {

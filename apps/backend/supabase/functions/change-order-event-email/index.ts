@@ -28,6 +28,7 @@ import {
   subjectOverride,
 } from "../_shared/optionsEmailRequestParsing.ts";
 import { sendSequenceSheetWithResend } from "../_shared/sequenceSheetEmail.ts";
+import { hasAnyRole, ROLE_COLUMNS } from "../_shared/appRoles.ts";
 import { serviceClient, userClient } from "../_shared/supabase.ts";
 
 type Action = "preview" | "send";
@@ -84,13 +85,13 @@ async function authorizeUser(req: Request) {
 
   const { data: profile, error: profileError } = await caller
     .from("app_users")
-    .select("name, role, is_active")
+    .select(`name, ${ROLE_COLUMNS}, is_active`)
     .eq("id", user.id)
     .maybeSingle();
   if (profileError) throw profileError;
   if (
     !profile?.is_active ||
-    !["ADMIN", "PROJECT_MANAGEMENT", "SCHEDULING"].includes(profile.role)
+    !hasAnyRole(profile, ["ADMIN", "PROJECT_MANAGEMENT", "SCHEDULING", "CHANGE_ORDERS"])
   ) {
     return null;
   }

@@ -1,7 +1,7 @@
 // Internal notes on a Package: a thread of entries, each with who wrote it and when. A note is added
 // and never edited or removed, so the thread reads as a record of what was said about the Package.
 
-import { DRAW_INVOICE_ROLES } from '../../auth/authorization/roleAccess.js'
+import { DRAW_INVOICE_ROLES, hasAnyRole } from '../../auth/authorization/roleAccess.js'
 import { noteAuthor, noteProblem, sortNotes } from '../utils/noteThread.js'
 
 export const PACKAGE_NOTE_MAX_LENGTH = 1000
@@ -23,7 +23,7 @@ export function newPackageNoteHelp(note, packageCount = 1) {
 }
 
 export function canAddPackageNotes(role) {
-  return PACKAGE_NOTE_ROLES.includes(role)
+  return hasAnyRole(role, PACKAGE_NOTE_ROLES)
 }
 
 export function toPackageNote(row) {

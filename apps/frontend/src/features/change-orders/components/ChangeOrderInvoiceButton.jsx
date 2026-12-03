@@ -47,8 +47,8 @@ export default function ChangeOrderInvoiceButton({ order, onChanged, startOpen =
   const { profile } = useAuth()
   const { jobs } = useJobs()
   const { drawInvoicePackages, refreshDrawInvoicePackages } = useDrawInvoicePackages()
-  const canInvoice = canWork(profile?.role, DRAW_INVOICE_ROLES)
-  const canOpenPackages = canOpenPage(profile?.role, 'drawInvoice')
+  const canInvoice = canWork(profile?.roles, DRAW_INVOICE_ROLES)
+  const canOpenPackages = canOpenPage(profile?.roles, 'drawInvoice')
 
   // Opened from Draw & Invoice › Change Orders with "Create invoice", the page starts with the preview open.
   const [previewOpen, setPreviewOpen] = useState(startOpen)
@@ -67,7 +67,7 @@ export default function ChangeOrderInvoiceButton({ order, onChanged, startOpen =
   )
   const total = invoiceLinesTotal(lines)
   const problem = invoiceProblem(order)
-  const canSend = record ? canCreateQuickbooksInvoice(record, profile?.role) : false
+  const canSend = record ? canCreateQuickbooksInvoice(record, profile?.roles) : false
 
   if (order.status === 'CANCELLED' && !order.invoicePackageId) return null
 
@@ -100,7 +100,7 @@ export default function ChangeOrderInvoiceButton({ order, onChanged, startOpen =
       const created = packages?.find((item) => item.id === packageId)
       setPreviewOpen(false)
       // The QuickBooks window opens on the new Package: invoice number, date, the real preview, and send.
-      if (created && canCreateQuickbooksInvoice(created, profile?.role)) setSending(created)
+      if (created && canCreateQuickbooksInvoice(created, profile?.roles)) setSending(created)
     } catch (failure) {
       setCreateError(failure.message)
     } finally {

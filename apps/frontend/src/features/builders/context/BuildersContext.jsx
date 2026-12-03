@@ -24,8 +24,8 @@ export function BuildersProvider({ children }) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
   // Builders are created and edited from the Jobs screen.
-  const canManageBuilders = canWork(profile?.role, PLANNING_ROLES)
-  const canManageBuilderDateConfiguration = canWork(profile?.role, SCHEDULING_ROLES)
+  const canManageBuilders = canWork(profile?.roles, PLANNING_ROLES)
+  const canManageBuilderDateConfiguration = canWork(profile?.roles, SCHEDULING_ROLES)
 
   const refreshBuilders = useCallback(async () => {
     if (!profile?.id) {

@@ -16,8 +16,8 @@ const span = (columns) => ({ [WIDE]: { gridColumn: `span ${columns}` } })
 /**
  * Who the Extra / CO is for (one list of every Job, each with its Builder and Community), why it is asked
  * and when. Choosing the Job sets its Builder and Community.
- * `errors` has the message of each field that must be fixed ({ requestedBy: '...' }); only Admin can save it
- * already approved (`canApprove`). The Internal # box says `numberPlaceholder` (the number the Extra /
+ * `errors` has the message of each field that must be fixed ({ requestedBy: '...' }); only Admin and Extra / Change Orders
+ * can save it already approved (`canApprove`). The Internal # box says `numberPlaceholder` (the number the Extra /
  * CO will get) when it is emptied. With `statusLocked` the status is only shown: an existing one is
  * moved from its own page.
  */

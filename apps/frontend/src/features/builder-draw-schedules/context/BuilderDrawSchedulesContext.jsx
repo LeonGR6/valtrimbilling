@@ -17,7 +17,7 @@ export function BuilderDrawSchedulesProvider({ children }) {
   const [jobBillingSetupVersions, setJobBillingSetupVersions] = useState([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
-  const canManageBuilderBillingSetups = canWork(profile?.role, BILLING_ROLES)
+  const canManageBuilderBillingSetups = canWork(profile?.roles, BILLING_ROLES)
   const jobBillingSetupVersionKey = useMemo(() => [...new Set(
     jobs.map(({ billingSetupVersionId }) => Number(billingSetupVersionId))
       .filter((value) => Number.isInteger(value) && value > 0),

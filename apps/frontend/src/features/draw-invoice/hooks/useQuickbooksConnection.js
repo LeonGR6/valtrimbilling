@@ -30,8 +30,8 @@ export function useQuickbooksConnection() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const canConnect = profile?.role === 'ADMIN'
-  const canSwitch = canSwitchQuickbooksMode(profile?.role)
-  const canManageCustomers = canManageQuickbooksCustomers(profile?.role)
+  const canSwitch = canSwitchQuickbooksMode(profile?.roles)
+  const canManageCustomers = canManageQuickbooksCustomers(profile?.roles)
 
   const activeEnvironment = settings?.activeEnvironment ?? 'sandbox'
   const connection = pickQuickbooksConnection(connections, activeEnvironment)

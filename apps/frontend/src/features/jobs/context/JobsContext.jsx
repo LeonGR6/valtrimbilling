@@ -35,6 +35,7 @@ import {
 } from '../../sequence-sheets/services/sequenceSheetsRepository.js'
 import { sortOptionsByCode } from '../../../utils/optionOrder.js'
 import { JobsContext } from './jobsContext.js'
+import { PLANNING_ROLES, canWork } from '../../auth/authorization/roleAccess.js'
 
 function sortJobs(jobs) {
   return [...jobs].sort((left, right) => left.code.localeCompare(right.code))
@@ -66,7 +67,7 @@ export function JobsProvider({ children }) {
   const [jobRecords, setJobRecords] = useState([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
-  const canManageJobs = ['ADMIN', 'PROJECT_MANAGEMENT'].includes(profile?.role)
+  const canManageJobs = canWork(profile?.roles, PLANNING_ROLES)
   const buildersById = useMemo(
     () => new Map(builders.map((builder) => [String(builder.id), builder])),
     [builders],

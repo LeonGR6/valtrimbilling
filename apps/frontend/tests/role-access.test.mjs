@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import {
   ADMIN_ROLES,
   BILLING_ROLES,
+  CHANGE_ORDER_APPROVER_ROLES,
   CHANGE_ORDER_ROLES,
   CUSTOMER_SERVICE_ROLES,
   DRAW_INVOICE_ROLES,
@@ -13,8 +14,10 @@ import {
   SCHEDULING_ROLES,
   canOpenPage,
   canWork,
+  hasAnyRole,
   isRoleAllowed,
   pageRoles,
+  rolesOf,
   startPageOf,
 } from '../src/features/auth/authorization/roleAccess.js'
 
@@ -24,6 +27,7 @@ const ROLES = [
   'DRAW_INVOICE',
   'PROJECT_MANAGEMENT',
   'SCHEDULING',
+  'CHANGE_ORDERS',
   'CUSTOMER_SERVICE',
   'FIELD',
   'READ_ONLY',
@@ -101,6 +105,7 @@ test('every role opens exactly its own pages and Home', () => {
   assert.deepEqual(opens('ACCOUNTING'), ['billing', 'drawInvoice'])
   assert.deepEqual(opens('DRAW_INVOICE'), ['drawInvoice'])
   assert.deepEqual(opens('SCHEDULING'), ['changeOrders', 'scheduling'])
+  assert.deepEqual(opens('CHANGE_ORDERS'), ['changeOrders'])
   assert.deepEqual(opens('CUSTOMER_SERVICE'), ['customerService'])
   // The observers look at every page except Users, which is not an area page.
   assert.deepEqual(opens('FIELD'), everyArea)
@@ -108,8 +113,8 @@ test('every role opens exactly its own pages and Home', () => {
 })
 
 test('Scheduling works Extras / COs next to Project Management, and nothing else of planning', () => {
-  assert.deepEqual(CHANGE_ORDER_ROLES, ['ADMIN', 'PROJECT_MANAGEMENT', 'SCHEDULING'])
-  for (const role of ['ADMIN', 'PROJECT_MANAGEMENT', 'SCHEDULING']) {
+  assert.deepEqual(CHANGE_ORDER_ROLES, ['ADMIN', 'PROJECT_MANAGEMENT', 'SCHEDULING', 'CHANGE_ORDERS'])
+  for (const role of ['ADMIN', 'PROJECT_MANAGEMENT', 'SCHEDULING', 'CHANGE_ORDERS']) {
     assert.equal(canWork(role, CHANGE_ORDER_ROLES), true, role)
   }
   for (const role of ['ACCOUNTING', 'DRAW_INVOICE', 'CUSTOMER_SERVICE', 'FIELD', 'READ_ONLY']) {
@@ -142,12 +147,50 @@ test('the A/R tab is for the billing roles and the observers, not for the Draw &
   }
 })
 
-test('the Draw & Invoice role starts on Draw & Invoice, everyone else on Home', () => {
+test('the Draw & Invoice and Extra / Change Orders roles start on their page, everyone else on Home', () => {
   assert.equal(startPageOf('DRAW_INVOICE'), '/draw-invoice')
-  for (const role of ROLES.filter((item) => item !== 'DRAW_INVOICE')) {
+  assert.equal(startPageOf('CHANGE_ORDERS'), '/change-orders')
+  for (const role of ROLES.filter((item) => item !== 'DRAW_INVOICE' && item !== 'CHANGE_ORDERS')) {
     assert.equal(startPageOf(role), '/', role)
   }
   assert.equal(startPageOf(undefined), '/')
+})
+
+test('only Admin and Extra / Change Orders approve, and Extra / Change Orders works in no other area', () => {
+  assert.deepEqual(CHANGE_ORDER_APPROVER_ROLES, ['ADMIN', 'CHANGE_ORDERS'])
+  for (const role of ['PROJECT_MANAGEMENT', 'SCHEDULING', 'ACCOUNTING', 'DRAW_INVOICE', 'FIELD', 'READ_ONLY']) {
+    assert.equal(canWork(role, CHANGE_ORDER_APPROVER_ROLES), false, role)
+  }
+  for (const workingRoles of [PLANNING_ROLES, DRAW_INVOICE_ROLES, BILLING_ROLES, SCHEDULING_ROLES, CUSTOMER_SERVICE_ROLES, ADMIN_ROLES]) {
+    assert.equal(canWork('CHANGE_ORDERS', workingRoles), false)
+  }
+})
+
+test('a user with several roles works wherever any of them works', () => {
+  const schedulerWithCos = ['SCHEDULING', 'CHANGE_ORDERS']
+  assert.deepEqual(rolesOf(schedulerWithCos), schedulerWithCos)
+  assert.deepEqual(rolesOf('SCHEDULING'), ['SCHEDULING'])
+  assert.deepEqual(rolesOf(undefined), [])
+  assert.deepEqual(rolesOf([null, 'ACCOUNTING']), ['ACCOUNTING'])
+  assert.equal(hasAnyRole(schedulerWithCos, CHANGE_ORDER_APPROVER_ROLES), true)
+  assert.equal(canWork(schedulerWithCos, SCHEDULING_ROLES), true)
+  assert.equal(canWork(schedulerWithCos, CHANGE_ORDER_APPROVER_ROLES), true)
+  assert.equal(canWork(schedulerWithCos, PLANNING_ROLES), false)
+  assert.equal(canWork(schedulerWithCos, ADMIN_ROLES), false)
+  assert.equal(canOpenPage(schedulerWithCos, 'scheduling'), true)
+  assert.equal(canOpenPage(schedulerWithCos, 'changeOrders'), true)
+  assert.equal(canOpenPage(schedulerWithCos, 'drawInvoice'), false)
+  assert.equal(canOpenPage(['ACCOUNTING', 'SCHEDULING'], 'billing'), true)
+  assert.equal(canOpenPage(['ACCOUNTING', 'SCHEDULING'], 'scheduling'), true)
+  assert.equal(isRoleAllowed([], ['ADMIN']), false)
+  assert.equal(isRoleAllowed([], []), true)
+})
+
+test('the main role, the first one, decides the start page', () => {
+  assert.equal(startPageOf(['SCHEDULING', 'CHANGE_ORDERS']), '/')
+  assert.equal(startPageOf(['CHANGE_ORDERS', 'SCHEDULING']), '/change-orders')
+  assert.equal(startPageOf(['DRAW_INVOICE', 'SCHEDULING']), '/draw-invoice')
+  assert.equal(startPageOf([]), '/')
 })
 
 test('every page except Home says who may open it', () => {

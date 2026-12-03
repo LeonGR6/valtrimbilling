@@ -8,7 +8,7 @@ import { canWork } from '../../auth/authorization/roleAccess.js'
 import { formatLotRanges } from './changeOrderRecord.js'
 
 /** Who schedules them: the planning roles that own the Extra / CO, and Scheduling, who owns the Calendar. */
-export const CHANGE_ORDER_EVENT_ROLES = ['ADMIN', 'PROJECT_MANAGEMENT', 'SCHEDULING']
+export const CHANGE_ORDER_EVENT_ROLES = ['ADMIN', 'PROJECT_MANAGEMENT', 'SCHEDULING', 'CHANGE_ORDERS']
 
 export const canScheduleChangeOrderEvents = (role) => canWork(role, CHANGE_ORDER_EVENT_ROLES)
 

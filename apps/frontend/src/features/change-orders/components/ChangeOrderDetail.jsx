@@ -280,7 +280,7 @@ function EventCard({ order }) {
   const hasDates = hasTies || ownEvents.length > 0
   // Scheduling is told about the lots charged with an event or with an event of their own, once the
   // Extra / CO is more than a Draft.
-  const canSend = hasDates && canEditChangeOrders(profile?.role) && canTellScheduling(order.status)
+  const canSend = hasDates && canEditChangeOrders(profile?.roles) && canTellScheduling(order.status)
   const { emails, refresh: refreshEmails } = useSchedulingEmails(order.id, hasDates)
   const [asking, setAsking] = useState(false)
   const [sentMessage, setSentMessage] = useState('')
@@ -323,7 +323,7 @@ function EventCard({ order }) {
             loading={ownLoading}
             error={ownError}
             onChanged={refreshOwnEvents}
-            onEmailScheduling={canSend || (canEditChangeOrders(profile?.role) && canTellScheduling(order.status))
+            onEmailScheduling={canSend || (canEditChangeOrders(profile?.roles) && canTellScheduling(order.status))
               ? () => {
                 setSentMessage('')
                 setAsking(true)
@@ -666,7 +666,7 @@ function ApprovalNoticeCard({ order }) {
       <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, overflowWrap: 'anywhere' }}>
         {history || 'The Job Coordinator and Scheduling have not been emailed about this approval yet.'}
       </Typography>
-      {canEditChangeOrders(profile?.role) && (
+      {canEditChangeOrders(profile?.roles) && (
         <Button
           size="small"
           variant="outlined"
@@ -829,7 +829,7 @@ export default function ChangeOrderDetail() {
   const totals = useMemo(() => summarizeDetailLines(order?.lines ?? []), [order])
   // The builder POs read in Documents, matched to each Lot; read again when the Extra / CO is saved.
   const linePos = useChangeOrderLinePos(order?.id, order?.lines, order?.updatedAt)
-  const canSetPoCo = order ? canSetPoCoNumber(order.status, profile?.role) : false
+  const canSetPoCo = order ? canSetPoCoNumber(order.status, profile?.roles) : false
 
   // The builder's PO next to the Extra / CO. On a wide screen it is a pane that stays in sight (shown by
   // itself where there is plenty of room, then as the person last left it); on a narrow one it covers the
@@ -878,8 +878,8 @@ export default function ChangeOrderDetail() {
   ) : null
   // Draw & Invoice comes from its Change Orders tab and goes back there; the list of Extras / COs is not theirs.
   // Whoever works Extras / COs (Project Management, Scheduling) goes back to the list.
-  const list = canOpenPage(profile?.role, 'changeOrders') ? LIST
-    : canOpenPage(profile?.role, 'drawInvoice') ? { label: 'Draw & Invoice', to: '/draw-invoice' }
+  const list = canOpenPage(profile?.roles, 'changeOrders') ? LIST
+    : canOpenPage(profile?.roles, 'drawInvoice') ? { label: 'Draw & Invoice', to: '/draw-invoice' }
       : { label: 'Calendar', to: '/calendar' }
 
   if (loading) {

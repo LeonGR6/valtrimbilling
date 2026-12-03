@@ -2,13 +2,16 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 import {
   Autocomplete,
+  Box,
   Button,
+  Checkbox,
   Dialog,
   DialogActions,
   DialogContent,
   DialogTitle,
   FormControl,
   FormHelperText,
+  FormLabel,
   InputAdornment,
   InputLabel,
   MenuItem,
@@ -22,7 +25,9 @@ import { FormPhoneInput } from '../../../components/common/InternationalPhoneInp
 import { getNationalPhoneNumber, getPhoneCountry } from '../../../utils/phoneNumbers.js'
 import {
   emptyUser,
-  isScopedRole,
+  extraRoleOptions,
+  extraRolesFor,
+  hasScopedRole,
   userRoleDescriptions,
   userRoleOptions,
 } from '../data/users.js'
@@ -35,6 +40,7 @@ function getUserFormValues(user) {
   const phoneCountry = getPhoneCountry(user.phone)
   return {
     ...user,
+    extraRoles: user.extraRoles ?? [],
     phoneCountry,
     phone: getNationalPhoneNumber(user.phone, phoneCountry),
   }
@@ -57,10 +63,11 @@ export default function UserDialog({ communities, saving, user, users, onClose, 
   })
 
   // The scope selector only applies to roles that can be limited to specific
-  // communities, and the project picker only when they actually are.
+  // communities (the main role or an extra one), and the project picker only when they actually are.
   const selectedRole = useWatch({ control, name: 'role' })
+  const selectedExtraRoles = useWatch({ control, name: 'extraRoles' })
   const allProjects = useWatch({ control, name: 'allProjects' })
-  const showScopeSelector = isScopedRole(selectedRole)
+  const showScopeSelector = hasScopedRole(selectedRole, selectedExtraRoles)
   const showProjectPicker = showScopeSelector && !allProjects
 
   return (
@@ -127,10 +134,10 @@ export default function UserDialog({ communities, saving, user, users, onClose, 
             control={control}
             render={({ field }) => (
               <FormControl error={Boolean(errors.role)} fullWidth>
-                <InputLabel id="user-role-label">Role</InputLabel>
+                <InputLabel id="user-role-label">Main role</InputLabel>
                 <Select
                   labelId="user-role-label"
-                  label="Role"
+                  label="Main role"
                   value={field.value}
                   onChange={field.onChange}
                   onBlur={field.onBlur}
@@ -146,6 +153,73 @@ export default function UserDialog({ communities, saving, user, users, onClose, 
                 </FormHelperText>
               </FormControl>
             )}
+          />
+
+          <Controller
+            name="extraRoles"
+            control={control}
+            render={({ field }) => {
+              // The main role is not offered again, and what was ticked for it is left out on save.
+              const chosen = extraRolesFor(selectedRole, field.value)
+              const toggle = (value) => field.onChange(
+                chosen.includes(value) ? chosen.filter((item) => item !== value) : [...chosen, value],
+              )
+
+              return (
+                <FormControl component="fieldset" variant="standard" error={Boolean(errors.extraRoles)}>
+                  <FormLabel component="legend" sx={{ typography: 'subtitle2', color: 'text.primary' }}>
+                    Also works as
+                  </FormLabel>
+                  <FormHelperText sx={{ mt: 0.25, mb: selectedRole === 'ADMIN' ? 0 : 1.25 }}>
+                    {errors.extraRoles?.message ?? (selectedRole === 'ADMIN'
+                      ? 'An Admin already works in every module.'
+                      : 'Optional. Each one adds what that role can do to the main role.')}
+                  </FormHelperText>
+                  {selectedRole !== 'ADMIN' && (
+                    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1 }}>
+                      {extraRoleOptions
+                        .filter((option) => option.value !== selectedRole)
+                        .map((option) => {
+                          const checked = chosen.includes(option.value)
+                          return (
+                            <Box
+                              component="label"
+                              key={option.value}
+                              sx={{
+                                display: 'flex',
+                                alignItems: 'flex-start',
+                                gap: 1.25,
+                                p: 1.25,
+                                border: 1,
+                                borderColor: checked ? 'primary.main' : 'divider',
+                                borderRadius: 1.5,
+                                bgcolor: checked ? 'action.selected' : 'transparent',
+                                cursor: 'pointer',
+                                transition: 'border-color 120ms ease, background-color 120ms ease',
+                                '&:hover': { borderColor: checked ? 'primary.main' : 'text.secondary' },
+                              }}
+                            >
+                              <Checkbox
+                                size="small"
+                                checked={checked}
+                                onChange={() => toggle(option.value)}
+                                onBlur={field.onBlur}
+                                sx={{ p: 0, mt: '1px' }}
+                              />
+                              <Box sx={{ minWidth: 0 }}>
+                                <Typography variant="body2" fontWeight={650}>{option.label}</Typography>
+                                <Typography variant="caption" color="text.secondary" component="p" sx={{ m: 0 }}>
+                                  {option.adds}
+                                </Typography>
+                              </Box>
+                            </Box>
+                          )
+                        })}
+                    </Box>
+                  )}
+                </FormControl>
+              )
+            }}
           />
 
           {showScopeSelector && (

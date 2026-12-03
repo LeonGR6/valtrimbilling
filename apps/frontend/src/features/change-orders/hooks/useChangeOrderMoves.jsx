@@ -27,7 +27,7 @@ import {
 export const DELETE_MOVE = { to: 'DELETE', label: 'Delete', confirm: true, remove: true }
 
 const CONFIRM_TEXT = {
-  APPROVED: 'Once it is approved its lines can no longer be edited. Only an Admin can cancel it afterwards.',
+  APPROVED: 'Once it is approved its lines can no longer be edited. Only an Admin or Extra / Change Orders can cancel it afterwards.',
   CANCELLED: 'A cancelled Extra / Change Order cannot be edited or reopened. It stays in the list with the reason.',
   DELETE: 'A Draft is deleted for good, with its lines and its history. It cannot be undone.',
   DELETE_CANCELLED: 'It is deleted for good, with its lines, its charges and its history. Keep it cancelled if you want the record. It cannot be undone.',

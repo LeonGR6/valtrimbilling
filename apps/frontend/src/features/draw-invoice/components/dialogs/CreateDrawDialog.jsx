@@ -96,7 +96,7 @@ import {
   sortPhasesForPicking,
 } from '../../utils/packagePhaseScope.js'
 import { useAuth } from '../../../auth/context/useAuth.js'
-import { DRAW_INVOICE_ROLES, canOpenPage } from '../../../auth/authorization/roleAccess.js'
+import { DRAW_INVOICE_ROLES, canOpenPage, canWork } from '../../../auth/authorization/roleAccess.js'
 import { usePurchaseOrderBacking } from '../../../purchase-orders/hooks/usePurchaseOrders.js'
 import { usePreliminaryNoticeGate } from '../../hooks/usePreliminaryNoticeGate.js'
 import DrawSelectionGrid from './DrawSelectionGrid.jsx'
@@ -950,14 +950,14 @@ export default function CreateDrawDialog({
             ))}
           </TextField>
 
-          {job && canUseJobNotes(profile?.role) && (
+          {job && canUseJobNotes(profile?.roles) && (
             <JobNotesPanel key={job.id} job={job} packages={packages} />
           )}
 
           {job && noticeGate.status === 'missing' && (
             <Alert
               severity="warning"
-              action={NOTICE_ROLES.includes(profile?.role) && (
+              action={canWork(profile?.roles, NOTICE_ROLES) && (
                 <Button
                   color="inherit"
                   size="small"
@@ -1329,7 +1329,7 @@ export default function CreateDrawDialog({
             summary.unpricedOptionCount > 0 ? (
               <Alert
                 severity="warning"
-                action={job && canOpenPage(profile?.role, 'planning') ? (
+                action={job && canOpenPage(profile?.roles, 'planning') ? (
                   <Button
                     component={RouterLink}
                     to={jobPlanPricingPath(getJobBuilderId(job), job.id)}

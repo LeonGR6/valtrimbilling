@@ -28,7 +28,7 @@ export function useChangeOrderPoFiles() {
   // The PDFs being read from this screen, and why the last reading of each failed.
   const [readingIds, setReadingIds] = useState(() => new Set())
   const [readErrors, setReadErrors] = useState({})
-  const canManage = canEditChangeOrders(profile?.role)
+  const canManage = canEditChangeOrders(profile?.roles)
 
   const reload = useCallback(async () => {
     try {

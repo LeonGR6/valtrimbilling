@@ -1,19 +1,22 @@
 import { z } from 'zod'
-import { isScopedRole } from '../data/users.js'
+import { extraRoleValues, extraRolesFor, hasScopedRole } from '../data/users.js'
 import { normalizePhoneNumber } from '../../../utils/phoneNumbers.js'
 
-// One role per user. Access levels are mutually exclusive, so this is an enum
-// rather than an array — see features/people for the multi-select counterpart.
+// The main role of a user: where the app starts and the role the lists show first.
 export const userRoleSchema = z.enum([
   'ADMIN',
   'ACCOUNTING',
   'DRAW_INVOICE',
   'PROJECT_MANAGEMENT',
   'SCHEDULING',
+  'CHANGE_ORDERS',
   'CUSTOMER_SERVICE',
   'FIELD',
   'READ_ONLY',
 ])
+
+// The other roles the user also works as; never Admin, Field / Foreman or Read Only.
+export const extraRolesSchema = z.array(z.enum(extraRoleValues)).default([])
 
 const namePattern = /^[\p{L}\p{M}\s.'-]+$/u
 export function createUserSchema(users, currentUserId) {
@@ -42,6 +45,7 @@ export function createUserSchema(users, currentUserId) {
         ),
       phoneCountry: z.enum(['US', 'MX']).default('US'),
       role: userRoleSchema,
+      extraRoles: extraRolesSchema,
       allProjects: z.boolean(),
       projectAccess: z.array(z.number().int().positive()),
       isActive: z.boolean(),
@@ -58,7 +62,7 @@ export function createUserSchema(users, currentUserId) {
       // Scoped roles limited to a list need at least one project, otherwise
       // they would be locked out of everything.
       if (
-        isScopedRole(data.role) &&
+        hasScopedRole(data.role, data.extraRoles) &&
         !data.allProjects &&
         data.projectAccess.length === 0
       ) {
@@ -89,6 +93,8 @@ export function createUserSchema(users, currentUserId) {
       const { phoneCountry, ...savedUser } = data
       return {
         ...savedUser,
+        // The main role is never an extra role too, and an Admin has none.
+        extraRoles: extraRolesFor(data.role, data.extraRoles),
         phone: normalizePhoneNumber(data.phone, phoneCountry),
       }
     })

@@ -83,6 +83,22 @@ test('only Project Management, Scheduling and Admin create Extras / COs, and onl
   assert.equal(canApproveChangeOrders('SCHEDULING'), false)
 })
 
+test('Extra / Change Orders creates and approves, alone or as an extra role of another', () => {
+  assert.equal(canEditChangeOrders('CHANGE_ORDERS'), true)
+  assert.equal(canApproveChangeOrders('CHANGE_ORDERS'), true)
+  assert.equal(canApproveChangeOrders(['SCHEDULING', 'CHANGE_ORDERS']), true)
+  assert.equal(canApproveChangeOrders(['SCHEDULING', 'PROJECT_MANAGEMENT']), false)
+  assert.equal(canEditChangeOrders(['READ_ONLY', 'SCHEDULING']), true)
+  assert.equal(canEditChangeOrders(['ACCOUNTING', 'DRAW_INVOICE']), false)
+
+  const schedulerWithCos = ['SCHEDULING', 'CHANGE_ORDERS']
+  assert.deepEqual(moveTargets('DRAFT', schedulerWithCos), ['PENDING', 'APPROVED', 'CANCELLED'])
+  assert.deepEqual(moveTargets('APPROVED', schedulerWithCos), ['DRAFT', 'CANCELLED'])
+  assert.equal(changeOrderActions('APPROVED', schedulerWithCos).moves[0].reopen, true)
+  assert.deepEqual(moveTargets('APPROVED', 'CHANGE_ORDERS'), ['DRAFT', 'CANCELLED'])
+  assert.deepEqual(moveTargets('APPROVED', ['SCHEDULING']), [])
+})
+
 test('the coverage keeps how the lots were chosen, as lists', () => {
   assert.deepEqual(toCoverage(filled({ recordIds: new Set(['5']), planIds: new Set(['1', '2']) })), {
     mode: 'lots',

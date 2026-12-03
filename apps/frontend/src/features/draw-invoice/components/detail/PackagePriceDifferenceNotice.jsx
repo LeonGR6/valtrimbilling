@@ -41,7 +41,7 @@ export default function PackagePriceDifferenceNotice({ packageId, builderId, job
   return (
     <Alert
       severity="warning"
-      action={builderId != null && jobId != null && canOpenPage(profile?.role, 'planning') ? (
+      action={builderId != null && jobId != null && canOpenPage(profile?.roles, 'planning') ? (
         <Button
           component={RouterLink}
           to={`${jobPlanPricingPath(builderId, jobId)}?differences=1`}

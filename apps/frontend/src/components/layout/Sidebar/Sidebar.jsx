@@ -324,12 +324,12 @@ const hasAvailableItem = (section) => hasAvailableSectionItem(section, available
 function SidebarContent({ onNavigate, collapsed = false, onToggleCollapsed, badges = {} }) {
   const navigate = useNavigate()
   const { profile, signOut, user } = useAuth()
-  const visibleSections = useMemo(() => sectionsForRole(navigationSections, profile?.role, {
+  const visibleSections = useMemo(() => sectionsForRole(navigationSections, profile?.roles, {
     accessByPath: routeAccessByPath,
     availablePaths,
-  }), [profile?.role])
+  }), [profile?.roles])
   // A role that starts on a page of its own has no Home to go back to.
-  const hasHome = startPageOf(profile?.role) === homeItem.path
+  const hasHome = startPageOf(profile?.roles) === homeItem.path
   const [signOutDialogOpen, setSignOutDialogOpen] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
   const [signOutError, setSignOutError] = useState(null)
@@ -570,7 +570,7 @@ export default function Sidebar({ mobileOpen = false, onMobileClose }) {
 
   const { profile } = useAuth()
   const badges = useSidebarBadges({
-    canSeePackages: isRoleAllowed(profile?.role, routeAccessByPath.get('/draw-invoice')),
+    canSeePackages: isRoleAllowed(profile?.roles, routeAccessByPath.get('/draw-invoice')),
   })
   const railWidth = collapsed ? RAIL_WIDTH : DRAWER_WIDTH
 

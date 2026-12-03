@@ -1,6 +1,9 @@
 // Application users and their access level. Unlike features/people, these are
 // internal users who sign in to the app — not builder-side contacts.
 //
+// A user has a main role (where the app starts) and may also work as other roles (`extraRoles`), so
+// access can be combined: a Scheduling user who also approves Extras / Change Orders, for example.
+//
 // `scoped` marks the roles whose access is limited to specific projects. The
 // rest see every community, so the project picker is hidden for them.
 export const userRoleOptions = [
@@ -14,30 +17,42 @@ export const userRoleOptions = [
     value: 'ACCOUNTING',
     label: 'Accounting',
     description: 'Draw & Invoice (Packages, QuickBooks, payments, releases and notes, A/R) and Builder Setup.',
+    adds: 'Draw & Invoice with A/R, and Builder Setup.',
     scoped: false,
   },
   {
     value: 'DRAW_INVOICE',
     label: 'Draw & Invoice',
     description: 'Only Draw & Invoice: Packages, Documents, notes and QuickBooks invoices. No A/R and no other module.',
+    adds: 'Draw & Invoice: Packages, Documents, notes and QuickBooks invoices.',
     scoped: false,
   },
   {
     value: 'PROJECT_MANAGEMENT',
     label: 'Project Management',
     description: 'Jobs, Plans & Options, Plan Pricing, Purchase Orders and Change Orders.',
+    adds: 'Jobs, Plans & Options, Plan Pricing, Purchase Orders and Extras / Change Orders.',
     scoped: true,
   },
   {
     value: 'SCHEDULING',
     label: 'Scheduling',
-    description: 'Production Calendar and Sequence Sheets.',
+    description: 'Production Calendar, Sequence Sheets, and Extras / Change Orders up to approval.',
+    adds: 'Production Calendar, Sequence Sheets, and Extras / Change Orders up to approval.',
     scoped: true,
+  },
+  {
+    value: 'CHANGE_ORDERS',
+    label: 'Extra / Change Orders',
+    description: 'Extras / Change Orders from start to end: approving them, moving an approved one back to Draft and cancelling it included.',
+    adds: 'Extras / Change Orders, approving them included.',
+    scoped: false,
   },
   {
     value: 'CUSTOMER_SERVICE',
     label: 'Customer Service',
     description: 'The Customer Service module.',
+    adds: 'The Customer Service module.',
     scoped: false,
   },
   {
@@ -56,6 +71,31 @@ export const userRoleOptions = [
 
 export function isScopedRole(role) {
   return Boolean(userRoleOptions.find((option) => option.value === role)?.scoped)
+}
+
+// The roles a user may have besides the main one. Admin already reaches everything, and Field / Foreman
+// and Read Only add nothing to another role (the database refuses them too).
+export const extraRoleValues = [
+  'ACCOUNTING',
+  'DRAW_INVOICE',
+  'PROJECT_MANAGEMENT',
+  'SCHEDULING',
+  'CHANGE_ORDERS',
+  'CUSTOMER_SERVICE',
+]
+
+// `adds` says what the role adds when it is an extra role of someone else.
+export const extraRoleOptions = userRoleOptions.filter((option) => extraRoleValues.includes(option.value))
+
+/** The extra roles a user with `role` as main role can have: none for an Admin, never the main role itself. */
+export function extraRolesFor(role, extraRoles = []) {
+  if (role === 'ADMIN') return []
+  return extraRoleValues.filter((value) => value !== role && extraRoles.includes(value))
+}
+
+/** Whether any role of the user (main or extra) can be limited to some projects. */
+export function hasScopedRole(role, extraRoles = []) {
+  return [role, ...extraRolesFor(role, extraRoles)].some(isScopedRole)
 }
 
 // Placeholder project list. Replace with the communities table once the
@@ -96,6 +136,7 @@ export const emptyUser = {
   email: '',
   phone: '',
   role: 'READ_ONLY',
+  extraRoles: [],
   // When true the user reaches every community and projectAccess is ignored.
   allProjects: true,
   projectAccess: [],

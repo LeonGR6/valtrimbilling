@@ -209,7 +209,7 @@ export async function setChangeOrderPoCoNumber(payload) {
 }
 
 /** Moves an Extra / CO to another status; cancelling needs the reason as `note` in the payload. */
-/** What moving an approved Extra / CO back to Draft would change, and what stops it (Admin only). */
+/** What moving an approved Extra / CO back to Draft would change, and what stops it (Admin and Extra / Change Orders only). */
 export async function getChangeOrderReopenPreview(changeOrderId) {
   const client = await requireSupabase()
   const { data, error } = await client.rpc('change_order_reopen_preview', { p_change_order_id: Number(changeOrderId) })
@@ -422,7 +422,7 @@ export async function listCalendarChangeOrderEvents() {
 
 function failEventWrite(error, fallback) {
   if (error?.code === '42501') {
-    throw new Error('Only an Admin, Project Management or Scheduling can schedule Extra / CO events.', { cause: error })
+    throw new Error('Only an Admin, Project Management, Scheduling or Extra / Change Orders can schedule Extra / CO events.', { cause: error })
   }
   throw new Error(changeOrderErrorMessage(error, fallback), { cause: error })
 }

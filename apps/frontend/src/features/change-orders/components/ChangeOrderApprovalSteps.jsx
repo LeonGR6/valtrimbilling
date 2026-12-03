@@ -23,7 +23,7 @@ import ChangeOrderEventDialog from './ChangeOrderEventDialog.jsx'
  */
 export default function ChangeOrderApprovalSteps({ changeOrderId, onFinished }) {
   const { profile } = useAuth()
-  const maySchedule = canScheduleChangeOrderEvents(profile?.role)
+  const maySchedule = canScheduleChangeOrderEvents(profile?.roles)
   // The lines still waiting for an event, read while the email is reviewed: null until known.
   const [waiting, setWaiting] = useState(null)
   const [step, setStep] = useState('email') // 'email' | 'events'

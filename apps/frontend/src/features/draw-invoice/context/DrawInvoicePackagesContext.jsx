@@ -21,7 +21,7 @@ export function DrawInvoicePackagesProvider({ children }) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
   const [saving, setSaving] = useState(false)
-  const canManageDrawInvoicePackages = canWork(profile?.role, DRAW_INVOICE_ROLES)
+  const canManageDrawInvoicePackages = canWork(profile?.roles, DRAW_INVOICE_ROLES)
 
   const refreshDrawInvoicePackages = useCallback(async () => {
     if (!profile?.id) {

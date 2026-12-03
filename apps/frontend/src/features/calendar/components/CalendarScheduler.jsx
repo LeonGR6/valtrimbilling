@@ -773,8 +773,8 @@ export default function CalendarScheduler() {
           orders={unscheduledChangeOrders.orders}
           loading={unscheduledChangeOrders.loading}
           error={unscheduledChangeOrders.error}
-          canSchedule={canScheduleChangeOrderEvents(profile?.role)}
-          canOpenOrders={canOpenPage(profile?.role, 'changeOrders')}
+          canSchedule={canScheduleChangeOrderEvents(profile?.roles)}
+          canOpenOrders={canOpenPage(profile?.roles, 'changeOrders')}
           onScheduled={(message) => {
             setNotice(message)
             unscheduledChangeOrders.refresh()

@@ -79,8 +79,8 @@ function EventItem({ event, canWrite, canOpenCalendar, onEdit, onRemove }) {
  */
 export default function ChangeOrderOwnEvents({ order, events, loading, error, onChanged, onEmailScheduling }) {
   const { profile } = useAuth()
-  const canWrite = canScheduleChangeOrderEvents(profile?.role) && isSchedulable(order.status)
-  const canOpenCalendar = canOpenPage(profile?.role, 'scheduling')
+  const canWrite = canScheduleChangeOrderEvents(profile?.roles) && isSchedulable(order.status)
+  const canOpenCalendar = canOpenPage(profile?.roles, 'scheduling')
   const waiting = useMemo(() => linesNeedingEvent(order.lines, events), [order.lines, events])
   const [dialog, setDialog] = useState(null) // { kind: 'create' } | { kind: 'edit', event } | { kind: 'remove', event }
   // The id of the event just created: the notice reads it from the events once they are read again.

@@ -14,7 +14,7 @@ import { changeOrderActions } from '../services/changeOrderRecord.js'
 export default function ChangeOrderActions({ order, onChanged, onError }) {
   const { profile } = useAuth()
   const navigate = useNavigate()
-  const { canEdit, canDelete, moves } = changeOrderActions(order.status, profile?.role)
+  const { canEdit, canDelete, moves } = changeOrderActions(order.status, profile?.roles)
   // Once deleted there is no page to stay on: back to the list.
   const { busy, startMove, dialog } = useChangeOrderMoves({
     onChanged: (target, move) => (move?.remove ? navigate('/change-orders') : onChanged(target, move)),

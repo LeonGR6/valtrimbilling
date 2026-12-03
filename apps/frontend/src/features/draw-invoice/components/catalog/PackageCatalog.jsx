@@ -220,7 +220,7 @@ export default function PackageCatalog({
 }) {
   const { profile } = useAuth()
   // The Draw & Invoice role works with Packages and Documents; A/R is not for it.
-  const canSeeReceivables = isRoleAllowed(profile?.role, RECEIVABLES_ROLES)
+  const canSeeReceivables = isRoleAllowed(profile?.roles, RECEIVABLES_ROLES)
   const [storedCatalogTab, setCatalogTab] = usePersistentState(
     'draw-invoice:section',
     'packages',

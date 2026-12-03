@@ -48,8 +48,11 @@ const overviewRow = (extra = {}) => ({
   ...extra,
 })
 
-test('only Admin, Project Management and Scheduling schedule, and only an approved Extra / CO', () => {
-  for (const role of ['ADMIN', 'PROJECT_MANAGEMENT', 'SCHEDULING']) assert.equal(canScheduleChangeOrderEvents(role), true, role)
+test('only Admin, Project Management, Scheduling and Extra / Change Orders schedule, and only an approved Extra / CO', () => {
+  for (const role of ['ADMIN', 'PROJECT_MANAGEMENT', 'SCHEDULING', 'CHANGE_ORDERS']) {
+    assert.equal(canScheduleChangeOrderEvents(role), true, role)
+  }
+  assert.equal(canScheduleChangeOrderEvents(['READ_ONLY', 'CHANGE_ORDERS']), true)
   for (const role of ['ACCOUNTING', 'DRAW_INVOICE', 'READ_ONLY', 'FIELD', undefined]) {
     assert.equal(canScheduleChangeOrderEvents(role), false, String(role))
   }

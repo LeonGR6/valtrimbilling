@@ -1,13 +1,30 @@
+// A user has a main role (`profile.role`) and may also work as other roles (`profile.extraRoles`);
+// `profile.roles` holds them all, the main one first. Every check below takes either one role or such a
+// list, and lets the person in when any of their roles is allowed (the database checks the same way).
+
+/** Every role in `roleOrRoles`: one role, a list of roles, or nothing. */
+export function rolesOf(roleOrRoles) {
+  if (Array.isArray(roleOrRoles)) return roleOrRoles.filter(Boolean)
+  return roleOrRoles ? [roleOrRoles] : []
+}
+
+/** Whether any of the roles is one of `roles`. */
+export function hasAnyRole(roleOrRoles, roles) {
+  return rolesOf(roleOrRoles).some((role) => roles.includes(role))
+}
+
 export function isRoleAllowed(role, allowedRoles) {
-  return !allowedRoles?.length || allowedRoles.includes(role)
+  return !allowedRoles?.length || hasAnyRole(role, allowedRoles)
 }
 
 // Who works in each area. ADMIN is in every list. These mirror the roles the
 // database checks, so a button is only offered to someone who can use it.
 export const PLANNING_ROLES = ['ADMIN', 'PROJECT_MANAGEMENT'] // Jobs, Plans & Options, Pricing
 // Extras / Change Orders are written by Project Management and also by Scheduling, who owns the Calendar
-// the approved ones are scheduled on. Only ADMIN approves (the database says the same).
-export const CHANGE_ORDER_ROLES = ['ADMIN', 'PROJECT_MANAGEMENT', 'SCHEDULING']
+// the approved ones are scheduled on, and by CHANGE_ORDERS, the role that runs them from start to end. Only
+// ADMIN and CHANGE_ORDERS approve, move an approved one back to Draft or cancel it (the database says the same).
+export const CHANGE_ORDER_ROLES = ['ADMIN', 'PROJECT_MANAGEMENT', 'SCHEDULING', 'CHANGE_ORDERS']
+export const CHANGE_ORDER_APPROVER_ROLES = ['ADMIN', 'CHANGE_ORDERS']
 // Draw & Invoice: Packages, Documents, notes and the QuickBooks invoice of a Package.
 // DRAW_INVOICE works only here; ACCOUNTING also owns Builder Setup and A/R.
 export const DRAW_INVOICE_ROLES = ['ADMIN', 'ACCOUNTING', 'DRAW_INVOICE']
@@ -51,9 +68,9 @@ export function canOpenPage(role, area) {
 }
 
 // Roles with no Home dashboard start on a page of their own: Home reads the
-// Calendar, Jobs and collections, which they do not work with.
-const START_PAGES = { DRAW_INVOICE: '/draw-invoice' }
+// Calendar, Jobs and collections, which they do not work with. The main role decides it.
+const START_PAGES = { DRAW_INVOICE: '/draw-invoice', CHANGE_ORDERS: '/change-orders' }
 
 export function startPageOf(role) {
-  return START_PAGES[role] ?? '/'
+  return START_PAGES[rolesOf(role)[0]] ?? '/'
 }

@@ -66,7 +66,7 @@ export default function BillableChangeOrdersCatalog() {
   const { profile } = useAuth()
   const { jobs } = useJobs()
   const navigate = useNavigate()
-  const canInvoice = canWork(profile?.role, DRAW_INVOICE_ROLES)
+  const canInvoice = canWork(profile?.roles, DRAW_INVOICE_ROLES)
   const [search, setSearch] = useState('')
   const [tab, setTab] = usePersistentState(
     'draw-invoice:change-orders:tab',

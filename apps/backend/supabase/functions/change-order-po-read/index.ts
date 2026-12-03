@@ -26,9 +26,10 @@ import {
   withOcrText,
 } from '../_shared/changeOrderPoRead.ts'
 import { MAX_ANALYZED_PAGES, readReleasePdf, ReleasePdfError } from '../_shared/releasePdf.ts'
+import { hasAnyRole, ROLE_COLUMNS } from '../_shared/appRoles.ts'
 import { serviceClient, userClient } from '../_shared/supabase.ts'
 
-const ALLOWED_ROLES = ['ADMIN', 'PROJECT_MANAGEMENT', 'SCHEDULING']
+const ALLOWED_ROLES = ['ADMIN', 'PROJECT_MANAGEMENT', 'SCHEDULING', 'CHANGE_ORDERS']
 const MAX_PDF_BYTES = 25 * 1024 * 1024
 // The whole reading (download, OCR, AI and a second AI try) stays inside the Edge Function wall clock.
 const READ_BUDGET_MS = 140_000
@@ -100,9 +101,9 @@ Deno.serve(async (req) => {
   const { data: { user }, error: authError } = await caller.auth.getUser()
   if (authError || !user) return json({ error: 'Sign in again.' }, 401)
   const { data: profile, error: profileError } = await caller
-    .from('app_users').select('role, is_active').eq('id', user.id).maybeSingle()
+    .from('app_users').select(`${ROLE_COLUMNS}, is_active`).eq('id', user.id).maybeSingle()
   if (profileError) return json({ error: 'Your role could not be checked. Try again.' }, 500)
-  if (!profile?.is_active || !ALLOWED_ROLES.includes(profile.role)) {
+  if (!profile?.is_active || !hasAnyRole(profile, ALLOWED_ROLES)) {
     return json({ error: 'You do not have permission to read Purchase Orders.' }, 403)
   }
   const { data: file, error: fileError } = await caller

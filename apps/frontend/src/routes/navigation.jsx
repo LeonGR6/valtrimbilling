@@ -1,4 +1,5 @@
 import {
+  AssistantPage,
   CalendarPage,
   ChangeOrdersPage,
   NewChangeOrderPage,
@@ -18,7 +19,7 @@ import {
   CustomerServicePage,
   UsersPage,
 } from './lazyPages.jsx'
-import { ADMIN_ROLES, PAGE_ROLES } from '../features/auth/authorization/roleAccess.js'
+import { ADMIN_ROLES, ASSISTANT_ROLES, PAGE_ROLES } from '../features/auth/authorization/roleAccess.js'
 import StartPageGate from '../features/auth/context/StartPageGate.jsx'
 import { CHANGE_ORDERS_ENABLED } from '../config/appConfig.js'
 
@@ -65,6 +66,13 @@ export const navigationRoutes = [
     label: 'Home',
     icon: 'home',
     element: <StartPageGate><HomePage /></StartPageGate>,
+  },
+  {
+    path: '/assistant',
+    label: 'Ask Valtrim',
+    icon: 'assistant',
+    element: <AssistantPage />,
+    allowedRoles: ASSISTANT_ROLES,
   },
   {
     path: '/calendar',

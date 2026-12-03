@@ -540,6 +540,11 @@ verify_jwt = true
 [functions.change-order-approved-email]
 verify_jwt = true
 
+# The Valtrim Billing Assistant: Gemini (GEMINI_API_KEY) answers questions by running read-only SELECT queries
+# with the caller's own permissions (valtrim.assistant_query). Admins only, decided by the database.
+[functions.billing-assistant]
+verify_jwt = true
+
 [analytics]
 enabled = true
 port = 54327

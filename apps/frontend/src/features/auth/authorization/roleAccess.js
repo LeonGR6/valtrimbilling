@@ -32,6 +32,9 @@ export const BILLING_ROLES = ['ADMIN', 'ACCOUNTING'] // Builder Setup, and the A
 export const SCHEDULING_ROLES = ['ADMIN', 'SCHEDULING'] // Calendar, Sequence Sheets
 export const CUSTOMER_SERVICE_ROLES = ['ADMIN', 'CUSTOMER_SERVICE']
 export const ADMIN_ROLES = ['ADMIN'] // People, Builder Contacts, Users
+// The Valtrim Billing Assistant reads the whole database for its answers, so only Admins ask it for now. The
+// database decides the same (private.can_use_billing_assistant): change both together.
+export const ASSISTANT_ROLES = ['ADMIN']
 
 // FIELD and READ_ONLY work in no area of their own; they open every page to
 // look, and the database lets them change nothing.

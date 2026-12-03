@@ -50,6 +50,7 @@ import BarChartIcon from '@mui/icons-material/BarChart'
 import SupportAgentIcon from '@mui/icons-material/SupportAgent';
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded'
 import SyncAltIcon from '@mui/icons-material/SyncAlt'
+import AutoAwesomeRoundedIcon from '@mui/icons-material/AutoAwesomeRounded'
 
 import valtrimLogoDark from '../../../assets/icons/Valtrim-White-Transparent.png'
 import valtrimLogoLight from '../../../assets/icons/Valtrim-Blue-Transparent.png'
@@ -72,6 +73,12 @@ const routeAccessByPath = new Map(
 const homeItem = { label: 'Home', path: '/', icon: HomeRoundedIcon }
 
 const navigationSections = [
+  {
+    label: 'ASSISTANT',
+    items: [
+      { label: 'Ask Valtrim', path: '/assistant', icon: AutoAwesomeRoundedIcon },
+    ],
+  },
   {
     label: 'OPERATION',
     items: [

@@ -26,6 +26,7 @@ import {
 } from "./customerServiceConfirmationEmail.ts";
 import { invitationEmail, mailingAddress } from "./customerServiceEmailTemplates.mjs";
 import { serviceWorkTypeLabel } from "./customerServicePlanning.mjs";
+import { californiaClockAt, proposalLeadError } from "./customerServiceScheduling.mjs";
 
 export interface ProposalOptionInput {
   technicianIds: number[];
@@ -187,6 +188,12 @@ export function validateProposalOptions({ input, request, technicians, days, now
       if (error.field === "request" && errors.some((entry) => entry.field === "request")) continue;
       errors.push({ ...error, message: error.field === "request" ? error.message : `${prefix}${error.message}` });
     }
+    // Plan v2 step 1.11 (3 Dec 2026): the 2 business days the customer gets to answer,
+    // checked here too, not only where the planner starts its suggestions.
+    const leadError = proposalLeadError({
+      date: option.date, today: californiaClockAt(now).date, dueOn: request?.due_on ?? null,
+    });
+    if (leadError) errors.push({ field: "date", message: `${prefix}${leadError}` });
     if (!result.rpcArgs) return;
     const { acceptance: _acceptance, ...slot } = result.rpcArgs.p_appointment;
     options.push(slot);

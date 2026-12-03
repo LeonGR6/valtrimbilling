@@ -7,7 +7,7 @@ import { assignedPrototypeTechnicianIds, prototypeTechnicians } from '../data/pr
 import {
   checkVisitCapacity, checkVisitDate, customerServicePickupMinutes,
   customerServiceWorkday, isCustomerServiceBusinessDay, minutesToTime as timeFromMinutes, parseServiceDate as validDate,
-  timeToMinutes as minutes, travelLegKey, visitDelayMargins,
+  proposalLeadBusinessDays, proposalStartDate, timeToMinutes as minutes, travelLegKey, visitDelayMargins,
 } from './customerServiceScheduling.js'
 
 export const prototypePlanningHours = {
@@ -384,21 +384,10 @@ export function createPrototypeProposalDraft({ requestId, values, requests, tech
 
 // Business days searched when the request is already overdue (no on-time day left).
 export const proposalSuggestionSearchBusinessDays = 10
-// Suggestions start this many business days after today (decision of 17 Nov 2026): the
-// customer needs time to answer the proposal. Planning on Monday suggests Wednesday on.
-export const proposalSuggestionLeadBusinessDays = 2
-
-// First day a suggestion may use. A request due before the usual lead starts on its due
-// date, so it stays on time; those slots are short notice (date before leadDate).
-export function suggestionStartDate({ today, dueOn = null, leadBusinessDays = proposalSuggestionLeadBusinessDays }) {
-  const cursor = new Date(`${today}T12:00:00Z`)
-  for (let added = 0; added < leadBusinessDays;) {
-    cursor.setUTCDate(cursor.getUTCDate() + 1)
-    if (isCustomerServiceBusinessDay(cursor.toISOString().slice(0, 10))) added += 1
-  }
-  const leadDate = cursor.toISOString().slice(0, 10)
-  return { date: validDate(dueOn) && dueOn >= today && dueOn < leadDate ? dueOn : leadDate, leadDate }
-}
+// Suggestions start where a proposal may start (decision of 17 Nov 2026): the customer needs
+// time to answer. The rule is shared with the server, which refuses a sooner day (step 1.11).
+export const proposalSuggestionLeadBusinessDays = proposalLeadBusinessDays
+export const suggestionStartDate = proposalStartDate
 // Suggested start times are tried every 5 minutes (decision P3, 12 Nov 2026): a quarter-hour
 // grid wasted room, for example arriving at 9:03 meant starting at 9:15 instead of 9:05.
 export const proposalSuggestionStepMinutes = 5

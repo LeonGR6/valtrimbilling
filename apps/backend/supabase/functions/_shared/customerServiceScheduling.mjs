@@ -145,6 +145,34 @@ export function isCustomerServiceBusinessDay(date) {
   return Boolean(day) && ![0, 6].includes(day.getUTCDay()) && !holidayNames.has(date)
 }
 
+// A proposal gives the customer this many business days to answer before its first day
+// (decision of 17 Nov 2026). Planning on Monday offers Wednesday on.
+export const proposalLeadBusinessDays = 2
+
+// First day a proposal may offer. A request due before the usual lead starts on its due
+// date, so it stays on time; those days are short notice (date before leadDate) and the
+// coordinator calls the customer. today, dueOn: YYYY-MM-DD in California.
+/** @param {{ today: string, dueOn?: string | null, leadBusinessDays?: number }} input */
+export function proposalStartDate({ today, dueOn = null, leadBusinessDays = proposalLeadBusinessDays }) {
+  const cursor = new Date(`${today}T12:00:00Z`)
+  for (let added = 0; added < leadBusinessDays;) {
+    cursor.setUTCDate(cursor.getUTCDate() + 1)
+    if (isCustomerServiceBusinessDay(cursor.toISOString().slice(0, 10))) added += 1
+  }
+  const leadDate = cursor.toISOString().slice(0, 10)
+  return { date: parseServiceDate(dueOn) && dueOn >= today && dueOn < leadDate ? dueOn : leadDate, leadDate }
+}
+
+// Plan v2 step 1.11 (3 Dec 2026): a day sooner than that cannot be offered by email, in the
+// planner or on the server. Registering a visit the customer accepted by phone has no lead.
+/** @param {{ date: string, today: string, dueOn?: string | null }} input */
+export function proposalLeadError({ date, today, dueOn = null }) {
+  const start = proposalStartDate({ today, dueOn })
+  if (!parseServiceDate(date) || date >= start.date) return ''
+  return `A proposal gives the customer ${proposalLeadBusinessDays} business days to answer, so offer ${
+    formatServiceDate(start.date)} or later. If the customer already agreed to this day by phone, register the visit instead.`
+}
+
 // Date rules for a visit: real business day, not a holiday, not in the past, not blocked
 // by the customer. A date after dueOn is only a warning (late-work policy is still open).
 /**

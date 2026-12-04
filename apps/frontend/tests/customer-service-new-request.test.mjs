@@ -528,9 +528,9 @@ test('service task catalog defines planning duration and crew', () => {
     })),
     [
       { value: 'GENERAL_FIX', durationMinutes: 30, crewSize: 1 },
-      { value: 'EXTERIOR_DOOR_REPLACEMENT', durationMinutes: 120, crewSize: 1 },
-      { value: 'EXTERIOR_FRAME_REPLACEMENT', durationMinutes: 120, crewSize: 1 },
-      { value: 'SHUTTER_REPLACEMENT', durationMinutes: 120, crewSize: 2 },
+      { value: 'EXTERIOR_DOOR_REPLACEMENT', durationMinutes: 110, crewSize: 1 },
+      { value: 'EXTERIOR_FRAME_REPLACEMENT', durationMinutes: 110, crewSize: 1 },
+      { value: 'SHUTTER_REPLACEMENT', durationMinutes: 110, crewSize: 2 },
       { value: 'SHELVING_REPLACEMENT', durationMinutes: 60, crewSize: 1 },
     ],
   )
@@ -913,7 +913,7 @@ for (const workflowStage of ['AWAITING_CUSTOMER', 'CONFIRMED']) {
       ...newRequestPrototypeSchema.parse(validForm),
       priority: 'HIGH',
       internalNotes: '  Administrative correction  ',
-      estimatedDurationMinutes: 120,
+      estimatedDurationMinutes: 110,
       crewSize: 3,
       sourceEmailBody: 'Replacement content',
       sourceDocument: null,

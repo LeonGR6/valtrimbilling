@@ -9,6 +9,7 @@ import {
   importFacts,
   testCatalog,
 } from "./customerServiceEmailTestFixtures.ts";
+import { maxServiceDurationMinutes } from "./customerServicePlanning.mjs";
 
 const wrap = (...facts: ReturnType<typeof importFacts>[]): SourceFacts[] =>
   facts.map((structuredData, index) => ({
@@ -624,13 +625,13 @@ Deno.test("different tasks in the same request remain pending rather than taking
   assertEquals(result.intakePayload?.request.estimatedDurationMinutes, null);
   assertEquals(result.intakePayload?.request.crewSize, null);
 });
-Deno.test("shutter replacement uses the approved 120 minute and two-person reference", () => {
+Deno.test("shutter replacement uses the capped duration and two-person reference", () => {
   const facts = importFacts();
   facts.serviceItems[0].suggestedServiceTask = "SHUTTER_REPLACEMENT";
   facts.serviceItems[0].suggestedServiceKind = "Replacement";
   assertEquals(
     merge(facts).intakePayload?.request.estimatedDurationMinutes,
-    120,
+    maxServiceDurationMinutes,
   );
   assertEquals(merge(facts).intakePayload?.request.crewSize, 2);
 });

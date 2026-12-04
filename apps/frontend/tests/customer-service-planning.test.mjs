@@ -27,8 +27,8 @@ test('missing-field suggestions preserve manual classification, duration and cre
   assert.deepEqual(missingRequestPlanningValues({ ...manual, estimatedDurationMinutes: 0, crewSize: 0 }, [item]), {})
 })
 test('a selected shutter task fills only missing crew and preserves a manually adjusted duration', () => {
-  assert.deepEqual(missingRequestPlanningValues({ ...form, workType: 'Moldings', serviceTask: 'SHUTTER_REPLACEMENT', estimatedDurationMinutes: 180 }), { crewSize: 2 })
-  assert.deepEqual(planningForTask('SHUTTER_REPLACEMENT', 10), { estimatedDurationMinutes: 120, crewSize: 2 })
+  assert.deepEqual(missingRequestPlanningValues({ ...form, workType: 'Moldings', serviceTask: 'SHUTTER_REPLACEMENT', estimatedDurationMinutes: 90 }), { crewSize: 2 })
+  assert.deepEqual(planningForTask('SHUTTER_REPLACEMENT', 10), { estimatedDurationMinutes: 110, crewSize: 2 })
   assert.deepEqual(planningForTask('UNRECOGNIZED', 1), { estimatedDurationMinutes: null, crewSize: null })
 })
 test('empty work cannot preselect a classification or planning requirement', () => {

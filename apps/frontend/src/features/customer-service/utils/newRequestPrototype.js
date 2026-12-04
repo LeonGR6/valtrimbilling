@@ -10,10 +10,14 @@ import { isCustomerServiceBusinessDay } from './customerServiceScheduling.js'
 import {
   calculateGeneralFixDuration,
   getServiceTask as getPrototypeServiceTask,
+  maxServiceDurationMinutes,
   serviceKindOptions,
   serviceTaskOptions as prototypeServiceTaskOptions,
 } from './customerServicePlanning.js'
-export { calculateGeneralFixDuration, getPrototypeServiceTask, serviceKindOptions, prototypeServiceTaskOptions }
+export {
+  calculateGeneralFixDuration, getPrototypeServiceTask, maxServiceDurationMinutes,
+  serviceKindOptions, prototypeServiceTaskOptions,
+}
 
 const namePattern = /^[\p{L}\p{M}\s.'-]+$/u
 
@@ -168,7 +172,7 @@ const durationSchema = z.preprocess(
     .number({ invalid_type_error: 'Enter the estimated duration.' })
     .int('Use complete minutes.')
     .min(15, 'Duration must be at least 15 minutes.')
-    .max(720, 'Duration cannot exceed 720 minutes.'),
+    .max(maxServiceDurationMinutes, `Duration cannot exceed ${maxServiceDurationMinutes} minutes.`),
 )
 
 const crewSizeSchema = z.preprocess(

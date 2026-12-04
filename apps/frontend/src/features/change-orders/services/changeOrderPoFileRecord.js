@@ -40,7 +40,7 @@ export const PO_ORDER_COLUMNS = [
   'net_amount',
   'other_numbers',
   'warnings',
-  'change_order_po_lines(line_number, lots, lots_text, lots_checked, phase, building, plan, place, description, amount)',
+  'change_order_po_lines(line_number, lots, lots_text, lots_checked, phase, building, plan, place, description, amount, lot_amount, lots_printed)',
 ].join(', ')
 
 export const PO_KIND_LABELS = {
@@ -111,6 +111,9 @@ export function toPoOrder(row) {
         place: line.place ?? '',
         description: line.description ?? '',
         amount: amount(line.amount),
+        // A price per Lot the PO prints for the line ("20 lots x $495.00") and how many Lots it says.
+        lotAmount: amount(line.lot_amount),
+        lotsPrinted: line.lots_printed ?? null,
       })),
   }
 }

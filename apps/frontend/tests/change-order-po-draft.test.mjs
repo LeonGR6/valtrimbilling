@@ -108,3 +108,29 @@ test('a PO already on an Extra / CO of the Job is not created again', () => {
   assert.deepEqual(changeOrdersOfPo(order({}), existing).map((item) => item.number), ['CO-0011'])
   assert.deepEqual(changeOrdersOfPo(order({ number: '' }), existing), [])
 })
+
+test('a price per Lot printed on the PO goes on every Lot, and the Draft is made when it adds up', () => {
+  const draft = draftFromPo(order({
+    lines: [line({ lots: ['4', '6', '51'], description: 'Frame walk changes', amount: 1485, lotAmount: 495, lotsPrinted: 3 })],
+  }), job)
+  assert.equal(draft.ok, true)
+  assert.deepEqual(draft.rpc.p_lines.map((item) => item.amount), [495, 495, 495])
+  assert.equal(draft.total, 1485)
+  assert.equal(draft.notes.includes('The PO prints 3 Lots × $495.00: each of its 3 Lots got $495.00.'), true)
+})
+
+test('a price per Lot that does not add up fills the Lots but waits for a person (The Heights CO 3)', () => {
+  // 18 Lots read of the 20 the PO charges (Lot 70 twice, "5759" for 57 and 59), and 20 x $495 is not $9,990.
+  const lots = ['70', '67', '68', '65', '71', '73', '74', '76', '62', '60', '54', '56', '5759', '85', '87', '89', '82', '80']
+  const draft = draftFromPo(order({
+    lines: [line({ lots, plan: 'Plan 2', description: 'T530 : Plan 2 Frame walk changes', amount: 9990, lotAmount: 495, lotsPrinted: 20 })],
+  }), job)
+  assert.equal(draft.ok, false)
+  assert.deepEqual(draft.reasons, [
+    'The PO charges 20 Lots but 18 were read: check the Lots.',
+    '18 Lots × $495.00 is $8,910.00, but the PO amount is $9,990.00.',
+  ])
+  assert.equal(draft.total, 8910)
+  assert.equal(draft.notes.some((note) => note.includes('share one amount')), false)
+  assert.equal(draft.notes.filter((note) => note.includes('check the Lots')).length, 0)
+})

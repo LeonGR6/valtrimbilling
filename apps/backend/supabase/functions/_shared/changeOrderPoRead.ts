@@ -118,6 +118,8 @@ export interface PoDocument {
   compact: Map<number, string>;
   // Every number token per page with its leading zeros dropped ("0051" -> "51"), for Lots.
   numbers: Map<number, Set<string>>;
+  // The text of each page as printed, on one line: to find a price per Lot ("20 lots x $495.00").
+  plainText: Map<number, string>;
 }
 
 // An amount: two to four decimals, with or without $, thousands separators and a sign or parentheses.
@@ -155,6 +157,7 @@ export function buildPoDocument(pages: PoPage[]): PoDocument {
   const refs = new Map<string, AmountRef>();
   const compact = new Map<number, string>();
   const numbers = new Map<number, Set<string>>();
+  const plainText = new Map<number, string>();
   const out: string[] = [];
 
   for (const page of pages) {
@@ -173,6 +176,7 @@ export function buildPoDocument(pages: PoPage[]): PoDocument {
       }));
     }
     compact.set(page.page, compactKey(page.lines.join(" ")));
+    plainText.set(page.page, page.lines.join(" ").replace(/\s+/gu, " "));
     numbers.set(page.page, pageNumbers);
   }
 
@@ -180,7 +184,7 @@ export function buildPoDocument(pages: PoPage[]): PoDocument {
   if (text.length > MAX_DOCUMENT_CHARS) {
     throw new ChangeOrderPoReadError("This PDF is too long to be read. Split it into smaller PDFs.");
   }
-  return { text, refs, pageCount: pages.length, compact, numbers };
+  return { text, refs, pageCount: pages.length, compact, numbers, plainText };
 }
 
 // --- The request -------------------------------------------------------------------------
@@ -273,6 +277,10 @@ export interface ReadPoLine {
   place: string | null;
   description: string | null;
   amountCents: number | null;
+  // When the order prints a price per Lot for this line ("20 lots x $495.00", and 20 x $495.00 is the
+  // amount of the line): that price, and how many Lots it prints. Else null.
+  lotAmountCents: number | null;
+  lotsPrinted: number | null;
 }
 
 export interface ReadPo {
@@ -349,6 +357,63 @@ export function lotsNamedInScope(value: string): Set<string> {
   const phrases = /\blots?\b\s*[:#]?\s*((?:\d+[A-Za-z]?\s*(?:,|;|&|and|-|–|—|to|thru|through)?\s*)+)/giu;
   for (const match of value.matchAll(phrases)) {
     for (const lot of lotsInText(match[1])) found.add(lot);
+  }
+  return found;
+}
+
+export interface LotPrice {
+  count: number;
+  cents: number;
+}
+
+// "20 lots x $495.00", "20 Lots @ $495", "12 homes × 1,250.00": a count of Lots times a price for each one.
+// The price has cents or a dollar sign, so a door size ("2 lots x 6/8") is not taken for one.
+const LOT_PRICE =
+  /\b(\d{1,4})\s*(?:lots?|homes?|houses?|units?)\s*(?:x|×|@|at)\s*(\$\s*(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d{2})?|(?:\d{1,3}(?:,\d{3})+|\d+)\.\d{2})(?:\s*(?:each|ea\.?|per\s+lot))?/giu;
+
+/** Every price per Lot a printed text gives ("20 lots x $495.00" -> 20 Lots at 49500 cents). */
+export function lotPricesInText(value: string): LotPrice[] {
+  const found: LotPrice[] = [];
+  for (const match of value.matchAll(LOT_PRICE)) {
+    const count = Number(match[1]);
+    const cents = amountCents(match[2]);
+    if (count > 0 && cents !== null && cents > 0) found.push({ count, cents });
+  }
+  return found;
+}
+
+/** The Lots a printed list names more than once ("Lots 70, 67, … 80, 70" -> 70). Ranges are not expanded. */
+export function lotsPrintedTwice(value: string): string[] {
+  const seen = new Set<string>();
+  const twice = new Set<string>();
+  for (const token of value.match(/\d+[A-Za-z]?/gu) ?? []) {
+    const key = lotKey(token);
+    if (seen.has(key)) twice.add(key);
+    seen.add(key);
+  }
+  return [...twice];
+}
+
+/**
+ * A Lot that looks like two Lots of the same line printed without a comma ("54, 56, 5759, 85" -> 57 and 59):
+ * its digits split in two halves as long as the other Lots, both within the Lots of the line and not in it.
+ */
+export function lotsPrintedTogether(lots: string[]): Array<{ lot: string; parts: [string, string] }> {
+  const numeric = lots.filter((lot) => /^\d+$/u.test(lot)).map((lot) => lot.replace(/^0+(?=\d)/u, ""));
+  const found: Array<{ lot: string; parts: [string, string] }> = [];
+  for (const lot of numeric) {
+    const others = numeric.filter((other) => other !== lot);
+    if (others.length < 2 || lot.length < 4 || lot.length % 2 !== 0) continue;
+    const half = lot.length / 2;
+    if (!others.every((other) => other.length === half)) continue;
+    const parts: [string, string] = [lot.slice(0, half), lot.slice(half)];
+    const values = others.map(Number);
+    const low = Math.min(...values);
+    const high = Math.max(...values);
+    const fits = parts.every((part) =>
+      !/^0/u.test(part) && Number(part) >= low && Number(part) <= high && !others.includes(part)
+    );
+    if (fits) found.push({ lot, parts });
   }
   return found;
 }
@@ -499,8 +564,49 @@ function verifyOrders(orders: unknown[], document: PoDocument): ReadPo[] {
         place: printedText(line.place, 100),
         description,
         amountCents: amount(line.amount_ref, "line amount"),
+        lotAmountCents: null,
+        lotsPrinted: null,
       };
     });
+
+    // A price per Lot printed on the order ("20 lots x $495.00") is the amount of each Lot of the line it
+    // multiplies out to. It is read from the PDF text itself, never from the AI.
+    const totalCents = amount(order.total_ref, "total");
+    const pagesText = pages.map((page) => document.plainText.get(page) ?? "").join(" ");
+    const multiLot = lines.filter((line) => line.lots.length > 1);
+    for (const price of lotPricesInText(pagesText)) {
+      const product = price.count * price.cents;
+      let target = multiLot.filter((line) => line.amountCents === product && line.lotAmountCents === null);
+      // The order has one line of Lots: the price is its own, even when the order's arithmetic is off
+      // ("20 lots x $495.00", Amount $9,990.00), which is said.
+      if (target.length === 0 && multiLot.length === 1 && multiLot[0].lotAmountCents === null) {
+        target = multiLot;
+        const printedAmount = multiLot[0].amountCents ?? totalCents;
+        if (printedAmount !== null && printedAmount !== product) {
+          warnings.push(
+            `The PO prints ${price.count} Lots x ${money(price.cents)}, which is ${money(product)}, but its amount is ${money(printedAmount)}: check which one is right.`,
+          );
+        }
+      }
+      if (target.length !== 1) continue;
+      target[0].lotAmountCents = price.cents;
+      target[0].lotsPrinted = price.count;
+    }
+
+    for (const line of lines) {
+      if (line.lotsPrinted !== null && line.lotsPrinted !== line.lots.length) {
+        warnings.push(
+          `The PO prints ${line.lotsPrinted} Lots x ${money(line.lotAmountCents ?? 0)}, but ${line.lots.length} Lots were read from it: check the Lots.`,
+        );
+      }
+      const printedTwice = line.lotsText !== null && line.lots.length > 1 ? lotsPrintedTwice(line.lotsText) : [];
+      if (printedTwice.length > 0) {
+        warnings.push(`Lot${printedTwice.length === 1 ? "" : "s"} ${printedTwice.join(", ")} ${printedTwice.length === 1 ? "is" : "are"} printed twice in the Lots of the PO.`);
+      }
+      for (const { lot, parts } of lotsPrintedTogether(line.lots)) {
+        warnings.push(`Lot ${lot} may be Lots ${parts[0]} and ${parts[1]} printed without a comma: check it.`);
+      }
+    }
 
     // An order issued for one Lot whose scope names others ("Lot: 012 ... Lots 12 - 17"): someone must
     // say which Lots the Extra / CO covers. The scope is the order's and its lines' descriptions together.
@@ -516,7 +622,6 @@ function verifyOrders(orders: unknown[], document: PoDocument): ReadPo[] {
       }
     }
 
-    const totalCents = amount(order.total_ref, "total");
     const netTotalCents = amount(order.net_total_ref, "net total");
     const lineAmounts = lines.map((line) => line.amountCents).filter((cents): cents is number => cents !== null);
     if (totalCents !== null && lineAmounts.length > 1) {

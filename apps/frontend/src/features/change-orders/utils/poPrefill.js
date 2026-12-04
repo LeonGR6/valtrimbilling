@@ -132,6 +132,8 @@ export function prefillFromPo(order, job) {
   const shared = []
   const planOnly = []
   const places = []
+  // What a person must check before the PO becomes a Draft by itself (the form still fills the rest).
+  const checks = []
   const fallbackScope = clean(order.description)
   // An order with one line has one scope of work, written on the order or on the line: the fuller text is
   // taken (the other is often only a cost code or a trade, "Interior Trim - Material"). With several lines
@@ -154,9 +156,20 @@ export function prefillFromPo(order, job) {
       continue
     }
     if (!line.lotsChecked) unchecked.push(...lots)
-    // One amount printed for several Lots is not split: the person writes each Lot's amount.
-    const own = lots.length === 1 ? line.amount : null
-    if (lots.length > 1 && line.amount !== null && line.amount !== undefined) {
+    // One amount printed for several Lots is not split: the person writes each Lot's amount. Unless the PO
+    // prints the price of each Lot ("20 lots x $495.00"): every Lot of the line gets it.
+    const lotAmount = lots.length > 1 && line.lotAmount !== null && line.lotAmount !== undefined ? line.lotAmount : null
+    const own = lots.length === 1 ? line.amount : lotAmount
+    if (lotAmount !== null) {
+      const printed = line.lotsPrinted ? `${line.lotsPrinted} Lots × ${money(lotAmount)}` : `${money(lotAmount)} per Lot`
+      notes.push(`The PO prints ${printed}: each of its ${lots.length} Lots got ${money(lotAmount)}.`)
+      if (line.lotsPrinted && line.lotsPrinted !== lots.length) {
+        checks.push(`The PO charges ${line.lotsPrinted} Lots but ${lots.length} were read: check the Lots.`)
+      }
+      if (line.amount !== null && line.amount !== undefined && Math.round(lotAmount * lots.length * 100) !== Math.round(line.amount * 100)) {
+        checks.push(`${lots.length} Lots × ${money(lotAmount)} is ${money(lotAmount * lots.length)}, but the PO amount is ${money(line.amount)}.`)
+      }
+    } else if (lots.length > 1 && line.amount !== null && line.amount !== undefined) {
       shared.push(`${lotList(lots)} share one amount of ${money(line.amount)}`)
     }
     for (const lot of lots) {
@@ -256,7 +269,9 @@ export function prefillFromPo(order, job) {
   }
   for (const warning of order.warnings ?? []) notes.push(warning)
 
-  return { changes, filled, notes }
+  for (const check of checks) notes.push(check)
+
+  return { changes, filled, notes, checks }
 }
 
 /** Whether a PO / CO # is the same as another, letters and digits only ("1277447-000" = "1277447000"). */

@@ -64,6 +64,9 @@ function toSaved(order: ReadPo) {
       place: line.place,
       description: line.description,
       amount: dollars(line.amountCents),
+      // A price per Lot printed for the line ("20 lots x $495.00"), and how many Lots it prints.
+      lot_amount: dollars(line.lotAmountCents),
+      lots_printed: line.lotsPrinted,
     })),
   }
 }

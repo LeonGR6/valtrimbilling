@@ -157,6 +157,11 @@ function OrderRow({ order, changeOrders = [], createPath = '' }) {
                         <TableCell>{line.description || '—'}</TableCell>
                         <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
                           {line.amount === null ? '—' : formatCurrency(line.amount)}
+                          {line.lotAmount !== null && line.lotAmount !== undefined && (
+                            <Typography variant="caption" color="text.secondary" component="div">
+                              {line.lotsPrinted ? `${line.lotsPrinted} Lots × ` : ''}{formatCurrency(line.lotAmount)} each
+                            </Typography>
+                          )}
                         </TableCell>
                       </TableRow>
                     ))}

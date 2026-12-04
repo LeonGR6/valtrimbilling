@@ -17,7 +17,7 @@ import { buildChangeOrderLines, buildPlaceLines, summarizeChangeOrderLines } fro
  * `notes` are things to look at either way; `lines` how many lines it has and `total` what they add up to.
  */
 export function draftFromPo(order, job) {
-  const { changes, filled, notes } = prefillFromPo(order, job)
+  const { changes, filled, notes, checks } = prefillFromPo(order, job)
   const values = {
     ...emptyChangeOrder,
     ...changes,
@@ -56,8 +56,16 @@ export function draftFromPo(order, job) {
   if ((order.lines ?? []).some((line) => (line.lots ?? []).length === 0 && line.plan && !line.place)) {
     reasons.push('The PO charges a Plan without Lots: choose the coverage.')
   }
+  // A price per Lot that does not add up (Lots read against Lots charged, or against the amount printed).
+  reasons.push(...checks)
 
-  const result = { filled, notes: [...extraNotes, ...notes], lines: lines.length + places.length, total }
+  // The checks are said once, as reasons.
+  const result = {
+    filled,
+    notes: [...extraNotes, ...notes.filter((note) => !checks.includes(note))],
+    lines: lines.length + places.length,
+    total,
+  }
   if (reasons.length > 0) return { ok: false, reasons, ...result }
   return {
     ok: true,

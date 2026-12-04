@@ -2,8 +2,11 @@ import { assertEquals, assertRejects } from "@std/assert";
 import {
   foldSupportPages,
   buildPoDocument,
+  lotPricesInText,
   lotsInText,
   lotsNamedInScope,
+  lotsPrintedTogether,
+  lotsPrintedTwice,
   type PoPage,
   readOrdersWithAi,
   verifyPoAnswer,
@@ -398,4 +401,87 @@ Deno.test("a Lot printed as L27 is Lot 27, and a copied amount reference is not 
   }], doc);
   assertEquals([order.lines[0].lotsChecked, order.warnings], [true, []]);
   assertEquals(order.lines[0].description, "Frame Walk Change - Dbl french door L27 Extra No 01 $237.51");
+});
+
+// The Change Order of The Heights (RC Homes): one line of Lots, its amount printed as "20 lots x $495.00".
+const heights = buildPoDocument([
+  page(1, [
+    "CHANGE ORDER: 3",
+    "T530 : Plan 2 Frame walk changes - Bath 2 door change to 6/8 & Laundry Pair of french door and shelving.",
+    "(Lots 70,67,68,65, 71,73,74,76,62,60,54,56,5759,85,87,89,82,80,70); 20 lots x $495.00",
+    "Amount: $9,990.00 OCIP Impact: (-$62.44) Total $9,927.56",
+  ]),
+]);
+const heightsRef = (cents: number) => [...heights.refs.values()].find((ref) => ref.cents === cents)!.ref;
+const heightsLots = ["70", "67", "68", "65", "71", "73", "74", "76", "62", "60", "54", "56", "5759", "85", "87", "89", "82", "80"];
+
+Deno.test("a price per Lot printed as '20 lots x $495.00' is kept for the line, and a count that does not match is said", () => {
+  const [order] = verifyPoAnswer([{
+    number: "3", kind: "CHANGE_ORDER", pages: [1], total_ref: heightsRef(999000), net_total_ref: heightsRef(992756),
+    lines: [{
+      lots: heightsLots,
+      lots_text: "Lots 70,67,68,65, 71,73,74,76,62,60,54,56,5759,85,87,89,82,80,70",
+      plan: "Plan 2",
+      amount_ref: heightsRef(999000),
+    }],
+  }], heights);
+  assertEquals([order.lines[0].lotAmountCents, order.lines[0].lotsPrinted], [49500, 20]);
+  assertEquals(order.warnings, [
+    "The PO prints 20 Lots x $495.00, which is $9,900.00, but its amount is $9,990.00: check which one is right.",
+    "The PO prints 20 Lots x $495.00, but 18 Lots were read from it: check the Lots.",
+    "Lot 70 is printed twice in the Lots of the PO.",
+    "Lot 5759 may be Lots 57 and 59 printed without a comma: check it.",
+  ]);
+});
+
+Deno.test("with several lines of Lots, a price per Lot goes only to the line it multiplies out to", () => {
+  const doc = buildPoDocument([page(1, [
+    "Purchase Order # 777 Lots 1, 2 $990.00 Lots 3, 4, 5 $1,600.00 (2 lots x $495.00)",
+  ])]);
+  const ref = (cents: number) => [...doc.refs.values()].find((item) => item.cents === cents)!.ref;
+  const [order] = verifyPoAnswer([{
+    number: "777", kind: "PURCHASE_ORDER", pages: [1],
+    lines: [
+      { lots: ["1", "2"], lots_text: "Lots 1, 2", amount_ref: ref(99000) },
+      { lots: ["3", "4", "5"], lots_text: "Lots 3, 4, 5", amount_ref: ref(160000) },
+    ],
+  }], doc);
+  assertEquals(order.lines.map((line) => [line.lotAmountCents, line.lotsPrinted]), [[49500, 2], [null, null]]);
+  assertEquals(order.warnings, []);
+});
+
+Deno.test("with several lines of Lots, a price per Lot that fits none of them is not used", () => {
+  const doc = buildPoDocument([page(1, [
+    "Purchase Order # 778 Lots 1, 2 $990.00 Lots 3, 4, 5 $1,600.00 (4 lots x $495.00)",
+  ])]);
+  const ref = (cents: number) => [...doc.refs.values()].find((item) => item.cents === cents)!.ref;
+  const [order] = verifyPoAnswer([{
+    number: "778", kind: "PURCHASE_ORDER", pages: [1],
+    lines: [
+      { lots: ["1", "2"], lots_text: "Lots 1, 2", amount_ref: ref(99000) },
+      { lots: ["3", "4", "5"], lots_text: "Lots 3, 4, 5", amount_ref: ref(160000) },
+    ],
+  }], doc);
+  assertEquals(order.lines.map((line) => line.lotAmountCents), [null, null]);
+});
+
+Deno.test("a line with only the order total takes the price per Lot when it multiplies out to it", () => {
+  const [order] = verifyPoAnswer([{
+    number: "3", kind: "CHANGE_ORDER", pages: [1], total_ref: heightsRef(999000),
+    lines: [{ lots: heightsLots, lots_text: null, amount_ref: null }],
+  }], heights);
+  assertEquals([order.lines[0].lotAmountCents, order.lines[0].lotsPrinted], [49500, 20]);
+});
+
+Deno.test("prices per Lot, Lots printed twice and Lots printed together", () => {
+  assertEquals(lotPricesInText("20 lots x $495.00; 3 Homes @ 1,250.00 each; 2 lots x 6/8 door"), [
+    { count: 20, cents: 49500 },
+    { count: 3, cents: 125000 },
+  ]);
+  assertEquals(lotsPrintedTwice("Lots 70, 67, 80, 70"), ["70"]);
+  assertEquals(lotsPrintedTwice("Lots 12 - 17"), []);
+  assertEquals(lotsPrintedTogether(["54", "56", "5759", "85"]), [{ lot: "5759", parts: ["57", "59"] }]);
+  // A Lot of four digits among Lots of four digits, or whose halves are not between the others, is left alone.
+  assertEquals(lotsPrintedTogether(["1001", "1002", "1003"]), []);
+  assertEquals(lotsPrintedTogether(["12", "14", "9095"]), []);
 });

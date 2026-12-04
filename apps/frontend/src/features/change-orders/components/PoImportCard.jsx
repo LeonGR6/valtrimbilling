@@ -28,7 +28,7 @@ import WorkOutlineRoundedIcon from '@mui/icons-material/WorkOutlineRounded'
 
 import { jobFullLabel } from '../utils/jobChoices.js'
 import { chargedText } from '../utils/chargedLots.js'
-import { poNumberTarget, poOrderLabel, poPrintedProject, reviewPath } from '../utils/poImport.js'
+import { openOrderCount, poNumberTarget, poOrderLabel, poPrintedProject, reviewPath } from '../utils/poImport.js'
 import { jobsToAssign } from '../utils/poJobMatch.js'
 
 const plural = (count, one, many) => `${count} ${count === 1 ? one : many}`
@@ -42,7 +42,7 @@ function statusOf(item) {
   if (!item.jobId) return { label: 'Needs its Job', color: 'warning' }
   const outcomes = Object.values(item.outcomes)
   if (item.busy || outcomes.some((outcome) => outcome.state === 'creating')) return { label: 'Creating Drafts…', color: 'info' }
-  const open = outcomes.filter((outcome) => ['review', 'failed', 'ready', 'charged'].includes(outcome.state)).length
+  const open = openOrderCount(item)
   if (open > 0) return { label: `${open} to review`, color: 'warning' }
   return { label: 'Done', color: 'success' }
 }

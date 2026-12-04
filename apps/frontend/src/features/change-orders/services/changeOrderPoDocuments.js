@@ -72,6 +72,32 @@ export function poDocuments({ pos = [], orders = [], files = [], numbers = [] } 
   return all.some(own) ? all.filter((item) => own(item) || item.level !== 'LOT') : all
 }
 
+/**
+ * The builder's POs the form of an Extra / CO offers to look at while it is filled: the order it was filled from
+ * (`orderId`, chosen in "Fill from the builder's PO" or opened from a PDF) first, then every other order of the Job
+ * that carries its PO / CO #. `orders` and `files` are the orders and PDFs of the Job (`toPoOrder`, `toPoFile`).
+ * Same shape as `poDocuments`; an order whose PDF is not among `files` is left out.
+ */
+export function formPoDocuments({ orders = [], files = [], poCoNumber = '', orderId = '' } = {}) {
+  const fileById = new Map(files.map((file) => [String(file.id), file]))
+  const wanted = poNumberKey(poCoNumber)
+  const picked = String(orderId ?? '')
+  return orders
+    .filter((item) => fileById.has(String(item.fileId)))
+    .filter((item) => (picked && String(item.id) === picked) || (wanted && poNumberKey(item.number) === wanted))
+    .sort((left, right) => Number(String(right.id) === picked) - Number(String(left.id) === picked))
+    .map((item) => ({
+      key: `po-${item.id}`,
+      poId: item.id,
+      number: item.number ?? '',
+      title: `${item.kindLabel} ${item.number || '(no number printed)'}`,
+      subtitle: String(item.id) === picked ? 'Filled from this order' : 'Same number as this Extra / CO',
+      file: fileById.get(String(item.fileId)),
+      page: firstPage(item.pages),
+      level: 'NUMBER',
+    }))
+}
+
 /** The address of a PDF opened at a page, fitted to the width of its frame and without the side list of pages. */
 export function pdfPageUrl(url, page) {
   return `${url}#${Number(page) > 1 ? `page=${Number(page)}&` : ''}navpanes=0&view=FitH`

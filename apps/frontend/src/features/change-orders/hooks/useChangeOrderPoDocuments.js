@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-import { changeOrderPoNumbers, poDocuments } from '../services/changeOrderPoDocuments.js'
+import { changeOrderPoNumbers, formPoDocuments, poDocuments } from '../services/changeOrderPoDocuments.js'
 import {
   downloadPoFile,
   listJobPoFiles,
@@ -44,6 +44,40 @@ export function useChangeOrderPoDocuments(order, summary, loading) {
     [ready, summary.pos, job, numbers],
   )
   return { documents, ready }
+}
+
+/**
+ * The builder's POs the form of an Extra / CO can show beside it (`formPoDocuments`): the order it was filled from
+ * (`orderId`) and the orders of the Job with its PO / CO #. The orders and PDFs of the Job are read again when the
+ * Job changes or a new order is chosen (it may come from a PDF just uploaded). `{ documents }`; what cannot be read
+ * is left out.
+ */
+export function useFormPoDocuments(jobId, poCoNumber, orderId = '') {
+  const id = jobId ? String(jobId) : ''
+  const [job, setJob] = useState({ key: '', orders: NONE, files: NONE })
+  const key = id ? `${id}:${orderId}` : ''
+
+  useEffect(() => {
+    if (!key) return undefined
+    let cancelled = false
+    Promise.all([
+      listJobPoOrders(id).catch(() => NONE),
+      listJobPoFiles(id).catch(() => NONE),
+    ]).then(([orders, files]) => {
+      if (!cancelled) setJob({ key, orders, files })
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [id, key])
+
+  const documents = useMemo(
+    () => (key && job.key === key
+      ? formPoDocuments({ orders: job.orders, files: job.files, poCoNumber, orderId })
+      : NONE),
+    [key, job, poCoNumber, orderId],
+  )
+  return { documents }
 }
 
 /**

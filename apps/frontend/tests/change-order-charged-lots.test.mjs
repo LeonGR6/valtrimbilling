@@ -144,7 +144,7 @@ test('charging the Plan instead takes the Plans of the Lots with their most comm
     { lotId: '110', planId: '1', scope: 'Laundry door', amountText: '184.19' },
   ]
   const plans = plansOfLines(lines, job)
-  assert.deepEqual(plans, [{ id: '1', code: '1', lots: 3 }])
+  assert.deepEqual(plans, [{ id: '1', code: '1', lots: 3, others: 0 }])
   assert.equal(planNames(plans), 'Plan 1')
   const changes = toPlanCoverage({ planRules: {} }, lines, plans)
   assert.equal(changes.coverageMode, 'plans')

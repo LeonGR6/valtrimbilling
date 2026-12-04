@@ -53,6 +53,8 @@ const LINE_COLUMNS = [
   'lot_number',
   'plan_code',
   'plan_name',
+  // A line without a Lot: the Plan of the Job the builder's PO gives the Lot it names.
+  'plan_id',
   'location',
   'scope_of_work',
   'amount',

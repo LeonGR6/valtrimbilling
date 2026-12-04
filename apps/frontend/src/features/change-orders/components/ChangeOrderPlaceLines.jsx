@@ -5,6 +5,7 @@ import {
   Button,
   IconButton,
   InputAdornment,
+  MenuItem,
   Table,
   TableBody,
   TableCell,
@@ -18,6 +19,7 @@ import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded'
 
 import { parseLotRange } from '../../sequence-sheets/utils/lotRange.js'
+import { formatPhaseBuilding } from '../../sequence-sheets/utils/phaseBuildingCodes.js'
 import { maxPlaceLength } from '../data/changeOrders.js'
 import { EVENT_STATUS, OWN_EVENT, isCalendarEvent } from '../utils/calendarEvents.js'
 import { placeLotHint } from '../utils/coverage.js'
@@ -35,6 +37,8 @@ import {
 import { EventSelect } from './ChangeOrderEventParts.jsx'
 import PriceField from './ChangeOrderPriceField.jsx'
 
+const NO_PLANS = []
+
 // The color of what a line's event means (the words say it too).
 const EVENT_TEXT_COLORS = {
   [EVENT_STATUS.SAVED]: 'info.main',
@@ -47,10 +51,15 @@ const dollarAdornment = { startAdornment: <InputAdornment position="start">$</In
  * quick. `eventInfo` is what its Calendar event cell shows, as text ('' when the event is not chosen here).
  */
 const PlaceRow = memo(function PlaceRow({
-  place, index, autoFocus, warning, covered, targets: targetsText, eventInfo, onChange, onRemove, onUseLot, onEvent,
+  place, index, autoFocus, warning, covered, targets: targetsText, eventInfo, plans, onChange, onRemove, onUseLot, onEvent,
 }) {
   const targets = JSON.parse(targetsText)
   const event = eventInfo ? JSON.parse(eventInfo) : null
+  // The Phase and Building the builder's PO prints for the Lot the line names.
+  const where = formatPhaseBuilding(place.phase ?? '', place.building ?? '')
+  // The Plan: one of the Job, or the code as the PO printed it when the Job has none like it.
+  const printedOnly = !place.planId && Boolean(place.plan)
+  const planValue = place.planId ? String(place.planId) : printedOnly ? PRINTED_PLAN : ''
   return (
         <TableRow hover>
           <TableCell sx={{ py: 1 }}>
@@ -63,6 +72,7 @@ const PlaceRow = memo(function PlaceRow({
               onChange={(event) => onChange(place.id, { location: event.target.value })}
               helperText={warning ? (
                 <>
+                  {where && <Box component="span" sx={{ display: 'block', color: 'text.secondary' }}>{where}</Box>}
                   {warning}
                   {(targets.length > 0 || covered) && (
                     <Box component="span" sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mt: 0.5 }}>
@@ -92,15 +102,40 @@ const PlaceRow = memo(function PlaceRow({
                     </Box>
                   )}
                 </>
-              ) : undefined}
+              ) : (where || undefined)}
               slotProps={{
-                formHelperText: { component: 'div', sx: { color: 'warning.dark', mx: 0 } },
+                formHelperText: { component: 'div', sx: { color: warning ? 'warning.dark' : 'text.secondary', mx: 0 } },
                 htmlInput: {
                   maxLength: maxPlaceLength,
                   'aria-label': `Place, line without a lot ${index + 1}`,
                 },
               }}
             />
+          </TableCell>
+          <TableCell sx={{ py: 1 }}>
+            <TextField
+              select
+              fullWidth
+              size="small"
+              value={planValue}
+              onChange={(change) => {
+                const chosen = plans.find((plan) => String(plan.id) === change.target.value)
+                if (chosen) onChange(place.id, { planId: String(chosen.id), plan: chosen.code })
+                else if (change.target.value === '') onChange(place.id, { planId: '', plan: '' })
+              }}
+              slotProps={{
+                select: { displayEmpty: true },
+                htmlInput: { 'aria-label': `Plan, line without a lot ${index + 1}` },
+              }}
+            >
+              <MenuItem value=""><Box component="span" sx={{ color: 'text.secondary' }}>No Plan</Box></MenuItem>
+              {printedOnly && (
+                <MenuItem value={PRINTED_PLAN}>{`${place.plan} (as printed)`}</MenuItem>
+              )}
+              {plans.map((plan) => (
+                <MenuItem key={plan.id} value={String(plan.id)}>{`Plan ${plan.code}`}</MenuItem>
+              ))}
+            </TextField>
           </TableCell>
           {event && (
             <TableCell sx={{ py: 1 }}>
@@ -166,6 +201,9 @@ const PlaceRow = memo(function PlaceRow({
   )
 })
 
+// The value of the Plan box when the line keeps a Plan the Job does not have, as the PO printed it.
+const PRINTED_PLAN = '__printed'
+
 /** What choosing `event` changes on a line without a Lot: EXT, DM or HW, or an event of its own. */
 function eventChange(event) {
   return { event: isCalendarEvent(event) ? event : OWN_EVENT }
@@ -179,6 +217,9 @@ function eventChange(event) {
  *
  * With `calendar` (`{ evaluations }`: each line as `evaluatePlaces`) each line also chooses its event: EXT, DM or
  * HW, kept with the line (which event of the Lot it names the work goes with), or an event of its own.
+ *
+ * Each line can say the Plan of the Lot it names (`plans`: the active Plans of the Job); a line filled from the
+ * builder's PO comes with it, and with the Phase and Building the PO prints, shown under its place.
  */
 export default function ChangeOrderPlaceLines({
   places,
@@ -189,6 +230,7 @@ export default function ChangeOrderPlaceLines({
   canUseLot = false,
   onUseLot = () => {},
   calendar = null,
+  plans = NO_PLANS,
 }) {
   // The line just added takes the cursor so the person can type its place right away.
   const [addedId, setAddedId] = useState(null)
@@ -348,10 +390,11 @@ export default function ChangeOrderPlaceLines({
             mb: 1.5,
           }}
         >
-          <Table size="small" aria-label="Lines without a lot" sx={{ minWidth: calendar ? 900 : 680 }}>
+          <Table size="small" aria-label="Lines without a lot" sx={{ minWidth: calendar ? 1050 : 830 }}>
             <TableHead>
               <TableRow>
                 <TableCell sx={{ width: calendar ? 190 : 220 }}>Place</TableCell>
+                <TableCell sx={{ width: 150 }}>Plan</TableCell>
                 {calendar && <TableCell sx={{ width: 300 }}>Calendar event</TableCell>}
                 <TableCell sx={{ minWidth: calendar ? 220 : 260 }}>Scope of Work</TableCell>
                 <TableCell sx={{ width: 140 }}>Amount</TableCell>
@@ -369,6 +412,7 @@ export default function ChangeOrderPlaceLines({
                   covered={Boolean(hints.get(place.id)?.covered)}
                   targets={hints.has(place.id) ? JSON.stringify(hints.get(place.id).targets) : '[]'}
                   eventInfo={eventInfoOf(place)}
+                  plans={plans}
                   onChange={handleChange}
                   onRemove={handleRemove}
                   onUseLot={handleUseLot}

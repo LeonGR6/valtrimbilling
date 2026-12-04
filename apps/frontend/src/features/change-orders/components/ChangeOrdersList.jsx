@@ -4,6 +4,7 @@ import {
   Alert,
   Box,
   Button,
+  Chip,
   IconButton,
   InputAdornment,
   Link,
@@ -22,6 +23,7 @@ import {
 } from '@mui/material'
 import ClearRoundedIcon from '@mui/icons-material/ClearRounded'
 import FolderOpenRoundedIcon from '@mui/icons-material/FolderOpenRounded'
+import PendingActionsRoundedIcon from '@mui/icons-material/PendingActionsRounded'
 import PostAddRoundedIcon from '@mui/icons-material/PostAddRounded'
 import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined'
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
@@ -41,7 +43,7 @@ import { usePersistentState } from '../../../hooks/usePersistentState.js'
 import { formatCurrency, formatDate } from '../../draw-invoice/utils/drawInvoiceFormatters.js'
 import { useAuth } from '../../auth/context/useAuth.js'
 import { useChangeOrders } from '../hooks/useChangeOrderData.js'
-import { useWaitingPoFileCount } from '../hooks/useWaitingPoFileCount.js'
+import { usePoImport } from '../hooks/usePoImport.js'
 import { useChangeOrderMoves } from '../hooks/useChangeOrderMoves.jsx'
 import {
   canEditChangeOrders,
@@ -55,6 +57,9 @@ import ChangeOrderApprovalSteps from './ChangeOrderApprovalSteps.jsx'
 import ChangeOrderDocumentsCatalog from './ChangeOrderDocumentsCatalog.jsx'
 import ChangeOrderRowActions from './ChangeOrderRowActions.jsx'
 import ChangeOrderStatusChip from './ChangeOrderStatusChip.jsx'
+import PendingPoOrders from './PendingPoOrders.jsx'
+import { usePoImportCards } from '../hooks/usePoImportCards.jsx'
+import { pendingPoItems } from '../utils/poImport.js'
 
 /**
  * Every Extra / Change Order, newest first; a row opens its detail. The last column has what can be done
@@ -80,12 +85,18 @@ export default function ChangeOrdersList() {
     onError: setActionError,
   })
   const columns = canEdit ? 9 : 8
-  // The list of Extras / COs, or their documents grouped by Job.
-  const [section, setSection] = usePersistentState(
+  // The list of Extras / COs, the ones still to create from a builder's PO, or their documents grouped by Job.
+  const [savedSection, setSection] = usePersistentState(
     'change-orders:section',
     'orders',
-    (value) => value === 'orders' || value === 'documents',
+    (value) => ['orders', 'pending', 'documents'].includes(value),
   )
+  const section = savedSection === 'pending' && !canEdit ? 'orders' : savedSection
+  // The builder POs uploaded whose Extras / COs are not created yet (waiting for their Job, or orders to review),
+  // for the roles that create them. What is created there shows up in the list right away.
+  const poImport = usePoImport({ enabled: canEdit, days: 365 })
+  const pending = useMemo(() => pendingPoItems(poImport.items), [poImport.items])
+  const { card: poCard, dialog: poDialog } = usePoImportCards(poImport, { onChanged: () => refresh() })
 
   const [status, setStatus] = useState('ALL')
   const [search, setSearch] = useState('')
@@ -116,8 +127,6 @@ export default function ChangeOrdersList() {
       />
     </Stack>
   )
-  // PDFs uploaded whose Job could not be worked out: they wait until someone chooses it.
-  const waitingPos = useWaitingPoFileCount(canEdit)
 
   return (
     <Box sx={{ minHeight: '100%', bgcolor: 'background.default' }}>
@@ -144,29 +153,37 @@ export default function ChangeOrdersList() {
           sx={{ minHeight: 40, '& .MuiTab-root': { minHeight: 40, py: 0 } }}
         >
           <Tab value="orders" icon={<PostAddRoundedIcon />} iconPosition="start" label="Extras / COs" />
+          {canEdit && (
+            <Tab
+              value="pending"
+              icon={<PendingActionsRoundedIcon />}
+              iconPosition="start"
+              label={(
+                <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                  <span>To create</span>
+                  {pending.length > 0 && <Chip size="small" color="warning" label={pending.length} sx={{ height: 20, fontWeight: 700 }} />}
+                </Stack>
+              )}
+            />
+          )}
           <Tab value="documents" icon={<FolderOpenRoundedIcon />} iconPosition="start" label="Documents" />
         </Tabs>
       </Box>
 
       {section === 'documents' ? (
         <ChangeOrderDocumentsCatalog orders={orders} loading={loading} />
+      ) : section === 'pending' ? (
+        <Box sx={{ p: { xs: 2.5, md: 4 } }}>
+          <PendingPoOrders
+            items={pending}
+            card={poCard}
+            loading={poImport.loading}
+            error={poImport.error}
+            onRetry={poImport.reload}
+          />
+        </Box>
       ) : (
       <Box sx={{ p: { xs: 2.5, md: 4 } }}>
-        {waitingPos > 0 && (
-          <Alert
-            severity="warning"
-            sx={{ mb: 2 }}
-            action={(
-              <Button color="inherit" size="small" component={RouterLink} to="/change-orders/from-po">
-                Choose {waitingPos === 1 ? 'its' : 'their'} Job
-              </Button>
-            )}
-          >
-            {waitingPos === 1
-              ? 'A PO you uploaded is waiting for its Job: its Extra / CO is not created yet.'
-              : `${waitingPos} POs you uploaded are waiting for their Job: their Extras / COs are not created yet.`}
-          </Alert>
-        )}
         <Box
           sx={{
             bgcolor: 'background.paper',
@@ -371,6 +388,7 @@ export default function ChangeOrdersList() {
       )}
 
       {dialog}
+      {poDialog}
       {approvedId && (
         <ChangeOrderApprovalSteps
           key={approvedId}

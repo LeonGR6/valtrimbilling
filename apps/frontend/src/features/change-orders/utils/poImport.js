@@ -82,6 +82,23 @@ export function poPrintedProject(orders = []) {
   return parts.slice(0, 4).join(' · ')
 }
 
+// What an order of a PDF can still become: a Draft to create or finish, or one to look at before.
+const OPEN_STATES = ['review', 'failed', 'ready', 'charged']
+
+/** How many orders of a PDF (`item` as `usePoImport` keeps it) still wait for their Extra / CO. */
+export function openOrderCount(item) {
+  return Object.values(item?.outcomes ?? {}).filter((outcome) => OPEN_STATES.includes(outcome.state)).length
+}
+
+/**
+ * The PDFs whose Extras / COs are still to be created, as they were saved (not the ones being uploaded now): read,
+ * and waiting for their Job or with an order to review, to finish in the form or to create as a Draft.
+ */
+export function pendingPoItems(items = []) {
+  return items.filter((item) => !item.fresh && item.phase === 'ready' && !item.busy
+    && (!item.jobId || openOrderCount(item) > 0))
+}
+
 /**
  * What a batch of PDFs came to, in words: "3 Drafts created · 1 to review · 1 PDF needs its Job".
  * `items` as the hook keeps them (`outcomes` by order id, `jobId`, `phase`).

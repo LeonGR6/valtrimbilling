@@ -76,6 +76,11 @@ export default function ChangeOrderLinesCard({ values, onChange, calendar = null
   const byPlan = values.coverageMode === 'plans'
   // Every Lot the Job has, and the ones this order already charges, to warn about a place named like one.
   const jobLots = useMemo(() => (job ? listCoverageLots(job) : []), [job])
+  // The Plans a line without a Lot can say its Lot has: the active ones of the Job.
+  const jobPlans = useMemo(
+    () => (job?.sequenceSheet?.plans ?? []).filter((plan) => plan.isActive !== false),
+    [job],
+  )
   const coveredLotIds = useMemo(() => new Set(lines.map((line) => line.lotId)), [lines])
 
   // The Plans chosen, in the Job's order, with how many Lots each reaches today.
@@ -88,8 +93,10 @@ export default function ChangeOrderLinesCard({ values, onChange, calendar = null
         code: plan.code,
         name: plan.name ?? '',
         lots: lines.filter((line) => line.planId === String(plan.id)).length,
+        // Lines without a Lot of this Plan: Lots of the PO not on the Sequence Sheet yet, charged here already.
+        others: (values.placeLines ?? []).filter((place) => String(place.planId ?? '') === String(plan.id)).length,
       }))
-  }, [byPlan, job, values.planIds, lines])
+  }, [byPlan, job, values.planIds, values.placeLines, lines])
 
   const visible = filterCoverageRows(lines, search)
   const selectedIds = lines.filter((line) => checked.has(line.lotId)).map((line) => line.lotId)
@@ -510,6 +517,7 @@ export default function ChangeOrderLinesCard({ values, onChange, calendar = null
         canAdd={Boolean(job)}
         onChange={(placeLines) => onChange({ placeLines })}
         jobLots={jobLots}
+        plans={jobPlans}
         coveredLotIds={coveredLotIds}
         canUseLot={values.coverageMode === 'lots'}
         onUseLot={makeLotLine}

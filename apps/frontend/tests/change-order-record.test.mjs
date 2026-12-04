@@ -105,6 +105,7 @@ test('the coverage keeps how the lots were chosen, as lists', () => {
     lotIds: ['101', '102'],
     recordIds: ['5'],
     planIds: ['1', '2'],
+    excludedLotIds: [],
   })
 })
 

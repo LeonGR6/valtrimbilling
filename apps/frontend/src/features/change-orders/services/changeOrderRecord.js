@@ -96,6 +96,8 @@ export function toCoverage(values) {
     lotIds: [...values.lotIds],
     recordIds: [...values.recordIds],
     planIds: [...values.planIds],
+    // Lots of the Plans chosen that it does not charge, now or later (the database skips them).
+    excludedLotIds: values.coverageMode === 'plans' ? [...(values.planExcludedLotIds ?? [])] : [],
   }
 }
 
@@ -103,8 +105,9 @@ export function toCoverage(values) {
  * The lines in the order they are shown: the Lot lines, then the lines without a Lot. A Lot line
  * carries the id of its Lot and the Calendar event it is charged with (`links`, `{ [lotId]: 'DM' }`;
  * none when it needs an event of its own); a line without a Lot says where in words and, when it goes with
- * EXT, DM or HW (`placeLinks`, `{ [place.id]: { event } }`), that event. It names no Phase: the line is not on
- * the Calendar.
+ * EXT, DM or HW (`placeLinks`, `{ [place.id]: { event } }`), that event. It names no Phase of the Job (the line is
+ * not on the Calendar), but it keeps what the builder's PO prints of the Lot it names: its Phase (`phase_code`), its
+ * Building and its Plan, a Plan of the Job (`plan_id`) or, when the Job has none like it, the code as printed.
  */
 export function toLinesPayload({ lines, places, links = {}, placeLinks = {} }) {
   return [
@@ -116,11 +119,18 @@ export function toLinesPayload({ lines, places, links = {}, placeLinks = {} }) {
     })),
     ...places.map((place) => {
       const link = placeLinks[place.id]
+      const phase = String(place.phase ?? '').trim()
+      const building = String(place.building ?? '').trim()
+      const planId = String(place.planId ?? '').trim()
+      const plan = String(place.plan ?? '').trim()
       return {
         location: place.location.trim(),
         scope_of_work: place.scope.trim(),
         amount: place.amount,
         ...(link ? { billing_event: link.event } : {}),
+        ...(phase ? { phase_code: phase } : {}),
+        ...(building ? { building } : {}),
+        ...(planId ? { plan_id: Number(planId) } : plan ? { plan_code: plan } : {}),
       }
     }),
   ]
@@ -347,11 +357,17 @@ export function toChangeOrderFormValues(order, { job = null } = {}) {
       scope: line.scope,
       amount: amountText(line.amount),
       ...(line.billingEvent ? { event: line.billingEvent } : {}),
+      // What the builder's PO said of the Lot the line names.
+      ...(line.phase ? { phase: line.phase } : {}),
+      ...(line.building ? { building: line.building } : {}),
+      ...(line.planId ? { planId: String(line.planId) } : {}),
+      ...(line.plan ? { plan: line.plan } : {}),
     })),
     coverageMode: coverage.mode,
     lotIds: coverage.lotIds,
     recordIds: coverage.recordIds,
     planIds: coverage.planIds,
+    planExcludedLotIds: coverage.excludedLotIds ?? new Set(),
     chargeEvent,
     eventByLot,
     savedLinks,
@@ -513,7 +529,10 @@ export function toChangeOrderDates(row) {
   }
 }
 
-/** A line of the Extra / CO; a line without a Lot has a `location` and no Lot, Phase or Plan. */
+/**
+ * A line of the Extra / CO. A line without a Lot has a `location` and no Lot; its Phase, Building and Plan, when it
+ * has them, are what the builder's PO printed of the Lot it names (`planId` is the Plan of the Job it is).
+ */
 export function toChangeOrderLine(row) {
   return {
     id: row.id,
@@ -525,6 +544,7 @@ export function toChangeOrderLine(row) {
     lot: row.lot_number ?? '',
     plan: row.plan_code ?? '',
     planName: row.plan_name ?? '',
+    planId: row.plan_id ?? null,
     location: row.location ?? '',
     scope: row.scope_of_work,
     amount: number(row.amount),
@@ -647,6 +667,85 @@ export function groupDetailLines(lines) {
   })
 
   return { works, places }
+}
+
+/**
+ * The lines of an Extra / CO in the three groups "Every line" shows, each in the order of the lines: the Lot lines
+ * (`lots`), the lines without a Lot that name a Lot of the builder's PO not on the Sequence Sheet yet (`pending`,
+ * "Lot 45") and the places that are not a Lot (`places`, the Sales Office).
+ */
+export function splitDetailLines(lines = []) {
+  const lots = []
+  const pending = []
+  const places = []
+  for (const line of lines) {
+    if (!line.isPlace) lots.push(line)
+    else if (namedLot(line.location)) pending.push(line)
+    else places.push(line)
+  }
+  return { lots, pending, places }
+}
+
+/** Whether an Extra / CO covers Specific Plan Types: it was saved that way and has the Scope and Amount of its Plans. */
+export function isPlanChangeOrder(order) {
+  return (order?.planRules?.length ?? 0) > 0 && (order?.coverage?.mode ?? 'plans') === 'plans'
+}
+
+// The Lot a line without a Lot names ("Lot 045" -> "45"), or '' for a place such as the Sales Office.
+const namedLot = (location) => {
+  const text = String(location ?? '').trim()
+  return /^lot\s*#?\s*[0-9]/iu.test(text) ? (text.replace(/^lot\s*#?\s*0*/iu, '') || '0') : ''
+}
+
+/**
+ * The lines of a "Specific Plan Types" Extra / CO by the Plans chosen (`planRules`, in their order), to read it as
+ * "these Plans, for this much". Each Plan has its Scope and Amount per Lot and the Lots of the CO with it: the ones
+ * on the Sequence Sheet (`onSheet`) and the ones of the builder's PO that are not there yet, lines without a Lot
+ * named "Lot 45" with that Plan (`notYet`). `count`, `subtotal` and `lots` (as short text) are about those Lots, and
+ * `sameAmount` says every one is charged the Plan's Amount. A line of no chosen Plan (the Sales Office, a Lot of
+ * another Plan) is left in `rest`, in the order of the lines.
+ */
+export function groupLinesByPlan(lines, planRules = []) {
+  const plans = planRules.map((rule) => ({
+    planId: String(rule.planId),
+    plan: rule.plan,
+    planName: rule.planName ?? '',
+    scope: rule.scope,
+    amount: rule.amount,
+    lotNumbers: [],
+    onSheet: 0,
+    notYet: 0,
+    cents: 0,
+    sameAmount: true,
+  }))
+  const byId = new Map(plans.map((plan) => [plan.planId, plan]))
+  const byCode = new Map(plans.map((plan) => [String(plan.plan).toUpperCase(), plan]))
+  const rest = []
+
+  for (const line of lines) {
+    const plan = (line.planId !== null && line.planId !== undefined && byId.get(String(line.planId)))
+      || (line.plan ? byCode.get(String(line.plan).toUpperCase()) : null)
+    const lot = line.isPlace ? namedLot(line.location) : line.lot
+    if (!plan || !lot) {
+      rest.push(line)
+      continue
+    }
+    plan.lotNumbers.push(lot)
+    if (line.isPlace) plan.notYet += 1
+    else plan.onSheet += 1
+    plan.cents += Math.round(line.amount * 100)
+    if (Math.round(line.amount * 100) !== Math.round(plan.amount * 100)) plan.sameAmount = false
+  }
+
+  return {
+    plans: plans.map(({ lotNumbers, cents, ...plan }) => ({
+      ...plan,
+      count: lotNumbers.length,
+      subtotal: cents / 100,
+      lots: formatLotRanges(lotNumbers),
+    })),
+    rest,
+  }
 }
 
 const CALENDAR_EVENT_ORDER = ['EXT', 'DM', 'HW']

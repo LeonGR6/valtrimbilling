@@ -62,6 +62,9 @@ export const emptyChangeOrder = {
   lotIds: new Set(),
   recordIds: new Set(),
   planIds: new Set(),
+  // With Specific Plan Types: Lots of those Plans on the Sequence Sheet that this Extra / CO does not charge,
+  // now or later (they are not on the builder's PO). Lot ids.
+  planExcludedLotIds: new Set(),
 }
 
 // The Calendar event and what is charged in one step of the form (each Lot's event next to its Scope and

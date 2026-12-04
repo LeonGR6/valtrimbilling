@@ -1,4 +1,6 @@
+import { normalizeBuildingCode, normalizePhaseCode } from '../../sequence-sheets/utils/phaseBuildingCodes.js'
 import { listCoverageLots } from './coverage.js'
+import { matchJobPlan, planKey, printedPlan } from './planMatch.js'
 
 // Filling a new Extra / CO from an order read from the builder's PO PDF. Only what the PO prints is
 // filled; what it does not say (the Calendar event, who asked for it) is left for the person, and
@@ -16,6 +18,13 @@ export function poLotKey(value) {
     .replace(/[^A-Z0-9.]/gu, '')
     .replace(/^0+(?=\d)/u, '')
 }
+
+// The Phase and Building a PO prints for a Lot, as kept on a line without a Lot ("Phase 05" -> "5").
+const PHASE_MAX = 40
+const BUILDING_MAX = 80
+const PLAN_MAX = 40
+const phaseOf = (value) => normalizePhaseCode(value).replace(/^0+(?=\d)/u, '').slice(0, PHASE_MAX)
+const buildingOf = (value) => normalizeBuildingCode(value).replace(/^0+(?=\d)/u, '').slice(0, BUILDING_MAX)
 
 const money = (value) => `$${Number(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const amountText = (value) => (value === null || value === undefined ? '' : Number(value).toFixed(2))
@@ -64,6 +73,7 @@ export function lotList(lots) {
  */
 export function prefillFromPo(order, job) {
   const jobLots = listCoverageLots(job)
+  const jobPlans = job?.sequenceSheet?.plans ?? []
   const lotByKey = new Map(jobLots.map((row) => [poLotKey(row.lot), row]))
   const notes = []
   const filled = []
@@ -99,8 +109,25 @@ export function prefillFromPo(order, job) {
   // Every Lot of the PO found in the Job, with what the PO says of it.
   const byLot = new Map()
   // Lots of the PO the Sequence Sheet does not have yet: an Extra / CO can come before them, so each one
-  // becomes a line without a Lot named "Lot 45" (the Sequence Sheet says so when it adds the Lot later).
+  // becomes a line without a Lot named "Lot 45" (the Sequence Sheet says so when it adds the Lot later). It keeps
+  // what the PO says of the Lot: its Phase, its Building and its Plan, taken as a Plan of the Job when there is one
+  // like it ("3B-R", the Reverse of 3B, is Plan 3B).
   const missing = new Map()
+  // The Plans as printed that were taken as another code of the Job, and the ones the Job has none like.
+  const planTaken = new Map()
+  const planUnknown = new Map()
+  const placePlanOf = (printed, lot) => {
+    const text = printedPlan(printed)
+    if (!text) return { planId: '', plan: '' }
+    const plan = matchJobPlan(text, jobPlans)
+    if (plan) {
+      if (planKey(text) !== planKey(plan.code)) planTaken.set(text, plan.code)
+      return { planId: plan.id, plan: plan.code }
+    }
+    if (!planUnknown.has(text)) planUnknown.set(text, [])
+    planUnknown.get(text).push(lot)
+    return { planId: '', plan: text.slice(0, PLAN_MAX) }
+  }
   const unchecked = []
   const shared = []
   const planOnly = []
@@ -138,7 +165,16 @@ export function prefillFromPo(order, job) {
         const key = poLotKey(lot)
         const found = missing.get(key)
         if (found) found.amount = found.amount === null || own === null || own === undefined ? null : found.amount + own
-        else missing.set(key, { lot: key, scope, amount: own ?? null })
+        else {
+          missing.set(key, {
+            lot: key,
+            scope,
+            amount: own ?? null,
+            phase: phaseOf(line.phase),
+            building: buildingOf(line.building),
+            ...placePlanOf(line.plan, key),
+          })
+        }
         continue
       }
       const found = byLot.get(row.lotId)
@@ -171,7 +207,15 @@ export function prefillFromPo(order, job) {
   changes.lineOverrides = lineOverrides
   const missingLines = [...missing.values()]
     .sort((left, right) => left.lot.localeCompare(right.lot, 'en', { numeric: true }))
-    .map((entry) => ({ location: `Lot ${entry.lot}`, scope: entry.scope, amount: amountText(entry.amount) }))
+    .map((entry) => ({
+      location: `Lot ${entry.lot}`,
+      scope: entry.scope,
+      amount: amountText(entry.amount),
+      ...(entry.phase ? { phase: entry.phase } : {}),
+      ...(entry.building ? { building: entry.building } : {}),
+      ...(entry.plan ? { plan: entry.plan } : {}),
+      ...(entry.planId ? { planId: entry.planId } : {}),
+    }))
   changes.placeLines = [...missingLines, ...places]
     .map((place, index) => ({ id: index + 1, ...place }))
 
@@ -183,7 +227,14 @@ export function prefillFromPo(order, job) {
 
   if (missingLines.length > 0) {
     const list = lotList(missingLines.map((line) => line.location.slice(4)))
-    notes.push(`${list} of the PO ${missingLines.length === 1 ? 'is' : 'are'} not in this Job's Sequence Sheet yet, so ${missingLines.length === 1 ? 'it was' : 'they were'} added as Other lines, one per Lot. Check ${missingLines.length === 1 ? 'it' : 'them'}.`)
+    notes.push(`${list} of the PO ${missingLines.length === 1 ? 'is' : 'are'} not in this Job's Sequence Sheet yet, so ${missingLines.length === 1 ? 'it was' : 'they were'} added as Other lines, one per Lot, with the Phase, Building and Plan the PO prints. Check ${missingLines.length === 1 ? 'it' : 'them'}.`)
+  }
+  if (planTaken.size > 0) {
+    const pairs = [...planTaken].map(([printed, code]) => `${printed} as Plan ${code}`).join(', ')
+    notes.push(`Plans of the PO taken as Plans of the Job (a Reverse "-R" house is the same Plan): ${pairs}.`)
+  }
+  for (const [printed, lots] of planUnknown) {
+    notes.push(`Plan ${printed} of the PO (${lotList(lots)}) is not a Plan of this Job: it is kept as printed. Choose the Plan on the line if it is another one.`)
   }
   if (unchecked.length > 0) {
     notes.push(`${lotList([...new Set(unchecked)])} could not be found printed in the PDF: check ${unchecked.length === 1 ? 'it' : 'them'}.`)

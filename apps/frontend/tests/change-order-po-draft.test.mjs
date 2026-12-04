@@ -52,7 +52,7 @@ test('an order with a Lot, a scope and an amount on every line becomes a Draft',
     { lot_id: 101, scope_of_work: 'Add Attic Access Ladders', amount: 1689.6, billing_event: null },
     { lot_id: 102, scope_of_work: 'Add Attic Access Ladders', amount: 1689.6, billing_event: null },
   ])
-  assert.deepEqual(draft.rpc.p_coverage, { mode: 'lots', lotIds: ['101', '102'], recordIds: [], planIds: [] })
+  assert.deepEqual(draft.rpc.p_coverage, { mode: 'lots', lotIds: ['101', '102'], recordIds: [], planIds: [], excludedLotIds: [] })
 })
 
 test('a Lot that is not in the Sequence Sheet yet and a place without a Lot are lines of their own', () => {

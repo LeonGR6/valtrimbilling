@@ -4,6 +4,7 @@ import {
   Alert,
   Box,
   Button,
+  Chip,
   Dialog,
   Link,
   Paper,
@@ -56,6 +57,9 @@ import {
   canSetPoCoNumber,
   groupDetailEvents,
   groupDetailLines,
+  groupLinesByPlan,
+  isPlanChangeOrder,
+  splitDetailLines,
   summarizeDetailLines,
 } from '../services/changeOrderRecord.js'
 import { formatEventDate, placeLotNumber } from '../utils/calendarEvents.js'
@@ -72,6 +76,7 @@ import ChangeOrderPoViewer from './ChangeOrderPoViewer.jsx'
 import LinePoChip from './LinePoChip.jsx'
 import { useChangeOrderLinePos } from '../hooks/useChangeOrderLinePos.js'
 import { useChangeOrderPoDocuments } from '../hooks/useChangeOrderPoDocuments.js'
+import { useScrollBoxHeight } from '../hooks/useScrollBoxHeight.js'
 
 const plural = (count, singular) => `${count} ${singular}${count === 1 ? '' : 's'}`
 
@@ -247,6 +252,105 @@ function PlaceGroup({ place }) {
   )
 }
 
+/**
+ * One Plan chosen on a "Specific Plan Types" Extra / CO: the Plan, what is done and what it charges, and its Lots
+ * in short (the ones of the PO that are not on the Sequence Sheet yet are counted apart).
+ */
+function PlanWorkGroup({ plan }) {
+  const each = plan.sameAmount ? formatCurrency(plan.amount) : 'different amounts'
+  return (
+    <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', columnGap: 3, rowGap: 0.75 }}>
+      <Box sx={{ minWidth: 0 }}>
+        <Typography variant="h6" component="h3" fontWeight={800} sx={{ lineHeight: 1.25 }}>
+          Plan {plan.plan}
+        </Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+          {plan.scope}
+        </Typography>
+      </Box>
+      <Box sx={{ textAlign: 'right' }}>
+        <Typography variant="body1" fontWeight={700} sx={money}>
+          {plan.count > 0 ? formatCurrency(plan.subtotal) : formatCurrency(plan.amount)}
+        </Typography>
+        <Typography variant="caption" color="text.secondary" sx={money} component="div">
+          {plan.count > 0 ? `${plural(plan.count, 'lot')} × ${each}` : 'per lot'}
+        </Typography>
+      </Box>
+      <Typography variant="body2" sx={{ gridColumn: '1 / -1', overflowWrap: 'anywhere' }}>
+        {plan.count > 0
+          ? `${plan.count === 1 ? 'Lot' : 'Lots'} ${plan.lots}`
+          : 'No lots on this Extra / CO yet: a Lot of this Plan is charged when a Package bills it.'}
+        {plan.notYet > 0 && (
+          <Typography component="span" variant="body2" color="text.secondary">
+            {plan.onSheet > 0 ? ` · ${plan.notYet} not on the Sequence Sheet yet` : ' · not on the Sequence Sheet yet'}
+          </Typography>
+        )}
+      </Typography>
+    </Box>
+  )
+}
+
+/**
+ * "By work" of a "Specific Plan Types" Extra / CO: the Plans chosen, at a glance, then one row per Plan; the work
+ * of no chosen Plan (the Sales Office, a Lot of another Plan) follows as usual.
+ */
+function PlanWork({ order }) {
+  const { plans, rest } = useMemo(() => groupLinesByPlan(order.lines, order.planRules), [order.lines, order.planRules])
+  const { works, places } = useMemo(() => groupDetailLines(rest), [rest])
+  const itemSx = { px: { xs: 2, md: 3 }, py: 2.25 }
+  // Lots of these Plans on the Sequence Sheet it leaves out (they were not on the builder's PO).
+  const left = order.coverage?.excludedLotIds?.length ?? 0
+
+  return (
+    <Box sx={{ borderTop: 1, borderColor: 'divider' }}>
+      <Box sx={{ ...itemSx, bgcolor: 'action.hover' }}>
+        <Typography variant="body2" fontWeight={700} sx={{ mb: 1 }}>
+          Specific Plan Types · {plural(plans.length, 'Plan')} chosen
+        </Typography>
+        <Stack direction="row" useFlexGap spacing={1} sx={{ flexWrap: 'wrap' }} aria-label="Plans chosen">
+          {plans.map((plan) => (
+            <Chip key={plan.planId} label={`Plan ${plan.plan}`} color="primary" sx={{ fontWeight: 700 }} />
+          ))}
+        </Stack>
+        <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1, mb: 0 }}>
+          {order.status === 'CANCELLED'
+            ? 'It was cancelled: Lots of these Plans added later are no longer charged.'
+            : order.status === 'APPROVED'
+              ? 'A Lot of these Plans added to the Job later is charged too, from the first Package that bills it.'
+              : 'Once approved, a Lot of these Plans added to the Job later is charged too, from the first Package that bills it.'}
+          {left > 0 && ` ${left === 1 ? '1 Lot' : `${left} Lots`} of these Plans already on the Sequence Sheet ${left === 1 ? 'is' : 'are'} left out: ${left === 1 ? 'it is' : 'they are'} not on the builder's PO, and this Extra / CO does not charge ${left === 1 ? 'it' : 'them'}.`}
+        </Typography>
+      </Box>
+      <Stack
+        component="ul"
+        divider={<Box component="li" aria-hidden sx={{ borderTop: 1, borderColor: 'divider', listStyle: 'none' }} />}
+        sx={{ m: 0, p: 0, listStyle: 'none', borderTop: 1, borderColor: 'divider' }}
+      >
+        {plans.map((plan) => (
+          <Box component="li" key={plan.planId} sx={itemSx}>
+            <PlanWorkGroup plan={plan} />
+          </Box>
+        ))}
+        {works.length + places.length > 0 && (
+          <Box component="li" sx={{ ...itemSx, py: 1.25, bgcolor: 'action.hover' }}>
+            <Typography variant="body2" fontWeight={700}>Other work</Typography>
+          </Box>
+        )}
+        {works.map((work) => (
+          <Box component="li" key={work.key} sx={itemSx}>
+            <WorkGroup work={work} />
+          </Box>
+        ))}
+        {places.map((place) => (
+          <Box component="li" key={place.id} sx={itemSx}>
+            <PlaceGroup place={place} />
+          </Box>
+        ))}
+      </Stack>
+    </Box>
+  )
+}
+
 /** "Phase 2, Building 1", or '' when there is neither. */
 const phaseText = (phase, building) => [
   phase && `Phase ${phase}`,
@@ -395,7 +499,61 @@ function EventCard({ order }) {
   )
 }
 
+/** A row across the table that names the group of lines under it. */
+function SectionRow({ title, detail }) {
+  return (
+    <TableRow>
+      <TableCell colSpan={8} sx={{ bgcolor: 'action.hover', py: 1 }}>
+        <Typography variant="body2" fontWeight={700} component="span">{title}</Typography>
+        {detail && (
+          <Typography variant="body2" color="text.secondary" component="span">{` · ${detail}`}</Typography>
+        )}
+      </TableCell>
+    </TableRow>
+  )
+}
+
 function LinesTable({ order, totals, linePos, compact = false }) {
+  // The Lot lines first; then the Lots of the PO that are not on the Sequence Sheet yet ("Lot 45"), said once
+  // above them; then the places that are not a Lot (the Sales Office). Each group keeps the order of the lines.
+  const { lots, pending, places } = useMemo(() => splitDetailLines(order.lines), [order.lines])
+  const renderLine = (line) => (
+    <TableRow key={line.id} hover>
+      <TableCell>
+        {line.isPlace
+          ? <Typography variant="body2" fontWeight={600}>{line.location}</Typography>
+          : line.lot}
+      </TableCell>
+      <TableCell>{line.phase || '—'}</TableCell>
+      <TableCell>{line.building || '—'}</TableCell>
+      <TableCell>{line.plan ? `Plan ${line.plan}` : '—'}</TableCell>
+      <TableCell sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{line.scope}</TableCell>
+      <TableCell sx={{ whiteSpace: 'nowrap' }}>
+        {line.billingEvent
+          ? [line.billingEvent, line.billingEventDate && formatDate(line.billingEventDate)].filter(Boolean).join(' · ')
+          : <Box component="span" sx={{ color: 'text.secondary' }}>Own CO event</Box>}
+        {line.isPlace && line.billingEvent && (
+          <Typography variant="caption" color="text.secondary" component="div">
+            {placeEventCaption(line)}
+          </Typography>
+        )}
+      </TableCell>
+      <TableCell sx={{ whiteSpace: 'nowrap' }}>
+        {linePos ? (
+          <LinePoChip
+            matches={linePos.byLine[String(line.id)]}
+            fallback={line.poNumber}
+            openingId={linePos.openingId}
+            onOpen={linePos.open}
+          />
+        ) : (line.poNumber || '—')}
+      </TableCell>
+      <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
+        {formatCurrency(line.amount)}
+      </TableCell>
+    </TableRow>
+  )
+
   return (
     <TableContainer>
       {/* Next to the PO there is less room: the columns give way before the table scrolls sideways. */}
@@ -413,47 +571,13 @@ function LinesTable({ order, totals, linePos, compact = false }) {
           </TableRow>
         </TableHead>
         <TableBody>
-          {order.lines.map((line) => (
-            <TableRow key={line.id} hover>
-              <TableCell>
-                {line.isPlace ? (
-                  <>
-                    <Typography variant="body2" fontWeight={600}>{line.location}</Typography>
-                    <Typography variant="caption" color="text.secondary" component="div">
-                      No lot
-                    </Typography>
-                  </>
-                ) : line.lot}
-              </TableCell>
-              <TableCell>{line.phase || '—'}</TableCell>
-              <TableCell>{line.building || '—'}</TableCell>
-              <TableCell>{line.plan ? `Plan ${line.plan}` : '—'}</TableCell>
-              <TableCell sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{line.scope}</TableCell>
-              <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                {line.billingEvent
-                  ? [line.billingEvent, line.billingEventDate && formatDate(line.billingEventDate)].filter(Boolean).join(' · ')
-                  : <Box component="span" sx={{ color: 'text.secondary' }}>Own CO event</Box>}
-                {line.isPlace && line.billingEvent && (
-                  <Typography variant="caption" color="text.secondary" component="div">
-                    {placeEventCaption(line)}
-                  </Typography>
-                )}
-              </TableCell>
-              <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                {linePos ? (
-                  <LinePoChip
-                    matches={linePos.byLine[String(line.id)]}
-                    fallback={line.poNumber}
-                    openingId={linePos.openingId}
-                    onOpen={linePos.open}
-                  />
-                ) : (line.poNumber || '—')}
-              </TableCell>
-              <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
-                {formatCurrency(line.amount)}
-              </TableCell>
-            </TableRow>
-          ))}
+          {lots.map(renderLine)}
+          {pending.length > 0 && (
+            <SectionRow title="Not on the Sequence Sheet yet" detail={plural(pending.length, 'lot')} />
+          )}
+          {pending.map(renderLine)}
+          {places.length > 0 && <SectionRow title="Not on a lot" />}
+          {places.map(renderLine)}
           <TableRow>
             <TableCell colSpan={7} align="right" sx={{ fontWeight: 700 }}>Total</TableCell>
             <TableCell align="right" sx={{ fontWeight: 800, whiteSpace: 'nowrap' }}>
@@ -468,11 +592,12 @@ function LinesTable({ order, totals, linePos, compact = false }) {
 
 /**
  * What is charged. It opens on "Every line", the full list, one row per lot with the PO of each; "By work"
- * reads the lines as the work they are (the same work on many lots is said once).
+ * reads the lines as the work they are (the same work on many lots is said once). A "Specific Plan Types" Extra /
+ * CO opens on "By work", which then shows the Plans chosen and what each charges.
  */
 function WorkCard({ order, totals, linePos, compact = false }) {
-  // Every line first: one row per Lot, with the PO of each.
-  const [view, setView] = useState('lines')
+  const byPlan = isPlanChangeOrder(order)
+  const [view, setView] = useState(byPlan ? 'work' : 'lines')
   const { works, places } = useMemo(() => groupDetailLines(order.lines), [order.lines])
   const pieces = works.length + places.length
 
@@ -489,9 +614,11 @@ function WorkCard({ order, totals, linePos, compact = false }) {
             Work
           </Typography>
           <Typography variant="body2" color="text.secondary">
-            {view === 'work'
-              ? `${plural(pieces, 'piece')} of work, ${countsText(totals)}`
-              : countsText(totals)}
+            {view !== 'work'
+              ? countsText(totals)
+              : byPlan
+                ? `${plural(order.planRules.length, 'Plan')}, ${countsText(totals)}`
+                : `${plural(pieces, 'piece')} of work, ${countsText(totals)}`}
           </Typography>
         </Box>
         {/* Two ways to read the same lines: drawn as a control (outlined, the chosen one filled), not as a tab strip. */}
@@ -534,7 +661,9 @@ function WorkCard({ order, totals, linePos, compact = false }) {
         </Stack>
       </Stack>
 
-      {view === 'work' ? (
+      {view === 'work' && byPlan ? (
+        <PlanWork order={order} />
+      ) : view === 'work' ? (
         <Stack
           component="ul"
           divider={<Box component="li" aria-hidden sx={{ borderTop: 1, borderColor: 'divider', listStyle: 'none' }} />}
@@ -788,27 +917,6 @@ function HistoryCard({ history, cancelReason }) {
       </Box>
     </Paper>
   )
-}
-
-/**
- * How tall the box that scrolls the page is, so the PO can stay in sight from top to bottom while the
- * Extra / CO scrolls next to it. Null until it is measured.
- */
-function useScrollBoxHeight(ref, enabled) {
-  const [height, setHeight] = useState(null)
-
-  useEffect(() => {
-    if (!enabled) return undefined
-    let box = ref.current?.parentElement
-    while (box && !/(auto|scroll)/.test(window.getComputedStyle(box).overflowY)) box = box.parentElement
-    if (!box || typeof ResizeObserver === 'undefined') return undefined
-    // It answers once when it starts looking, then each time the box changes.
-    const observer = new ResizeObserver(() => setHeight(box.clientHeight))
-    observer.observe(box)
-    return () => observer.disconnect()
-  }, [ref, enabled])
-
-  return height
 }
 
 const VIEWER_CHOICES = ['auto', 'open', 'closed']

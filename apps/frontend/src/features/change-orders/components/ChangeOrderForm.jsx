@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { Alert, Box, Stack } from '@mui/material'
+import { Alert, Box, Button, Dialog, Stack, useMediaQuery } from '@mui/material'
+import PictureAsPdfOutlinedIcon from '@mui/icons-material/PictureAsPdfOutlined'
 
 import { formatCurrency } from '../../draw-invoice/utils/drawInvoiceFormatters.js'
 import { CatalogPageHeader } from '../../../components/common/CatalogPage'
@@ -23,6 +24,11 @@ import {
 import { createChangeOrder, updateChangeOrder } from '../services/changeOrderRepository.js'
 import { shouldOfferSchedulingEmail } from '../services/changeOrderEmailRecord.js'
 import { useLotCalendarEvents, useNextChangeOrderNumber } from '../hooks/useChangeOrderData.js'
+import { useFormPoDocuments } from '../hooks/useChangeOrderPoDocuments.js'
+import { useScrollBoxHeight } from '../hooks/useScrollBoxHeight.js'
+import { usePersistentState } from '../../../hooks/usePersistentState.js'
+import { poFileSignedUrl } from '../services/changeOrderPoFileRepository.js'
+import ChangeOrderPoViewer from './ChangeOrderPoViewer.jsx'
 import {
   OWN_EVENT,
   evaluateLots,
@@ -47,6 +53,10 @@ import ChangeOrderSaveBar from './ChangeOrderSaveBar.jsx'
 import SchedulingEmailDialog from './SchedulingEmailDialog.jsx'
 import ChangeOrderStatusChip from './ChangeOrderStatusChip.jsx'
 import RecentChangeOrdersCard from './RecentChangeOrdersCard.jsx'
+
+// Whether the builder's PO is shown beside the form: as the person left it, or by itself on a very wide screen.
+// The page of an Extra / CO keeps the same choice.
+const VIEWER_CHOICES = ['auto', 'open', 'closed']
 
 // The button saves the Extra / CO with the status chosen in the first card.
 const SAVE_LABELS = {
@@ -93,6 +103,55 @@ export default function ChangeOrderForm({
   const startFileId = editing ? '' : (searchParams.get('poFile') ?? '')
   const startOrderId = editing ? '' : (searchParams.get('poOrder') ?? '')
   const builderName = builders.find((builder) => String(builder.id) === String(values.builderId))?.name ?? ''
+
+  // The builder's PO beside the form, to compare what was filled with what it prints: the order the form was
+  // filled from, and the orders of the Job with its PO / CO #. On a wide screen it is a pane that stays in sight;
+  // on a narrow one it covers the page while it is open.
+  const [poOrderId, setPoOrderId] = useState(startOrderId)
+  const handleOrderApplied = useCallback((order) => setPoOrderId(String(order.id)), [])
+  const { documents: poDocuments } = useFormPoDocuments(job?.id ?? '', values.poCoNumber, poOrderId)
+  const wide = useMediaQuery((theme) => theme.breakpoints.up('lg'))
+  const roomy = useMediaQuery((theme) => theme.breakpoints.up('xl'))
+  const [viewerChoice, setViewerChoice] = usePersistentState(
+    'change-orders:po-viewer',
+    'auto',
+    (value) => VIEWER_CHOICES.includes(value),
+  )
+  const [activeDocument, setActiveDocument] = useState(null)
+  const [sheetOpen, setSheetOpen] = useState(false)
+  const [openingId, setOpeningId] = useState(null)
+  const paneOpen = wide && poDocuments.length > 0
+    && (viewerChoice === 'open' || (viewerChoice === 'auto' && roomy))
+  const viewerOpen = wide ? paneOpen : sheetOpen && poDocuments.length > 0
+  const pageRef = useRef(null)
+  const scrollBoxHeight = useScrollBoxHeight(pageRef, paneOpen)
+  const showViewer = () => (wide ? setViewerChoice('open') : setSheetOpen(true))
+  const hideViewer = () => (wide ? setViewerChoice('closed') : setSheetOpen(false))
+  const openPdfTab = async (file) => {
+    // The tab is opened before the wait, so the browser does not block it as a pop-up.
+    const preview = window.open('', '_blank')
+    if (preview) preview.opener = null
+    setOpeningId(file.id)
+    try {
+      const url = await poFileSignedUrl(file)
+      if (preview) preview.location.href = url
+      else window.location.assign(url)
+    } catch {
+      preview?.close()
+    } finally {
+      setOpeningId(null)
+    }
+  }
+  const viewer = viewerOpen ? (
+    <ChangeOrderPoViewer
+      documents={poDocuments}
+      activeKey={activeDocument}
+      onSelect={setActiveDocument}
+      onOpenTab={openPdfTab}
+      openingId={openingId}
+      onClose={hideViewer}
+    />
+  ) : null
   const byPlan = values.coverageMode === 'plans'
 
   // The Calendar event each Lot is charged with: its own, its Plan's, or the one for every Lot. The
@@ -271,8 +330,21 @@ export default function ChangeOrderForm({
 
   return (
     <Box
+      ref={pageRef}
       sx={{
         minHeight: '100%',
+        bgcolor: 'background.default',
+        ...(paneOpen && {
+          display: 'grid',
+          gridTemplateColumns: 'minmax(0, 1fr) clamp(420px, 42%, 900px)',
+          alignItems: 'start',
+        }),
+      }}
+    >
+    <Box
+      sx={{
+        minHeight: '100%',
+        minWidth: 0,
         display: 'flex',
         flexDirection: 'column',
         bgcolor: 'background.default',
@@ -292,6 +364,17 @@ export default function ChangeOrderForm({
         title={editing ? `Edit ${number}` : 'New Extra / Change Order'}
         titleAdornment={<ChangeOrderStatusChip status={values.status} />}
         subtitle={editing ? undefined : 'Extra work a builder asks for, priced lot by lot.'}
+        actions={poDocuments.length > 0 && (
+          <Button
+            variant={viewerOpen ? 'contained' : 'outlined'}
+            disableElevation
+            startIcon={<PictureAsPdfOutlinedIcon />}
+            onClick={() => (viewerOpen ? hideViewer() : showViewer())}
+            aria-pressed={viewerOpen}
+          >
+            {viewerOpen ? 'Hide PO' : 'View PO'}
+          </Button>
+        )}
       />
 
       <Box
@@ -301,7 +384,8 @@ export default function ChangeOrderForm({
           display: 'grid',
           gap: 3,
           alignItems: 'start',
-          gridTemplateColumns: editing
+          // Next to the PO there is no room for the summary beside the form: it goes under it.
+          gridTemplateColumns: editing || paneOpen
             ? 'minmax(0, 1fr)'
             : { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1fr) 300px' },
         }}
@@ -356,6 +440,7 @@ export default function ChangeOrderForm({
                   key={job?.id ?? 'no-job'}
                   job={job}
                   onApply={handleChange}
+                  onOrderApplied={handleOrderApplied}
                   startFileId={startFileId}
                   startOrderId={startOrderId}
                 />
@@ -377,6 +462,7 @@ export default function ChangeOrderForm({
               values={values}
               job={job}
               lines={lines}
+              places={places}
               changeOrderId={editing ? changeOrderId : null}
               onChange={handleChange}
             />
@@ -447,7 +533,7 @@ export default function ChangeOrderForm({
         </Stack>
 
         {!editing && (
-          <Stack spacing={3} sx={{ position: { lg: 'sticky' }, top: { lg: 24 }, minWidth: 0 }}>
+          <Stack spacing={3} sx={{ position: { lg: paneOpen ? 'static' : 'sticky' }, top: { lg: 24 }, minWidth: 0 }}>
             <ChangeOrderSummaryCard
               builderName={builderName}
               job={job}
@@ -482,6 +568,26 @@ export default function ChangeOrderForm({
           onSent={(notice) => navigate(emailOffer.path, { state: { notice } })}
         />
       )}
+    </Box>
+
+      {paneOpen && (
+        <Box
+          sx={{
+            position: 'sticky',
+            top: 0,
+            // The height of the box that scrolls the page; until it is measured, the window less its frame.
+            height: scrollBoxHeight ?? 'calc(100dvh - 18px)',
+            borderLeft: 1,
+            borderColor: 'divider',
+            minWidth: 0,
+          }}
+        >
+          {viewer}
+        </Box>
+      )}
+      <Dialog fullScreen open={!wide && viewerOpen} onClose={hideViewer} aria-label="Builder's PO">
+        {!wide && viewer}
+      </Dialog>
     </Box>
   )
 }

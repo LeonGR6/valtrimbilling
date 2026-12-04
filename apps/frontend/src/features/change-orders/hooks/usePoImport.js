@@ -44,7 +44,7 @@ let nextKey = 0
  * ({ changeOrders }), 'ready' (a Draft can be created: { draft, notes }), 'review' ({ reasons, notes }) or
  * 'failed' ({ error, notes }).
  */
-export function usePoImport() {
+export function usePoImport({ enabled = true, days = 14 } = {}) {
   const { profile } = useAuth()
   const { jobs, loading: jobsLoading } = useJobs()
   const canManage = canEditChangeOrders(profile?.roles)
@@ -151,7 +151,7 @@ export function usePoImport() {
   // The PDFs waiting for a Job and the ones of the last days, as they were left.
   const reload = useCallback(async () => {
     try {
-      const [files, hints] = await Promise.all([listRecentPoFiles(), listPoJobHints().catch(() => [])])
+      const [files, hints] = await Promise.all([listRecentPoFiles(days), listPoJobHints().catch(() => [])])
       hintsRef.current = hints
       const orders = await listPoOrdersOfFiles(files.map((file) => file.id))
       const known = new Map()
@@ -188,14 +188,14 @@ export function usePoImport() {
     } finally {
       setLoading(false)
     }
-  }, [lookAt])
+  }, [lookAt, days])
 
   const started = useRef(false)
   useEffect(() => {
-    if (!profile?.id || jobsLoading || started.current) return
+    if (!enabled || !profile?.id || jobsLoading || started.current) return
     started.current = true
     reload()
-  }, [profile?.id, jobsLoading, reload])
+  }, [enabled, profile?.id, jobsLoading, reload])
 
   /** One PDF from the person's computer, start to end. Returns the item as it ended. */
   const runOne = useCallback(async (key, picked) => {

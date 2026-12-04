@@ -224,7 +224,8 @@ export function coveredLots(job, coverage) {
     case 'phase':
       return lots.filter((row) => coverage.recordIds.has(row.recordId))
     case 'plans':
-      return lots.filter((row) => row.planId && coverage.planIds.has(row.planId))
+      return lots.filter((row) => row.planId && coverage.planIds.has(row.planId)
+        && !(coverage.excludedLotIds?.has(row.lotId)))
     case 'job':
       return lots
     default:
@@ -250,6 +251,7 @@ export function restoreCoverage(job, saved, lotIds) {
     lotIds: savedLots,
     recordIds: new Set(),
     planIds: new Set(),
+    excludedLotIds: new Set(),
   }
   if (!job || !saved || !COVERAGE_MODES.includes(saved.mode)) return asLots
 
@@ -258,6 +260,7 @@ export function restoreCoverage(job, saved, lotIds) {
     lotIds: new Set((saved.lotIds ?? []).map(String)),
     recordIds: new Set((saved.recordIds ?? []).map(String)),
     planIds: new Set((saved.planIds ?? []).map(String)),
+    excludedLotIds: new Set((saved.mode === 'plans' ? saved.excludedLotIds ?? [] : []).map(String)),
   }
   if (saved.mode === 'plans') return asSaved
 

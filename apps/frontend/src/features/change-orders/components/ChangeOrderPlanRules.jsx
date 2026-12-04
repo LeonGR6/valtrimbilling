@@ -60,8 +60,11 @@ export default function ChangeOrderPlanRules({ plans, planRules, onChange, onAmo
                   <TableCell sx={{ py: 1, verticalAlign: 'top' }}>
                     <Typography variant="body2" fontWeight={700}>{label}</Typography>
                     <Typography variant="caption" color="text.secondary" component="div">
-                      {[plan.name, plan.lots > 0 ? `${plural(plan.lots, 'lot')} today` : 'No lots yet']
-                        .filter(Boolean).join(', ')}
+                      {[
+                        plan.name,
+                        plan.lots > 0 ? `${plural(plan.lots, 'lot')} today` : 'No lots yet',
+                        plan.others > 0 && `${plural(plan.others, 'other line')} (not on the Sequence Sheet yet)`,
+                      ].filter(Boolean).join(', ')}
                     </Typography>
                   </TableCell>
                   <TableCell sx={{ py: 1 }}>

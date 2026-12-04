@@ -37,7 +37,7 @@ const orderLabel = (order) => [
  * A PDF already in Documents can be used too. With `startFileId` (and `startOrderId`) it starts from that
  * PDF, as the Documents tab opens it. Filling is optional: the form works the same without it.
  */
-export default function ChangeOrderPoPrefill({ job, onApply, startFileId = '', startOrderId = '' }) {
+export default function ChangeOrderPoPrefill({ job, onApply, onOrderApplied = () => {}, startFileId = '', startOrderId = '' }) {
   const inputRef = useRef(null)
   // Each run gets a number: a reading the person walked away from ("Fill by hand") is ignored.
   const runRef = useRef(0)
@@ -64,6 +64,8 @@ export default function ChangeOrderPoPrefill({ job, onApply, startFileId = '', s
   const apply = useCallback(async (order, pdf) => {
     const { changes, filled, notes } = prefillFromPo(order, job)
     onApply(changes)
+    // The form offers the PDF of this order beside it, to compare.
+    onOrderApplied(order)
     let duplicates = []
     if (order.number) {
       try {
@@ -75,7 +77,7 @@ export default function ChangeOrderPoPrefill({ job, onApply, startFileId = '', s
     }
     setResult({ order, file: pdf, filled, notes, duplicates })
     setOrders([])
-  }, [job, onApply])
+  }, [job, onApply, onOrderApplied])
 
   /** Reads the PDF if it was not read yet, then fills the form, or asks which order when it has several. */
   const startFromFile = useCallback(async (pdf, { alreadyRead = false, orderId = '' } = {}) => {

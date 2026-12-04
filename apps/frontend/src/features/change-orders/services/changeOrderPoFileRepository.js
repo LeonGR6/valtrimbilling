@@ -163,17 +163,6 @@ export async function listJobPoOrders(jobId) {
   return (data ?? []).map(toPoOrder)
 }
 
-/** How many PDFs wait for someone to choose their Job. */
-export async function countWaitingPoFiles() {
-  const client = await requireSupabase()
-  const { count, error } = await client
-    .from('change_order_po_files')
-    .select('id', { count: 'exact', head: true })
-    .is('job_id', null)
-  if (error) fail(error, 'The Purchase Orders could not be loaded.')
-  return count ?? 0
-}
-
 /** Gives a PDF (and the orders read from it) its Job, or moves it to another Job. */
 export async function assignPoFile(fileId, jobId) {
   const client = await requireSupabase()

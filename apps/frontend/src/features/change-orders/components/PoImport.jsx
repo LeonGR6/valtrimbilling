@@ -4,11 +4,6 @@ import {
   Alert,
   Box,
   Button,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogContentText,
-  DialogTitle,
   Skeleton,
   Stack,
   Typography,
@@ -21,7 +16,7 @@ import WorkOutlineRoundedIcon from '@mui/icons-material/WorkOutlineRounded'
 import { CatalogPageHeader } from '../../../components/common/CatalogPage'
 import { usePoImport } from '../hooks/usePoImport.js'
 import { importSummary, singleDraftToOpen } from '../utils/poImport.js'
-import PoImportCard from './PoImportCard.jsx'
+import { usePoImportCards } from '../hooks/usePoImportCards.jsx'
 
 const STEPS = [
   { icon: UploadFileRoundedIcon, title: 'Upload', text: 'One PDF or several. They are kept in Documents.' },
@@ -61,12 +56,10 @@ export default function PoImport() {
 /** The screen itself, given the flow (`usePoImport`) it shows; `onOpenDraft(id, { fileName, notes })` opens a Draft. */
 export function PoImportView({ poImport, onOpenDraft }) {
   const inputRef = useRef(null)
-  const { items, jobs, loading, error, canManage } = poImport
+  const { items, loading, error, canManage } = poImport
   const [dragging, setDragging] = useState(false)
   const [skipped, setSkipped] = useState('')
-  const [deleteTarget, setDeleteTarget] = useState(null)
-  const [deleting, setDeleting] = useState(false)
-  const [deleteError, setDeleteError] = useState('')
+  const { card, dialog } = usePoImportCards(poImport)
 
   const fresh = useMemo(() => items.filter((item) => item.fresh), [items])
   const waiting = useMemo(() => items.filter((item) => !item.fresh && !item.jobId), [items])
@@ -89,36 +82,6 @@ export function PoImportView({ poImport, onOpenDraft }) {
       onOpenDraft(draftId, { fileName: pdfs[0].name, notes: outcome.notes ?? [] })
     }
   }
-
-  const confirmDelete = async () => {
-    setDeleting(true)
-    setDeleteError('')
-    try {
-      await poImport.remove(deleteTarget.key)
-      setDeleteTarget(null)
-    } catch (removeError) {
-      setDeleteError(removeError.message)
-    } finally {
-      setDeleting(false)
-    }
-  }
-
-  const card = (item) => (
-    <PoImportCard
-      key={item.key}
-      item={item}
-      jobs={jobs}
-      canManage={canManage}
-      onChooseJob={(jobId) => poImport.chooseJob(item.key, jobId)}
-      onCreateDraft={(orderId) => poImport.createDraft(item.key, orderId)}
-      onCreateAnyway={(orderId) => poImport.createAnyway(item.key, orderId)}
-      onWritePo={(orderId) => poImport.writePoNumber(item.key, orderId)}
-      onReadAgain={() => poImport.readAgain(item.key)}
-      onRemove={() => setDeleteTarget(item)}
-      onDismiss={() => poImport.dismiss(item.key)}
-      onOpen={() => poImport.open(item.key)}
-    />
-  )
 
   return (
     <Box sx={{ minHeight: '100%', bgcolor: 'background.default' }}>
@@ -259,21 +222,7 @@ export function PoImportView({ poImport, onOpenDraft }) {
         )}
       </Stack>
 
-      <Dialog open={Boolean(deleteTarget)} onClose={() => !deleting && setDeleteTarget(null)} maxWidth="xs" fullWidth>
-        <DialogTitle>Delete this PDF?</DialogTitle>
-        <DialogContent>
-          <DialogContentText>
-            {deleteTarget?.name} and what was read from it are deleted. Extras / COs already created from it stay.
-          </DialogContentText>
-          {deleteError && <Alert severity="error" sx={{ mt: 2 }}>{deleteError}</Alert>}
-        </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 2 }}>
-          <Button color="inherit" onClick={() => setDeleteTarget(null)} disabled={deleting}>Keep it</Button>
-          <Button color="error" variant="contained" disableElevation onClick={confirmDelete} disabled={deleting}>
-            {deleting ? 'Deleting…' : 'Delete PDF'}
-          </Button>
-        </DialogActions>
-      </Dialog>
+      {dialog}
     </Box>
   )
 }

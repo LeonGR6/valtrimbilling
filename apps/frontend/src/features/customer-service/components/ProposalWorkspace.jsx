@@ -14,6 +14,7 @@ import { latestProposalAnswer, proposalOptionsStatus } from '../utils/proposalAn
 import RequestInboxList from './RequestInboxList.jsx'
 import ProposalAnswerPanel from './ProposalAnswerPanel.jsx'
 import ProposalDraftPlanner from './ProposalDraftPlanner.jsx'
+import Pill from './Pill.jsx'
 
 export default function ProposalWorkspace({
   requests, selectedRequestId, onSelectRequest, onView, onEdit, onViewSource, onBackToRequests,
@@ -126,8 +127,9 @@ export default function ProposalWorkspace({
           <Stack spacing={2}>
             <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
               <Typography variant="h6" sx={{ fontWeight: 800 }}>{selected.requestNumber}</Typography>
-              <Chip size="small" color={selectedWorkflow.color} label={selectedWorkflow.label} />
-              {isRequestOverdue(selected) && <Chip size="small" color="error" variant="outlined" label="Overdue" />}
+              {/* The same labels as the request list (4 Dec 2026). */}
+              <Pill dense color={selectedWorkflow.color} label={selectedWorkflow.label} />
+              {isRequestOverdue(selected) && <Pill dense color="error" label="Overdue" />}
             </Stack>
             {selectedStage === 'NEEDS_CONTACT' && !lastAnswer && (
               <Alert severity="warning" variant="outlined">

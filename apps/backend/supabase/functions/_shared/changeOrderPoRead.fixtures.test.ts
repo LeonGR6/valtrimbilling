@@ -23,6 +23,16 @@ async function load(name: string) {
   return { pages, document: buildPoDocument(pages) };
 }
 
+// Who asked for each order, as printed: real people, so kept next to the PDFs (people.json), not here.
+function personOf(name: string): string {
+  try {
+    const people = JSON.parse(Deno.readTextFileSync(new URL("people.json", FIXTURES))) as Record<string, string>;
+    return people[name] ?? "";
+  } catch {
+    return "";
+  }
+}
+
 const refFor = (document: ReturnType<typeof buildPoDocument>, cents: number, page?: number) =>
   [...document.refs.values()].find((ref) => ref.cents === cents && (page === undefined || ref.page === page))?.ref ?? null;
 
@@ -129,30 +139,32 @@ Deno.test({
 
 Deno.test({
   name: "KB work order: the Lot after the community, the contact who asked and the community are printed",
-  ignore: !available("ASTAIRE P10 L26.pdf"),
+  ignore: !available("ASTAIRE P10 L26.pdf") || !personOf("ASTAIRE P10 L26.pdf"),
   async fn() {
     const { document } = await load("ASTAIRE P10 L26.pdf");
+    const contact = personOf("ASTAIRE P10 L26.pdf");
     const [order] = verifyPoAnswer([{
       number: "185233360-1", kind: "WORK_ORDER", project: "Astaire at Starlite",
-      community: "Astaire at Starlite", requested_by: "George Castillo", total_ref: refFor(document, 52598),
+      community: "Astaire at Starlite", requested_by: contact, total_ref: refFor(document, 52598),
       lines: [{ lots: ["026"], lots_text: "Astaire at Starlite/83399/026", amount_ref: refFor(document, 52598) }],
     }], document);
-    assertEquals([order.number, order.community, order.requestedBy], ["185233360-1", "Astaire at Starlite", "George Castillo"]);
+    assertEquals([order.number, order.community, order.requestedBy], ["185233360-1", "Astaire at Starlite", contact]);
     assertEquals([order.lines[0].lotsChecked, order.warnings], [true, []]);
   },
 });
 
 Deno.test({
   name: "Pulte: Lot 45 is printed as 04500",
-  ignore: !available("PICKWICK  P3 B11 L45.pdf"),
+  ignore: !available("PICKWICK  P3 B11 L45.pdf") || !personOf("PICKWICK  P3 B11 L45.pdf"),
   async fn() {
     const { document } = await load("PICKWICK  P3 B11 L45.pdf");
+    const issuer = personOf("PICKWICK  P3 B11 L45.pdf");
     const [order] = verifyPoAnswer([{
-      number: "15411504", kind: "PURCHASE_ORDER", project: "Pickwick Lane", requested_by: "Kristen Stamatis",
+      number: "15411504", kind: "PURCHASE_ORDER", project: "Pickwick Lane", requested_by: issuer,
       total_ref: refFor(document, 19000),
       lines: [{ lots: ["45"], lots_text: "04500 - 108 Sorrel Court", amount_ref: refFor(document, 19000) }],
     }], document);
-    assertEquals([order.lines[0].lotsChecked, order.requestedBy, order.warnings], [true, "Kristen Stamatis", []]);
+    assertEquals([order.lines[0].lotsChecked, order.requestedBy, order.warnings], [true, issuer, []]);
   },
 });
 

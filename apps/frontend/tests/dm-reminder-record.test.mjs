@@ -44,8 +44,8 @@ test('the dialog starts from the draft the server built', () => {
     draft: {
       subject: 'DM Fri, Oct 23, 2026 · Job #1319',
       recipients: [
-        { role: 'Supervisor', name: 'Hilario', email: ' Hilario@valtriminc.com ' },
-        { role: 'Project Manager', name: 'Hilario', email: 'hilario@valtriminc.com' },
+        { role: 'Supervisor', name: 'Robin', email: ' Robin@valtriminc.com ' },
+        { role: 'Project Manager', name: 'Robin', email: 'robin@valtriminc.com' },
         { role: 'Project Manager', name: 'Pat', email: '' },
       ],
     },
@@ -54,7 +54,7 @@ test('the dialog starts from the draft the server built', () => {
 
   assert.equal(draft.subject, 'DM Fri, Oct 23, 2026 · Job #1319')
   assert.deepEqual(draft.recipients, [
-    { email: 'hilario@valtriminc.com', role: 'Supervisor', name: 'Hilario' },
+    { email: 'robin@valtriminc.com', role: 'Supervisor', name: 'Robin' },
   ])
   assert.deepEqual(draft.missingRoles, ['Project Manager'])
   assert.deepEqual(dmDraftFromPreview(null).recipients, [])

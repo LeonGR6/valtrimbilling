@@ -92,7 +92,7 @@ test('a Job lists every contact by role with how to reach them', () => {
     { supervisorId: 31, superintendentId: '44', estimatorId: 5, schedulingId: 5 },
     [
       { id: 31, name: '  Alex Supervisor  ', email: 'alex@example.com', phone: '+17145550162' },
-      { id: 5, name: 'Victor', email: 'victor@example.com', officePhone: '+17145550100' },
+      { id: 5, name: 'Taylor', email: 'taylor@example.com', officePhone: '+17145550100' },
     ],
     [{ id: 44, name: 'Jordan Superintendent', email: 'jordan@example.com' }],
   )
@@ -113,7 +113,7 @@ test('a Job lists every contact by role with how to reach them', () => {
   // The same person fills two roles and shows up in both; an empty role has no name.
   assert.deepEqual(
     [contacts[2].name, contacts[5].name, contacts[3].name],
-    ['Victor', 'Victor', ''],
+    ['Taylor', 'Taylor', ''],
   )
   assert.equal(contacts[2].officePhone, '+17145550100')
 })
@@ -126,12 +126,12 @@ test('a person picked for several roles gets each type they lack, once', () => {
     { field: 'optionsCoordinatorId', source: 'company', type: 'OPTIONS_COORDINATOR' },
   ]
   const people = [
-    { id: 1, name: 'Victor', types: ['SCHEDULING'] },
-    { id: 2, name: 'Tony', types: ['ESTIMATOR'] },
+    { id: 1, name: 'Jordan', types: ['SCHEDULING'] },
+    { id: 2, name: 'Casey', types: ['ESTIMATOR'] },
   ]
 
-  // Victor already is Scheduling and is also picked for Options Coordinator;
-  // Tony is picked for the role he has. The builder-side role is not touched.
+  // Jordan already is Scheduling and is also picked for Options Coordinator;
+  // Casey is picked for the role they have. The builder-side role is not touched.
   const job = {
     superintendentId: 1,
     estimatorId: 2,

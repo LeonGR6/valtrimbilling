@@ -278,12 +278,12 @@ const mixed = buildPoDocument([
   page(1, [
     "ADC Rialto LLC Purchase Order M2068526708",
     "Project: 20685 - Rialto - Althea JV Phase: 1 Lot: 012",
-    "Contact: JOHN GONZALEZ To: ValTrim Inc tony@valtriminc.com",
+    "Contact: ALEX RIVERA To: ValTrim Inc office@example.com",
     "Scope of Work: Lots 12 - 17. Man Door frame changed from 8/0 to 6/8 in height.",
     "TotalAmount: $688.58",
   ]),
   page(2, [
-    "Purchase Order # 15411504 Issuer Kristen Stamatis",
+    "Purchase Order # 15411504 Issuer Morgan Ellis",
     "Community Name Lot Account Category Amount",
     "Pickwick Lane 04500 - 108 Sorrel Court Interior Trim - Material $190.00",
   ]),
@@ -296,11 +296,11 @@ const mixedRef = (cents: number) => [...mixed.refs.values()].find((ref) => ref.c
 
 Deno.test("the community and who asked for it are kept only as printed; ValTrim is never who asked", () => {
   const [printed, invented, valtrim] = verifyPoAnswer([
-    { number: "M2068526708", pages: [1], community: "Althea JV", requested_by: "John Gonzalez", lines: [] },
+    { number: "M2068526708", pages: [1], community: "Althea JV", requested_by: "Alex Rivera", lines: [] },
     { number: "M2068526708", pages: [1], community: "Heritage Walk", requested_by: "Maria Lopez", lines: [] },
     { number: "M2068526708", pages: [1], requested_by: "ValTrim Inc", lines: [] },
   ], mixed);
-  assertEquals([printed.community, printed.requestedBy], ["Althea JV", "John Gonzalez"]);
+  assertEquals([printed.community, printed.requestedBy], ["Althea JV", "Alex Rivera"]);
   assertEquals([invented.community, invented.requestedBy], [null, null]);
   assertEquals(valtrim.requestedBy, null);
 });

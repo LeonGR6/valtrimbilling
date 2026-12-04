@@ -83,7 +83,7 @@ const tables = (): Record<string, Row[]> => ({
 Deno.test("it loads the lines, the plan rules and both contacts of an approved Extra / CO", async () => {
   const { changeOrderId, lineCount, snapshot } = await loadChangeOrderApprovedSnapshot(
     fakeClient(tables()),
-    "Victor Admin",
+    "Jordan Admin",
     "16",
   );
   assertEquals(changeOrderId, "16");
@@ -101,12 +101,12 @@ Deno.test("it loads the lines, the plan rules and both contacts of an approved E
     { lotNumber: "", location: "Sales Office", phaseCode: "3", building: "2", planCode: "", scopeOfWork: "Counter" },
   ]);
   assertEquals(snapshot.planRules, [{ planCode: "1", scopeOfWork: "Change locks" }]);
-  assertEquals(snapshot.sentBy, "Victor Admin");
+  assertEquals(snapshot.sentBy, "Jordan Admin");
 });
 
 Deno.test("no amount is ever read", async () => {
   const asked: Record<string, string> = {};
-  await loadChangeOrderApprovedSnapshot(fakeClient(tables(), asked), "Victor Admin", "16");
+  await loadChangeOrderApprovedSnapshot(fakeClient(tables(), asked), "Jordan Admin", "16");
   for (const [table, columns] of Object.entries(asked)) {
     assert(!/amount|price|total/iu.test(columns), `${table} asks for ${columns}`);
   }
@@ -117,7 +117,7 @@ Deno.test("only an approved Extra / CO is announced as approved", async () => {
     const data = tables();
     data.change_orders[0].status = status;
     await assertRejects(
-      () => loadChangeOrderApprovedSnapshot(fakeClient(data), "Victor Admin", "16"),
+      () => loadChangeOrderApprovedSnapshot(fakeClient(data), "Jordan Admin", "16"),
       Error,
       "Only an approved Extra / Change Order",
     );
@@ -126,12 +126,12 @@ Deno.test("only an approved Extra / CO is announced as approved", async () => {
 
 Deno.test("an Extra / CO that is gone, or has no lines, is not announced", async () => {
   await assertRejects(
-    () => loadChangeOrderApprovedSnapshot(fakeClient({ ...tables(), change_orders: [] }), "Victor Admin", "16"),
+    () => loadChangeOrderApprovedSnapshot(fakeClient({ ...tables(), change_orders: [] }), "Jordan Admin", "16"),
     Error,
     "no longer available",
   );
   await assertRejects(
-    () => loadChangeOrderApprovedSnapshot(fakeClient({ ...tables(), change_order_lines: [] }), "Victor Admin", "16"),
+    () => loadChangeOrderApprovedSnapshot(fakeClient({ ...tables(), change_order_lines: [] }), "Jordan Admin", "16"),
     Error,
     "no lines to announce",
   );
@@ -141,7 +141,7 @@ Deno.test("a role with nobody, or with someone no longer active, is reported as 
   const data = tables();
   data.jobs[0].job_coordinator_id = null;
   data.people[0].is_active = false;
-  const { snapshot } = await loadChangeOrderApprovedSnapshot(fakeClient(data), "Victor Admin", "16");
+  const { snapshot } = await loadChangeOrderApprovedSnapshot(fakeClient(data), "Jordan Admin", "16");
   assertEquals(snapshot.recipients, []);
   assertEquals(snapshot.missingRoles, ["Job Coordinator", "Scheduling"]);
 });

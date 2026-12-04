@@ -80,7 +80,7 @@ const tables = (): Record<string, Row[]> => ({
   ],
   builders: [{ id: 1, name: "KB Home" }],
   people: [
-    { id: 7, name: "Hilario", email: "Hilario@valtriminc.com" },
+    { id: 7, name: "Robin", email: "Robin@valtriminc.com" },
     { id: 8, name: "Pat", email: "" },
   ],
   dm_reminder_emails: [],
@@ -117,8 +117,8 @@ Deno.test("it addresses the Job's Supervisor and Project Manager and says who ha
 
   assertEquals(event.supervisor, {
     role: "Supervisor",
-    name: "Hilario",
-    email: "hilario@valtriminc.com",
+    name: "Robin",
+    email: "robin@valtriminc.com",
   });
   assertEquals(event.projectManager, null);
   assertEquals(event.missingRoles, ["Project Manager"]);

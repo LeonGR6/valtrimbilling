@@ -154,7 +154,7 @@ test('an email written from an event goes with the Job\'s Scheduling contact in 
   })
   assert.equal(contacts({ jobId: 40 }, [{ id: 40 }], [schedulingContact], []).scheduling, null)
 
-  assert.deepEqual(schedulingCopy(found.scheduling, { recipientEmail: 'super@kb.com', userEmail: 'victor@valtriminc.com' }), found.scheduling)
+  assert.deepEqual(schedulingCopy(found.scheduling, { recipientEmail: 'super@kb.com', userEmail: 'jordan@valtriminc.com' }), found.scheduling)
   assert.equal(schedulingCopy(found.scheduling, { recipientEmail: 'super@kb.com', userEmail: 'DANA@example.com' }), null)
   assert.equal(schedulingCopy(found.scheduling, { recipientEmail: 'dana@example.com' }), null)
   assert.equal(schedulingCopy(null), null)

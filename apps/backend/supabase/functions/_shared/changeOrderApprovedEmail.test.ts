@@ -15,7 +15,7 @@ const source = (overrides: Partial<ApprovedEmailSource> = {}): ApprovedEmailSour
   jobCode: "1295",
   community: "Indigo",
   builderName: "The Olson Company",
-  sentBy: "Victor Admin",
+  sentBy: "Jordan Admin",
   sentOn: "Dec 3, 2026",
   jobCoordinator: { name: "Jo Coordinator", email: "Jo@Valtriminc.com" },
   scheduling: { name: "Sam  Scheduler", email: "sam@valtriminc.com" },
@@ -108,7 +108,7 @@ Deno.test("the email says where and what, and never an amount", () => {
   assertStringIncludes(rendered.html, "Change &lt;locks&gt;");
   assertStringIncludes(rendered.html, "4400102/247");
   assertStringIncludes(rendered.html, "It covers 3 lots and 1 other line");
-  assertStringIncludes(rendered.html, "Sent by Victor Admin on Dec 3, 2026.");
+  assertStringIncludes(rendered.html, "Sent by Jordan Admin on Dec 3, 2026.");
   assert(!/\$|amount|total/iu.test(rendered.html));
   assert(!/\$|amount|total/iu.test(rendered.text));
   assertStringIncludes(rendered.text, "Phase 2\tBuilding 1\tLot 12\tPlan 1\tChange <locks>");

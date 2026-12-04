@@ -9,12 +9,13 @@ import {
 } from '../reset-password/services/passwordFlow.js'
 import { AuthContext } from './authContext.js'
 
+const PROFILE_COLUMNS = 'id, name, email, phone, role, all_projects, is_active, last_login_at, last_password_login_at'
+
 async function fetchProfile(client, userId) {
-  const { data, error } = await client
-    .from('app_users')
-    .select('id, name, email, phone, role, all_projects, is_active, last_login_at, last_password_login_at')
-    .eq('id', userId)
-    .maybeSingle()
+  const read = (columns) => client.from('app_users').select(columns).eq('id', userId).maybeSingle()
+  let { data, error } = await read(`${PROFILE_COLUMNS}, extra_roles`)
+  // A database from before extra roles (the app may be published first): sign in with the main role only.
+  if (error?.code === '42703') ({ data, error } = await read(PROFILE_COLUMNS))
 
   if (error) throw error
   if (!data) {
@@ -26,7 +27,11 @@ async function fetchProfile(client, userId) {
     name: data.name,
     email: data.email,
     phone: data.phone ?? '',
+    // The main role (start page, Home) and the other roles the person also works as. Permission
+    // checks read `roles`, all of them, the main one first.
     role: data.role,
+    extraRoles: data.extra_roles ?? [],
+    roles: [data.role, ...(data.extra_roles ?? [])],
     allProjects: data.all_projects,
     isActive: data.is_active,
     lastLoginAt: data.last_login_at,

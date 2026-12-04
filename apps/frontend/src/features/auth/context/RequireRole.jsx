@@ -5,13 +5,13 @@ import { isRoleAllowed } from '../authorization/roleAccess.js'
 export default function RequireRole({ allowedRoles, children }) {
   const { profile } = useAuth()
 
-  if (isRoleAllowed(profile?.role, allowedRoles)) return children
+  if (isRoleAllowed(profile?.roles, allowedRoles)) return children
 
   return (
     <Box sx={{ p: { xs: 2.5, md: 4 } }}>
       <Alert severity="error" variant="outlined">
         <AlertTitle>Access denied</AlertTitle>
-        Your account does not have permission to manage users and roles.
+        Your role does not use this page. Ask an administrator if you need access.
       </Alert>
     </Box>
   )

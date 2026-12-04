@@ -8,6 +8,7 @@ import {
   validatePrototypeProposalDraft,
 } from '../src/features/customer-service/utils/proposalDraft.js'
 import { getCustomerServiceClock } from '../src/features/customer-service/utils/dates.js'
+import { maxServiceDurationMinutes } from '../src/features/customer-service/utils/customerServicePlanning.js'
 import { assignedPrototypeTechnicianIds, prototypeTechnicians } from '../src/features/customer-service/data/prototypeTechnicians.js'
 
 const now = new Date('2026-10-13T14:00:00Z') // 7 AM California, independent of test host.
@@ -188,9 +189,14 @@ test('after changing windows the internal end uses the reviewed duration plus pi
     const draft = createPrototypeProposalDraft({ requestId: ready.id, values: selected, requests: collection, now })
     assert.deepEqual(draft.internalSlot, { start: '10:00', end: expectedEnd })
   }
-  // 120 minutes of work plus 10 minutes of pickup cannot fit a two-hour window.
-  const longWork = [{ ...ready, estimatedDurationMinutes: 120 }]
-  assert.ok(validate(selected, longWork).errors.some((error) => error.message.includes('before the customer window closes')))
+  // At the cap, work plus pickup fills the window exactly, so it fits only at the window
+  // open. A longer duration cannot be captured: the forms and the column stop at the cap.
+  const cappedWork = [{ ...ready, estimatedDurationMinutes: maxServiceDurationMinutes }]
+  const capped = validate(selected, cappedWork)
+  assert.equal(capped.isValid, true)
+  assert.equal(capped.internalEnd, '11:50')
+  assert.ok(validate({ ...selected, internalStart: '10:05' }, cappedWork)
+    .errors.some((error) => error.message.includes('before the customer window closes')))
 })
 
 test('work and pickup must finish before the customer window closes, not only start inside it', () => {

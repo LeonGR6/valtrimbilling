@@ -18,6 +18,11 @@ export function serviceWorkTypeLabel(category) {
   const key = String(category ?? "").replaceAll("_", " ").trim().toLowerCase();
   return serviceWorkTypeOptions.find((option) => option.value.toLowerCase() === key)?.label ?? "";
 }
+// A visit must fit the customer's two-hour arrival window: the work plus the 10 minutes
+// of pickup (customerServicePickupMinutes) cannot exceed 120. Durations are approximate,
+// so the catalog and every form cap them here instead of leaving long work unschedulable.
+export const maxServiceDurationMinutes = 110;
+
 export const serviceTaskOptions = [
   {
     value: "GENERAL_FIX",
@@ -28,19 +33,19 @@ export const serviceTaskOptions = [
   {
     value: "EXTERIOR_DOOR_REPLACEMENT",
     label: "Exterior door replacement",
-    durationMinutes: 120,
+    durationMinutes: maxServiceDurationMinutes,
     crewSize: 1,
   },
   {
     value: "EXTERIOR_FRAME_REPLACEMENT",
     label: "Exterior frame replacement",
-    durationMinutes: 120,
+    durationMinutes: maxServiceDurationMinutes,
     crewSize: 1,
   },
   {
     value: "SHUTTER_REPLACEMENT",
     label: "Shutter replacement",
-    durationMinutes: 120,
+    durationMinutes: maxServiceDurationMinutes,
     crewSize: 2,
   },
   {

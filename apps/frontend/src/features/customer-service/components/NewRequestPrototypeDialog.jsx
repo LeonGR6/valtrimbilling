@@ -85,6 +85,7 @@ import {
   importedRequestStandardEditSchema,
   maxRequestedWorkItemDescriptionCharacters,
   maxRequestedWorkItems,
+  maxServiceDurationMinutes,
   newRequestDraftSchema,
   newRequestPrototypeSchema,
   parsePrototypeCoordinates,
@@ -2332,7 +2333,7 @@ export default function NewRequestPrototypeDialog({
                 fullWidth
                 slotProps={{
                   inputLabel: { shrink: true },
-                  htmlInput: { min: 15, max: 720, step: 1 },
+                  htmlInput: { min: 15, max: maxServiceDurationMinutes, step: 1 },
                 }}
                 readOnly={isFormDataReadOnly}
               />

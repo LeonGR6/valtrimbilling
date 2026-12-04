@@ -523,6 +523,11 @@ function LinesTable({ order, totals, linePos, compact = false }) {
         {line.isPlace
           ? <Typography variant="body2" fontWeight={600}>{line.location}</Typography>
           : line.lot}
+        {line.linkedFrom && (
+          <Typography variant="caption" color="text.secondary" component="div">
+            {`"${line.linkedFrom}" on the PO · linked${line.linkedAt ? ` ${formatDate(line.linkedAt)}` : ''}`}
+          </Typography>
+        )}
       </TableCell>
       <TableCell>{line.phase || '—'}</TableCell>
       <TableCell>{line.building || '—'}</TableCell>

@@ -545,6 +545,9 @@ export function toChangeOrderLine(row) {
     plan: row.plan_code ?? '',
     planName: row.plan_name ?? '',
     planId: row.plan_id ?? null,
+    // A Lot line linked by itself once the Sequence Sheet had the Lot it named ("Lot 45"): what it said and when.
+    linkedFrom: row.linked_from_location ?? '',
+    linkedAt: row.linked_at ?? null,
     location: row.location ?? '',
     scope: row.scope_of_work,
     amount: number(row.amount),

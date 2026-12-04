@@ -56,6 +56,9 @@ const LINE_COLUMNS = [
   // A line without a Lot: the Plan of the Job the builder's PO gives the Lot it names.
   'plan_id',
   'location',
+  // A Lot line that was "Lot 45" until the Sequence Sheet had that Lot: what it said, and when it was linked.
+  'linked_from_location',
+  'linked_at',
   'scope_of_work',
   'amount',
   'po_number',

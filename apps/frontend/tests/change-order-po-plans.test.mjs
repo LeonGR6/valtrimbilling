@@ -255,3 +255,19 @@ test('Specific Plan Types from a PO leaves out the other Lots of those Plans unt
   // Specific Lots never sends Lots left out.
   assert.deepEqual(toCoverage({ ...byPlan, coverageMode: 'lots' }).excludedLotIds, [])
 })
+
+test('a Lot line linked by itself says what it was on the PO', async () => {
+  const { toChangeOrderLine } = await import('../src/features/change-orders/services/changeOrderRecord.js')
+  const line = toChangeOrderLine({
+    id: 9, line_number: 3, lot_id: 901, location: null, phase_code: '1', building: '2', lot_number: '45',
+    plan_code: '3B', plan_name: '3B', plan_id: null, scope_of_work: 'Ladder', amount: '1689.60',
+    linked_from_location: 'Lot 045', linked_at: '2026-12-04T18:00:00Z',
+  })
+  assert.equal(line.isPlace, false)
+  assert.equal(line.lot, '45')
+  assert.equal(line.linkedFrom, 'Lot 045')
+  assert.equal(line.linkedAt, '2026-12-04T18:00:00Z')
+  const plain = toChangeOrderLine({ id: 1, line_number: 1, lot_id: 5, lot_number: '5', scope_of_work: 'x', amount: '1' })
+  assert.equal(plain.linkedFrom, '')
+  assert.equal(plain.linkedAt, null)
+})

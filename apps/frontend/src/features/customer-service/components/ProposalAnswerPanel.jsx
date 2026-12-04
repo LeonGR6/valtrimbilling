@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import {
-  Alert, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControl, FormControlLabel,
+  Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControl, FormControlLabel,
   InputLabel, Link, MenuItem, Paper, Radio, RadioGroup, Select, Stack, TextField, Typography,
 } from '@mui/material'
 import { useCustomerServicePrototype } from '../context/customerServicePrototypeContext.js'
@@ -19,6 +19,7 @@ import {
 import { registrationNotice } from '../utils/proposalDraft.js'
 import { serviceWorkTypeLabel } from '../utils/customerServicePlanning.js'
 import CustomerEmailEditor from './CustomerEmailEditor.jsx'
+import Pill from './Pill.jsx'
 
 // A radio whose label has a title and a caption lines up with the title.
 const choiceSx = { alignItems: 'flex-start', mb: 1, '& .MuiRadio-root': { pt: 0.25 } }
@@ -320,7 +321,7 @@ export default function ProposalAnswerPanel({ request, technicians, onAnswered }
                   <Typography variant="body2" sx={{ fontWeight: 700 }}>Option {option.optionNumber}</Typography>
                   <Typography variant="body2">{optionSummary(option, technicians)}</Typography>
                 </Box>
-                {option.started && <Chip size="small" color="warning" variant="outlined" label="Day started" />}
+                {option.started && <Pill dense color="warning" label="Day started" />}
                 <Button variant="outlined" size="small" disabled={option.started} onClick={() => setDialog({ kind: 'ACCEPT', option })}>
                   Customer accepted
                 </Button>

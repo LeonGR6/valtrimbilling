@@ -8,7 +8,11 @@ import {
   buildEmailUrl,
   buildSmsUrl,
   createEventContactMessage,
+  createEventContactSubject,
+  createTemplateContactMessage,
+  formatContactDate,
   getContactEventLabel,
+  getContactWorkLabel,
   getEventContacts,
   normalizeSmsPhone,
 } from '../src/features/calendar/utils/calendarContactActions.js'
@@ -160,4 +164,65 @@ test('an email written from an event goes with the Job\'s Scheduling contact in 
     'mailto:super@kb.com?cc=dana%40example.com&subject=Job%201&body=Hi',
   )
   assert.equal(url('super@kb.com', 'Job 1', 'Hi'), 'mailto:super@kb.com?subject=Job%201&body=Hi')
+})
+
+test('the Friendly reminder and Final confirmation name the Phase, the Lots, the work and the date', () => {
+  const props = {
+    ...eventProps,
+    building: '',
+    phase: 'Phase 15',
+    activityType: 'EXT',
+    variant: 'base',
+    lotStart: 106,
+    lotEnd: 107,
+    lotNumbers: ['106', '107'],
+  }
+
+  const reminder = createTemplateContactMessage('reminder', props, '2026-12-03', 'Daniel Torres')
+  assert.equal(
+    reminder.body,
+    'Hello Daniel,\n\nThis is a friendly reminder to confirm that the exterior frame delivery for Phase 15 (Lots 106–107) is still on schedule for 12/3. If a new date is needed, please provide an updated schedule.\n',
+  )
+  assert.equal(reminder.subject, 'Friendly reminder: Andara Phase 15 (Lots 106–107) exterior frame delivery – 12/3')
+
+  const final = createTemplateContactMessage('final', props, '2026-12-03', '')
+  assert.equal(
+    final.body,
+    'Hello,\n\nThis is our final confirmation for the Phase 15 (Lots 106–107) exterior frame delivery scheduled for 12/3. Please confirm if we are good to proceed as scheduled.\n',
+  )
+  assert.equal(final.subject, 'Final confirmation: Andara Phase 15 (Lots 106–107) exterior frame delivery – 12/3')
+
+  assert.equal(createTemplateContactMessage('blank', props, '2026-12-03', 'Daniel'), null)
+  assert.equal(createEventContactSubject(props, 'Exterior Frames'), 'Valtrim Job #1307 · Exterior Frames')
+})
+
+test('ready-made messages keep the Building, a single Lot and the name of each work', () => {
+  const props = { ...eventProps, activityType: 'DM', variant: 'base', lotStart: 12, lotEnd: 12, lotNumbers: ['12'] }
+  const { body } = createTemplateContactMessage('final', props, '2027-01-05', 'Lauren')
+
+  assert.match(body, /for the Phase 2, Building 15 \(Lot 12\) doors & molding drop scheduled for 1\/5\./)
+  assert.equal(
+    new URL(buildEmailUrl('lauren@example.com', 'Subject', body)).searchParams.get('body'),
+    body,
+  )
+
+  const work = (activityType, variant = 'base') => getContactWorkLabel({ activityType, variant })
+  assert.equal(work('HW'), 'hardware delivery')
+  assert.equal(work('SHUTTER'), 'shutter delivery')
+  assert.equal(work('EXT', 'install-only'), 'exterior frames install')
+  assert.equal(work('DM', 'baseboard-install'), 'baseboard install')
+  assert.equal(work('HW', 'lock-up'), 'lock up')
+  assert.equal(formatContactDate('2026-12-03'), '12/3')
+  assert.equal(formatContactDate(''), '')
+})
+
+test('a ready-made message without a date or Lots still reads well', () => {
+  const props = { jobCode: '1307', community: '', phase: '', building: '', activityType: 'HW', variant: 'base', lotNumbers: [] }
+  const { body, subject } = createTemplateContactMessage('reminder', props, '', '')
+
+  assert.equal(
+    body,
+    'Hello,\n\nThis is a friendly reminder to confirm that the hardware delivery for Job #1307 is still on schedule. If a new date is needed, please provide an updated schedule.\n',
+  )
+  assert.equal(subject, 'Friendly reminder: Job #1307 hardware delivery')
 })

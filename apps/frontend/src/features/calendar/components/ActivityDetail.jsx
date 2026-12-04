@@ -14,6 +14,8 @@ import {
   Paper,
   Stack,
   TextField,
+  ToggleButton,
+  ToggleButtonGroup,
   Typography,
 } from '@mui/material'
 import ApartmentRoundedIcon from '@mui/icons-material/ApartmentRounded'
@@ -48,7 +50,10 @@ import {
   buildEmailUrl,
   schedulingCopy,
   buildSmsUrl,
+  contactMessageTemplates,
   createEventContactMessage,
+  createEventContactSubject,
+  createTemplateContactMessage,
   getContactEventLabel,
   getEventContacts,
 } from '../utils/calendarContactActions.js'
@@ -87,10 +92,18 @@ function ContactDetailRow({ contact, onClick }) {
   )
 }
 
-function ContactActionDialog({ contact, copy = null, eventProps, eventLabel, message, onMessageChange, onClose }) {
+function ContactActionDialog({
+  contact,
+  copy = null,
+  subject,
+  template,
+  onTemplateChange,
+  message,
+  onMessageChange,
+  onClose,
+}) {
   if (!contact) return null
 
-  const subject = `Valtrim Job #${eventProps.jobCode} · ${eventLabel}`
   const emailUrl = buildEmailUrl(contact.email, subject, message, { cc: copy?.email ?? '' })
   const smsUrl = buildSmsUrl(contact.phone, message)
 
@@ -131,6 +144,32 @@ function ContactActionDialog({ contact, copy = null, eventProps, eventLabel, mes
             <Alert severity="warning">
               Add an email address or mobile phone number to this contact before sending a message.
             </Alert>
+          )}
+
+          <Box>
+            <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 0.75 }}>
+              Message type
+            </Typography>
+            <ToggleButtonGroup
+              exclusive
+              size="small"
+              color="primary"
+              value={template}
+              onChange={(_, value) => { if (value) onTemplateChange(value) }}
+              aria-label="Message type"
+            >
+              {contactMessageTemplates.map((option) => (
+                <ToggleButton key={option.value} value={option.value} sx={{ textTransform: 'none', px: 1.5 }}>
+                  {option.label}
+                </ToggleButton>
+              ))}
+            </ToggleButtonGroup>
+          </Box>
+
+          {emailUrl && (
+            <Typography variant="body2" color="text.secondary">
+              <strong>Subject:</strong> {subject}
+            </Typography>
           )}
 
           <TextField
@@ -393,6 +432,7 @@ export default function ActivityDetail({
   const { profile } = useAuth()
   const [contactTarget, setContactTarget] = useState(null)
   const [contactMessage, setContactMessage] = useState('')
+  const [contactTemplate, setContactTemplate] = useState('blank')
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [deleteError, setDeleteError] = useState('')
 
@@ -411,9 +451,23 @@ export default function ActivityDetail({
   const eventContacts = getEventContacts(props, jobs, people, builderContacts)
   const followUp = getFollowUpStatusMeta(props.followUp)
 
+  // The date of the event that was opened (a division or an extra event has its own).
+  const eventDate = String(event.start ?? '').slice(0, 10)
+  const contactTemplateMessage = createTemplateContactMessage(contactTemplate, props, eventDate, contactTarget?.name)
+  const contactSubject = contactTemplateMessage?.subject
+    ?? createEventContactSubject(props, getContactEventLabel(props))
+
+  const writeContactMessage = (contact, template) => {
+    setContactTemplate(template)
+    setContactMessage(
+      createTemplateContactMessage(template, props, eventDate, contact.name)?.body
+        ?? createEventContactMessage(props, getContactEventLabel(props), contact.name),
+    )
+  }
+
   const openContact = (contact) => {
     setContactTarget(contact)
-    setContactMessage(createEventContactMessage(props, getContactEventLabel(props), contact.name))
+    writeContactMessage(contact, 'blank')
   }
 
   const closeDeleteDialog = () => {
@@ -603,8 +657,9 @@ export default function ActivityDetail({
       <ContactActionDialog
         contact={contactTarget}
         copy={schedulingCopy(eventContacts.scheduling, { recipientEmail: contactTarget?.email, userEmail: profile?.email })}
-        eventProps={props}
-        eventLabel={getContactEventLabel(props)}
+        subject={contactSubject}
+        template={contactTemplate}
+        onTemplateChange={(template) => writeContactMessage(contactTarget, template)}
         message={contactMessage}
         onMessageChange={setContactMessage}
         onClose={() => setContactTarget(null)}

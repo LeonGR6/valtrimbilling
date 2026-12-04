@@ -110,9 +110,91 @@ function getContactLotsLabel({ lotStart, lotEnd, lotNumbers }) {
   return lotNumbers?.length ? getLotsLabel(lotStart, lotEnd, lotNumbers) : ''
 }
 
-export function createEventContactMessage(eventProps, eventLabel, contactName) {
+// The ready-made messages of the contact dialog. Blank keeps the greeting and the event context only.
+export const contactMessageTemplates = [
+  { value: 'blank', label: 'Blank' },
+  { value: 'reminder', label: 'Friendly reminder' },
+  { value: 'final', label: 'Final confirmation' },
+]
+
+// How the ready-made messages name the work, in a sentence ("the exterior frame delivery").
+const contactWorkLabels = {
+  EXT: 'exterior frame delivery',
+  DM: 'doors & molding drop',
+  HW: 'hardware delivery',
+  SHUTTER: 'shutter delivery',
+}
+
+const contactVariantWorkLabels = {
+  'install-only': {
+    EXT: 'exterior frames install',
+    DM: 'doors & molding install',
+  },
+  'baseboard-install': { DM: 'baseboard install' },
+  'lock-up': { HW: 'lock up' },
+  weatherstripping: { HW: 'weatherstripping' },
+}
+
+export function getContactWorkLabel({ activityType, variant }) {
+  return contactVariantWorkLabels[variant]?.[activityType]
+    ?? contactWorkLabels[activityType]
+    ?? getContactEventLabel({ activityType, variant }).toLowerCase()
+}
+
+// "2026-12-03" → "12/3", the way the builders write it.
+export function formatContactDate(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/u.exec(String(value ?? ''))
+  return match ? `${Number(match[2])}/${Number(match[3])}` : ''
+}
+
+// "Phase 15, Building 3 (Lots 106–107)": the Phase and Building, with the Lots of the event that was opened.
+function getContactScope(eventProps) {
+  const place = [eventProps.phase, eventProps.building].filter(Boolean).join(', ')
+  const lots = getContactLotsLabel(eventProps)
+  if (place && lots) return `${place} (${lots})`
+  return place || lots || `Job #${eventProps.jobCode}`
+}
+
+/**
+ * The subject and body of a ready-made message (Friendly reminder, Final confirmation) for the event
+ * that was opened, on its date. Returns null for Blank.
+ */
+export function createTemplateContactMessage(template, eventProps, eventDate, contactName = '') {
+  const greeting = contactGreeting(contactName)
+  const scope = getContactScope(eventProps)
+  const work = getContactWorkLabel(eventProps)
+  const date = formatContactDate(eventDate)
+  const onDate = date ? ` for ${date}` : ''
+  const scheduledOn = date ? ` scheduled for ${date}` : ''
+  const subjectDate = date ? ` – ${date}` : ''
+  const subjectScope = [eventProps.community, scope].filter(Boolean).join(' ')
+
+  if (template === 'reminder') {
+    return {
+      subject: `Friendly reminder: ${subjectScope} ${work}${subjectDate}`,
+      body: `${greeting}\n\nThis is a friendly reminder to confirm that the ${work} for ${scope} is still on schedule${onDate}. If a new date is needed, please provide an updated schedule.\n`,
+    }
+  }
+  if (template === 'final') {
+    return {
+      subject: `Final confirmation: ${subjectScope} ${work}${subjectDate}`,
+      body: `${greeting}\n\nThis is our final confirmation for the ${scope} ${work}${scheduledOn}. Please confirm if we are good to proceed as scheduled.\n`,
+    }
+  }
+  return null
+}
+
+export function createEventContactSubject(eventProps, eventLabel) {
+  return `Valtrim Job #${eventProps.jobCode} · ${eventLabel}`
+}
+
+function contactGreeting(contactName) {
   const greetingName = String(contactName ?? '').trim().split(/\s+/)[0]
-  const greeting = greetingName ? `Hello ${greetingName},` : 'Hello,'
+  return greetingName ? `Hello ${greetingName},` : 'Hello,'
+}
+
+export function createEventContactMessage(eventProps, eventLabel, contactName) {
+  const greeting = contactGreeting(contactName)
   const context = [
     `Job #${eventProps.jobCode}`,
     eventProps.community,

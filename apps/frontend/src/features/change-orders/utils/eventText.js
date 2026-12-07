@@ -44,7 +44,6 @@ export function eventLine(item) {
  * only kept with the line: the Lot it names is not on the Calendar yet.
  */
 export function placeEventLine(item) {
-  if (item.status === EVENT_STATUS.PAST_LOT) return 'Past Lot: no event. Draw & Invoice suggests invoicing it once approved.'
   if (item.status === EVENT_STATUS.OWN) return 'Its own event, scheduled once approved'
   const event = eventChoiceLabel(item.event)
   return item.lotNumber

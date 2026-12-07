@@ -31,12 +31,7 @@ export const EVENT_STATUS = {
   // Only on a line without a Lot: EXT, DM or HW is kept with the line. It is not on the Calendar: the Lot it names
   // ("Lot 99") is not on the Sequence Sheet yet, and Create Package says so once a Package bills that Lot.
   SAVED: 'SAVED',
-  // Only on a line without a Lot marked as a Past Lot: a Lot built in the past, with no event at all.
-  PAST_LOT: 'PAST_LOT',
 }
-
-/** What a Past Lot line counts as in the event summary: none of EXT, DM, HW or an event of its own. */
-export const PAST_LOT_EVENT = 'PAST_LOT'
 
 /** Every choice a Lot or a Plan has: EXT, DM, HW, or an event of its own. */
 export const EVENT_CHOICES = [
@@ -303,20 +298,6 @@ export function placeLotNumber(location = '') {
  */
 export function evaluatePlaces(places = []) {
   return places.map((place) => {
-    if (place.pastLot) {
-      return {
-        place,
-        event: PAST_LOT_EVENT,
-        lotNumber: placeLotNumber(place.location),
-        status: EVENT_STATUS.PAST_LOT,
-        date: '',
-        owner: '',
-        businessDays: 0,
-        linked: false,
-        kept: false,
-        pastLot: true,
-      }
-    }
     const chosen = isCalendarEvent(place.event) ? place.event : OWN_EVENT
     const own = chosen === OWN_EVENT
     return {

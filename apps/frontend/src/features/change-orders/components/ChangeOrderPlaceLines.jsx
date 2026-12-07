@@ -53,7 +53,7 @@ const dollarAdornment = { startAdornment: <InputAdornment position="start">$</In
  */
 const PlaceRow = memo(function PlaceRow({
   place, index, autoFocus, warning, covered, targets: targetsText, eventInfo, plans, onChange, onRemove, onUseLot, onEvent,
-  onPastLot, canMarkPastLots,
+  showPastLots,
 }) {
   const targets = JSON.parse(targetsText)
   const event = eventInfo ? JSON.parse(eventInfo) : null
@@ -139,31 +139,24 @@ const PlaceRow = memo(function PlaceRow({
               ))}
             </TextField>
           </TableCell>
-          {canMarkPastLots && (
-          <TableCell padding="checkbox" align="center">
-            <Tooltip title={PAST_LOT_HINT}>
+          {showPastLots && (
+            <TableCell padding="checkbox" align="center">
               <Checkbox
                 size="small"
-                color="secondary"
                 checked={Boolean(place.pastLot)}
-                onChange={(change) => onPastLot(place.id, change.target.checked)}
+                onChange={(change) => onChange(place.id, { pastLot: change.target.checked })}
                 slotProps={{ input: { 'aria-label': `Past Lot, line without a lot ${index + 1}` } }}
               />
-            </Tooltip>
-          </TableCell>
+            </TableCell>
           )}
           {event && (
             <TableCell sx={{ py: 1 }}>
-              {place.pastLot ? (
-                <Typography variant="body2" fontWeight={700} color="secondary.main">Past Lot · no event</Typography>
-              ) : (
-                <EventSelect
-                  value={event.event}
-                  minWidth={150}
-                  onChange={(value) => onEvent(place.id, value)}
-                  label={`Calendar event, line without a lot ${index + 1}`}
-                />
-              )}
+              <EventSelect
+                value={event.event}
+                minWidth={150}
+                onChange={(value) => onEvent(place.id, value)}
+                label={`Calendar event, line without a lot ${index + 1}`}
+              />
               {event.text && (
                 <Typography variant="caption" component="p" sx={{ m: 0, mt: 0.5, color: event.color }}>
                   {event.text}
@@ -220,10 +213,6 @@ const PlaceRow = memo(function PlaceRow({
   )
 })
 
-// What a Past Lot is, on its box.
-const PAST_LOT_HINT = 'Past Lot: a Lot built in the past that no Package will bill. It needs no event, and once the '
-  + 'Extra / CO is approved Draw & Invoice suggests invoicing it.'
-
 // The value of the Plan box when the line keeps a Plan the Job does not have, as the PO printed it.
 const PRINTED_PLAN = '__printed'
 
@@ -244,9 +233,8 @@ function eventChange(event) {
  * Each line can say the Plan of the Lot it names (`plans`: the active Plans of the Job); a line filled from the
  * builder's PO comes with it, and with the Phase and Building the PO prints, shown under its place.
  *
- * A line can be a Past Lot (`place.pastLot`): a Lot built in the past that no Package will bill. It goes with no
- * event (the one chosen stays, unused, in case it is unmarked) and Draw & Invoice suggests invoicing it. It is only
- * marked while the Extra / CO is created (`canMarkPastLots`); editing one keeps what it was saved with.
+ * With `showPastLots` (only while the Extra / CO is created) each line has a Past Lot box. For now it is only the box:
+ * it is not saved and changes nothing else.
  */
 export default function ChangeOrderPlaceLines({
   places,
@@ -258,7 +246,7 @@ export default function ChangeOrderPlaceLines({
   onUseLot = () => {},
   calendar = null,
   plans = NO_PLANS,
-  canMarkPastLots = false,
+  showPastLots = false,
 }) {
   // The line just added takes the cursor so the person can type its place right away.
   const [addedId, setAddedId] = useState(null)
@@ -331,10 +319,6 @@ export default function ChangeOrderPlaceLines({
     (id) => latest.current.onChange(removePlaceLine(latest.current.places, id)),
     [],
   )
-  const handlePastLot = useCallback(
-    (id, pastLot) => latest.current.onChange(updatePlaceLine(latest.current.places, id, { pastLot })),
-    [],
-  )
   const handleEvent = useCallback((id, event) => {
     const current = latest.current
     current.onChange(current.places.map((place) => (
@@ -355,18 +339,12 @@ export default function ChangeOrderPlaceLines({
     })
   }
 
-  // Every line at once: the event they all share ('' when they differ). A Past Lot has none, so it is left out.
-  const scheduled = (calendar?.evaluations ?? []).filter((item) => !item.pastLot)
-  const chosen = scheduled.map((item) => item.event)
+  // Every line at once: the event they all share ('' when they differ).
+  const chosen = (calendar?.evaluations ?? []).map((item) => item.event)
   const sharedEvent = chosen.length > 0 && chosen.every((event) => event === chosen[0]) ? chosen[0] : ''
-  const setEveryEvent = (event) => onChange(places.map((place) => (
-    place.pastLot ? place : { ...place, ...eventChange(event) }
-  )))
-  const linkedCount = scheduled.filter((item) => item.linked).length
+  const setEveryEvent = (event) => onChange(places.map((place) => ({ ...place, ...eventChange(event) })))
+  const linkedCount = (calendar?.evaluations ?? []).filter((item) => item.linked).length
   const choosing = chosen.some((event) => event !== OWN_EVENT)
-  const pastCount = places.filter((place) => place.pastLot).length
-  const eventLines = places.length - pastCount
-  const setEveryPastLot = (pastLot) => onChange(places.map((place) => ({ ...place, pastLot })))
 
   // A place named like a Lot of the Job. The targets travel as text so a row only draws again when its own hint changes.
   const hints = new Map()
@@ -383,7 +361,6 @@ export default function ChangeOrderPlaceLines({
       <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5, maxWidth: 720 }}>
         For work that is not on a lot of the Job, such as the Sales Office or a restroom, or for Lots that are
         not in a Sequence Sheet yet.
-        {canMarkPastLots && ' Tick Past Lot for a Lot built in the past that no Package will bill: Draw & Invoice suggests invoicing it.'}
       </Typography>
       {bulkMessage.text && bulk === null && (
         <Alert severity={bulkMessage.severity} onClose={closeBulk} sx={{ mb: 1.5 }}>{bulkMessage.text}</Alert>
@@ -401,27 +378,18 @@ export default function ChangeOrderPlaceLines({
           }}
         >
           <Typography variant="body2" fontWeight={600} role="status" aria-live="polite" sx={{ minWidth: 0 }}>
-            {eventLines === 0
-              ? `Every line is a Past Lot: none needs an event.`
-              : choosing
-                ? `${linkedCount} of ${eventLines} ${eventLines === 1 ? 'line goes' : 'lines go'} with EXT, DM or HW`
-                : 'Each line gets an event of its own, unless you choose EXT, DM or HW.'}
-            {choosing && eventLines - linkedCount > 0 && (
+            {choosing
+              ? `${linkedCount} of ${places.length} ${places.length === 1 ? 'line goes' : 'lines go'} with EXT, DM or HW`
+              : 'Each line gets an event of its own, unless you choose EXT, DM or HW.'}
+            {choosing && places.length - linkedCount > 0 && (
               <Typography component="span" variant="body2" color="text.secondary" fontWeight={400}>
-                {' '}· {eventLines - linkedCount} will need an event of {eventLines - linkedCount === 1 ? 'its' : 'their'} own
-              </Typography>
-            )}
-            {pastCount > 0 && eventLines > 0 && (
-              <Typography component="span" variant="body2" color="secondary.main" fontWeight={600}>
-                {' '}· {pastCount} Past {pastCount === 1 ? 'Lot' : 'Lots'}, no event
+                {' '}· {places.length - linkedCount} will need an event of {places.length - linkedCount === 1 ? 'its' : 'their'} own
               </Typography>
             )}
           </Typography>
-          {eventLines > 1 && (
+          {places.length > 1 && (
             <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
-              <Typography variant="caption" color="text.secondary">
-                Event of all {eventLines} lines{pastCount > 0 ? ' that are not Past Lots' : ''}
-              </Typography>
+              <Typography variant="caption" color="text.secondary">Event of all {places.length} lines</Typography>
               <EventSelect value={sharedEvent} mixed onChange={setEveryEvent} label="Calendar event of every line without a lot" />
             </Box>
           )}
@@ -441,28 +409,14 @@ export default function ChangeOrderPlaceLines({
           <Table
             size="small"
             aria-label="Lines without a lot"
-            sx={{ minWidth: (calendar ? 1050 : 830) + (canMarkPastLots ? 80 : 0) }}
+            sx={{ minWidth: (calendar ? 1050 : 830) + (showPastLots ? 80 : 0) }}
           >
             <TableHead>
               <TableRow>
                 <TableCell sx={{ width: calendar ? 190 : 220 }}>Place</TableCell>
                 <TableCell sx={{ width: 150 }}>Plan</TableCell>
-                {canMarkPastLots && (
-                <TableCell padding="checkbox" align="center" sx={{ whiteSpace: 'nowrap', px: 1 }}>
-                  <Tooltip title={PAST_LOT_HINT}>
-                    <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center' }}>
-                      <Checkbox
-                        size="small"
-                        color="secondary"
-                        checked={pastCount > 0 && pastCount === places.length}
-                        indeterminate={pastCount > 0 && pastCount < places.length}
-                        onChange={(change) => setEveryPastLot(change.target.checked)}
-                        slotProps={{ input: { 'aria-label': 'Every line without a lot is a Past Lot' } }}
-                      />
-                      Past Lot
-                    </Box>
-                  </Tooltip>
-                </TableCell>
+                {showPastLots && (
+                  <TableCell padding="checkbox" align="center" sx={{ whiteSpace: 'nowrap', px: 1 }}>Past Lot</TableCell>
                 )}
                 {calendar && <TableCell sx={{ width: 300 }}>Calendar event</TableCell>}
                 <TableCell sx={{ minWidth: calendar ? 220 : 260 }}>Scope of Work</TableCell>
@@ -486,8 +440,7 @@ export default function ChangeOrderPlaceLines({
                   onRemove={handleRemove}
                   onUseLot={handleUseLot}
                   onEvent={handleEvent}
-                  onPastLot={handlePastLot}
-                  canMarkPastLots={canMarkPastLots}
+                  showPastLots={showPastLots}
                 />
               ))}
             </TableBody>

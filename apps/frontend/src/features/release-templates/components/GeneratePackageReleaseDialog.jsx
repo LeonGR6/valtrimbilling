@@ -30,6 +30,8 @@ import PdfPreviewDialog from './PdfPreviewDialog.jsx'
 import { formatCurrency } from '../../draw-invoice/utils/drawInvoiceFormatters.js'
 import { formatSignedCurrency } from '../../draw-invoice/utils/invoiceDifference.js'
 import {
+  CHANGE_ORDER_RELEASE,
+  buildChangeOrderFinalNote,
   buildExceptionFillValues,
   buildExceptionRows,
   buildFinalReleaseNote,
@@ -42,6 +44,7 @@ import {
   chooseRelease,
   describePendingPackage,
   releaseDifference,
+  startingChangeOrderRelease,
   switchExceptionBasis,
 } from '../services/packageRelease.js'
 import {
@@ -124,6 +127,8 @@ export default function GeneratePackageReleaseDialog({
   const [error, setError] = useState(null)
   const [saved, setSaved] = useState(null)
   const [preview, setPreview] = useState(null)
+  // The Package of an Extra / CO: Progress or Final, chosen here (it starts as the one already generated, else Progress).
+  const [changeOrderRelease, setChangeOrderRelease] = useState(null)
   const request = useRef({ attempt: null, promise: null })
 
   useEffect(() => {
@@ -151,6 +156,7 @@ export default function GeneratePackageReleaseDialog({
         setForm(startingForm(loaded.values))
         setExceptionRows(buildExceptionRows(loaded.values, { basis: 'with' }))
         setAmountBasis('with')
+        setChangeOrderRelease((current) => current ?? startingChangeOrderRelease(loaded.releases, releaseTypeLabel))
       },
       (loadingError) => {
         if (active) setLoadError(loadingError.message)
@@ -179,8 +185,12 @@ export default function GeneratePackageReleaseDialog({
       : suggestedCheck === null ? '' : String(suggestedCheck),
   }
 
-  // The Release type is decided by the Package, never picked by hand.
-  const choice = data ? chooseRelease(data.values, data.templates) : null
+  // The Release type is decided by the Package, never picked by hand, except for the Package of an Extra / CO.
+  const choice = data
+    ? chooseRelease(data.values, data.templates, {
+      changeOrderReleaseType: changeOrderRelease ?? CHANGE_ORDER_RELEASE.PROGRESS,
+    })
+    : null
   const template = choice?.template ?? null
   const plan = describeFillPlan(template?.mapping)
   const existing = data?.releases.find(
@@ -265,8 +275,13 @@ export default function GeneratePackageReleaseDialog({
         unpaid_progress_amount: exceptionLines.unpaid_progress_amount,
         disputed_claims_amount: exceptionLines.disputed_claims_amount,
       },
-      // A Final says what it is final for, from the Builder setup.
-      footerNote: choice.isFinal
+      // A Final says what it is final for: the Extra / CO, or the scope of the Builder setup.
+      footerNote: choice.isFinal && choice.changeOrder
+        ? buildChangeOrderFinalNote({
+          changeOrderNumber: packageRecord.changeOrder?.number,
+          poCoNumber: packageRecord.changeOrder?.poCoNumber,
+        })
+        : choice.isFinal
         ? buildFinalReleaseNote({
           scope: data.values.finalRelease.scope,
           closing: choice.closing,
@@ -340,7 +355,7 @@ export default function GeneratePackageReleaseDialog({
 
   useImperativeHandle(ref, () => ({ generate, build, showPreview }))
   // Changes whenever the generated file would change.
-  const signature = JSON.stringify([currentForm, exceptionRows])
+  const signature = JSON.stringify([currentForm, exceptionRows, changeOrderRelease])
   useEffect(() => {
     onReadyChange?.({
       canGenerate,
@@ -389,9 +404,35 @@ export default function GeneratePackageReleaseDialog({
           </Alert>
         )}
 
+        {choice?.changeOrder && (
+          <Box data-testid="change-order-release-choice">
+            <Typography variant="subtitle2" fontWeight={800}>Release for this Extra / CO</Typography>
+            <RadioGroup
+              row
+              value={changeOrderRelease ?? CHANGE_ORDER_RELEASE.PROGRESS}
+              onChange={(event) => setChangeOrderRelease(event.target.value)}
+            >
+              <FormControlLabel
+                value={CHANGE_ORDER_RELEASE.PROGRESS}
+                control={<Radio size="small" />}
+                label="Progress"
+                disabled={generating}
+              />
+              <FormControlLabel
+                value={CHANGE_ORDER_RELEASE.FINAL}
+                control={<Radio size="small" />}
+                label="Final"
+                disabled={generating}
+              />
+            </RadioGroup>
+          </Box>
+        )}
+
         {choice?.state === 'missing_template' && (
           <Alert severity="warning">
-            {choice.isFinal
+            {choice.changeOrder
+              ? `This Job has no ${choice.isFinal ? 'Conditional Final' : 'Conditional Progress'} Release. Upload it in the Documents section (Releases) and confirm its template, then generate it again.`
+              : choice.isFinal
               ? `${choice.forRetention ? 'This Retention Release is' : 'This is'} the last Package of ${choice.closing.join(' and ')}, so it needs the Conditional Final Release, and this Job does not have one. Upload it in the Documents section (Releases) and confirm its template, then generate it again.`
               : 'This Job has no Conditional Progress Release. Upload it in the Documents section (Releases) and confirm its template, then generate it again.'}
           </Alert>
@@ -403,7 +444,9 @@ export default function GeneratePackageReleaseDialog({
               <Typography variant="caption" color="text.secondary">Release type</Typography>
               <Typography fontWeight={750}>{releaseTypeLabel(template.releaseType)}</Typography>
               <Typography variant="caption" color="text.secondary">
-                {choice.isFinal
+                {choice.changeOrder
+                  ? 'Chosen above for this Extra / CO.'
+                  : choice.isFinal
                   ? `${choice.forRetention ? 'Retention Release: last' : 'Last'} Package of ${choice.closing.join(' and ')}.`
                   : choice.retentionFinal
                     ? 'The Retention Release of this Job is the Conditional Final, so this Package uses the Progress form.'

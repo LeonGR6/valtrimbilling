@@ -1,6 +1,7 @@
 import { requireSupabase } from '../../../services/api.js'
 import { listAllRows } from '../../../services/pagedQuery.js'
 import { toLotEvent } from '../utils/calendarEvents.js'
+import { changeOrderLineDates } from '../utils/changeOrderSuggestions.js'
 import { toPackageChargeRow } from '../utils/packageCharges.js'
 import { toPackageLotChangeOrderRow } from '../utils/packageLotChangeOrders.js'
 import { toChangeOrderEvent, toUnscheduledChangeOrder } from './changeOrderEventRecord.js'
@@ -12,7 +13,6 @@ import {
   toChangeOrderLine,
   toChangeOrderPlanRule,
   toChangeOrderSummary,
-  buildPastLotSuggestions,
   toReopenPreview,
 } from './changeOrderRecord.js'
 
@@ -60,8 +60,6 @@ const LINE_COLUMNS = [
   // A Lot line that was "Lot 45" until the Sequence Sheet had that Lot: what it said, and when it was linked.
   'linked_from_location',
   'linked_at',
-  // A line without a Lot for a Lot built in the past (Draw & Invoice suggests invoicing it).
-  'past_lot',
   'scope_of_work',
   'amount',
   'po_number',
@@ -205,33 +203,6 @@ export async function updateChangeOrder(payload) {
 }
 
 /**
- * The Draft, Pending and Approved Extras / COs not invoiced yet with lines marked as Past Lots, with those lines: what
- * Draw & Invoice lists under "Extra / Change Orders (Past Lots)" (`buildPastLotSuggestions`).
- */
-export async function listPastLotSuggestions() {
-  const client = await requireSupabase()
-  const lines = await listAllRows(
-    () => client
-      .from('change_order_lines')
-      .select('id, change_order_id, line_number, location, phase_code, building, plan_code, scope_of_work, amount')
-      .eq('past_lot', true)
-      .order('id', { ascending: true }),
-    fail,
-  )
-  const ids = [...new Set(lines.map((line) => line.change_order_id))]
-  const orders = []
-  for (let start = 0; start < ids.length; start += 200) {
-    const { data, error } = await client
-      .from('change_order_overview')
-      .select(OVERVIEW_COLUMNS)
-      .in('id', ids.slice(start, start + 200))
-    if (error) fail(error)
-    orders.push(...(data ?? []).map(toChangeOrderSummary))
-  }
-  return buildPastLotSuggestions(orders, lines)
-}
-
-/**
  * Writes, changes or clears only the PO / CO # of an Extra / CO that is not cancelled, also once it is
  * approved (the form no longer opens it then).
  */
@@ -356,20 +327,100 @@ export async function listBillableChangeOrders() {
     orders.flatMap((order) => [order.sourcePackageId, order.invoicePackageId]).filter((id) => id != null),
   )]
   const phaseOf = new Map()
+  const quickbooksOf = new Map()
   for (let start = 0; start < packageIds.length; start += 200) {
     const { data, error } = await client
       .from('draw_packages')
-      .select('id, phase_id')
+      .select('id, phase_id, quickbooks_status')
       .in('id', packageIds.slice(start, start + 200))
     if (error) fail(error)
-    for (const row of data ?? []) phaseOf.set(row.id, row.phase_id)
+    for (const row of data ?? []) {
+      phaseOf.set(row.id, row.phase_id)
+      quickbooksOf.set(row.id, row.quickbooks_status ?? '')
+    }
+  }
+
+  // The Release saved on each invoice Package: what generating its Package PDF leaves behind (the newest one).
+  const invoicePackageIds = [...new Set(orders.map((order) => order.invoicePackageId).filter((id) => id != null))]
+  const releaseOf = new Map()
+  for (let start = 0; start < invoicePackageIds.length; start += 200) {
+    const { data, error } = await client
+      .from('package_documents')
+      .select('package_id, label, completed_at')
+      .eq('document_type', 'RELEASE')
+      .in('package_id', invoicePackageIds.slice(start, start + 200))
+    if (error) fail(error)
+    for (const row of data ?? []) {
+      const current = releaseOf.get(row.package_id)
+      if (!current || String(row.completed_at ?? '') > String(current.completedAt ?? '')) {
+        releaseOf.set(row.package_id, { label: row.label ?? '', completedAt: row.completed_at ?? null })
+      }
+    }
   }
 
   return orders.map((order) => ({
     ...order,
     sourcePackagePhaseId: phaseOf.get(order.sourcePackageId) ?? null,
     invoicePackagePhaseId: phaseOf.get(order.invoicePackageId) ?? null,
+    invoiceQuickbooksStatus: quickbooksOf.get(order.invoicePackageId) ?? '',
+    packageRelease: releaseOf.get(order.invoicePackageId) ?? null,
   }))
+}
+
+/**
+ * What Draw & Invoice needs to suggest the Packages of the Extras / COs: the approved ones not invoiced yet
+ * (`orders`, as `toChangeOrderSummary` reads them) and the date of each of their lines (`lineDates`, as
+ * `changeOrderLineDates` gives them).
+ */
+export async function listChangeOrderSuggestionData() {
+  const client = await requireSupabase()
+  const rows = await listAllRows(
+    () => client
+      .from('change_order_overview')
+      .select(OVERVIEW_COLUMNS)
+      .eq('status', 'APPROVED')
+      .is('invoice_package_id', null)
+      .order('id', { ascending: true }),
+    fail,
+  )
+  const orders = rows.map(toChangeOrderSummary)
+  const ids = orders.map((order) => order.id)
+  const lines = []
+  const events = []
+  const eventLots = []
+  for (let start = 0; start < ids.length; start += 200) {
+    const chunk = ids.slice(start, start + 200)
+    const [lineRows, eventRows, linkRows] = await Promise.all([
+      listAllRows(
+        () => client
+          .from('change_order_lines')
+          .select('id, change_order_id, billing_event, billing_event_date')
+          .in('change_order_id', chunk)
+          .order('id', { ascending: true }),
+        fail,
+      ),
+      listAllRows(
+        () => client
+          .from('change_order_events')
+          .select('id, scheduled_date')
+          .in('change_order_id', chunk)
+          .order('id', { ascending: true }),
+        fail,
+      ),
+      listAllRows(
+        () => client
+          .from('change_order_event_lots')
+          .select('event_id, line_id')
+          .in('change_order_id', chunk)
+          .order('line_id', { ascending: true }),
+        fail,
+      ),
+    ])
+    lines.push(...lineRows)
+    events.push(...eventRows)
+    eventLots.push(...linkRows)
+  }
+  return { orders, lineDates: changeOrderLineDates({ lines, events, eventLots }) }
 }
 
 /** Creates the Package that invoices an approved Extra / CO and returns its id. */

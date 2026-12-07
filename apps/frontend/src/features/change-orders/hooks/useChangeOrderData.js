@@ -5,13 +5,13 @@ import {
   getNextChangeOrderNumber,
   listChangeOrders,
   listChangeOrderLines,
+  listChangeOrderSuggestionData,
   listLotCalendarEvents,
   listBillableChangeOrders,
   listCalendarChangeOrderEvents,
   listChangeOrderEvents,
   listPackageCharges,
   listPackageLotChangeOrders,
-  listPastLotSuggestions,
   listRecentChangeOrders,
   listUnscheduledChangeOrders,
 } from '../services/changeOrderRepository.js'
@@ -59,13 +59,16 @@ export function useBillableChangeOrders() {
 }
 
 /**
- * The Draft, Pending and Approved Extras / COs not invoiced yet with Past Lot lines (Draw & Invoice lists them);
- * none, and nothing read, while `enabled` is false.
+ * The approved Extras / COs not invoiced yet with the date of each line, for the suggestions of Draw & Invoice:
+ * `{ orders, lineDates, loading, error, reload }`. Nothing is read while `enabled` is false.
  */
-export function usePastLotSuggestions(enabled = true) {
-  const load = useCallback(() => (enabled ? listPastLotSuggestions() : Promise.resolve([])), [enabled])
+export function useChangeOrderSuggestionData(enabled = true) {
+  const load = useCallback(
+    () => (enabled ? listChangeOrderSuggestionData() : Promise.resolve({ orders: [], lineDates: {} })),
+    [enabled],
+  )
   const { data, ...rest } = useLoaded(load)
-  return { suggestions: data ?? [], ...rest }
+  return { orders: data?.orders ?? [], lineDates: data?.lineDates ?? {}, ...rest }
 }
 
 /** The lines of one Extra / CO, read when `changeOrderId` is given: `{ lines, loading, error }`. */

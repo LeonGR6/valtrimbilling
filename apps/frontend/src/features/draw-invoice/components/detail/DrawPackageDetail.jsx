@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { Link as RouterLink, useNavigate, useParams } from 'react-router-dom'
+import { Link as RouterLink, useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
   Alert,
   Backdrop,
@@ -126,6 +126,7 @@ const RELEASE_ROLES = DRAW_INVOICE_ROLES
 
 export default function DrawPackageDetail() {
   const navigate = useNavigate()
+  const location = useLocation()
   const { builderId, jobId, phaseId, packageId } = useParams()
   // Whether the Job's Purchase Orders back the options of this Package (information only).
   const purchaseOrderBacking = usePurchaseOrderBacking(jobId ?? null)
@@ -164,7 +165,13 @@ export default function DrawPackageDetail() {
   } = useDrawInvoicePackages()
   const [createDialogOpen, setCreateDialogOpen] = useState(false)
   const [correctionDialog, setCorrectionDialog] = useState(null)
-  const [packageDialogOpen, setPackageDialogOpen] = useState(false)
+  // Opened with "Generate package" (from an Extra / CO), the page starts with the Package dialog open.
+  const [packageDialogOpen, setPackageDialogOpen] = useState(Boolean(location.state?.openGenerate))
+  const arrivedToGenerate = Boolean(location.state?.openGenerate)
+  useEffect(() => {
+    // Once: going back or reloading does not open it again.
+    if (arrivedToGenerate) navigate('.', { replace: true, state: null })
+  }, [arrivedToGenerate, navigate])
   const [quickbooksDialogOpen, setQuickbooksDialogOpen] = useState(false)
   const [createNotice, setCreateNotice] = useState(null)
   const { profile } = useAuth()

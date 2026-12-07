@@ -43,7 +43,6 @@ import {
 import JobDocumentsCatalog from '../documents/JobDocumentsCatalog.jsx'
 import ReceivablesCatalog from '../receivables/ReceivablesCatalog.jsx'
 import BillableChangeOrdersCatalog from '../../../change-orders/components/BillableChangeOrdersCatalog.jsx'
-import { usePastLotSuggestions } from '../../../change-orders/hooks/useChangeOrderData.js'
 import { CHANGE_ORDERS_ENABLED } from '../../../../config/appConfig.js'
 import { DRAW_PACKAGE_STATUS_LABELS } from '../../services/drawInvoicePackageRecord.js'
 import { localDateKey } from '../../utils/calendarDrawSuggestions.js'
@@ -67,7 +66,9 @@ import CatalogSection from './CatalogSection.jsx'
 import MissedCutoffsPanel from './MissedCutoffsPanel.jsx'
 import PackageSuggestionsPanel from './PackageSuggestionsPanel.jsx'
 import RetentionSuggestionsPanel from './RetentionSuggestionsPanel.jsx'
-import ChangeOrderPastLotsPanel from './ChangeOrderPastLotsPanel.jsx'
+import ChangeOrderSuggestionsPanel from './ChangeOrderSuggestionsPanel.jsx'
+import { useChangeOrderSuggestionData } from '../../../change-orders/hooks/useChangeOrderData.js'
+import { buildChangeOrderSuggestions } from '../../../change-orders/utils/changeOrderSuggestions.js'
 import PackageTable from './PackageTable.jsx'
 import QuickbooksConnectButton from './QuickbooksConnectButton.jsx'
 import QuickbooksConnectionsDialog from './QuickbooksConnectionsDialog.jsx'
@@ -290,10 +291,19 @@ export default function PackageCatalog({
     }),
     [asOfDate, jobBillingSetupVersions, jobs, packages, schedules],
   )
-  // Extras / COs created with Past Lots no Package will bill: listed below the Retention Suggestions, always.
-  const pastLots = usePastLotSuggestions(CHANGE_ORDERS_ENABLED)
-  const pastLotSuggestions = pastLots.suggestions
-  const canInvoiceChangeOrders = canWork(profile?.roles, DRAW_INVOICE_ROLES)
+  // The approved Extras / COs whose Calendar events fall by the Builder cutoff, like the Package Suggestions.
+  const changeOrderData = useChangeOrderSuggestionData(CHANGE_ORDERS_ENABLED)
+  const changeOrderSuggestions = useMemo(
+    () => buildChangeOrderSuggestions({
+      orders: changeOrderData.orders,
+      lineDates: changeOrderData.lineDates,
+      jobs,
+      schedules,
+      jobBillingSetupVersions,
+      asOfDate,
+    }),
+    [asOfDate, changeOrderData.lineDates, changeOrderData.orders, jobBillingSetupVersions, jobs, schedules],
+  )
   const contexts = useMemo(
     () => packages.map((record) => getPackageContext(
       record,
@@ -391,8 +401,8 @@ export default function PackageCatalog({
     true,
     (value) => typeof value === 'boolean',
   )
-  const [pastLotsOpen, setPastLotsOpen] = usePersistentState(
-    'draw-invoice:packages:past-lots-open',
+  const [changeOrdersOpen, setChangeOrdersOpen] = usePersistentState(
+    'draw-invoice:packages:change-orders-open',
     true,
     (value) => typeof value === 'boolean',
   )
@@ -423,14 +433,14 @@ export default function PackageCatalog({
     missed: missedCutoffSuggestions.length > 0 && missedOpen,
     suggestions: showSuggestions,
     retention: retentionSuggestions.length > 0 && retentionOpen,
-    pastLots: pastLotsOpen,
+    changeOrders: CHANGE_ORDERS_ENABLED && changeOrdersOpen,
     list: listOpen,
   }
   const setSectionOpen = {
     missed: setMissedOpen,
     suggestions: setSuggestionsOpen,
     retention: setRetentionOpen,
-    pastLots: setPastLotsOpen,
+    changeOrders: setChangeOrdersOpen,
     list: setListOpen,
   }
   const isOnlyOpenSection = (key) => sectionOpen[key]
@@ -439,7 +449,7 @@ export default function PackageCatalog({
     // A link to the suggestions would keep them open whatever is chosen here.
     if (linkedToSuggestions) navigate({ hash: '' }, { replace: true })
     if (isOnlyOpenSection(key)) {
-      const previous = layoutBeforeFocus ?? { missed: true, suggestions: true, retention: true, pastLots: true, list: true }
+      const previous = layoutBeforeFocus ?? { missed: true, suggestions: true, retention: true, changeOrders: true, list: true }
       for (const [section, setOpen] of Object.entries(setSectionOpen)) setOpen(previous[section])
       setLayoutBeforeFocus(null)
       return
@@ -447,7 +457,7 @@ export default function PackageCatalog({
     // Moving the focus from one section to another keeps the layout from before the first one.
     const alreadyFocused = Object.keys(sectionOpen).some(isOnlyOpenSection)
     if (!alreadyFocused || layoutBeforeFocus == null) {
-      setLayoutBeforeFocus({ ...sectionOpen, missed: missedOpen, retention: retentionOpen, pastLots: pastLotsOpen })
+      setLayoutBeforeFocus({ ...sectionOpen, missed: missedOpen, retention: retentionOpen, changeOrders: changeOrdersOpen })
     }
     for (const [section, setOpen] of Object.entries(setSectionOpen)) setOpen(section === key)
   }
@@ -632,15 +642,17 @@ export default function PackageCatalog({
             onReview={onReviewRetention}
           />
           {CHANGE_ORDERS_ENABLED && (
-            <ChangeOrderPastLotsPanel
-              suggestions={pastLotSuggestions}
-              error={pastLots.error}
-              onRetry={pastLots.reload}
-              canInvoice={canInvoiceChangeOrders}
-              open={pastLotsOpen}
-              onToggle={() => setPastLotsOpen((current) => !current)}
-              focused={isOnlyOpenSection('pastLots')}
-              onFocus={() => focusSection('pastLots')}
+            <ChangeOrderSuggestionsPanel
+              suggestions={changeOrderSuggestions.suggestions}
+              waiting={changeOrderSuggestions.waiting}
+              loading={changeOrderData.loading}
+              error={changeOrderData.error}
+              onRetry={changeOrderData.reload}
+              canGenerate={canWork(profile?.roles, DRAW_INVOICE_ROLES)}
+              open={changeOrdersOpen}
+              onToggle={() => setChangeOrdersOpen((current) => !current)}
+              focused={isOnlyOpenSection('changeOrders')}
+              onFocus={() => focusSection('changeOrders')}
             />
           )}
           <CatalogSection

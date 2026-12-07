@@ -8,6 +8,7 @@ import {
 } from '../../services/packageBundle.js'
 import { buildStoredPackageBundle, listStoredPackageDocuments } from '../../services/storedPackageBundle.js'
 import { loadPackagePurchaseOrders } from '../../services/packagePurchaseOrders.js'
+import { loadChangeOrderPackagePos } from '../../../change-orders/services/changeOrderPackagePos.js'
 import { joinableOrders } from '../../utils/packagePurchaseOrders.js'
 import { packageDocumentNumber } from '../../utils/packageInvoiceLabel.js'
 import { savePdfToDisk } from '../../../../utils/downloadFile.js'
@@ -53,12 +54,19 @@ export default function ViewGeneratedPackageButton({ packageRecord, job, optionR
     setError(null)
     try {
       // The Purchase Orders are an addition: if they cannot be looked up, the saved documents still open.
-      const purchaseOrders = optionRows.length === 0
+      // The Package of an Extra / CO has the builder's POs of its lines, and its Release goes first.
+      const isChangeOrderPackage = packageRecord.packageType === 'CHANGE_ORDER' && packageRecord.changeOrderId != null
+      const purchaseOrders = isChangeOrderPackage
+        ? await loadChangeOrderPackagePos(packageRecord.changeOrderId).catch(() => [])
+        : optionRows.length === 0
         ? []
         : await loadPackagePurchaseOrders({ jobId: job.id, rows: optionRows })
           .then(joinableOrders)
           .catch(() => [])
-      const built = await buildStoredPackageBundle(packageId, documents, { purchaseOrders })
+      const built = await buildStoredPackageBundle(packageId, documents, {
+        purchaseOrders,
+        releaseFirst: isChangeOrderPackage,
+      })
       setBundle({
         ...built,
         fileName: buildPackageBundleFileName({

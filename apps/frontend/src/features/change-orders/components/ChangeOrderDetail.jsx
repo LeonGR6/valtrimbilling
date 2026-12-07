@@ -67,6 +67,7 @@ import ApprovedEmailDialog from './ApprovedEmailDialog.jsx'
 import ChangeOrderActions from './ChangeOrderActions.jsx'
 import ChangeOrderApprovalSteps from './ChangeOrderApprovalSteps.jsx'
 import ChangeOrderInvoiceButton from './ChangeOrderInvoiceButton.jsx'
+import ChangeOrderPackageButton from './ChangeOrderPackageButton.jsx'
 import ChangeOrderStatusChip from './ChangeOrderStatusChip.jsx'
 import PoCoNumberDialog from './PoCoNumberDialog.jsx'
 import SchedulingEmailDialog from './SchedulingEmailDialog.jsx'
@@ -246,7 +247,7 @@ function PlaceGroup({ place }) {
           columnGap: 2,
         }}
       >
-        <Row label="Not on a lot">{place.pastLot ? `${place.location} · Past Lot` : place.location}</Row>
+        <Row label="Not on a lot">{place.location}</Row>
       </Box>
     </Box>
   )
@@ -534,11 +535,9 @@ function LinesTable({ order, totals, linePos, compact = false }) {
       <TableCell>{line.plan ? `Plan ${line.plan}` : '—'}</TableCell>
       <TableCell sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{line.scope}</TableCell>
       <TableCell sx={{ whiteSpace: 'nowrap' }}>
-        {line.pastLot
-          ? <Box component="span" sx={{ color: 'secondary.main', fontWeight: 700 }}>Past Lot</Box>
-          : line.billingEvent
-            ? [line.billingEvent, line.billingEventDate && formatDate(line.billingEventDate)].filter(Boolean).join(' · ')
-            : <Box component="span" sx={{ color: 'text.secondary' }}>Own CO event</Box>}
+        {line.billingEvent
+          ? [line.billingEvent, line.billingEventDate && formatDate(line.billingEventDate)].filter(Boolean).join(' · ')
+          : <Box component="span" sx={{ color: 'text.secondary' }}>Own CO event</Box>}
         {line.isPlace && line.billingEvent && (
           <Typography variant="caption" color="text.secondary" component="div">
             {placeEventCaption(line)}
@@ -941,6 +940,11 @@ export default function ChangeOrderDetail() {
   // What follows an approval (the email to the team, the events of its own): asked right after approving
   // here, or when the form saved it already approved. Asked once: going back does not ask again.
   const arrivedApproved = Boolean(location.state?.approved)
+  // From Draw & Invoice › Extra / Change Orders: "Generate package" opens its dialog here, once.
+  const [arrivedToPackage] = useState(Boolean(location.state?.openPackage))
+  useEffect(() => {
+    if (location.state?.openPackage) navigate('.', { replace: true, state: null })
+  }, [location.state, navigate])
   const [approvalSteps, setApprovalSteps] = useState(arrivedApproved)
   useEffect(() => {
     if (arrivedApproved) navigate('.', { replace: true, state: null })
@@ -1092,6 +1096,7 @@ export default function ChangeOrderDetail() {
               </Button>
             )}
             <ChangeOrderInvoiceButton order={order} onChanged={refresh} startOpen={Boolean(location.state?.openInvoice)} />
+            <ChangeOrderPackageButton order={order} onChanged={refresh} startOpen={arrivedToPackage} />
             <ChangeOrderActions
               order={order}
               onChanged={async (target, move) => {

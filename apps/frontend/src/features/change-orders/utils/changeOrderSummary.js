@@ -1,6 +1,6 @@
 // What the summary card of the Extra / CO form shows, worked out from what the form already knows.
 
-import { EVENT_STATUS, PAST_LOT_EVENT } from './calendarEvents.js'
+import { EVENT_STATUS } from './calendarEvents.js'
 
 /** How each way of covering the Job reads in the summary. */
 export const COVERAGE_LABELS = {
@@ -19,10 +19,10 @@ export const COVERAGE_LABELS = {
  * goes with that event of the Lot it names.
  */
 export function eventBreakdown(evaluations = [], placeEvaluations = []) {
-  const order = ['EXT', 'DM', 'HW', 'NONE', PAST_LOT_EVENT]
-  const labels = { EXT: 'EXT', DM: 'DM', HW: 'HW', NONE: 'Own event', [PAST_LOT_EVENT]: 'Past Lot' }
+  const order = ['EXT', 'DM', 'HW', 'NONE']
+  const labels = { EXT: 'EXT', DM: 'DM', HW: 'HW', NONE: 'Own event' }
   const counts = new Map(order.map((key) => [key, 0]))
-  const settled = [EVENT_STATUS.AVAILABLE, EVENT_STATUS.OWN, EVENT_STATUS.SAVED, EVENT_STATUS.PAST_LOT]
+  const settled = [EVENT_STATUS.AVAILABLE, EVENT_STATUS.OWN, EVENT_STATUS.SAVED]
   let needOwn = 0
   for (const evaluation of [...evaluations, ...placeEvaluations]) {
     counts.set(evaluation.event, (counts.get(evaluation.event) ?? 0) + 1)

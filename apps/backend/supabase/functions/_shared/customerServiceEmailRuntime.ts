@@ -11,9 +11,61 @@ export class EmailImportSourceFailure extends Error {
     readonly retryable: boolean,
     readonly code: string,
     readonly retryAfterSeconds = 0,
+    // M6: the short cause kept with the import's error (emailImportSourceDetail).
+    readonly detail = "",
   ) {
     super("Source analysis failed");
   }
+}
+
+// M6 (7 Dec 2026): the cause is kept after the import's error message, where the
+// coordinator reads it. Short text only: control characters become spaces, data URIs and
+// long runs of letters and digits (file content, tokens) are cut out, and it stops at 300
+// characters.
+const CAUSE_LIMIT = 300;
+export function shortEmailImportCause(text: string): string {
+  const clean = text
+    .replace(/[\u0000-\u001f\u007f]+/g, " ")
+    .replace(/data:[^,\s]*;base64,\S*/gi, "[data]")
+    .replace(/[A-Za-z0-9+/=_-]{40,}/g, "[...]")
+    .replace(/\s+/g, " ")
+    .trim();
+  return clean.length > CAUSE_LIMIT ? `${clean.slice(0, CAUSE_LIMIT - 1)}…` : clean;
+}
+
+// The cause of an unexpected worker error, e.g. "23514: new row violates check constraint"
+// or "Mistral request failed (HTTP 503)".
+export function emailImportFailureDetail(error: unknown): string {
+  if (error == null) return "";
+  const value = (typeof error === "object" ? error : {}) as Record<string, unknown>;
+  const message = typeof error === "string"
+    ? error
+    : typeof value.message === "string" && value.message.trim()
+    ? value.message
+    : error instanceof Error
+    ? error.name
+    : "Unknown error.";
+  const code = typeof value.code === "string" && value.code && !message.includes(value.code)
+    ? `${value.code}: `
+    : "";
+  const status = Number(value.providerStatus ?? value.status ?? value.statusCode);
+  const http = Number.isInteger(status) && status >= 100 && status <= 599 ? ` (HTTP ${status})` : "";
+  return shortEmailImportCause(`${code}${message}${http}`);
+}
+
+// The cause of a source that failed, e.g. "order.pdf: The complete PDF could not be read
+// (…). (HTTP 500)".
+export function emailImportSourceDetail(source: {
+  filename?: string | null;
+  kind?: string;
+  error?: { code?: string; message?: string; providerStatus?: number; diagnosticCode?: string } | null;
+}): string {
+  const error = source.error;
+  if (!error) return "";
+  const where = source.filename ?? (source.kind === "EMAIL" ? "Email text" : "Source");
+  const http = error.providerStatus ? ` (HTTP ${error.providerStatus})` : "";
+  const diagnostic = error.diagnosticCode ? ` [${error.diagnosticCode}]` : "";
+  return shortEmailImportCause(`${where}: ${error.message || error.code || "Failed"}${http}${diagnostic}`);
 }
 
 export function isTransientEmailImportError(error: unknown): boolean {

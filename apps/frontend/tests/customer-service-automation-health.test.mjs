@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  automationRunLines,
   automationTasks,
   emailHistoryText,
   failedEmailLabel,
@@ -42,7 +43,8 @@ test('each task is late only after its margin without a good run (P1)', () => {
     run('TRAVEL_CHECK', { last_success_at: minutesAgo(26 * 60 + 1) }),
   ]), ['APPOINTMENT_TRANSITIONS', 'EMAIL_PHOTOS', 'PROPOSAL_REMINDERS', 'VISIT_REMINDERS', 'TRAVEL_CHECK'])
   assert.deepEqual(Object.keys(automationTasks).sort(),
-    ['APPOINTMENT_TRANSITIONS', 'EMAIL_PHOTOS', 'PROPOSAL_REMINDERS', 'TRAVEL_CHECK', 'VISIT_REMINDERS'])
+    ['APPOINTMENT_TRANSITIONS', 'EMAIL_IMPORTS', 'EMAIL_PHOTOS', 'EMAIL_SYNC', 'PROPOSAL_REMINDERS', 'TRAVEL_CHECK',
+      'VISIT_REMINDERS'])
 })
 
 test('a task that never ran counts from when its monitoring started', () => {
@@ -259,4 +261,43 @@ test('ADMIN is warned 30 days before the Microsoft 365 key expires (plan v2 step
   assert.match(microsoftKeyText(missing.microsoftKey), /expiry date is not recorded/)
   const scheduling = systemStatus({ role: 'SCHEDULING', runs: [], microsoftKeyExpiresOn: key }, new Date('2027-01-22T18:00:00Z'))
   assert.deepEqual([scheduling.visible, scheduling.issues, scheduling.microsoftKey], [false, 0, null])
+})
+
+test('the Outlook sync is late after 15 minutes; the email import only when its last run failed (M6)', () => {
+  const lateJobs = (runs, options) => lateAutomationTasks(runs, now, options).map((task) => task.job)
+  assert.deepEqual(lateJobs([run('EMAIL_SYNC', { last_success_at: minutesAgo(15) })]), [])
+  assert.deepEqual(lateJobs([run('EMAIL_SYNC', { last_success_at: minutesAgo(16) })]), ['EMAIL_SYNC'])
+  // A quiet inbox: the import has not run for days, and that is fine.
+  assert.deepEqual(lateJobs([run('EMAIL_IMPORTS', { last_success_at: minutesAgo(3 * 24 * 60) })]), [])
+  assert.deepEqual(lateJobs([run('EMAIL_IMPORTS')]), [])
+  const failed = run('EMAIL_IMPORTS', {
+    last_success_at: minutesAgo(30), last_failure_at: minutesAgo(5),
+    last_error: 'An email import failed (WORKER_ERROR): 23514: new row violates check constraint',
+  })
+  const [late] = lateAutomationTasks([failed], now)
+  assert.equal(lateTaskImpact(late), 'Email import: new Builder emails are not being turned into requests.')
+  assert.equal(lateTaskText(late), 'Email import: last good run Mon, Nov 30, 3:30 PM; it runs when an email is waiting. '
+    + 'Last error (Mon, Nov 30, 3:55 PM): An email import failed (WORKER_ERROR): 23514: new row violates check constraint')
+  // A later good import clears it.
+  assert.deepEqual(lateJobs([{ ...failed, last_success_at: minutesAgo(1) }]), [])
+  // While the automatic Outlook import is paused, its tasks are not judged; the others are.
+  assert.deepEqual(lateJobs([
+    run('EMAIL_SYNC', { last_success_at: minutesAgo(60) }), failed,
+    run('VISIT_REMINDERS', { last_success_at: minutesAgo(60) }),
+  ], { emailPaused: true }), ['VISIT_REMINDERS'])
+  assert.deepEqual(systemStatus({ role: 'ADMIN', runs: [failed], emailPaused: true }, now).late, [])
+  assert.equal(systemStatus({ role: 'ADMIN', runs: [failed] }, now).late.length, 1)
+})
+
+test('the details list the last good run of every task, in the panel order (M6)', () => {
+  assert.deepEqual(automationRunLines([
+    run('EMAIL_SYNC', { last_success_at: '2026-12-07T17:15:00Z' }),
+    run('APPOINTMENT_TRANSITIONS', { last_success_at: '2026-12-07T17:16:00Z' }),
+    run('EMAIL_IMPORTS'),
+    run('OLD_TASK', { last_success_at: '2026-12-07T17:16:00Z' }),
+  ]), [
+    { job: 'APPOINTMENT_TRANSITIONS', text: 'Working / Completed updates: last good run Mon, Dec 7, 9:16 AM.' },
+    { job: 'EMAIL_SYNC', text: 'Outlook sync: last good run Mon, Dec 7, 9:15 AM.' },
+    { job: 'EMAIL_IMPORTS', text: 'Email import: no good run recorded yet.' },
+  ])
 })

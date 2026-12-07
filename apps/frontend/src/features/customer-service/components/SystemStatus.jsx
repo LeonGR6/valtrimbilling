@@ -7,7 +7,7 @@ import { useAuth } from '../../auth/context/useAuth.js'
 import { useCustomerServicePrototype } from '../context/customerServicePrototypeContext.js'
 import { emailAutomationMessage } from '../services/customerServiceEmailAutomation.js'
 import {
-  failedEmailDays, failedEmailText, lateTaskImpact, lateTaskText, microsoftKeyText, systemStatus,
+  automationRunLines, failedEmailDays, failedEmailText, lateTaskImpact, lateTaskText, microsoftKeyText, systemStatus,
 } from '../utils/automationHealth.js'
 import { formatLongDate } from '../utils/dates.js'
 import EmailAutomationStatus from './EmailAutomationStatus.jsx'
@@ -47,9 +47,14 @@ export default function SystemStatus({ requests, onOpenRequest }) {
   const outlookMessage = emailAutomationError
     ? { severity: 'warning' }
     : emailAutomationMessage(emailAutomation)
+  // While the automatic Outlook import is not configured or paused on purpose, its sync and
+  // import are not judged as late (M6).
+  const emailPaused = !emailAutomationError && Boolean(emailAutomation)
+    && (!emailAutomation.configured || !emailAutomation.enabled)
   const status = systemStatus({
     role: profile.role,
     runs: automationHealth.runs,
+    emailPaused,
     outlookIssue: outlookMessage.severity === 'warning',
     failedEmails: automationHealth.failedEmails,
     holidays,
@@ -104,6 +109,14 @@ export default function SystemStatus({ requests, onOpenRequest }) {
               ) : (
                 <Typography variant="body2" sx={{ color: 'text.secondary' }}>All automatic processes ran on time.</Typography>
               )}
+              <Box component="details" sx={{ mt: 0.5 }}>
+                <Typography component="summary" variant="caption" sx={{ cursor: 'pointer' }}>Last runs</Typography>
+                <Box component="ul" sx={{ my: 0.5, pl: 2.5 }}>
+                  {automationRunLines(automationHealth.runs).map((line) => (
+                    <Typography component="li" variant="caption" key={line.job}>{line.text}</Typography>
+                  ))}
+                </Box>
+              </Box>
             </Section>
           )}
           {status.admin && status.holidayList && (

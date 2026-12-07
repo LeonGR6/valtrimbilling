@@ -11,6 +11,7 @@ import {
 import {
   type createCustomerServiceMicrosoftGraph,
   type GraphAttachmentMetadata,
+  type SkippedAttachment,
   graphEmailSource,
   type GraphMessage,
   MicrosoftGraphSyncError,
@@ -275,6 +276,9 @@ export async function syncCustomerServiceEmailPage(options: {
         }
         let source: Record<string, unknown>;
         let metadata: GraphAttachmentMetadata[];
+        // M7: files left out of a fresh read, kept in the email for the review. A pinned
+        // snapshot already holds its own list in its source.
+        let skipped: SkippedAttachment[] | undefined;
         if (receipt.manifest !== null) {
           // Resume an interrupted, already pinned snapshot. Never replace it
           // with a newer body/filename/list read from the provider.
@@ -292,9 +296,10 @@ export async function syncCustomerServiceEmailPage(options: {
         } else {
           const fullMessage = await graph.message(target, message.id);
           source = graphEmailSource(fullMessage);
-          metadata = await graph.attachments(target, message.id);
+          ({ files: metadata, skipped } = await graph.attachments(target, message.id));
         }
-        const files = await graph.files(target, message.id, metadata);
+        const files = await graph.files(target, message.id, metadata, skipped);
+        if (skipped?.length) source.skippedAttachments = skipped;
         retained = await sources.retain(
           receipt.importId,
           source,

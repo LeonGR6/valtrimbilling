@@ -4,6 +4,9 @@ import {
   type GraphFailureDiagnostic,
   MicrosoftGraphSyncError,
   graphEmailSource,
+  selectGraphAttachments,
+  type SkippedAttachment,
+  skippedAttachmentReasons,
   validateGraphAttachmentMetadata,
 } from "./customerServiceMicrosoftGraph.ts";
 import {
@@ -231,7 +234,7 @@ Deno.test("Attachment pagination accepts a matching OData folder key and refuses
     Response.json({ value: [], "@odata.nextLink": keyed }),
     Response.json({ value: [attachment()] }),
   ]);
-  assertEquals((await good.client.attachments(target, "M")).length, 1);
+  assertEquals((await good.client.attachments(target, "M")).files.length, 1);
   assertEquals(good.calls[2].url, keyed);
   for (
     const url of [
@@ -502,9 +505,12 @@ Deno.test("Graph lists attachments even without hasAttachments and checks pagina
     }),
     Response.json({ value: [attachment({ id: "second" })] }),
   ]);
-  const files = await client.attachments(target, "M");
+  const { files, skipped } = await client.attachments(target, "M");
   assertEquals(files.length, 2);
-  assert(files[0].isInline);
+  assertEquals(skipped, []);
+  // The inline image goes after the real attachment (M7).
+  assertEquals(files.map((file) => file.id), ["second", "File+/="]);
+  assert(files[1].isInline);
   assertEquals(calls[2].url, firstAttachmentPage);
   const malicious = fixture([
     auth(),
@@ -523,12 +529,24 @@ Deno.test("Graph lists attachments even without hasAttachments and checks pagina
   assertEquals(malicious.calls.length, 2);
 });
 
-Deno.test("Graph rejects repeated attachment pages and duplicate file identities", async () => {
-  const tooMany = fixture([
+Deno.test("Graph keeps the first 10 files and lists the rest, but refuses a listing of more than 50 (M7)", async () => {
+  const eleven = fixture([
     auth(),
     Response.json({
       value: Array.from(
         { length: 11 },
+        (_, index) => attachment({ id: `File${index}`, name: `work${index}.pdf` }),
+      ),
+    }),
+  ]);
+  const listed = await eleven.client.attachments(target, "M");
+  assertEquals(listed.files.length, 10);
+  assertEquals(listed.skipped, [{ name: "work10.pdf", reason: skippedAttachmentReasons.limit }]);
+  const tooMany = fixture([
+    auth(),
+    Response.json({
+      value: Array.from(
+        { length: 51 },
         (_, index) => attachment({ id: `File${index}` }),
       ),
     }),
@@ -536,9 +554,57 @@ Deno.test("Graph rejects repeated attachment pages and duplicate file identities
   await assertRejects(
     () => tooMany.client.attachments(target, "M"),
     EmailAttachmentValidationError,
-    "10 files",
+    "50 files",
   );
   assertEquals(tooMany.calls.length, 2);
+});
+
+Deno.test("Graph skips a GIF logo, an Outlook item, a link and a mislabeled file instead of the whole email (M7)", () => {
+  const { files, skipped } = selectGraphAttachments([
+    attachment({ id: "Logo", name: "logo.gif", contentType: "image/gif", isInline: true }),
+    attachment({ id: "Item", name: "Fwd: order", "@odata.type": "#microsoft.graph.itemAttachment" }),
+    { id: "Link", "@odata.type": "#microsoft.graph.referenceAttachment" },
+    attachment({ id: "Wrong", name: "photo.png", contentType: "application/pdf" }),
+    attachment({ id: "Order", name: "order.pdf" }),
+  ]);
+  assertEquals(files.map((file) => file.id), ["Order"]);
+  assertEquals(skipped, [
+    { name: "logo.gif", reason: skippedAttachmentReasons.format },
+    { name: "Fwd: order", reason: skippedAttachmentReasons.item },
+    { name: "Outlook item", reason: skippedAttachmentReasons.item },
+    { name: "photo.png", reason: skippedAttachmentReasons.format },
+  ]);
+});
+
+Deno.test("Signature logos do not take the place of real files in the 10-file limit (M7)", () => {
+  const logos = Array.from({ length: 4 }, (_, i) =>
+    attachment({ id: `Logo${i}`, name: `logo${i}.png`, contentType: "image/png", isInline: true }));
+  const photos = Array.from({ length: 6 }, (_, i) =>
+    attachment({ id: `Photo${i}`, name: `photo${i}.jpg`, contentType: "image/jpeg" }));
+  const order = attachment({ id: "Order", name: "order.pdf" });
+  const { files, skipped } = selectGraphAttachments([...logos, ...photos, order]);
+  // The PDF first, then the photos; the logos fill what is left.
+  assertEquals(files.map((file) => file.id), [
+    "Order", ...photos.map((file) => file.id), "Logo0", "Logo1", "Logo2",
+  ]);
+  assertEquals(skipped, [{ name: "logo3.png", reason: skippedAttachmentReasons.limit }]);
+});
+
+Deno.test("Contradictory metadata from Microsoft still sends the whole email to review (M7)", () => {
+  for (
+    const value of [
+      [attachment(), attachment()],
+      [attachment({ id: "" })],
+      [attachment({ size: -1 })],
+      [attachment({ name: "bad\nname.pdf" })],
+      ["not an object"],
+    ]
+  ) {
+    assertThrows(() => selectGraphAttachments(value), EmailAttachmentValidationError, "metadata");
+  }
+});
+
+Deno.test("Graph rejects repeated attachment pages and duplicate file identities", async () => {
   const duplicate = fixture([
     auth(),
     Response.json({ value: [attachment(), attachment()] }),
@@ -788,6 +854,53 @@ Deno.test("Graph cancels a download exceeding the remaining 50 MB budget despite
     "application/octet-stream",
   );
   assert(cancelled);
+});
+
+Deno.test("With a skipped list, a file too large, empty or not what its name says is left out (M7)", async () => {
+  let cancelled = false;
+  const metadata = [
+    attachment({ id: "Big", name: "big.pdf" }),
+    attachment({ id: "Empty", name: "empty.pdf" }),
+    attachment({ id: "Fake", name: "fake.png", contentType: "image/png" }),
+    attachment({ id: "Order", name: "order.pdf" }),
+  ];
+  const { client } = fixture([
+    auth(),
+    new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(new Uint8Array(MAX_IMPORT_ATTACHMENT_BYTES + 1));
+        },
+        cancel() {
+          cancelled = true;
+        },
+      }),
+    ),
+    new Response(null),
+    new Response("%PDF-1.7"),
+    new Response("%PDF-1.7"),
+  ]);
+  const skipped: SkippedAttachment[] = [];
+  const files = await client.files(target, "M", metadata, skipped);
+  assertEquals(files.map((file) => file.file.name), ["order.pdf"]);
+  assertEquals(skipped, [
+    { name: "big.pdf", reason: skippedAttachmentReasons.size },
+    { name: "empty.pdf", reason: skippedAttachmentReasons.empty },
+    { name: "fake.png", reason: skippedAttachmentReasons.signature },
+  ]);
+  assert(cancelled);
+  assertEquals((await validateEmailImportAttachments(files)).length, 1);
+});
+
+Deno.test("With a skipped list, files past the 50 MB total are left out and the rest kept (M7)", async () => {
+  const bytes = new Uint8Array(9_000_000);
+  bytes.set(new TextEncoder().encode("%PDF-1.7"));
+  const metadata = Array.from({ length: 7 }, (_, i) => attachment({ id: `F${i}`, name: `part${i}.pdf` }));
+  const { client } = fixture([auth(), ...metadata.map(() => new Response(bytes))]);
+  const skipped: SkippedAttachment[] = [];
+  const files = await client.files(target, "M", metadata, skipped);
+  assertEquals(files.length, 5);
+  assertEquals(skipped.map((file) => file.reason), [skippedAttachmentReasons.total, skippedAttachmentReasons.total]);
 });
 
 Deno.test("Graph skips downloads for an email without attachments", async () => {

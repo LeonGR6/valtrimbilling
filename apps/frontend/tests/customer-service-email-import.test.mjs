@@ -212,3 +212,23 @@ test('a partial human update uses the existing versioned RPC and a fresh reload 
   assert.equal(current.workflowStage, 'NEEDS_REVIEW')
   assert.deepEqual(current.sourceEmail, original.sourceEmail)
 })
+
+test('the files the import skipped are listed in the email and warned about in the review (M7)', () => {
+  const record = importedRecord()
+  record.emailImport.source_payload.skippedAttachments = [
+    { name: 'logo.gif', reason: 'not a PDF, JPG or PNG' },
+    { name: 'banner.gif', reason: 'not a PDF, JPG or PNG' },
+    { name: '', reason: 'ignored' },
+    'not an object',
+  ]
+  const request = toCustomerServiceIntakeRecord(record)
+  assert.deepEqual(request.sourceEmail.skippedAttachments, [
+    { name: 'logo.gif', reason: 'not a PDF, JPG or PNG' },
+    { name: 'banner.gif', reason: 'not a PDF, JPG or PNG' },
+  ])
+  assert.ok(buildRequestReviewSummary(request).warnings.includes(
+    '2 files were skipped: logo.gif, banner.gif. Open the original email in Outlook to see them.'))
+  const clean = toCustomerServiceIntakeRecord(importedRecord())
+  assert.deepEqual(clean.sourceEmail.skippedAttachments, [])
+  assert.deepEqual(clean.aiReviewWarnings, [])
+})

@@ -1,10 +1,14 @@
-import { assertEquals } from "@std/assert";
+import { assertEquals, assertRejects } from "@std/assert";
 import {
   automationErrorMessage,
   automationRunRow,
+  emailImportRunOutcome,
+  emailSyncRunOutcome,
   recordAutomationRun,
+  recordEmailRun,
   runAutomation,
 } from "./customerServiceAutomationRuns.ts";
+import type { EmailSyncResult } from "./customerServiceEmailSync.ts";
 import { MicrosoftGraphSyncError } from "./customerServiceMicrosoftGraph.ts";
 
 type Admin = Parameters<typeof recordAutomationRun>[0];
@@ -124,4 +128,74 @@ Deno.test("a run that could not be recorded still answers as before", async () =
     assertEquals(run, { status: 200, body: { status: "EMAILS_OFF", reason: null } });
     assertEquals(writes.length, 1);
   }
+});
+
+const sync = (overrides: Partial<EmailSyncResult>): EmailSyncResult => ({
+  status: "ROUND_COMPLETE",
+  connectionId: "C",
+  retained: 2,
+  replayed: 1,
+  removed: 0,
+  baselineSkipped: 0,
+  importIds: ["A", "B"],
+  ...overrides,
+});
+
+Deno.test("an Outlook sync records a good run, Microsoft's refusal, or an unconfirmed save (M6)", () => {
+  assertEquals(emailSyncRunOutcome(sync({})), {
+    result: { status: "ROUND_COMPLETE", retained: 2, replayed: 1, removed: 0 },
+  });
+  assertEquals(emailSyncRunOutcome(sync({ status: "IDLE", setAside: 1 })), {
+    result: { status: "IDLE", retained: 2, replayed: 1, removed: 0, setAside: 1 },
+  });
+  assertEquals(emailSyncRunOutcome(sync({ status: "FAILED", errorCode: "AUTH_FAILED" })), {
+    error: "Microsoft 365 answered AUTH_FAILED.",
+  });
+  assertEquals(emailSyncRunOutcome(sync({ status: "NEEDS_RECONCILIATION", errorCode: "CURSOR_EXPIRED" })), {
+    error: "Microsoft 365 answered CURSOR_EXPIRED.",
+  });
+  assertEquals(emailSyncRunOutcome(sync({ status: "UNCONFIRMED" })), {
+    error: "The Outlook sync could not confirm that its progress was saved.",
+  });
+  assertEquals(emailSyncRunOutcome(sync({ status: "LEASE_LOST" })), null);
+});
+
+Deno.test("an email import is an error only when the task failed, with the cause it kept (M6)", () => {
+  assertEquals(emailImportRunOutcome({ status: "PROCESSED", requestId: 7 }), { result: { status: "PROCESSED" } });
+  // A PDF that could not be read is the email's problem, shown in its review.
+  assertEquals(emailImportRunOutcome({ status: "NEEDS_ATTENTION", errorCode: "ANALYSIS_FAILED" }), {
+    result: { status: "NEEDS_ATTENTION", errorCode: "ANALYSIS_FAILED" },
+  });
+  assertEquals(
+    emailImportRunOutcome({ status: "NEEDS_ATTENTION", errorCode: "WORKER_ERROR", cause: "23514: check violated" }),
+    { error: "An email import failed (WORKER_ERROR): 23514: check violated" },
+  );
+  assertEquals(emailImportRunOutcome({ status: "NEEDS_ATTENTION", errorCode: "WORKER_RETRIES_EXHAUSTED" }), {
+    error: "An email import failed (WORKER_RETRIES_EXHAUSTED).",
+  });
+  assertEquals(emailImportRunOutcome({ status: "PENDING", errorCode: "WORKER_TEMPORARY_FAILURE" }), null);
+  assertEquals(emailImportRunOutcome({ status: "LEASE_LOST" }), null);
+});
+
+Deno.test("an email run answers as before and records how it ended, or why it threw (M6)", async () => {
+  const good = fakeAdmin();
+  assertEquals(
+    await recordEmailRun(good.admin, "EMAIL_SYNC", () => Promise.resolve(sync({})), emailSyncRunOutcome),
+    sync({}),
+  );
+  assertEquals(good.writes[0].row.job, "EMAIL_SYNC");
+  assertEquals(good.writes[0].row.last_result, { status: "ROUND_COMPLETE", retained: 2, replayed: 1, removed: 0 });
+  const quiet = fakeAdmin();
+  await recordEmailRun(quiet.admin, "EMAIL_SYNC", () => Promise.resolve(sync({ status: "LEASE_LOST" })), emailSyncRunOutcome);
+  assertEquals(quiet.writes.length, 0);
+  const thrown = fakeAdmin();
+  await assertRejects(
+    () =>
+      recordEmailRun(thrown.admin, "EMAIL_IMPORTS", () => Promise.reject(new Error("Invalid worker claim response.")),
+        emailImportRunOutcome),
+    Error,
+    "Invalid worker claim response.",
+  );
+  assertEquals(thrown.writes[0].row.job, "EMAIL_IMPORTS");
+  assertEquals(thrown.writes[0].row.last_error, "Invalid worker claim response.");
 });

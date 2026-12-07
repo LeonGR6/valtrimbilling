@@ -1,5 +1,5 @@
 import { createCustomerServiceEmailImportRepository, safeEmailWebLink } from './customerServiceEmailImportRepository.js'
-import { emailImportProblemTitle } from '../utils/emailImportProblems.js'
+import { emailImportProblemCause, emailImportProblemTitle } from '../utils/emailImportProblems.js'
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const states = new Set(['PROCESSING', 'REQUIRES_ACTION', 'REGISTERED'])
@@ -23,6 +23,7 @@ export function toEmailInboxItem(row) {
     sender: typeof sender === 'string' ? text(sender) : [text(sender?.name), text(sender?.address)].filter(Boolean).join(' · '),
     webLink: safeEmailWebLink(row.webLink), reasonCode: text(row.reasonCode),
     errorMessage: row.errorMessage ? emailImportProblemTitle(row.reasonCode) : '',
+    errorCause: emailImportProblemCause(row.errorMessage),
     createdAt: date(row.createdAt), updatedAt: row.updatedAt, receivedAt: date(row.receivedAt), lastAttemptAt: date(row.lastAttemptAt),
     requestId: row.requestId ?? null, requestFolio: text(row.requestFolio), requestWorkflowStage: text(row.requestWorkflowStage),
     previousRequestFolio: text(row.previousRequestFolio), confirmedAt: date(row.confirmedAt),

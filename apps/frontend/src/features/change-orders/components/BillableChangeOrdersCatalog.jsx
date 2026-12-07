@@ -45,6 +45,8 @@ import {
   summarizeToInvoice,
 } from '../utils/packageOrders.js'
 import ChangeOrderLinesTable from './ChangeOrderLinesTable.jsx'
+import ChangeOrderPackageButton from './ChangeOrderPackageButton.jsx'
+import ChangeOrderPackageWarnings from './ChangeOrderPackageWarnings.jsx'
 import ChangeOrderStatusChip from './ChangeOrderStatusChip.jsx'
 
 const money = { fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }
@@ -64,9 +66,11 @@ const WORKFLOW_LABELS = {
  * invoices it. A row opens the Extra / CO; "Create invoice" opens it with its invoice preview, where the
  * invoice is created and sent to QuickBooks. Those made from a Package (a Lot of a Plan with an approved
  * Extra / CO billed later) say where they came from. The arrow shows the lines without leaving the list.
+ * "Generate package" opens the Generate Package dialog right here, and the Package column warns about what its PDF
+ * would miss (no Release template, no PO).
  */
-export default function BillableChangeOrdersCatalog() {
-  const { orders, loading, error, reload } = useBillableChangeOrders()
+export default function BillableChangeOrdersCatalog({ onOpenDocuments = null }) {
+  const { orders, loading, error, reload, refresh } = useBillableChangeOrders()
   const { profile } = useAuth()
   const { jobs } = useJobs()
   const navigate = useNavigate()
@@ -196,9 +200,9 @@ export default function BillableChangeOrdersCatalog() {
                     ? packagePath(order, order.invoicePackageId, order.invoicePackagePhaseId)
                     : ''
                   const stage = changeOrderPackageStage(order, { formatDate })
-                  // Invoiced, its Package PDF not generated yet: the Package page opens with it.
-                  const canGenerate = canInvoice && Boolean(invoicePath)
-                    && order.status !== 'CANCELLED' && stage && stage.stage !== 'GENERATED'
+                  // Its Package PDF not generated yet: made right here (an approved one gets its Package on the click).
+                  const canGenerate = canInvoice && order.status !== 'CANCELLED' && stage && stage.stage !== 'GENERATED'
+                    && (Boolean(order.invoicePackageId) || !problem)
 
                   return (
                     <Fragment key={order.id}>
@@ -290,20 +294,23 @@ export default function BillableChangeOrdersCatalog() {
                               {invoiceStateOf(order) === 'CANCELLED' ? '—' : 'Not invoiced'}
                             </Typography>
                           )}
+                          {canGenerate && (
+                            <ChangeOrderPackageWarnings
+                              readiness={order.packageReadiness}
+                              onOpenDocuments={onOpenDocuments ? (event) => {
+                                event.stopPropagation()
+                                onOpenDocuments()
+                              } : null}
+                              sx={{ mt: 0.5 }}
+                            />
+                          )}
                         </TableCell>
                         <TableCell align="right">
                           {canGenerate && (
-                            <Button
-                              size="small"
-                              variant="outlined"
-                              onClick={(event) => {
-                                event.stopPropagation()
-                                navigate(invoicePath, { state: { openGenerate: true } })
-                              }}
-                              sx={{ whiteSpace: 'nowrap' }}
-                            >
-                              Generate package
-                            </Button>
+                            // The dialog is inside the row in React's tree: its clicks must not open the Extra / CO.
+                            <Box component="span" onClick={(event) => event.stopPropagation()} sx={{ display: 'inline-flex', mr: 1 }}>
+                              <ChangeOrderPackageButton order={order} onChanged={refresh} size="small" />
+                            </Box>
                           )}
                           {canInvoice && invoiceStateOf(order) === 'TO_INVOICE' && (
                             <Tooltip title={problem}>

@@ -12,7 +12,7 @@ import { canCreateQuickbooksInvoice } from '../../draw-invoice/services/quickboo
 import { formatDate } from '../../draw-invoice/utils/drawInvoiceFormatters.js'
 import { useJobs } from '../../jobs/context/useJobs.js'
 import { listPackageReleases } from '../../release-templates/services/packageReleaseRepository.js'
-import { createChangeOrderPackage } from '../services/changeOrderRepository.js'
+import { createChangeOrderPackage, undoUnusedChangeOrderPackage } from '../services/changeOrderRepository.js'
 import { changeOrderPackageStage, invoiceProblem } from '../utils/packageOrders.js'
 
 const GeneratePackageDialog = lazy(() => import('../../draw-invoice/components/detail/GeneratePackageDialog.jsx'))
@@ -22,9 +22,11 @@ const GeneratePackageDialog = lazy(() => import('../../draw-invoice/components/d
  * dialog as a Package of Draw & Invoice (Release, invoice, the builder's PO). An approved Extra / CO with no Package
  * yet gets its Package ("CP-") when the button is clicked, and the dialog offers to create and include its QuickBooks
  * invoice. Once the PDF was generated (its Release is saved) the button says so and opens the dialog again.
- * Only Admin, Accounting and Draw & Invoice see it.
+ * A Package made by the click and left with nothing done when the dialog closes (no invoice, no PDF) is undone, so
+ * opening the dialog to look leaves nothing behind. Only Admin, Accounting and Draw & Invoice see it. `size`
+ * 'small' fits a row of a list.
  */
-export default function ChangeOrderPackageButton({ order, onChanged, startOpen = false }) {
+export default function ChangeOrderPackageButton({ order, onChanged, startOpen = false, size = 'medium' }) {
   const { profile } = useAuth()
   const { jobs } = useJobs()
   const { jobBillingSetupVersions } = useBuilderDrawSchedules()
@@ -35,6 +37,9 @@ export default function ChangeOrderPackageButton({ order, onChanged, startOpen =
   const [open, setOpen] = useState(false)
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  // The Package this button made, while nothing was done on it: undone when the dialog closes.
+  const madeHere = useRef(null)
   const record = packageId == null ? null : drawInvoicePackages.find((item) => item.id === packageId) ?? null
   const { submissions, reload: reloadSubmissions } = usePackageSubmissions(record?.id ?? null)
 
@@ -60,7 +65,7 @@ export default function ChangeOrderPackageButton({ order, onChanged, startOpen =
     }
     setCreating(true)
     try {
-      await createChangeOrderPackage(orderId)
+      madeHere.current = await createChangeOrderPackage(orderId)
       await refreshDrawInvoicePackages()
       await onChanged?.()
       setOpen(true)
@@ -103,15 +108,41 @@ export default function ChangeOrderPackageButton({ order, onChanged, startOpen =
     setReleaseVersion((value) => value + 1)
     await onChanged?.()
   }
+  // Something was done on the Package: it stays.
+  const keep = () => { madeHere.current = null }
+
+  const close = async () => {
+    setOpen(false)
+    const made = madeHere.current
+    madeHere.current = null
+    if (made != null) {
+      try {
+        // The database keeps it when something was done on it after all.
+        if (await undoUnusedChangeOrderPackage(made)) {
+          setNotice(`Nothing was generated, so no Package was kept for ${order.number}.`)
+        }
+      } catch (failure) {
+        setError(failure.message)
+      }
+    }
+    await refresh()
+  }
 
   return (
     <>
-      <Tooltip title={problem || (generated ? 'Generate it again or send it' : stage?.detail ?? '')}>
+      <Tooltip
+        title={problem || (generated
+          ? 'Generate it again or send it'
+          : packageId == null
+            ? 'Opens the Package of this Extra / CO. Closed with nothing generated, nothing is kept.'
+            : stage?.detail ?? '')}
+      >
         <span>
           <Button
             variant={generated ? 'outlined' : 'contained'}
             color={generated ? 'success' : 'primary'}
             disableElevation
+            size={size}
             disabled={creating || Boolean(problem) || !job}
             startIcon={creating
               ? <CircularProgress size={16} color="inherit" />
@@ -119,7 +150,7 @@ export default function ChangeOrderPackageButton({ order, onChanged, startOpen =
             onClick={start}
             sx={{ whiteSpace: 'nowrap' }}
           >
-            {creating ? 'Creating its Package…' : generated ? `Package PDF · ${stage.detail}` : 'Generate package'}
+            {creating ? 'Opening…' : generated ? `Package PDF · ${stage.detail}` : 'Generate package'}
           </Button>
         </span>
       </Tooltip>
@@ -137,21 +168,25 @@ export default function ChangeOrderPackageButton({ order, onChanged, startOpen =
             job={job}
             packages={drawInvoicePackages}
             canCreateInvoice={canCreateQuickbooksInvoice(record, profile?.roles)}
-            onInvoiceCreated={refresh}
+            onInvoiceCreated={() => {
+              keep()
+              refresh()
+            }}
             submission={{
               method: setup?.submissionMethod ?? 'PORTAL',
               destination: setup?.submissionDestination ?? '',
             }}
             submissions={submissions}
             onSent={() => {
+              keep()
               reloadSubmissions()
               refresh()
             }}
-            onGenerated={refresh}
-            onClose={() => {
-              setOpen(false)
+            onGenerated={() => {
+              keep()
               refresh()
             }}
+            onClose={close}
           />
         </Suspense>
       )}
@@ -163,6 +198,14 @@ export default function ChangeOrderPackageButton({ order, onChanged, startOpen =
         anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
       >
         <Alert severity="error" variant="filled" onClose={() => setError('')}>{error}</Alert>
+      </Snackbar>
+      <Snackbar
+        open={Boolean(notice)}
+        autoHideDuration={6000}
+        onClose={() => setNotice('')}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+      >
+        <Alert severity="info" variant="filled" onClose={() => setNotice('')}>{notice}</Alert>
       </Snackbar>
     </>
   )

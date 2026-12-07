@@ -64,11 +64,11 @@ export function useBillableChangeOrders() {
  */
 export function useChangeOrderSuggestionData(enabled = true) {
   const load = useCallback(
-    () => (enabled ? listChangeOrderSuggestionData() : Promise.resolve({ orders: [], lineDates: {} })),
+    () => (enabled ? listChangeOrderSuggestionData() : Promise.resolve({ orders: [], lineDates: {}, readiness: {} })),
     [enabled],
   )
   const { data, ...rest } = useLoaded(load)
-  return { orders: data?.orders ?? [], lineDates: data?.lineDates ?? {}, ...rest }
+  return { orders: data?.orders ?? [], lineDates: data?.lineDates ?? {}, readiness: data?.readiness ?? {}, ...rest }
 }
 
 /** The lines of one Extra / CO, read when `changeOrderId` is given: `{ lines, loading, error }`. */

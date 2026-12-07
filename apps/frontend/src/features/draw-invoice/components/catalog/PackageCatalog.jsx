@@ -591,7 +591,7 @@ export default function PackageCatalog({
       ) : catalogTab === 'ar' ? (
         <ReceivablesCatalog jobs={jobs} />
       ) : catalogTab === 'co' ? (
-        <BillableChangeOrdersCatalog />
+        <BillableChangeOrdersCatalog onOpenDocuments={() => setCatalogTab('documents')} />
       ) : (
         <Stack spacing={1.5} sx={{ p: { xs: 2, md: 3 } }}>
           {error && (
@@ -648,6 +648,9 @@ export default function PackageCatalog({
               loading={changeOrderData.loading}
               error={changeOrderData.error}
               onRetry={changeOrderData.reload}
+              onChanged={changeOrderData.refresh}
+              readiness={changeOrderData.readiness}
+              onOpenDocuments={() => setCatalogTab('documents')}
               canGenerate={canWork(profile?.roles, DRAW_INVOICE_ROLES)}
               open={changeOrdersOpen}
               onToggle={() => setChangeOrdersOpen((current) => !current)}

@@ -358,8 +358,14 @@ export async function listBillableChangeOrders() {
     }
   }
 
+  // Only the ones whose Package PDF is still to make are warned about.
+  const readiness = await listChangeOrderPackageReadiness(
+    orders.filter((order) => order.status === 'APPROVED' && !releaseOf.has(order.invoicePackageId)),
+  )
+
   return orders.map((order) => ({
     ...order,
+    packageReadiness: readiness[String(order.id)] ?? null,
     sourcePackagePhaseId: phaseOf.get(order.sourcePackageId) ?? null,
     invoicePackagePhaseId: phaseOf.get(order.invoicePackageId) ?? null,
     invoiceQuickbooksStatus: quickbooksOf.get(order.invoicePackageId) ?? '',
@@ -420,7 +426,51 @@ export async function listChangeOrderSuggestionData() {
     events.push(...eventRows)
     eventLots.push(...linkRows)
   }
-  return { orders, lineDates: changeOrderLineDates({ lines, events, eventLots }) }
+  const readiness = await listChangeOrderPackageReadiness(orders)
+  return { orders, lineDates: changeOrderLineDates({ lines, events, eventLots }), readiness }
+}
+
+/**
+ * What the Package PDF of each Extra / CO would have, to warn before its dialog opens:
+ * `{ [changeOrderId]: { releaseTypes, hasPo } }`, the confirmed Release templates of its Job and whether a PO PDF
+ * is matched to one of its lines. `orders` need `id` and `jobId`.
+ */
+export async function listChangeOrderPackageReadiness(orders = []) {
+  const client = await requireSupabase()
+  const ids = [...new Set(orders.map((order) => Number(order.id)))]
+  const jobIds = [...new Set(orders.map((order) => Number(order.jobId)).filter(Boolean))]
+  const typesOf = new Map()
+  const withPo = new Set()
+
+  for (let start = 0; start < jobIds.length; start += 200) {
+    const { data, error } = await client
+      .from('release_templates')
+      .select('job_id, release_type')
+      .eq('status', 'confirmed')
+      .in('job_id', jobIds.slice(start, start + 200))
+    if (error) fail(error)
+    for (const row of data ?? []) {
+      if (!typesOf.has(row.job_id)) typesOf.set(row.job_id, [])
+      if (row.release_type) typesOf.get(row.job_id).push(row.release_type)
+    }
+  }
+  for (let start = 0; start < ids.length; start += 200) {
+    const rows = await listAllRows(
+      () => client
+        .from('change_order_line_po_matches')
+        .select('change_order_id')
+        .eq('is_best', true)
+        .in('change_order_id', ids.slice(start, start + 200))
+        .order('change_order_id', { ascending: true }),
+      fail,
+    )
+    for (const row of rows) withPo.add(Number(row.change_order_id))
+  }
+
+  return Object.fromEntries(orders.map((order) => [String(order.id), {
+    releaseTypes: typesOf.get(Number(order.jobId)) ?? [],
+    hasPo: withPo.has(Number(order.id)),
+  }]))
 }
 
 /** Creates the Package that invoices an approved Extra / CO and returns its id. */
@@ -432,6 +482,23 @@ export async function createChangeOrderPackage(changeOrderId) {
     throw new Error(changeOrderErrorMessage(error, 'The invoice Package could not be created.'), { cause: error })
   }
   return Number(data)
+}
+
+/**
+ * Undoes the Package just made for an Extra / CO when its Generate Package dialog was closed with nothing done:
+ * it is cancelled (VOIDED) like a Draft Package, and the Extra / CO is free to be invoiced again. Returns false,
+ * without an error, when the database keeps it because something was done on it (its QuickBooks invoice, a
+ * generated Release, a submission): then it stays as it is.
+ */
+export async function undoUnusedChangeOrderPackage(packageId) {
+  const client = await requireSupabase()
+  const { error } = await client.rpc('cancel_draw_invoice_package', {
+    p_package_id: Number(packageId),
+    p_reason: 'Generate package closed with nothing generated',
+  })
+  if (!error) return true
+  if (error.code === '23514') return false
+  throw new Error(changeOrderErrorMessage(error, 'The unused Package could not be undone.'), { cause: error })
 }
 
 /** The lines of one Extra / CO, in the order saved. */

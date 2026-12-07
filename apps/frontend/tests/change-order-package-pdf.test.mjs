@@ -15,7 +15,7 @@ import {
   pageIndexesToKeep,
   pickChangeOrderPos,
 } from '../src/features/change-orders/utils/changeOrderPackagePos.js'
-import { changeOrderPackageStage } from '../src/features/change-orders/utils/packageOrders.js'
+import { changeOrderPackageStage, changeOrderPackageWarnings } from '../src/features/change-orders/utils/packageOrders.js'
 
 const templates = [
   { releaseType: CONDITIONAL_PROGRESS_TYPE, id: 'progress' },
@@ -100,4 +100,13 @@ test('where the Package of an Extra / CO stands', () => {
   )
   assert.equal(generated.stage, 'GENERATED')
   assert.equal(generated.detail, 'Final · on 2026-12-07')
+})
+
+test('what the Package PDF of an Extra / CO would miss is told before its dialog opens', () => {
+  const keys = (readiness) => changeOrderPackageWarnings(readiness).map((warning) => warning.key)
+  assert.deepEqual(keys(null), [])
+  assert.deepEqual(keys({ releaseTypes: [CONDITIONAL_PROGRESS_TYPE], hasPo: true }), [])
+  assert.deepEqual(keys({ releaseTypes: [CONDITIONAL_FINAL_TYPE], hasPo: false }), ['po'])
+  assert.deepEqual(keys({ releaseTypes: ['SomethingElse'], hasPo: true }), ['release'])
+  assert.deepEqual(keys({ releaseTypes: [], hasPo: false }), ['release', 'po'])
 })

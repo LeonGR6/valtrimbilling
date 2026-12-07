@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { Link as RouterLink, useNavigate } from 'react-router-dom'
+import { Link as RouterLink } from 'react-router-dom'
 import {
   Alert,
   Box,
@@ -17,6 +17,8 @@ import SuggestionFilterBar, { NoSuggestionMatch } from './SuggestionFilterBar.js
 import { useSuggestionFilter } from '../../hooks/useSuggestionFilter.js'
 import { formatCurrency, formatDate, formatLongDate } from '../../utils/drawInvoiceFormatters.js'
 import { describeChangeOrderEvents } from '../../../change-orders/utils/changeOrderSuggestions.js'
+import ChangeOrderPackageButton from '../../../change-orders/components/ChangeOrderPackageButton.jsx'
+import ChangeOrderPackageWarnings from '../../../change-orders/components/ChangeOrderPackageWarnings.jsx'
 
 const money = { fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }
 
@@ -43,7 +45,9 @@ function groupSuggestions(items) {
 /**
  * Extra / Change Orders: the approved Extras / COs whose Calendar events (their own CO event, or the EXT, DM or HW
  * they go with) fall by the Builder's cutoff, grouped by cutoff like Package Suggestions. "Generate package" opens
- * the Extra / CO with its Generate Package dialog. Those still waiting for an event date are only counted.
+ * its Generate Package dialog right here; once it has its Package it leaves the list (`onChanged` reads it again).
+ * What the PDF would miss (no Release template, no PO) is warned on the row (`readiness`, by Extra / CO id).
+ * Those still waiting for an event date are only counted.
  */
 export default function ChangeOrderSuggestionsPanel({
   suggestions: items,
@@ -51,13 +55,15 @@ export default function ChangeOrderSuggestionsPanel({
   loading,
   error,
   onRetry,
+  onChanged,
+  readiness = {},
+  onOpenDocuments,
   canGenerate,
   open,
   onToggle,
   focused,
   onFocus,
 }) {
-  const navigate = useNavigate()
   // The shape the Builder / Job filter of the suggestion cards reads.
   const suggestions = useMemo(
     () => items.map((item) => ({
@@ -178,17 +184,14 @@ export default function ChangeOrderSuggestionsPanel({
                     <Typography fontWeight={800} sx={money}>{formatCurrency(item.order.totalAmount)}</Typography>
                   </Box>
 
-                  <Button
-                    variant="contained"
-                    size="small"
-                    disableElevation
-                    disabled={!canGenerate}
-                    onClick={() => navigate(`/change-orders/${item.order.id}`, { state: { openPackage: true } })}
-                    aria-label={`Generate package for ${item.order.number}, Job #${item.job.code}`}
-                    sx={{ flexShrink: 0, justifySelf: { xs: 'stretch', lg: 'end' }, whiteSpace: 'nowrap' }}
-                  >
-                    Generate package
-                  </Button>
+                  <Stack spacing={0.5} sx={{ alignItems: { xs: 'stretch', lg: 'flex-end' }, justifySelf: { xs: 'stretch', lg: 'end' } }}>
+                    {canGenerate && <ChangeOrderPackageButton order={item.order} onChanged={onChanged} size="small" />}
+                    <ChangeOrderPackageWarnings
+                      readiness={readiness[String(item.order.id)]}
+                      onOpenDocuments={onOpenDocuments}
+                      sx={{ justifyContent: { xs: 'flex-start', lg: 'flex-end' } }}
+                    />
+                  </Stack>
                 </Box>
               </Box>
             ))}

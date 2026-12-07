@@ -42,9 +42,48 @@ Cómo se decide a quién va un correo:
       LIVE.
 - [ ] **El buzón de Anelda conectado** para leer las requests nuevas. Si las requests van a seguir
       llegando a otro buzón, ese.
-- [ ] **Sin datos de prueba en producción.** Las migraciones de datos de prueba
-      (`20261020210000`, `20261106150000`, `20261109150000`, `20261110160000`, `20261112140000`) se
-      marcan como aplicadas con `supabase migration repair --status applied <versión>`, sin correrlas.
+- [ ] **Sin datos de prueba en producción.** Estas migraciones solo cargan o borran filas de la base de
+      desarrollo, con ids y nombres de allá. En producción se marcan como aplicadas **antes** del
+      `db push`, sin correrlas: si se corren, detienen el push o cargan datos de prueba.
+  - Customer Service: `20261020210000`, `20261106150000`, `20261109150000`, `20261110160000`,
+    `20261112140000`.
+  - Builders y Jobs con supervisores y facturación TEST: `20261106151000`, `20261106152000`,
+    `20261109120500`. Se marcan si tu base ya tiene su catálogo real de Builders y Jobs; las tres se
+    detienen si ya existen esos Builders o cualquier Job.
+
+  ```powershell
+  npx supabase migration repair --status applied <versión>
+  ```
+
+- [ ] **`20261105220000` no se marca: se corre, revisando antes.** Borra los técnicos de prueba 4 y 5
+      ("tecnico 1" y "tecnico 2") y además cambia el esquema de técnicos. `20261130150000` necesita ese
+      esquema, así que marcarla sin correrla rompe el push más adelante. Antes del push, en tu base:
+
+  ```sql
+  select p.id, p.name,
+    array(select r.role::text from valtrim.person_roles r where r.person_id = p.id) as roles
+  from valtrim.people p
+  where p.id in (4, 5);
+  ```
+
+  - **Sin filas:** se corre normal y no borra nada.
+  - **"tecnico 1" y "tecnico 2", solo con el rol `SERVICE_TECHNICIAN` y sin Jobs, actividades ni
+    visitas:** se corre normal y los borra. Sigue así solo si en tu base también son de prueba.
+  - **Cualquier otro caso** (otros nombres, otros roles o con referencias): el push se detiene en esta
+    migración con "Test technician identity changed" o "Test technicians have other roles or
+    references". Las anteriores ya quedaron aplicadas. Desde `apps/backend`, se aplica solo su parte de
+    esquema (todo lo que va después del bloque `$cleanup$`), se marca y se sigue con el push:
+
+  ```powershell
+  $file = Resolve-Path supabase/migrations/20261105220000_customer_service_technician_cleanup.sql
+  $sql = [IO.File]::ReadAllText($file)
+  $marker = '$cleanup$;'
+  $schema = "begin;`n" + $sql.Substring($sql.IndexOf($marker) + $marker.Length)
+  [IO.File]::WriteAllText("$env:TEMP\technician-cleanup-schema.sql", $schema)
+  npx supabase db query --linked --file "$env:TEMP\technician-cleanup-schema.sql"
+  npx supabase migration repair --status applied 20261105220000
+  npx supabase db push --include-all
+  ```
 - [ ] **Usuarios reales** (Anelda y quien programe) con rol `ADMIN` o `SCHEDULING`.
 - [ ] **Las tareas automáticas saben a qué proyecto llamar** (plan v2 paso 1.5, 30 nov 2026). pg_cron
       llama a las cinco tareas con un pase de un solo uso y la dirección de

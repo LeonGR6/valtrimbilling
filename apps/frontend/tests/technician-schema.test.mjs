@@ -55,6 +55,9 @@ test('scheduling settings keep five-day inputs small and reject inverted ranges'
   assert.equal(result.latitude, 33.986588)
   assert.equal(result.defaultDurationMinutes, 60)
   assert.equal(result.distanceOrangeMaxMiles, 20)
+  // The default must fit a two-hour arrival window.
+  assert.equal(schedulingSettingsSchema.safeParse({ ...valid, defaultDurationMinutes: '120' }).success, true)
+  assert.equal(schedulingSettingsSchema.safeParse({ ...valid, defaultDurationMinutes: '121' }).success, false)
   assert.equal(schedulingSettingsSchema.safeParse({
     ...valid,
     distanceYellowMaxMiles: '5',

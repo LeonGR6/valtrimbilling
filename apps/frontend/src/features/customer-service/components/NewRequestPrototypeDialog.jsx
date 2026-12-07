@@ -2319,11 +2319,11 @@ export default function NewRequestPrototypeDialog({
                 error={visibleErrors.estimatedDurationMinutes}
                 helperText={visibleErrors.estimatedDurationMinutes?.message ?? (
                   planningLocked ? 'Locked · existing planning is preserved'
-                  : selectedServiceTask === 'GENERAL_FIX'
+                  : `${selectedServiceTask === 'GENERAL_FIX'
                     ? isDurationManuallyOverridden
                       ? `Manual duration · ${suggestedGeneralFixDuration} minutes suggested for ${describedWorkItemCount} described ${describedWorkItemCount === 1 ? 'item' : 'items'}`
                       : `${suggestedGeneralFixDuration} minutes for ${describedWorkItemCount} described ${describedWorkItemCount === 1 ? 'item' : 'items'} · updates automatically`
-                    : 'Suggested by the selected task · editable'
+                    : 'Suggested by the selected task · editable'} · Max ${maxServiceDurationMinutes} so work and pickup fit the arrival window`
                 )}
                 onValueChange={() => {
                   if (selectedServiceTask === 'GENERAL_FIX') {

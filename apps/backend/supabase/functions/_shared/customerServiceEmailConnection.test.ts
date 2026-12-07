@@ -52,6 +52,52 @@ Deno.test("resolved message lookup uses the exact connection lease and validates
   assertEquals(invalidPage.calls.length, 0);
 });
 
+Deno.test("a new reply is linked under the sync lease, and only a confirmed answer counts (M5)", async () => {
+  const reply = {
+    messageId: "Reply+/=",
+    conversationId: "Thread+/=",
+    webLink: "https://outlook.office.com/mail/reply",
+    subject: "Re: Work Order",
+    sender: "Anelda · anelda@example.com",
+    receivedAt: "2026-12-07T18:00:00Z",
+  };
+  const linked = { requestId: 42, requestFolio: "CS-4390", linked: true };
+  const f = fixture(linked);
+  assertEquals(await f.repository.linkReply(claimed(), reply), linked);
+  assertEquals(f.calls[0], {
+    name: "link_customer_service_email_reply",
+    args: {
+      p_connection_id: connectionId,
+      p_sync_token: syncToken,
+      p_expected_revision: 3,
+      p_message_id: "Reply+/=",
+      p_conversation_id: "Thread+/=",
+      p_web_link: "https://outlook.office.com/mail/reply",
+      p_subject: "Re: Work Order",
+      p_sender: "Anelda · anelda@example.com",
+      p_received_at: "2026-12-07T18:00:00Z",
+    },
+  });
+  assertEquals(await fixture(null).repository.linkReply(claimed(), reply), null);
+  for (
+    const invalid of [
+      { requestId: "42", requestFolio: "CS-4390", linked: true },
+      { requestId: 0, requestFolio: "CS-4390", linked: true },
+      { requestId: 42, requestFolio: null, linked: true },
+      { requestId: 42, requestFolio: "CS-4390" },
+      [],
+    ]
+  ) {
+    await assertRejects(() => fixture(invalid).repository.linkReply(claimed(), reply));
+  }
+  await assertRejects(() =>
+    fixture(null, { code: "55000", message: "Expired lease" }).repository.linkReply(claimed(), reply)
+  );
+  const unclaimed = fixture(linked);
+  await assertRejects(() => unclaimed.repository.linkReply(row(), reply));
+  assertEquals(unclaimed.calls.length, 0);
+});
+
 Deno.test("resolved message lookup cannot turn a database or lease failure into an empty match", async () => {
   const f = fixture(null, { code: "55000", message: "Expired lease" });
   await assertRejects(() =>

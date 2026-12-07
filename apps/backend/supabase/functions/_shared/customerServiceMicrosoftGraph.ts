@@ -237,6 +237,50 @@ function withoutNul(value: unknown) {
   return typeof value === "string" ? value.replaceAll("\u0000", "") : value;
 }
 
+export type GraphMessageHeader = {
+  subject: string | null;
+  sender: string | null;
+  receivedAt: string | null;
+  conversationId: string | null;
+};
+
+// The plain-text header View emails shows (subject, sender, date) and the Outlook
+// conversation, from the listing fields only. Anything that is not short safe text is null.
+export function graphMessageHeader(entry: GraphMessage): GraphMessageHeader {
+  const header = (value: unknown): string | null => typeof value === "string" && value.length <= 1000 &&
+      !hasControls(value) && !containsEmailBinary(value) ? value : null;
+  const source = graphEmailSource(entry, false);
+  const from = source.from;
+  const address = object(from) && object(from.emailAddress) ? from.emailAddress : null;
+  const sender = typeof from === "string" ? from : address
+    ? [header(address.name), header(address.address)].filter(Boolean).join(" · ") : null;
+  const date = source.receivedDateTime;
+  const conversation = source.conversationId;
+  return {
+    subject: header(source.subject),
+    sender: header(sender),
+    receivedAt: typeof date === "string" && date.length <= 80 && Number.isFinite(Date.parse(date)) ? date : null,
+    conversationId: typeof conversation === "string" && conversation.length > 0 && conversation.length <= 1024 &&
+        !hasControls(conversation) ? conversation : null,
+  };
+}
+
+// The email's Outlook link, only when it is an https link to Outlook on the web.
+export function graphWebLink(entry: GraphMessage): string | null {
+  const link = entry.webLink;
+  if (typeof link !== "string" || link.length > 8192 || /[\s\\]/.test(link) || hasControls(link) || containsEmailBinary(link)) {
+    return null;
+  }
+  try {
+    const parsed = new URL(link);
+    if (parsed.protocol === "https:" && !parsed.username && !parsed.password && !parsed.port &&
+      ["outlook.office.com", "outlook.office365.com", "outlook.cloud.microsoft", "outlook.live.com"].includes(parsed.hostname)) {
+      return parsed.href;
+    }
+  } catch { /* Missing/invalid original links never become executable UI. */ }
+  return null;
+}
+
 // Keep only the fields accepted by the existing immutable-source RPC. The delta
 // receipt is metadata only; body and files are pinned together after validation.
 export function graphEmailSource(message: GraphMessage, includeBody = true) {
@@ -821,34 +865,15 @@ export function createCustomerServiceMicrosoftGraph(options: {
         validate(next);
         if (next === url) throw new MicrosoftGraphSyncError("SYNC_ERROR");
       }
-      const messageMetadata: {
-        messageId: string;subject: string | null;sender: string | null;receivedAt: string | null;conversationId: string | null;
-      }[] = [];
-      const header = (value: unknown): string | null => typeof value === "string" && value.length <= 1000 &&
-          !hasControls(value) && !containsEmailBinary(value) ? value : null;
+      const messageMetadata: ({ messageId: string } & GraphMessageHeader)[] = [];
       for (const entry of value.value as GraphMessage[]) {
         if (!["subject","from","receivedDateTime"].some((key) => Object.hasOwn(entry,key))) continue;
-        const source = graphEmailSource(entry,false);
-        const from = source.from;
-        const address = object(from) && object(from.emailAddress) ? from.emailAddress : null;
-        const sender = typeof from === "string" ? from : address
-          ? [header(address.name),header(address.address)].filter(Boolean).join(" · ") : null;
-        const date = source.receivedDateTime;
-        const conversation = source.conversationId;
-        messageMetadata.push({ messageId: entry.id,subject: header(source.subject),sender: header(sender),
-          receivedAt: typeof date === "string" && date.length <= 80 && Number.isFinite(Date.parse(date)) ? date : null,
-          conversationId: typeof conversation === "string" && conversation.length <= 1024 && !hasControls(conversation)
-            ? conversation : null });
+        messageMetadata.push({ messageId: entry.id, ...graphMessageHeader(entry) });
       }
       const webLinks: Record<string,string> = {};
       for (const entry of value.value as GraphMessage[]) {
-        const link = entry.webLink;
-        if (typeof link !== "string" || link.length > 8192 || /[\s\\]/.test(link) || hasControls(link) || containsEmailBinary(link)) continue;
-        try {
-          const parsed = new URL(link);
-          if (parsed.protocol === "https:" && !parsed.username && !parsed.password && !parsed.port &&
-            ["outlook.office.com", "outlook.office365.com", "outlook.cloud.microsoft", "outlook.live.com"].includes(parsed.hostname)) webLinks[entry.id] = parsed.href;
-        } catch { /* Missing/invalid original links never become executable UI. */ }
+        const link = graphWebLink(entry);
+        if (link) webLinks[entry.id] = link;
       }
       return { messageIds: value.value.map((entry) => (entry as GraphMessage).id), webLinks, messageMetadata,nextUrl: next ?? null };
     },

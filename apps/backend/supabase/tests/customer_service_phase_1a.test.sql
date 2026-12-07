@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(24);
+select plan(25);
 
 select hasnt_table(
   'valtrim',
@@ -132,6 +132,14 @@ select is(
   (select default_duration_minutes from valtrim.service_scheduling_settings where id = 1),
   60::smallint,
   'The initial default job duration is sixty minutes'
+);
+
+select ok(
+  (select convalidated and pg_get_constraintdef(oid) like '%>= 15%<= 120%'
+   from pg_constraint
+   where conname = 'service_scheduling_settings_default_duration_minutes_check'
+     and conrelid = 'valtrim.service_scheduling_settings'::regclass),
+  'The default duration stays between 15 and 120 minutes, the length of an arrival window'
 );
 
 select is(

@@ -2,10 +2,15 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   hasCustomGeneralFixDuration,
+  maxServiceDurationMinutes,
   missingRequestPlanningValues,
   planningForTask,
   suggestRequestPlanning,
 } from '../src/features/customer-service/utils/customerServicePlanning.js'
+import {
+  customerServicePickupMinutes,
+  customerServiceWindows,
+} from '../src/features/customer-service/utils/customerServiceScheduling.js'
 import { buildNewRequestDraftFromPdf } from '../src/features/customer-service/utils/pdfExtraction.js'
 
 const item = { description: 'The top part of bathroom door is rubbing. Hinge is loose', requestedAction: 'adjustment',
@@ -30,6 +35,14 @@ test('a selected shutter task fills only missing crew and preserves a manually a
   assert.deepEqual(missingRequestPlanningValues({ ...form, workType: 'Moldings', serviceTask: 'SHUTTER_REPLACEMENT', estimatedDurationMinutes: 90 }), { crewSize: 2 })
   assert.deepEqual(planningForTask('SHUTTER_REPLACEMENT', 10), { estimatedDurationMinutes: 110, crewSize: 2 })
   assert.deepEqual(planningForTask('UNRECOGNIZED', 1), { estimatedDurationMinutes: null, crewSize: null })
+})
+test('the duration cap is the shortest arrival window minus pickup, the same 110 that SQL enforces', () => {
+  assert.equal(maxServiceDurationMinutes, 110)
+  for (const window of customerServiceWindows) {
+    const [startHour, startMinute] = window.start.split(':').map(Number)
+    const [endHour, endMinute] = window.end.split(':').map(Number)
+    assert.ok(maxServiceDurationMinutes + customerServicePickupMinutes <= (endHour - startHour) * 60 + endMinute - startMinute)
+  }
 })
 test('empty work cannot preselect a classification or planning requirement', () => {
   assert.deepEqual(missingRequestPlanningValues({ ...form, requestedWorkItems: [{ description: ' ' }] }), {})

@@ -1,4 +1,10 @@
 // Pure rules shared by Edge Functions and the browser. No React, SDK, I/O or AI.
+import {
+  customerServicePickupMinutes,
+  customerServiceWindows,
+  timeToMinutes,
+} from "./customerServiceScheduling.mjs";
+
 export const serviceKindOptions = ["Adjustment", "Replacement", "Paid Extra"]
   .map((value) => ({ value, label: value }));
 export const multipleServiceWorkType = "Multiple work types";
@@ -18,10 +24,15 @@ export function serviceWorkTypeLabel(category) {
   const key = String(category ?? "").replaceAll("_", " ").trim().toLowerCase();
   return serviceWorkTypeOptions.find((option) => option.value.toLowerCase() === key)?.label ?? "";
 }
-// A visit must fit the customer's two-hour arrival window: the work plus the 10 minutes
-// of pickup (customerServicePickupMinutes) cannot exceed 120. Durations are approximate,
-// so the catalog and every form cap them here instead of leaving long work unschedulable.
-export const maxServiceDurationMinutes = 110;
+// A visit must fit the customer's arrival window: the work plus the pickup cannot run
+// past it. Durations are approximate, so the catalog and every form cap them here
+// instead of leaving long work unschedulable. With two-hour windows and 10 minutes of
+// pickup this is 110, the same cap as the service_requests check constraint in SQL.
+export const maxServiceDurationMinutes = Math.min(
+  ...customerServiceWindows.map((window) =>
+    timeToMinutes(window.end) - timeToMinutes(window.start)
+  ),
+) - customerServicePickupMinutes;
 
 export const serviceTaskOptions = [
   {

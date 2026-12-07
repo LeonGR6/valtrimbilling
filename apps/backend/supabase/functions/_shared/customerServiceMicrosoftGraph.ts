@@ -210,11 +210,18 @@ async function readBytes(
   return bytes;
 }
 
+// Postgres text and jsonb cannot hold U+0000: one stray NUL in a subject or body
+// would make every save of that email fail. It is dropped; nothing else changes.
+function withoutNul(value: unknown) {
+  return typeof value === "string" ? value.replaceAll("\u0000", "") : value;
+}
+
 // Keep only the fields accepted by the existing immutable-source RPC. The delta
 // receipt is metadata only; body and files are pinned together after validation.
 export function graphEmailSource(message: GraphMessage, includeBody = true) {
   const source: Record<string, unknown> = {};
-  function metadata(key: string, value: unknown) {
+  function metadata(key: string, raw: unknown) {
+    const value = withoutNul(raw);
     if (value === undefined) return;
     if ((value !== null && typeof value !== "string") || containsEmailBinary(value)) {
       if (includeBody) sourceError("Microsoft returned headers that cannot be kept as text.");
@@ -222,7 +229,8 @@ export function graphEmailSource(message: GraphMessage, includeBody = true) {
     }
     source[key] = value;
   }
-  function recipient(value: unknown): unknown {
+  function recipient(raw: unknown): unknown {
+    const value = withoutNul(raw);
     if (typeof value === "string" || value === null) {
       if (containsEmailBinary(value)) throw new Error("Invalid address.");
       return value;
@@ -230,7 +238,7 @@ export function graphEmailSource(message: GraphMessage, includeBody = true) {
     if (!object(value) || !object(value.emailAddress)) throw new Error("Invalid address.");
     const address: Record<string, unknown> = {};
     for (const key of ["name", "address"]) {
-      const part = value.emailAddress[key];
+      const part = withoutNul(value.emailAddress[key]);
       if (part === undefined) continue;
       if ((part !== null && typeof part !== "string") || containsEmailBinary(part)) throw new Error("Invalid address.");
       address[key] = part;
@@ -266,7 +274,7 @@ export function graphEmailSource(message: GraphMessage, includeBody = true) {
     ) sourceError("Microsoft did not return the complete email body.");
     source.body = {
       contentType: String(message.body.contentType).toLowerCase(),
-      content: message.body.content,
+      content: withoutNul(message.body.content),
     };
     assertEmailSourceWithoutBinary(source);
   }

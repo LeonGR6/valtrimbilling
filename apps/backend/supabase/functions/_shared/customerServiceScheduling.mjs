@@ -6,9 +6,16 @@
 // visit in each technician's day need travel checks (previous→new and new→next).
 // A missing travel estimate is unknown, never zero.
 
+// Fixed on purpose (M3, 7 Dec 2026): Valtrim works only in California, and the
+// database only accepts this zone in service_scheduling_settings.time_zone.
 export const customerServiceTimeZone = 'America/Los_Angeles'
 export const customerServicePickupMinutes = 10
+// The workday and the proposal reminder delay come from service_scheduling_settings
+// (M3, 7 Dec 2026). The browser and each Edge Function load them with
+// setCustomerServiceSettings before planning; until then these defaults apply, the
+// same values the table holds.
 export const customerServiceWorkday = { startsAt: '07:00', endsAt: '15:30' }
+export let customerServiceReminderAfterHours = 24
 export const customerServiceWindows = [
   { start: '08:00', end: '10:00', label: '8:00 AM–10:00 AM', exceptional: false },
   { start: '10:00', end: '12:00', label: '10:00 AM–12:00 PM', exceptional: false },
@@ -24,6 +31,19 @@ export function timeToMinutes(time) {
 export function minutesToTime(value) {
   if (!Number.isInteger(value) || value < 0 || value >= 1440) return ''
   return `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`
+}
+
+// The table row as Postgres returns it ("07:00:00"). A missing or invalid value keeps
+// the one in use, so a bad row never leaves the planner without a workday.
+/** @param {{ workday_starts_at?: unknown, workday_ends_at?: unknown, reminder_after_hours?: unknown } | null | undefined} row */
+export function setCustomerServiceSettings(row) {
+  const startsAt = String(row?.workday_starts_at ?? '').slice(0, 5)
+  const endsAt = String(row?.workday_ends_at ?? '').slice(0, 5)
+  const start = timeToMinutes(startsAt)
+  const end = timeToMinutes(endsAt)
+  if (start !== null && end !== null && end > start) Object.assign(customerServiceWorkday, { startsAt, endsAt })
+  const hours = Number(row?.reminder_after_hours)
+  if (Number.isInteger(hours) && hours >= 1 && hours <= 168) customerServiceReminderAfterHours = hours
 }
 
 // A real YYYY-MM-DD calendar day, or null. Noon keeps the day stable in any time zone.

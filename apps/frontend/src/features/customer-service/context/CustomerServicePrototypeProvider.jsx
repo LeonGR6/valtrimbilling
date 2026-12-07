@@ -8,7 +8,7 @@ import { createCustomerServiceEmailAutomationMonitor, resetEmailSyncCursor } fro
 import { loadAutomationHealth } from '../services/customerServiceAutomationHealth.js'
 import { loadScheduleRevision } from '../services/customerServiceScheduleRevision.js'
 import { listTechnicians } from '../services/techniciansRepository.js'
-import { setCustomerServiceHolidays } from '../utils/customerServiceScheduling.js'
+import { setCustomerServiceHolidays, setCustomerServiceSettings } from '../utils/customerServiceScheduling.js'
 import { loadDuplicateSignals, markRequestsNotDuplicate } from '../services/customerServiceDuplicatesRepository.js'
 import { findPossibleDuplicates, possibleDuplicatesByRequest } from '../utils/possibleDuplicates.js'
 import {
@@ -69,8 +69,10 @@ export default function CustomerServicePrototypeProvider({ children }) {
     if (!canSchedule) return
     try {
       const [roster, loaded] = await Promise.all([listTechnicians(), loadCustomerServiceSchedule()])
-      // The business day rules read the holidays; they are set before the schedule renders.
+      // The business day rules read the holidays, and the planner the workday and the
+      // reminder delay (M3, 7 Dec 2026); they are set before the schedule renders.
       setCustomerServiceHolidays(loaded.holidays ?? [])
+      setCustomerServiceSettings(loaded.calendarSettings)
       setSchedule({ roster, ...loaded })
       setScheduleError(null)
     } catch (error) {

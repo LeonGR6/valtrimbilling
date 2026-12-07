@@ -8,6 +8,7 @@ import {
   validatePrototypeProposalDraft,
 } from '../src/features/customer-service/utils/proposalDraft.js'
 import { getCustomerServiceClock } from '../src/features/customer-service/utils/dates.js'
+import { checkVisitCapacity, setCustomerServiceSettings } from '../src/features/customer-service/utils/customerServiceScheduling.js'
 import { maxServiceDurationMinutes } from '../src/features/customer-service/utils/customerServicePlanning.js'
 import { assignedPrototypeTechnicianIds, prototypeTechnicians } from '../src/features/customer-service/data/prototypeTechnicians.js'
 
@@ -47,6 +48,29 @@ test('planning uses an independent roster of existing simulation personnel and a
   assert.equal(validate().isValid, true, 'A technician does not need appointment history to be selected')
   assert.deepEqual(prototypePlanningHours, { workdayStartsAt: '07:00', workdayEndsAt: '15:30' })
   assert.equal(prototypePickupMinutes, 10)
+})
+
+test('the planner workday is the one in service_scheduling_settings (M3)', () => {
+  // 12:00 PM-2:00 PM window, work from 1:30 PM for 90 minutes: it ends at 3:00 PM.
+  const visit = { requestId: 1, label: 'SR-1', windowStart: '12:00', workStart: '13:30', durationMinutes: 90 }
+  const technicians = [{ id: 'T1', name: 'Jorge' }]
+  const workdayError = () => checkVisitCapacity({ visit, technicians, agenda: [] }).errors
+    .find((error) => error.message.startsWith('Work must fit within'))?.message ?? ''
+  try {
+    assert.equal(workdayError(), '')
+    // Postgres gives the time with seconds.
+    setCustomerServiceSettings({ workday_starts_at: '06:00:00', workday_ends_at: '14:30:00' })
+    assert.deepEqual(prototypePlanningHours, { workdayStartsAt: '06:00', workdayEndsAt: '14:30' })
+    assert.match(workdayError(), /6:00 AM.2:30 PM workday/u)
+    // An end before the start, or a missing row, keeps the workday in use.
+    setCustomerServiceSettings({ workday_starts_at: '15:00:00', workday_ends_at: '08:00:00' })
+    setCustomerServiceSettings(null)
+    assert.deepEqual(prototypePlanningHours, { workdayStartsAt: '06:00', workdayEndsAt: '14:30' })
+  } finally {
+    setCustomerServiceSettings({ workday_starts_at: '07:00:00', workday_ends_at: '15:30:00' })
+  }
+  assert.deepEqual(prototypePlanningHours, { workdayStartsAt: '07:00', workdayEndsAt: '15:30' })
+  assert.equal(workdayError(), '')
 })
 
 test('saving a draft preserves the request, review, calendar and source without reserving an appointment', () => {

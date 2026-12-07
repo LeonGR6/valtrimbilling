@@ -29,7 +29,7 @@ import {
   loadTechnicianDay,
   REQUEST_COLUMNS,
 } from "../_shared/customerServiceCoordinator.ts";
-import { loadCustomerServiceHolidays } from "../_shared/customerServiceHolidays.ts";
+import { loadCustomerServiceCalendarRules } from "../_shared/customerServiceHolidays.ts";
 import {
   PROPOSAL_LINK_PREVIOUS_SECRET_ENV,
   PROPOSAL_LINK_SECRET_ENV,
@@ -95,7 +95,7 @@ async function checkAlternatives(admin: Admin, proposal: ProposalRecord) {
   if (!alternatives.length) return [];
   const ids = (alternative: (typeof alternatives)[number]) => (alternative.technicianIds ?? []).map(Number);
   // Holidays are not business days.
-  await loadCustomerServiceHolidays(admin);
+  await loadCustomerServiceCalendarRules(admin);
   const [request, roster, travel, ...days] = await Promise.all([
     admin.from("service_requests").select(REQUEST_COLUMNS).eq("id", proposal.request_id).maybeSingle(),
     admin.from("service_technician_roster").select("id, name, is_active")

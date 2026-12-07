@@ -18,7 +18,7 @@ import {
   recentlyChecked,
   travelCheckLegs,
 } from "../_shared/customerServiceTravelCheck.ts";
-import { loadCustomerServiceHolidays } from "../_shared/customerServiceHolidays.ts";
+import { loadCustomerServiceCalendarRules } from "../_shared/customerServiceHolidays.ts";
 import { serviceClient } from "../_shared/supabase.ts";
 
 type Admin = ReturnType<typeof serviceClient>;
@@ -27,7 +27,7 @@ const ESTIMATE_COLUMNS =
 
 async function checkTraffic(admin: Admin) {
   // The next business day skips holidays.
-  await loadCustomerServiceHolidays(admin);
+  await loadCustomerServiceCalendarRules(admin);
   const now = new Date();
   const targetDate = nextBusinessDay(now);
   const last = await admin.from("service_travel_check_runs")

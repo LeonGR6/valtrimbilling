@@ -30,7 +30,7 @@ import {
   type NoticeProposalRow,
   type PickedDayRow,
 } from "../_shared/customerServiceCoordinatorNotices.ts";
-import { loadCustomerServiceHolidays } from "../_shared/customerServiceHolidays.ts";
+import { loadCustomerServiceCalendarRules } from "../_shared/customerServiceHolidays.ts";
 import { dueReminders, reminderCutoff, type ReminderProposalRow } from "../_shared/customerServiceProposalReminders.ts";
 import {
   ACTION_EMAIL_KINDS,
@@ -118,8 +118,8 @@ async function noticePickedDays(admin: AdminClient, delivery: Delivery, now: Dat
     .in("id", holds.map((row) => row.proposal_id));
   if (answered.error) throw answered.error;
   const respondedAt = new Map((answered.data ?? []).map((row) => [Number(row.id), row.responded_at as string | null]));
-  // Holidays are not business days: the "soon" notice goes out the business day before.
-  await loadCustomerServiceHolidays(admin);
+  // Holidays are not business days: the "soon" notice goes out the business day before
+  // (the calendar rules are loaded at the start of the run).
   const due = duePickedDayNotices(
     holds.map((row): PickedDayRow => ({ ...row, responded_at: respondedAt.get(Number(row.proposal_id)) ?? null })),
     now,
@@ -174,6 +174,8 @@ Deno.serve(async (req) => {
       if (delivery.mode === "OFF") return { status: "EMAILS_OFF", reason: delivery.reason ?? null };
 
       const now = new Date();
+      // Holidays, workday and the reminder delay, before anything is picked (M3, 7 Dec 2026).
+      await loadCustomerServiceCalendarRules(admin);
       // Invitations first: a proposal's reminder and notices wait until its invitation is sent.
       const invitations = await sendPendingInvitations(admin, delivery, now);
       const reminders = await remindCustomers(admin, delivery, now);

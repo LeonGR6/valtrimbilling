@@ -1,5 +1,6 @@
 import { assertEquals, assertRejects } from "@std/assert";
 import {
+  californiaSentLabel,
   emailHtmlToText,
   emailSourceTextParts,
   readPdfFormValues,
@@ -41,6 +42,18 @@ Deno.test("different plain/HTML variants are both retained; identical variants a
     }).length,
     2,
   );
+});
+Deno.test("the Sent header shows the California clock, not the UTC one Graph gives (M4)", () => {
+  const sent = (sentDateTime: string) =>
+    emailSourceTextParts({ subject: "Door request", sentDateTime })[0].text
+      .split("\n").find((line) => line.startsWith("Sent: "));
+  // Winter: 5:30 PM on 7 Dec in California is 01:30 UTC on 8 Dec.
+  assertEquals(sent("2026-12-08T01:30:00Z"), "Sent: Monday, December 7, 2026 5:30 PM PST");
+  // Summer: 5:00 PM on 14 Jul in California is midnight UTC on 15 Jul.
+  assertEquals(sent("2026-07-15T00:00:00Z"), "Sent: Tuesday, July 14, 2026 5:00 PM PDT");
+  assertEquals(sent("2026-12-08T16:05:00Z"), "Sent: Tuesday, December 8, 2026 8:05 AM PST");
+  // A value that is not a date is passed on as it came.
+  assertEquals(californiaSentLabel("not a date"), "not a date");
 });
 Deno.test("empty body still analyzes the actual envelope metadata", () => {
   const parts = emailSourceTextParts({

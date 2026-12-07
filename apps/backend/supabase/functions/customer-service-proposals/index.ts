@@ -48,7 +48,7 @@ import {
   sendActionEmail,
 } from "../_shared/customerServiceReminderRetries.ts";
 import { sendVisitEmail } from "../_shared/customerServiceReminderSenders.ts";
-import { loadCustomerServiceHolidays } from "../_shared/customerServiceHolidays.ts";
+import { loadCustomerServiceCalendarRules } from "../_shared/customerServiceHolidays.ts";
 import { serviceClient } from "../_shared/supabase.ts";
 
 const parse = <T>(read: () => T): T => {
@@ -73,7 +73,7 @@ async function send(actor: Actor, body: unknown) {
   }
   const admin = serviceClient();
   // Holidays are not business days: no day of a proposal can fall on one.
-  await loadCustomerServiceHolidays(admin);
+  await loadCustomerServiceCalendarRules(admin);
   const technicianIds = [...new Set(input.options.flatMap((option) => option.technicianIds))];
   const [requestResult, techniciansResult, ...days] = await Promise.all([
     admin.from("service_requests").select(REQUEST_COLUMNS).eq("id", input.requestId).maybeSingle(),

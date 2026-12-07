@@ -44,7 +44,7 @@ import {
   REQUEST_COLUMNS,
   RequestError,
 } from "../_shared/customerServiceCoordinator.ts";
-import { loadCustomerServiceHolidays } from "../_shared/customerServiceHolidays.ts";
+import { loadCustomerServiceCalendarRules } from "../_shared/customerServiceHolidays.ts";
 import { sendActionEmail } from "../_shared/customerServiceReminderRetries.ts";
 import { sendVisitEmail } from "../_shared/customerServiceReminderSenders.ts";
 import { californiaClockAt } from "../_shared/customerServiceScheduling.mjs";
@@ -106,7 +106,7 @@ async function register(body: Body, actor: Actor) {
   const confirmation: ConfirmationInput | null = parsed(() => parseConfirmationInput(body?.confirmationEmail));
   const admin = serviceClient();
   // Holidays are not business days: a visit cannot be registered on one.
-  await loadCustomerServiceHolidays(admin);
+  await loadCustomerServiceCalendarRules(admin);
   const [requestResult, techniciansResult, day] = await Promise.all([
     admin.from("service_requests").select(REQUEST_COLUMNS).eq("id", input.requestId).maybeSingle(),
     admin.from("service_technician_roster")
@@ -154,7 +154,7 @@ async function reschedule(body: Body, actor: Actor) {
   const input = parsed(() => parseMoveInput(body));
   const emailInput = parsed(() => parseConfirmationInput(body?.email));
   const admin = serviceClient();
-  await loadCustomerServiceHolidays(admin);
+  await loadCustomerServiceCalendarRules(admin);
   const visit = await admin.from("service_appointments")
     .select("id, request_id, state, is_current, window_starts_at, window_ends_at")
     .eq("id", input.appointmentId)

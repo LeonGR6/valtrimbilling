@@ -1,3 +1,5 @@
+import { customerServiceTimeZone } from './customerServiceScheduling.js'
+
 const reasons = {
   ATTACHMENT_FORMAT: 'Unsupported attachment format',
   ATTACHMENT_COUNT: 'Too many attachments',
@@ -28,6 +30,6 @@ export function emailImportProblemTitle(code) {
 export function formatEmailImportDate(value) {
   if (!value || !Number.isFinite(Date.parse(value))) return 'Not available'
   return new Intl.DateTimeFormat('en-US', {
-    timeZone: 'America/Los_Angeles', dateStyle: 'short', timeStyle: 'short',
+    timeZone: customerServiceTimeZone, dateStyle: 'short', timeStyle: 'short',
   }).format(new Date(value))
 }

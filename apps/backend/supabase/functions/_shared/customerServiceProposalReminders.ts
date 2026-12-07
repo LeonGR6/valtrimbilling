@@ -12,9 +12,11 @@ import {
 } from "./customerServiceConfirmationEmail.ts";
 import { mailingAddress, reminderEmail } from "./customerServiceEmailTemplates.mjs";
 import { serviceWorkTypeLabel } from "./customerServicePlanning.mjs";
-import { californiaClockAt, withinCustomerServiceEmailHours } from "./customerServiceScheduling.mjs";
-
-export const REMINDER_AFTER_HOURS = 24;
+import {
+  californiaClockAt,
+  customerServiceReminderAfterHours,
+  withinCustomerServiceEmailHours,
+} from "./customerServiceScheduling.mjs";
 
 export interface ReminderProposalRow {
   id: number;
@@ -37,8 +39,10 @@ export interface DueReminder {
   options: { number: number; date: string; windowStart: string }[];
 }
 
+// The delay is service_scheduling_settings.reminder_after_hours (24 today), loaded with
+// loadCustomerServiceCalendarRules before the reminders are picked (M3, 7 Dec 2026).
 export function reminderCutoff(now: Date) {
-  return new Date(now.getTime() - REMINDER_AFTER_HOURS * 3_600_000);
+  return new Date(now.getTime() - customerServiceReminderAfterHours * 3_600_000);
 }
 
 // The offered days that have not started, as the reminder lists them.

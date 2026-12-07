@@ -1,4 +1,7 @@
-export const customerServiceTimeZone = 'America/Los_Angeles'
+// One time zone for all of Customer Service, fixed on purpose (M3, 7 Dec 2026).
+import { customerServiceTimeZone } from './customerServiceScheduling.js'
+
+export { customerServiceTimeZone }
 
 const operationalClock = new Intl.DateTimeFormat('en-US', {
   timeZone: customerServiceTimeZone,

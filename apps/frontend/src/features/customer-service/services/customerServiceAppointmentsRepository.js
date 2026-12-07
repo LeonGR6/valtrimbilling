@@ -29,6 +29,7 @@ const PROPOSAL_COLUMNS = [
 
 const SETTINGS_COLUMNS = [
   'travel_traffic_mode', 'distance_green_max_miles', 'distance_yellow_max_miles', 'distance_orange_max_miles', 'test_mode',
+  'workday_starts_at', 'workday_ends_at', 'reminder_after_hours',
 ].join(', ')
 
 // Follow-ups of the proposals still waiting for the customer (block B, step B7): the
@@ -120,6 +121,8 @@ export async function loadCustomerServiceSchedule(now = new Date()) {
   const loaded = {
     appointments: appointments.data, proposalHolds: holds.data, proposals: proposals.data, travelTrafficMode, distanceBands, testMode,
     holidays, microsoftKeyExpiresOn,
+    // The workday and the reminder delay, for setCustomerServiceSettings (M3, 7 Dec 2026).
+    calendarSettings: settings.data ?? null,
     travelChecks, proposalFollowUps: await loadProposalFollowUps(client, proposals.data),
   }
 

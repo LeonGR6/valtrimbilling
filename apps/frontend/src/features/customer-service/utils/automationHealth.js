@@ -29,6 +29,17 @@ export const automationTasks = {
     label: 'Traffic check', every: 'once a day', marginMinutes: 26 * 60,
     impact: 'travel times for the next business day are not being checked',
   },
+  // M6 (7 Dec 2026): the Outlook sync and the email import record their runs too. The
+  // import runs only when an email is waiting, so a quiet inbox is not late: it shows only
+  // when its last run failed (marginMinutes null).
+  EMAIL_SYNC: {
+    label: 'Outlook sync', every: 'every minute', marginMinutes: 15,
+    impact: 'new Builder emails are not being read from Outlook', email: true,
+  },
+  EMAIL_IMPORTS: {
+    label: 'Email import', every: 'when an email is waiting', marginMinutes: null,
+    impact: 'new Builder emails are not being turned into requests', email: true,
+  },
 }
 
 // P3: the automatic emails that failed in the last 7 days.
@@ -42,18 +53,39 @@ const timeOf = (value) => {
 // The tasks without a good run within their margin. A task that never recorded one counts
 // from when its monitoring started (the row's created_at). Its last error shows only when
 // it came after the last good run; an older one was already followed by a good run.
-export function lateAutomationTasks(runs, now = new Date()) {
+// A task without a margin (the email import) shows only while its last run failed. While
+// the automatic Outlook import is paused (emailPaused), its tasks are not judged.
+export function lateAutomationTasks(runs, now = new Date(), { emailPaused = false } = {}) {
   return (runs ?? []).flatMap((run) => {
     const task = automationTasks[run.job]
-    if (!task) return []
+    if (!task || (emailPaused && task.email)) return []
     const success = timeOf(run.last_success_at)
-    const since = success ?? timeOf(run.created_at)
-    if (since === null || now.getTime() - since <= task.marginMinutes * 60_000) return []
     const failure = timeOf(run.last_failure_at)
-    const error = failure !== null && (success === null || failure > success) && run.last_error
-      ? { at: run.last_failure_at, message: run.last_error }
-      : null
+    const failedLast = failure !== null && (success === null || failure > success) && Boolean(run.last_error)
+    if (task.marginMinutes === null) {
+      if (!failedLast) return []
+    } else {
+      const since = success ?? timeOf(run.created_at)
+      if (since === null || now.getTime() - since <= task.marginMinutes * 60_000) return []
+    }
+    const error = failedLast ? { at: run.last_failure_at, message: run.last_error } : null
     return [{ job: run.job, ...task, lastSuccessAt: success === null ? null : run.last_success_at, error }]
+  })
+}
+
+// Every task's last good run, for the details of the System status (M6, 7 Dec 2026), e.g.
+// "Outlook sync: last good run Mon, Dec 7, 9:15 AM."
+export function automationRunLines(runs) {
+  const byJob = new Map((runs ?? []).map((run) => [run.job, run]))
+  return Object.entries(automationTasks).flatMap(([job, task]) => {
+    const run = byJob.get(job)
+    if (!run) return []
+    return [{
+      job,
+      text: run.last_success_at
+        ? `${task.label}: last good run ${formatCaliforniaDateTime(run.last_success_at)}.`
+        : `${task.label}: no good run recorded yet.`,
+    }]
   })
 }
 
@@ -123,10 +155,10 @@ export function microsoftKeyText(key) {
 // part a coordinator acts on by calling the customer. SCHEDULING sees no chip while nothing
 // failed.
 export function systemStatus({
-  role, runs, outlookIssue = false, failedEmails = [], holidays = [], microsoftKeyExpiresOn = null,
+  role, runs, outlookIssue = false, failedEmails = [], holidays = [], microsoftKeyExpiresOn = null, emailPaused = false,
 }, now = new Date()) {
   const admin = role === 'ADMIN'
-  const late = admin ? lateAutomationTasks(runs, now) : []
+  const late = admin ? lateAutomationTasks(runs, now, { emailPaused }) : []
   const outlook = admin && Boolean(outlookIssue)
   const emails = failedEmails ?? []
   const holidayList = admin ? holidayListStatus(holidays, now) : null

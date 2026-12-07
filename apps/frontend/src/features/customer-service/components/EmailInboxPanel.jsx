@@ -161,6 +161,9 @@ export default function EmailInboxPanel({ inboxRepository = repository, requests
                   {item.sender && <Typography variant="body2" sx={{ color: 'text.secondary' }}>{item.sender}</Typography>}
                   {item.metadataPending && <Typography variant="caption" sx={{ color: 'text.secondary' }}>Subject and sender will appear after the next automatic Outlook check, within 15 minutes. You can open the original email from its details.</Typography>}
                   <Typography variant="body2">{emailInboxReason(item)}</Typography>
+                  {item.state === 'REQUIRES_ACTION' && item.errorCause && <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+                    Cause: {item.errorCause}
+                  </Typography>}
                   <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                     {item.receivedAt ? 'Received' : 'Detected'}: {formatEmailImportDate(item.receivedAt ?? item.createdAt)}
                   </Typography>
@@ -187,6 +190,7 @@ export default function EmailInboxPanel({ inboxRepository = repository, requests
               <Button size="small" disabled={busy} onClick={store.clearSelection}>Close details</Button>
             </Stack>
             <Typography variant="body2">{emailInboxReason(selected)}</Typography>
+            {selected.errorCause && <Typography variant="body2" sx={{ color: 'text.secondary' }}>Cause: {selected.errorCause}</Typography>}
             <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
               {selected.webLink && <Button component="a" href={selected.webLink} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"
                 size="small" startIcon={<OpenInNewRoundedIcon />}>Open original email</Button>}

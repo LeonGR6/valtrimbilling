@@ -1,4 +1,4 @@
-import { assertEquals, assertRejects } from "@std/assert";
+import { assert, assertEquals, assertRejects } from "@std/assert";
 import { createClient } from "@supabase/supabase-js";
 import {
   createCustomerServiceEmailWorkerHandler,
@@ -16,7 +16,11 @@ import {
   importPng,
   TEST_IMPORT_ID,
 } from "./customerServiceEmailTestFixtures.ts";
-import { EmailImportContinuation } from "./customerServiceEmailRuntime.ts";
+import {
+  emailImportFailureDetail,
+  EmailImportContinuation,
+  shortEmailImportCause,
+} from "./customerServiceEmailRuntime.ts";
 import { MistralOcrError } from "./mistralOcr.ts";
 import { containsEmailBinary } from "./customerServiceEmailSourcePolicy.ts";
 import workerConfig from "../customer-service-email-worker/deno.json" with {
@@ -43,6 +47,8 @@ async function workerFixture(graphImages = false) {
     invalidSave: false,
     writes: 0,
     retryDelay: 0,
+    detail: null as string | null,
+    recordFailure: false,
   };
   const actions: string[] = [];
   const routes: string[] = [];
@@ -122,6 +128,14 @@ async function workerFixture(graphImages = false) {
         }
         if (route === "record_customer_service_worker_analysis") {
           assertEquals(body.p_worker_token, "test-lease");
+          if (state.recordFailure) {
+            return Promise.resolve(
+              Response.json({
+                code: "23514",
+                message: "new row violates check constraint",
+              }, { status: 400 }),
+            );
+          }
           state.report = body.p_report;
           return reply({
             requestId: null,
@@ -129,8 +143,9 @@ async function workerFixture(graphImages = false) {
             idempotentReplay: false,
           });
         }
-        if (route === "finish_customer_service_email_worker_v2") {
+        if (route === "finish_customer_service_email_worker_v3") {
           state.retryDelay = body.p_retry_after_seconds;
+          state.detail = body.p_detail;
           assertEquals(body.p_worker_token, "test-lease");
           actions.push(body.p_action);
           if (state.finishFailure) {
@@ -573,8 +588,45 @@ for (const status of [429, 503, 400, 401]) {
       JSON.stringify(f.state.report).includes("provider secret detail"),
       false,
     );
+    // M6: the kept cause says which part failed and what the provider answered, from
+    // the sanitized source error, never the provider's own text.
+    assert(f.state.detail?.startsWith("Email text: "));
+    assert(f.state.detail?.includes(`(HTTP ${status})`));
+    assertEquals(f.state.detail?.includes("provider secret detail"), false);
   });
 }
+Deno.test("an unexpected worker error keeps its real cause next to WORKER_ERROR (M6)", async () => {
+  const f = await workerFixture();
+  f.state.recordFailure = true;
+  const result = await processCustomerServiceEmailImport(f.client, {
+    extractor: f.extractor,
+  });
+  assertEquals(result.status, "NEEDS_ATTENTION");
+  assertEquals(f.actions, ["ATTENTION"]);
+  assertEquals(f.state.detail, "23514: new row violates check constraint");
+});
+Deno.test("an incomplete analysis keeps what is missing as its cause (M6)", async () => {
+  const f = await workerFixture();
+  f.extractor.text = () =>
+    Promise.resolve({ model: "test", structuredData: importFacts(null), usageInfo: null });
+  await processCustomerServiceEmailImport(f.client, { extractor: f.extractor });
+  assert(f.state.detail?.startsWith("Missing or unclear: "));
+});
+Deno.test("the kept cause is short text: no control characters, file content or tokens (M6)", () => {
+  assertEquals(
+    emailImportFailureDetail({ code: "08006", message: "lost\nresponse token=" + "a".repeat(60) }),
+    "08006: lost response [...]",
+  );
+  assertEquals(emailImportFailureDetail(new Error("x".repeat(400))).length <= 300, true);
+  assertEquals(
+    emailImportFailureDetail({ message: "Mistral failed", providerStatus: 503 }),
+    "Mistral failed (HTTP 503)",
+  );
+  assertEquals(
+    shortEmailImportCause("image data:image/png;base64,iVBORw0KGgoAAA end"),
+    "image [data] end",
+  );
+});
 Deno.test("cooperative deadline yields without a failure or provider call", async () => {
   const f = await workerFixture();
   assertEquals(

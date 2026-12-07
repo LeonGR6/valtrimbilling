@@ -60,15 +60,22 @@ function invalid(code: string, message: string): never {
   throw new EmailAttachmentValidationError(code, message);
 }
 
-function mimeType(file: File): EmailImportFileManifest["mimeType"] {
-  const extension = file.name.toLowerCase().match(/\.(pdf|jpe?g|png)$/)?.[1];
-  const expected = extension === "pdf"
+// The type a file name gives, or null when it is not a PDF, JPG/JPEG or PNG.
+export function importFileType(
+  name: string,
+): EmailImportFileManifest["mimeType"] | null {
+  const extension = name.toLowerCase().match(/\.(pdf|jpe?g|png)$/)?.[1];
+  return extension === "pdf"
     ? "application/pdf"
     : extension === "png"
     ? "image/png"
     : extension
     ? "image/jpeg"
     : null;
+}
+
+function mimeType(file: File): EmailImportFileManifest["mimeType"] {
+  const expected = importFileType(file.name);
   const declared = file.type.toLowerCase();
   if (
     !expected ||
@@ -83,7 +90,7 @@ function mimeType(file: File): EmailImportFileManifest["mimeType"] {
   return expected;
 }
 
-function validSignature(bytes: Uint8Array, mime: string): boolean {
+export function validSignature(bytes: Uint8Array, mime: string): boolean {
   if (mime === "application/pdf") {
     return new TextDecoder("ascii").decode(bytes.slice(0, 5)) === "%PDF-";
   }
@@ -191,7 +198,7 @@ export async function validateEmailImportAttachments(
     ) {
       invalid(
         "ATTACHMENT_SIGNATURE",
-        `El contenido de ${attachment.file.name} no coincide con su formato.`,
+        `The content of ${attachment.file.name} does not match its format.`,
       );
     }
     manifest.push({

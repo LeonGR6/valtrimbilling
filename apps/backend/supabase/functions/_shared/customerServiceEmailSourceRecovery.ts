@@ -15,6 +15,7 @@ import {
   type createCustomerServiceMicrosoftGraph,
   graphEmailSource,
   MicrosoftGraphSyncError,
+  type SkippedAttachment,
 } from "./customerServiceMicrosoftGraph.ts";
 import type { ImportSourceResult } from "./customerServiceEmailAttachments.ts";
 import type { GraphSourceResult } from "./customerServiceGraphSourceStorage.ts";
@@ -150,6 +151,10 @@ export async function recoverCustomerServiceEmailSource(options: {
         : graphEmailSource(await graph.message(target, receipt.messageId));
       delete source.attachments;
       assertEmailSourceWithoutBinary(source);
+      // M7: an email rejected for a file that was too large is recovered without that
+      // file, which is listed in the email instead. A pinned snapshot keeps its own list.
+      const listed = pinned ? null : await graph.attachments(target, receipt.messageId);
+      const skipped: SkippedAttachment[] | undefined = listed?.skipped;
       const metadata = pinned
         ? receipt.manifest!.map((file) => ({
           id: file.attachmentId as string,
@@ -160,8 +165,9 @@ export async function recoverCustomerServiceEmailSource(options: {
           contentId: file.contentId as string | null,
           "@odata.type": "#microsoft.graph.fileAttachment",
         }))
-        : await graph.attachments(target, receipt.messageId);
-      const files = await graph.files(target, receipt.messageId, metadata);
+        : listed!.files;
+      const files = await graph.files(target, receipt.messageId, metadata, skipped);
+      if (skipped?.length) source.skippedAttachments = skipped;
       const manifest = await validateEmailImportAttachments(files);
       const contract = pinned ? receipt.sourceContractVersion : 2;
       const prepared = await recovery.prepare(claimed, input, source, manifest, contract);

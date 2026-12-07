@@ -254,3 +254,15 @@ test('retry availability honors due time and successful import state stays disti
   assert.equal(emailInboxRequestStage('NEEDS_REVIEW'), 'Awaiting human review')
   assert.match(emailInboxReason(toEmailInboxItem(row({ sourceKind: 'FOLDER_MESSAGE', reasonCode: 'NO_IMPORT' }))), /match it to that request/)
 })
+
+test('an import issue shows the cause the worker kept, and nothing else of the stored text (M6)', () => {
+  const item = toEmailInboxItem(row({
+    reasonCode: 'WORKER_ERROR',
+    errorMessage: 'The automatic import could not be completed. Review the analysis and the original email. Cause: 23514: new row violates check constraint',
+  }))
+  assert.equal(item.errorMessage, 'Processing needs review')
+  assert.equal(item.errorCause, '23514: new row violates check constraint')
+  // Old messages without a cause show nothing more.
+  assert.equal(toEmailInboxItem(row({ errorMessage: 'Error interno PRIVATE_TOKEN' })).errorCause, '')
+  assert.equal(toEmailInboxItem(row({ errorMessage: null })).errorCause, '')
+})

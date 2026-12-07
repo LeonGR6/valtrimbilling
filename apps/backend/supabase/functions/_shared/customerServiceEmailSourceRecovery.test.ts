@@ -86,7 +86,7 @@ function fixture() {
       },
       attachments: () => {
         calls.push("attachments");
-        return Promise.resolve([]);
+        return Promise.resolve({ files: [], skipped: [] });
       },
       files: (_target: unknown, _id: string, metadata: unknown[]) => {
         calls.push("files");

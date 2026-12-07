@@ -27,6 +27,31 @@ export function emailImportProblemTitle(code) {
   return Object.hasOwn(reasons, code) ? reasons[code] : 'The import needs attention'
 }
 
+// M6 (7 Dec 2026): the worker keeps the real cause after the stored message, as
+// "… Cause: 23514: new row violates check constraint". Only that part is shown, never the
+// rest of the stored text; the database already cut it short and without file content.
+export function emailImportProblemCause(message) {
+  const text = typeof message === 'string' ? message : ''
+  const at = text.lastIndexOf(' Cause: ')
+  return at === -1 ? '' : text.slice(at + ' Cause: '.length).trim()
+}
+
+// M7 (7 Dec 2026): the files the import left out, kept in the retained email as
+// skippedAttachments ({ name, reason }). Anything malformed is ignored.
+export function skippedEmailAttachments(source) {
+  const list = Array.isArray(source?.skippedAttachments) ? source.skippedAttachments : []
+  return list.filter((file) => typeof file?.name === 'string' && file.name.trim() && typeof file?.reason === 'string')
+    .map((file) => ({ name: file.name.trim(), reason: file.reason.trim() }))
+}
+
+// e.g. "2 files were skipped: logo.gif, banner.gif. Open the original email in Outlook to see them."
+export function skippedAttachmentsWarning(files) {
+  if (!files?.length) return ''
+  const names = files.map((file) => file.name).join(', ')
+  return `${files.length} ${files.length === 1 ? 'file was' : 'files were'} skipped: ${names}. `
+    + 'Open the original email in Outlook to see them.'
+}
+
 export function formatEmailImportDate(value) {
   if (!value || !Number.isFinite(Date.parse(value))) return 'Not available'
   return new Intl.DateTimeFormat('en-US', {

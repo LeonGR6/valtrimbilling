@@ -1,6 +1,7 @@
 import { serviceWorkTypeOptions } from '../data/workTypes.js'
 import { serviceKindOptions, getPrototypeServiceTask } from '../utils/newRequestPrototype.js'
 import { safeEmailWebLink } from './customerServiceEmailImportRepository.js'
+import { skippedAttachmentsWarning, skippedEmailAttachments } from '../utils/emailImportProblems.js'
 
 function optionValue(options, value) {
   const key = String(value ?? '').replaceAll('_', ' ').toLowerCase()
@@ -37,6 +38,8 @@ function originalEmailReference(receipt) {
     attachmentNames: attachments.map((attachment) => text(attachment?.name)).filter(Boolean),
     // This is original metadata, not a claim that any file was uploaded.
     attachmentCount: attachments.length,
+    // M7: the files the import left out, with why.
+    skippedAttachments: skippedEmailAttachments(original),
   }
 }
 
@@ -125,6 +128,8 @@ export function toCustomerServiceIntakeRecord(record) {
       valtrimItemsConfirmed: row.valtrim_items_confirmed,
     } : null,
     extractionReviewNotes: source?.review_notes ?? [],
+    // M7: the review warns about the files the import left out.
+    aiReviewWarnings: [skippedAttachmentsWarning(importedEmail?.skippedAttachments)].filter(Boolean),
     sourceEmail: importedEmail ?? (source ? {
       from: source?.sender_email ?? '',
       subject: source?.subject ?? '',

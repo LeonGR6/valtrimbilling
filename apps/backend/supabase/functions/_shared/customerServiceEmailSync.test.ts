@@ -95,6 +95,8 @@ function fixture(overrides: Partial<EmailConnectionState> = {}) {
   let finishFailure: unknown;
   let deferFailure: unknown;
   let files: EmailImportAttachment[] = [];
+  let listedSkipped: { name: string; reason: string }[] = [];
+  let downloadSkipped: { name: string; reason: string }[] = [];
   const ports = {
     connections: {
       read: () => Promise.resolve({ ...row }),
@@ -200,10 +202,16 @@ function fixture(overrides: Partial<EmailConnectionState> = {}) {
       },
       attachments: () => {
         events.push("attachments");
-        return Promise.resolve([]);
+        return Promise.resolve({ files: [], skipped: [...listedSkipped] });
       },
-      files: (_target: unknown, id: string, metadata: unknown[]) => {
+      files: (
+        _target: unknown,
+        id: string,
+        metadata: unknown[],
+        skipped?: { name: string; reason: string }[],
+      ) => {
         events.push(`files:${id}:${metadata.length}`);
+        skipped?.push(...downloadSkipped);
         return Promise.resolve(files);
       },
     },
@@ -298,6 +306,13 @@ function fixture(overrides: Partial<EmailConnectionState> = {}) {
     },
     setFiles: (value: EmailImportAttachment[]) => {
       files = value;
+    },
+    setSkipped: (
+      listed: { name: string; reason: string }[],
+      downloaded: { name: string; reason: string }[] = [],
+    ) => {
+      listedSkipped = listed;
+      downloadSkipped = downloaded;
     },
     run: () =>
       syncCustomerServiceEmailPage(
@@ -501,6 +516,29 @@ Deno.test("Unreadable/missing message bodies use manual recovery without invente
   await f.run();
   assert(f.events.includes("reject:SOURCE_METADATA"));
   assertEquals(f.receipts.get("M")!.requestId, null);
+});
+
+Deno.test("Files that cannot be imported are listed in the email instead of rejecting it (M7)", async () => {
+  const f = fixture();
+  f.pages.push({ messages: [message("M")], cursor: delta });
+  f.setFiles([{
+    id: "PDF",
+    file: new File(["%PDF-1.7"], "order.pdf", { type: "application/pdf" }),
+  }]);
+  f.setSkipped(
+    [{ name: "logo.gif", reason: "not a PDF, JPG or PNG" }],
+    [{ name: "scan.pdf", reason: "larger than 10 MB" }],
+  );
+  assertEquals((await f.run()).status, "ROUND_COMPLETE");
+  assertEquals(f.retainedSources[0].skippedAttachments, [
+    { name: "logo.gif", reason: "not a PDF, JPG or PNG" },
+    { name: "scan.pdf", reason: "larger than 10 MB" },
+  ]);
+  assert(!f.events.some((event) => event.startsWith("reject:")));
+  const clean = fixture();
+  clean.pages.push({ messages: [message("M")], cursor: delta });
+  await clean.run();
+  assertEquals("skippedAttachments" in clean.retainedSources[0], false);
 });
 
 Deno.test("A valid image or PDF is delivered with the source, a bad signature uploads nothing", async () => {
@@ -896,18 +934,25 @@ for (const scenario of ["valid", "body-only", "truncated", "bad-signature"]) {
     assertEquals(result.status, "ROUND_COMPLETE");
     assertEquals(f.receipts.get("M")!.requestId, null);
     assertEquals(f.passedImports, [[idFor(1)]]);
-    if (["truncated", "bad-signature"].includes(scenario)) {
+    if (scenario === "truncated") {
+      // A broken transfer still sends the whole email to review.
       assertEquals(f.receipts.get("M")!.sourceStatus, "REJECTED");
       assertEquals(f.receipts.get("M")!.status, "NEEDS_ATTENTION");
       assertEquals(f.retainedSources.length, 0);
       assert(!f.events.some((event) => event.startsWith("retain:")));
-      assert(
-        f.events.includes(
-          scenario === "truncated"
-            ? "reject:ATTACHMENT_SIZE"
-            : "reject:ATTACHMENT_SIGNATURE",
-        ),
+      assert(f.events.includes("reject:ATTACHMENT_SIZE"));
+      return;
+    }
+    if (scenario === "bad-signature") {
+      // M7: the image whose content is not a PNG is left out and listed; the PDF is kept.
+      assertEquals(
+        receivedFiles.map((file) => [file.id, file.file.size, file.isInline]),
+        [["PDF", 8, false]],
       );
+      assertEquals(f.retainedSources[0].skippedAttachments, [
+        { name: "inline.png", reason: "its content does not match its format" },
+      ]);
+      assertEquals(f.receipts.get("M")!.sourceStatus, "AVAILABLE");
       return;
     }
     assertEquals(

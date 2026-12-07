@@ -264,7 +264,7 @@ export async function analyzeCustomerServiceEmail(
     failed(
       entry,
       "SOURCE_METADATA",
-      "No se pudo interpretar el cuerpo del correo.",
+      "The email body could not be read.",
     );
     sources.push(entry);
   }
@@ -427,7 +427,7 @@ export async function analyzeCustomerServiceEmail(
           failed(
             formEntry,
             "ANALYSIS_FAILED",
-            "No se pudieron interpretar los valores del formulario PDF.",
+            "The PDF form field values could not be read.",
             error,
           );
         }

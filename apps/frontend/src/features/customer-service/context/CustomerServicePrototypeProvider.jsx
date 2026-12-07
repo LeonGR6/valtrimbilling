@@ -4,7 +4,7 @@ import { customerServiceIntakeRepository } from '../services/customerServiceRequ
 import { createCustomerServiceRequestStore } from './customerServiceRequestStore.js'
 import { CustomerServicePrototypeContext } from './customerServicePrototypeContext.js'
 import { requireSupabase } from '../../../services/api.js'
-import { createCustomerServiceEmailAutomationMonitor } from '../services/customerServiceEmailAutomation.js'
+import { createCustomerServiceEmailAutomationMonitor, resetEmailSyncCursor } from '../services/customerServiceEmailAutomation.js'
 import { loadAutomationHealth } from '../services/customerServiceAutomationHealth.js'
 import { loadScheduleRevision } from '../services/customerServiceScheduleRevision.js'
 import { listTechnicians } from '../services/techniciansRepository.js'
@@ -157,6 +157,13 @@ export default function CustomerServicePrototypeProvider({ children }) {
       },
       emailAutomation, emailAutomationError, automationHealth,
       refreshEmailAutomation: () => automationMonitor.current?.refresh(),
+      // ADMIN's way out of CURSOR_EXPIRED. The database refuses it unless the cursor is
+      // really expired; the status is read again so the panel stops showing the error.
+      resetEmailSyncCursor: async () => {
+        const client = await requireSupabase()
+        await resetEmailSyncCursor(client)
+        await automationMonitor.current?.refresh()
+      },
       setRequests: store.setRequests,
       // Callers use the returned request list; the schedule refreshes alongside.
       reloadRequests: async () => (await Promise.all([store.reloadRequests(), reloadSchedule()]))[0],

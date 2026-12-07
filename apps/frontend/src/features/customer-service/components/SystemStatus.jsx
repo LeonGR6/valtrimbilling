@@ -37,7 +37,8 @@ function Section({ title, children }) {
 // failed emails, and only while there are some.
 export default function SystemStatus({ requests, onOpenRequest }) {
   const {
-    automationHealth, emailAutomation, emailAutomationError, refreshEmailAutomation, holidays, microsoftKeyExpiresOn,
+    automationHealth, emailAutomation, emailAutomationError, refreshEmailAutomation, resetEmailSyncCursor,
+    holidays, microsoftKeyExpiresOn,
   } = useCustomerServicePrototype()
   const { profile } = useAuth()
   const [anchor, setAnchor] = useState(null)
@@ -129,7 +130,10 @@ export default function SystemStatus({ requests, onOpenRequest }) {
           )}
           {status.admin && (
             <Section title="Outlook import">
-              <EmailAutomationStatus status={emailAutomation} error={emailAutomationError} onRefresh={refreshEmailAutomation} />
+              <EmailAutomationStatus
+                status={emailAutomation} error={emailAutomationError} onRefresh={refreshEmailAutomation}
+                onResetCursor={profile.role === 'ADMIN' ? resetEmailSyncCursor : undefined}
+              />
             </Section>
           )}
           <Section title={`Automatic emails that failed (last ${failedEmailDays} days)`}>

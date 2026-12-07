@@ -4,6 +4,19 @@ export function emailAutomationDispatchErrors(status) {
     && !(entry.kind === 'WORKER' && entry.errorCode === 'IMPORT_NEEDS_ATTENTION'))
 }
 
+// Microsoft expired the delta cursor. The mailbox cannot leave that state on its own:
+// only a complete round clears the code, and every path into a round refuses to start
+// while it is set. An ADMIN restarts it from the system status.
+export function emailSyncCursorExpired(status) {
+  return status?.connectionError === 'CURSOR_EXPIRED'
+}
+
+export async function resetEmailSyncCursor(client) {
+  const { data, error } = await client.rpc('reset_customer_service_email_cursor')
+  if (error) throw error
+  return data
+}
+
 export function emailAutomationMessage(status, now = Date.now()) {
   if (!status) return { severity: 'info', text: 'Checking Outlook import status…' }
   if (!status.configured) return { severity: 'info', text: 'Automatic Outlook import is not configured.' }
@@ -17,6 +30,13 @@ export function emailAutomationMessage(status, now = Date.now()) {
       severity: 'warning',
       text: 'Microsoft 365 rejected Valtrim\'s key: emails are not being imported or sent. If the key expired, create a new one '
         + 'in Azure and update MS365_CLIENT_SECRET in Supabase.',
+    }
+  }
+  if (emailSyncCursorExpired(status)) {
+    return {
+      severity: 'warning',
+      text: 'Microsoft expired the sync cursor, so no new email is coming in. Restarting it reads the mailbox '
+        + 'again; email already imported is not read twice.',
     }
   }
   const errors = status.errorCode || status.connectionError || status.scan?.errorCode ||

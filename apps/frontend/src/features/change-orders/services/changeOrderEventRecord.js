@@ -118,12 +118,12 @@ export function describeEventLots(lots) {
 
 /**
  * The lines of an Extra / CO that still need an event of their own: not charged with an EXT, DM or HW
- * event and in no event yet, Lots and lines without a Lot alike. `lines` as `toChangeOrderLine` reads them;
+ * event and in no event yet, Lots and lines without a Lot alike (a Past Lot never needs one). `lines` as `toChangeOrderLine` reads them;
  * `events` as `toChangeOrderEvent`.
  */
 export function linesNeedingEvent(lines, events) {
   const scheduled = new Set(events.flatMap((event) => event.lots.map((lot) => String(lot.lineId))))
-  return lines.filter((line) => !line.billingEvent && !scheduled.has(String(line.id)))
+  return lines.filter((line) => !line.billingEvent && !line.pastLot && !scheduled.has(String(line.id)))
 }
 
 /** Today as "2026-11-12" in the person's own day (the date input works in it). */

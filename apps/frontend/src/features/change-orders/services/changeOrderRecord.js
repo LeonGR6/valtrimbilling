@@ -127,7 +127,8 @@ export function toLinesPayload({ lines, places, links = {}, placeLinks = {} }) {
         location: place.location.trim(),
         scope_of_work: place.scope.trim(),
         amount: place.amount,
-        ...(link ? { billing_event: link.event } : {}),
+        // A Past Lot goes with no event: the work is done and Draw & Invoice suggests invoicing it.
+        ...(place.pastLot ? { past_lot: true } : link ? { billing_event: link.event } : {}),
         ...(phase ? { phase_code: phase } : {}),
         ...(building ? { building } : {}),
         ...(planId ? { plan_id: Number(planId) } : plan ? { plan_code: plan } : {}),
@@ -357,6 +358,7 @@ export function toChangeOrderFormValues(order, { job = null } = {}) {
       scope: line.scope,
       amount: amountText(line.amount),
       ...(line.billingEvent ? { event: line.billingEvent } : {}),
+      ...(line.pastLot ? { pastLot: true } : {}),
       // What the builder's PO said of the Lot the line names.
       ...(line.phase ? { phase: line.phase } : {}),
       ...(line.building ? { building: line.building } : {}),
@@ -549,6 +551,8 @@ export function toChangeOrderLine(row) {
     linkedFrom: row.linked_from_location ?? '',
     linkedAt: row.linked_at ?? null,
     location: row.location ?? '',
+    // A line without a Lot for a Lot built in the past: no Package bills it, the invoice of the Extra / CO does.
+    pastLot: Boolean(row.past_lot),
     scope: row.scope_of_work,
     amount: number(row.amount),
     poNumber: row.po_number ?? '',
@@ -562,6 +566,48 @@ export function toChangeOrderLine(row) {
     billingPhase: row.billing_phase?.code ?? '',
     billingBuilding: row.billing_phase?.building ?? '',
   }
+}
+
+// The statuses whose Past Lots Draw & Invoice lists: an approved one is ready to invoice, a Draft or Pending one waits.
+const PAST_LOT_STATUSES = ['APPROVED', 'PENDING', 'DRAFT']
+
+/**
+ * What Draw & Invoice lists under "Extra / Change Orders (Past Lots)": each Draft, Pending or Approved Extra / CO not
+ * invoiced yet with lines marked as Past Lots, the approved ones (ready to invoice, `ready`) first, then by number.
+ * `orders` as `toChangeOrderSummary` reads them; `lineRows` are rows of `change_order_lines` with `past_lot` true.
+ */
+export function buildPastLotSuggestions(orders = [], lineRows = []) {
+  const linesOf = new Map()
+  for (const row of [...lineRows].sort((left, right) => left.line_number - right.line_number)) {
+    const key = String(row.change_order_id)
+    if (!linesOf.has(key)) linesOf.set(key, [])
+    linesOf.get(key).push({
+      id: row.id,
+      lineNumber: Number(row.line_number ?? 0),
+      location: row.location ?? '',
+      phase: row.phase_code ?? '',
+      building: row.building ?? '',
+      plan: row.plan_code ?? '',
+      scope: row.scope_of_work ?? '',
+      amount: number(row.amount),
+    })
+  }
+
+  return orders
+    .filter((order) => PAST_LOT_STATUSES.includes(order.status) && !order.invoicePackageId && linesOf.has(String(order.id)))
+    .map((order) => {
+      const lines = linesOf.get(String(order.id))
+      const cents = lines.reduce((sum, line) => sum + Math.round(line.amount * 100), 0)
+      return {
+        ...order,
+        ready: order.status === 'APPROVED',
+        pastLotCount: lines.length,
+        pastLotAmount: cents / 100,
+        lines,
+      }
+    })
+    .sort((left, right) => PAST_LOT_STATUSES.indexOf(left.status) - PAST_LOT_STATUSES.indexOf(right.status)
+      || String(left.number).localeCompare(String(right.number), 'en', { numeric: true }))
 }
 
 /** One step of the history of the status. */
@@ -640,7 +686,7 @@ export function groupDetailLines(lines) {
 
   for (const line of lines) {
     if (line.isPlace) {
-      places.push({ id: line.id, location: line.location, scope: line.scope, amount: line.amount })
+      places.push({ id: line.id, location: line.location, scope: line.scope, amount: line.amount, ...(line.pastLot ? { pastLot: true } : {}) })
       continue
     }
 

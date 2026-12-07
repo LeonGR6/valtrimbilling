@@ -29,7 +29,7 @@ import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined'
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
 import { useCurrentDate } from '../../../../hooks/useCurrentDate.js'
 import { usePersistentState, isStoredString } from '../../../../hooks/usePersistentState.js'
-import { RECEIVABLES_ROLES, isRoleAllowed } from '../../../auth/authorization/roleAccess.js'
+import { DRAW_INVOICE_ROLES, RECEIVABLES_ROLES, canWork, isRoleAllowed } from '../../../auth/authorization/roleAccess.js'
 import { useAuth } from '../../../auth/context/useAuth.js'
 import { getJobBuilderId } from '../../../jobs/utils/jobRoutes.js'
 import { useJobDocuments } from '../../hooks/useJobDocuments.js'
@@ -43,6 +43,7 @@ import {
 import JobDocumentsCatalog from '../documents/JobDocumentsCatalog.jsx'
 import ReceivablesCatalog from '../receivables/ReceivablesCatalog.jsx'
 import BillableChangeOrdersCatalog from '../../../change-orders/components/BillableChangeOrdersCatalog.jsx'
+import { usePastLotSuggestions } from '../../../change-orders/hooks/useChangeOrderData.js'
 import { CHANGE_ORDERS_ENABLED } from '../../../../config/appConfig.js'
 import { DRAW_PACKAGE_STATUS_LABELS } from '../../services/drawInvoicePackageRecord.js'
 import { localDateKey } from '../../utils/calendarDrawSuggestions.js'
@@ -66,6 +67,7 @@ import CatalogSection from './CatalogSection.jsx'
 import MissedCutoffsPanel from './MissedCutoffsPanel.jsx'
 import PackageSuggestionsPanel from './PackageSuggestionsPanel.jsx'
 import RetentionSuggestionsPanel from './RetentionSuggestionsPanel.jsx'
+import ChangeOrderPastLotsPanel from './ChangeOrderPastLotsPanel.jsx'
 import PackageTable from './PackageTable.jsx'
 import QuickbooksConnectButton from './QuickbooksConnectButton.jsx'
 import QuickbooksConnectionsDialog from './QuickbooksConnectionsDialog.jsx'
@@ -288,6 +290,10 @@ export default function PackageCatalog({
     }),
     [asOfDate, jobBillingSetupVersions, jobs, packages, schedules],
   )
+  // Extras / COs created with Past Lots no Package will bill: listed below the Retention Suggestions, always.
+  const pastLots = usePastLotSuggestions(CHANGE_ORDERS_ENABLED)
+  const pastLotSuggestions = pastLots.suggestions
+  const canInvoiceChangeOrders = canWork(profile?.roles, DRAW_INVOICE_ROLES)
   const contexts = useMemo(
     () => packages.map((record) => getPackageContext(
       record,
@@ -385,6 +391,11 @@ export default function PackageCatalog({
     true,
     (value) => typeof value === 'boolean',
   )
+  const [pastLotsOpen, setPastLotsOpen] = usePersistentState(
+    'draw-invoice:packages:past-lots-open',
+    true,
+    (value) => typeof value === 'boolean',
+  )
   const [listOpen, setListOpen] = usePersistentState(
     'draw-invoice:packages:list-open',
     true,
@@ -412,12 +423,14 @@ export default function PackageCatalog({
     missed: missedCutoffSuggestions.length > 0 && missedOpen,
     suggestions: showSuggestions,
     retention: retentionSuggestions.length > 0 && retentionOpen,
+    pastLots: pastLotsOpen,
     list: listOpen,
   }
   const setSectionOpen = {
     missed: setMissedOpen,
     suggestions: setSuggestionsOpen,
     retention: setRetentionOpen,
+    pastLots: setPastLotsOpen,
     list: setListOpen,
   }
   const isOnlyOpenSection = (key) => sectionOpen[key]
@@ -426,7 +439,7 @@ export default function PackageCatalog({
     // A link to the suggestions would keep them open whatever is chosen here.
     if (linkedToSuggestions) navigate({ hash: '' }, { replace: true })
     if (isOnlyOpenSection(key)) {
-      const previous = layoutBeforeFocus ?? { missed: true, suggestions: true, retention: true, list: true }
+      const previous = layoutBeforeFocus ?? { missed: true, suggestions: true, retention: true, pastLots: true, list: true }
       for (const [section, setOpen] of Object.entries(setSectionOpen)) setOpen(previous[section])
       setLayoutBeforeFocus(null)
       return
@@ -434,7 +447,7 @@ export default function PackageCatalog({
     // Moving the focus from one section to another keeps the layout from before the first one.
     const alreadyFocused = Object.keys(sectionOpen).some(isOnlyOpenSection)
     if (!alreadyFocused || layoutBeforeFocus == null) {
-      setLayoutBeforeFocus({ ...sectionOpen, missed: missedOpen, retention: retentionOpen })
+      setLayoutBeforeFocus({ ...sectionOpen, missed: missedOpen, retention: retentionOpen, pastLots: pastLotsOpen })
     }
     for (const [section, setOpen] of Object.entries(setSectionOpen)) setOpen(section === key)
   }
@@ -618,6 +631,18 @@ export default function PackageCatalog({
             onFocus={() => focusSection('retention')}
             onReview={onReviewRetention}
           />
+          {CHANGE_ORDERS_ENABLED && (
+            <ChangeOrderPastLotsPanel
+              suggestions={pastLotSuggestions}
+              error={pastLots.error}
+              onRetry={pastLots.reload}
+              canInvoice={canInvoiceChangeOrders}
+              open={pastLotsOpen}
+              onToggle={() => setPastLotsOpen((current) => !current)}
+              focused={isOnlyOpenSection('pastLots')}
+              onFocus={() => focusSection('pastLots')}
+            />
+          )}
           <CatalogSection
             id="package-list"
             icon={<ReceiptLongRoundedIcon />}

@@ -246,7 +246,7 @@ function PlaceGroup({ place }) {
           columnGap: 2,
         }}
       >
-        <Row label="Not on a lot">{place.location}</Row>
+        <Row label="Not on a lot">{place.pastLot ? `${place.location} · Past Lot` : place.location}</Row>
       </Box>
     </Box>
   )
@@ -534,9 +534,11 @@ function LinesTable({ order, totals, linePos, compact = false }) {
       <TableCell>{line.plan ? `Plan ${line.plan}` : '—'}</TableCell>
       <TableCell sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{line.scope}</TableCell>
       <TableCell sx={{ whiteSpace: 'nowrap' }}>
-        {line.billingEvent
-          ? [line.billingEvent, line.billingEventDate && formatDate(line.billingEventDate)].filter(Boolean).join(' · ')
-          : <Box component="span" sx={{ color: 'text.secondary' }}>Own CO event</Box>}
+        {line.pastLot
+          ? <Box component="span" sx={{ color: 'secondary.main', fontWeight: 700 }}>Past Lot</Box>
+          : line.billingEvent
+            ? [line.billingEvent, line.billingEventDate && formatDate(line.billingEventDate)].filter(Boolean).join(' · ')
+            : <Box component="span" sx={{ color: 'text.secondary' }}>Own CO event</Box>}
         {line.isPlace && line.billingEvent && (
           <Typography variant="caption" color="text.secondary" component="div">
             {placeEventCaption(line)}

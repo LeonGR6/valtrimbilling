@@ -481,6 +481,7 @@ export default function ChangeOrderForm({
               <ChangeOrderLinesCard
                 values={values}
                 onChange={handleChange}
+                canMarkPastLots={!editing}
                 calendar={{
                   plans: eventPlans,
                   evaluations,
@@ -526,7 +527,7 @@ export default function ChangeOrderForm({
               done={chargedDone}
               attention={attempted && !chargedDone}
             >
-              <ChangeOrderLinesCard values={values} onChange={handleChange} />
+              <ChangeOrderLinesCard values={values} onChange={handleChange} canMarkPastLots={!editing} />
             </ChangeOrderFormSection>
             </>
           )}

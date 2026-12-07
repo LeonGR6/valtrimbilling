@@ -12,6 +12,7 @@ import {
   toChangeOrderLine,
   toChangeOrderPlanRule,
   toChangeOrderSummary,
+  buildPastLotSuggestions,
   toReopenPreview,
 } from './changeOrderRecord.js'
 
@@ -59,6 +60,8 @@ const LINE_COLUMNS = [
   // A Lot line that was "Lot 45" until the Sequence Sheet had that Lot: what it said, and when it was linked.
   'linked_from_location',
   'linked_at',
+  // A line without a Lot for a Lot built in the past (Draw & Invoice suggests invoicing it).
+  'past_lot',
   'scope_of_work',
   'amount',
   'po_number',
@@ -199,6 +202,33 @@ export async function updateChangeOrder(payload) {
   if (error) {
     throw new Error(changeOrderErrorMessage(error), { cause: error })
   }
+}
+
+/**
+ * The Draft, Pending and Approved Extras / COs not invoiced yet with lines marked as Past Lots, with those lines: what
+ * Draw & Invoice lists under "Extra / Change Orders (Past Lots)" (`buildPastLotSuggestions`).
+ */
+export async function listPastLotSuggestions() {
+  const client = await requireSupabase()
+  const lines = await listAllRows(
+    () => client
+      .from('change_order_lines')
+      .select('id, change_order_id, line_number, location, phase_code, building, plan_code, scope_of_work, amount')
+      .eq('past_lot', true)
+      .order('id', { ascending: true }),
+    fail,
+  )
+  const ids = [...new Set(lines.map((line) => line.change_order_id))]
+  const orders = []
+  for (let start = 0; start < ids.length; start += 200) {
+    const { data, error } = await client
+      .from('change_order_overview')
+      .select(OVERVIEW_COLUMNS)
+      .in('id', ids.slice(start, start + 200))
+    if (error) fail(error)
+    orders.push(...(data ?? []).map(toChangeOrderSummary))
+  }
+  return buildPastLotSuggestions(orders, lines)
 }
 
 /**

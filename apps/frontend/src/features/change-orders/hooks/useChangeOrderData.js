@@ -11,6 +11,7 @@ import {
   listChangeOrderEvents,
   listPackageCharges,
   listPackageLotChangeOrders,
+  listPastLotSuggestions,
   listRecentChangeOrders,
   listUnscheduledChangeOrders,
 } from '../services/changeOrderRepository.js'
@@ -55,6 +56,16 @@ function useLoaded(load) {
 export function useBillableChangeOrders() {
   const { data, ...rest } = useLoaded(listBillableChangeOrders)
   return { orders: data ?? [], ...rest }
+}
+
+/**
+ * The Draft, Pending and Approved Extras / COs not invoiced yet with Past Lot lines (Draw & Invoice lists them);
+ * none, and nothing read, while `enabled` is false.
+ */
+export function usePastLotSuggestions(enabled = true) {
+  const load = useCallback(() => (enabled ? listPastLotSuggestions() : Promise.resolve([])), [enabled])
+  const { data, ...rest } = useLoaded(load)
+  return { suggestions: data ?? [], ...rest }
 }
 
 /** The lines of one Extra / CO, read when `changeOrderId` is given: `{ lines, loading, error }`. */

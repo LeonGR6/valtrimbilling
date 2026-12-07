@@ -9,7 +9,7 @@ const figures = { fontVariantNumeric: 'tabular-nums' }
 const MAX_PLAN_CHIPS = 6
 
 // What the colors of the Calendar split stand for; the legend always says it in words too.
-const EVENT_COLORS = { EXT: 'primary.main', DM: 'info.main', HW: 'warning.main', NONE: 'grey.500' }
+const EVENT_COLORS = { EXT: 'primary.main', DM: 'info.main', HW: 'warning.main', NONE: 'grey.500', PAST_LOT: 'secondary.main' }
 
 const goToStep = (id) => {
   const target = document.getElementById(id)

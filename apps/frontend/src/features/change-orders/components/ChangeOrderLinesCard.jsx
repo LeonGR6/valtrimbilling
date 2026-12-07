@@ -68,7 +68,7 @@ const EVENT_TEXT_COLORS = {
  * With `calendar.placeEvaluations` (`evaluatePlaces`) the lines without a Lot choose theirs too: EXT, DM or HW
  * (kept with the line: the event of the Lot it names, once the Sequence Sheet has it), or an event of their own.
  */
-export default function ChangeOrderLinesCard({ values, onChange, calendar = null }) {
+export default function ChangeOrderLinesCard({ values, onChange, calendar = null, canMarkPastLots = false }) {
   const { job, lines } = useChangeOrderCoverage(values)
   const [search, setSearch] = useState('')
   const [checked, setChecked] = useState(() => new Set())
@@ -522,6 +522,7 @@ export default function ChangeOrderLinesCard({ values, onChange, calendar = null
         canUseLot={values.coverageMode === 'lots'}
         onUseLot={makeLotLine}
         calendar={calendar ? { evaluations: calendar.placeEvaluations ?? [] } : null}
+        canMarkPastLots={canMarkPastLots}
       />
 
     </Box>

@@ -12,7 +12,8 @@
 //          A request still waiting on a proposal whose offered days all started gets the
 //          new one: the system closes the old one first (decided 23 Nov 2026).
 // accept   records that the customer accepted one option: it becomes the appointment and
-//          the customer can get the same confirmation email as path a.
+//          the customer can get the same confirmation email as path a, with its retries
+//          and Resend (M1, 7 Dec 2026).
 // decline  records a rejection (the request needs contact) or a counter-proposal of one to
 //          three dates (back to Ready to propose). Both release the held days.
 // Cancelling a proposal (test mode only) has no capacity rule: the browser calls that RPC.
@@ -30,7 +31,6 @@ import {
   onlyChangedTravel,
   REQUEST_COLUMNS,
   RequestError,
-  sendConfirmation,
 } from "../_shared/customerServiceCoordinator.ts";
 import {
   parseProposalAnswerInput,
@@ -45,8 +45,9 @@ import {
   REMINDER_RETRY_MINUTES,
   type ReminderSettlement,
   reminderSettlement,
+  sendActionEmail,
 } from "../_shared/customerServiceReminderRetries.ts";
-import { californiaClockAt } from "../_shared/customerServiceScheduling.mjs";
+import { sendVisitEmail } from "../_shared/customerServiceReminderSenders.ts";
 import { loadCustomerServiceHolidays } from "../_shared/customerServiceHolidays.ts";
 import { serviceClient } from "../_shared/supabase.ts";
 
@@ -220,27 +221,14 @@ async function accept(admin: AdminClient, actor: Actor, input: Extract<ReturnTyp
   // A repeated click returns the first result without a second email.
   if (!input.confirmationEmail || data.alreadyRecorded) return json({ ok: true, ...data, confirmation: null });
 
-  const [requestResult, optionResult] = await Promise.all([
-    admin.from("service_requests").select(REQUEST_COLUMNS).eq("id", data.requestId).maybeSingle(),
-    admin.from("service_proposal_options").select("window_starts_at").eq("id", input.optionId).maybeSingle(),
-  ]);
-  if (requestResult.error || optionResult.error || !requestResult.data || !optionResult.data) {
-    return json({
-      ok: true,
-      ...data,
-      confirmation: { status: "FAILED", message: "The visit was registered, but the confirmation could not be prepared." },
-    });
-  }
-  const window = californiaClockAt(new Date(optionResult.data.window_starts_at));
-  const confirmation = await sendConfirmation({
+  const delivery = await customerEmailDeliveryFromEnv(admin);
+  const confirmation = await sendActionEmail({
     admin,
-    actor,
-    input: input.confirmationEmail,
-    // deno-lint-ignore no-explicit-any
-    request: requestResult.data as any,
-    appointmentId: data.appointmentId,
-    date: window.date,
-    windowStart: window.time,
+    kind: "CUSTOMER_CONFIRMATION",
+    targetId: data.appointmentId,
+    requestId: data.requestId,
+    payload: { mailbox: actor.email, ...input.confirmationEmail },
+    send: () => sendVisitEmail(admin, "CUSTOMER_CONFIRMATION", data.appointmentId, { delivery, actorId: actor.id }),
   });
   return json({ ok: true, ...data, confirmation });
 }

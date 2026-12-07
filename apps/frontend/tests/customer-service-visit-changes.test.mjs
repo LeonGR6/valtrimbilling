@@ -121,6 +121,11 @@ test('the notices say what changed and what happened to the email', () => {
     severity: 'warning',
     message: 'The CS-3404 visit was cancelled; the request was closed and is in History. The customer email failed: Microsoft 365 rejected the email.',
   })
+  // M1 (7 Dec 2026): a passing error is tried again on its own.
+  const retry = 'The email did not go out yet: Microsoft 365 is busy. It is tried again on its own in about 15 minutes.'
+  assert.deepEqual(visitMovedNotice('CS-2023', '2026-12-03', { email: { status: 'RETRY', message: retry } }), {
+    severity: 'warning', message: `CS-2023 moved to Thu, Dec 3. ${retry}`,
+  })
   assert.deepEqual(requestClosedNotice('CS-3402', 'DUPLICATE'), {
     severity: 'success', message: 'CS-3402 was closed (Duplicate request). It is in History.',
   })

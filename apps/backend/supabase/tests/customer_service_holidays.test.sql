@@ -42,7 +42,7 @@ select is((select name::text from valtrim.service_holidays where holiday_date = 
 select set_config('request.jwt.claim.sub', (select field_id::text from holiday_fixture), true);
 select is((select count(*) from valtrim.service_holidays), 0::bigint, 'A field user does not see them');
 select set_config('request.jwt.claim.sub', (select admin_id::text from holiday_fixture), true);
-select lives_ok($$insert into valtrim.service_holidays (holiday_date, name) values ('2029-01-01', 'New Year''s Day')$$,
+select lives_ok($$insert into valtrim.service_holidays (holiday_date, name) values ('2033-05-30', 'Memorial Day')$$,
   'An admin adds a holiday');
 reset role;
 select set_config('request.jwt.claim.sub', '', true);

@@ -2,7 +2,7 @@
 // step B6). Until the customer page exists (step B5) the customer answers by replying to
 // the invitation or by phone, and the coordinator records it here.
 import { customerServiceTimeZone, formatWeekdayDate, getCustomerServiceClock } from './dates.js'
-import { customerServiceEmailTime, customerServiceWindows } from './customerServiceScheduling.js'
+import { customerServiceEmailTime, customerServiceReminderAfterHours, customerServiceWindows } from './customerServiceScheduling.js'
 
 export const counterDayParts = [
   { value: 'MORNING', label: 'Morning' },
@@ -24,7 +24,8 @@ export function hoursSinceSent(proposal, now = new Date()) {
 }
 
 // Follow-ups (block B, step B7; decided 18-19 Nov 2026, calendar hours with weekends).
-export const reminderAfterHours = 24
+// The reminder delay comes from service_scheduling_settings (M3, 7 Dec 2026), loaded
+// with the schedule: customerServiceReminderAfterHours.
 export const builderCallAfterHours = 48
 
 const californiaDateTime = new Intl.DateTimeFormat('en-US', {
@@ -43,8 +44,11 @@ export function formatCaliforniaDateTime(value) {
 export function proposalFollowUp(proposal, now = new Date(), options = []) {
   const hours = hoursSinceSent(proposal, now)
   const sentAt = Date.parse(proposal?.sentAt ?? '')
-  // 24 hours after sending, moved to 8:00 AM when that falls outside 8 AM–6 PM.
-  const dueAt = Number.isFinite(sentAt) ? customerServiceEmailTime(new Date(sentAt + reminderAfterHours * 3_600_000)) : null
+  // The reminder delay (24 hours today) after sending, moved to 8:00 AM when that falls
+  // outside 8 AM–6 PM.
+  const dueAt = Number.isFinite(sentAt)
+    ? customerServiceEmailTime(new Date(sentAt + customerServiceReminderAfterHours * 3_600_000))
+    : null
   const attempt = proposal?.reminder
   let reminder
   if (attempt?.status === 'SENT') {

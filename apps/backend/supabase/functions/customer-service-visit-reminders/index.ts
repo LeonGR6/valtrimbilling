@@ -15,7 +15,7 @@ import { json } from "../_shared/cors.ts";
 import { runAutomation } from "../_shared/customerServiceAutomationRuns.ts";
 import { refuseUnscheduledCall } from "../_shared/customerServiceScheduledCall.ts";
 import { type AdminClient as Admin, customerEmailDeliveryFromEnv } from "../_shared/customerServiceCoordinator.ts";
-import { loadCustomerServiceHolidays } from "../_shared/customerServiceHolidays.ts";
+import { loadCustomerServiceCalendarRules } from "../_shared/customerServiceHolidays.ts";
 import {
   claimReminders,
   finishReminder,
@@ -59,7 +59,7 @@ async function sendVisitReminders(admin: Admin) {
   if (delivery.mode === "OFF") return { status: "EMAILS_OFF", reason: delivery.reason ?? null };
 
   // The business day before a visit skips holidays.
-  await loadCustomerServiceHolidays(admin);
+  await loadCustomerServiceCalendarRules(admin);
   const now = new Date();
   const closedLate = await closeLateReminders(admin, now);
   // Up to the end of the next business day, so holidays next to a weekend never hide a

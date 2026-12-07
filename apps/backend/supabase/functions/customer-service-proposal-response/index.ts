@@ -12,6 +12,9 @@
 // none    nothing works: the coordinator calls (Needs contact).
 // After choose or none the coordinator who sent the proposal gets an email, since they
 // must act (decided 23 Nov 2026); after accept nothing, the visit is already registered.
+// M1 (7 Dec 2026): the confirmation and those notices are claimed when sent, so a passing
+// Microsoft error is tried again on its own and one that fails for good shows in the system
+// status with Resend.
 // Opening the page never records anything: mail scanners open links on their own, so
 // every answer is a separate POST the customer makes with a button.
 import { handlePreflight, json } from "../_shared/cors.ts";
@@ -23,14 +26,10 @@ import {
 } from "../_shared/customerServiceAppointments.ts";
 import {
   customerEmailDeliveryFromEnv,
-  deliverCustomerEmail,
   loadTechnicianDay,
-  notifyCoordinator,
   REQUEST_COLUMNS,
 } from "../_shared/customerServiceCoordinator.ts";
-import { prepareConfirmation } from "../_shared/customerServiceConfirmationEmail.ts";
-import { loadCustomerServiceHolidays } from "../_shared/customerServiceHolidays.ts";
-import { coordinatorNoticeEmail, defaultConfirmationText } from "../_shared/customerServiceEmailTemplates.mjs";
+import { loadCustomerServiceCalendarRules } from "../_shared/customerServiceHolidays.ts";
 import {
   PROPOSAL_LINK_PREVIOUS_SECRET_ENV,
   PROPOSAL_LINK_SECRET_ENV,
@@ -43,6 +42,8 @@ import {
   dayPartForWindow,
   parseResponseInput,
 } from "../_shared/customerServiceProposalResponse.ts";
+import { sendActionEmail } from "../_shared/customerServiceReminderRetries.ts";
+import { sendAnswerNotice, sendVisitEmail } from "../_shared/customerServiceReminderSenders.ts";
 import { travelLegKey } from "../_shared/customerServiceScheduling.mjs";
 import { serviceClient } from "../_shared/supabase.ts";
 
@@ -94,7 +95,7 @@ async function checkAlternatives(admin: Admin, proposal: ProposalRecord) {
   if (!alternatives.length) return [];
   const ids = (alternative: (typeof alternatives)[number]) => (alternative.technicianIds ?? []).map(Number);
   // Holidays are not business days.
-  await loadCustomerServiceHolidays(admin);
+  await loadCustomerServiceCalendarRules(admin);
   const [request, roster, travel, ...days] = await Promise.all([
     admin.from("service_requests").select(REQUEST_COLUMNS).eq("id", proposal.request_id).maybeSingle(),
     admin.from("service_technician_roster").select("id, name, is_active")
@@ -140,32 +141,32 @@ async function pageView(admin: Admin, token: string) {
   return customerProposalView(proposal, new Date(), fitting);
 }
 
-// The confirmation the customer gets after accepting, from the mailbox of the proposal.
-async function confirmAccepted(admin: Admin, proposal: ProposalRecord, appointmentId: number, optionNumber: number) {
-  const option = proposal.service_proposal_options?.find((entry) => entry.option_number === optionNumber);
-  const request = await admin.from("service_requests").select(REQUEST_COLUMNS).eq("id", proposal.request_id)
-    .maybeSingle();
-  if (!option || request.error || !request.data) return;
-  // deno-lint-ignore no-explicit-any
-  const row = request.data as any;
-  const window = customerProposalView(proposal).options.find((entry) => entry.number === optionNumber);
-  const prepared = prepareConfirmation({
-    input: defaultConfirmationText({ homeownerName: row.homeowner_name }),
-    request: row,
-    date: window?.date ?? "",
-    windowStart: window?.windowStart ?? "",
-    delivery: await customerEmailDeliveryFromEnv(admin),
-  });
-  if (!prepared.send) return;
-  const { send: _send, ...email } = prepared;
-  await deliverCustomerEmail({
+// The confirmation the customer gets after accepting, from the mailbox of the proposal, with
+// the default text.
+async function confirmAccepted(admin: Admin, proposal: ProposalRecord, appointmentId: number) {
+  const delivery = await customerEmailDeliveryFromEnv(admin);
+  await sendActionEmail({
     admin,
-    actor: { id: null, email: proposal.sender_mailbox },
+    kind: "CUSTOMER_CONFIRMATION",
+    targetId: appointmentId,
     requestId: proposal.request_id,
-    appointmentId,
-    type: "CUSTOMER_CONFIRMATION",
-    email,
-    metadata: { proposalId: proposal.id, from: "CUSTOMER_LINK" },
+    payload: { mailbox: proposal.sender_mailbox, from: "CUSTOMER_LINK" },
+    send: () => sendVisitEmail(admin, "CUSTOMER_CONFIRMATION", appointmentId, { delivery }),
+  });
+}
+
+// The email to the coordinator who sent the proposal: the customer picked another day, or
+// asked for a call (with when and where).
+async function notifyAnswer(admin: Admin, proposal: ProposalRecord, kind: "CUSTOMER_PICKED_DAY" | "CALL_CUSTOMER",
+  call: { bestTime: string; phone: string } | null) {
+  const delivery = await customerEmailDeliveryFromEnv(admin);
+  await sendActionEmail({
+    admin,
+    kind,
+    targetId: proposal.id,
+    requestId: proposal.request_id,
+    payload: call,
+    send: () => sendAnswerNotice(admin, kind, proposal.id, { delivery }),
   });
 }
 
@@ -192,7 +193,7 @@ Deno.serve(async (req) => {
           p_option_id: option.id,
         });
         if (error) databaseFailure(error);
-        if (!data.alreadyRecorded) await confirmAccepted(admin, proposal, data.appointmentId, input.optionNumber);
+        if (!data.alreadyRecorded) await confirmAccepted(admin, proposal, data.appointmentId);
       } else {
         const alternative = input.action === "choose" ? proposal.alternatives?.[input.alternative] : undefined;
         const note = customerAnswerNote(
@@ -229,22 +230,12 @@ Deno.serve(async (req) => {
         const { data, error } = answer;
         if (error) databaseFailure(error);
         if (!data.alreadyRecorded) {
-          const view = customerProposalView(proposal);
-          await notifyCoordinator({
+          await notifyAnswer(
             admin,
-            mailbox: proposal.sender_mailbox,
-            requestId: proposal.request_id,
-            email: coordinatorNoticeEmail({
-              kind: alternative ? "CUSTOMER_PICKED_DAY" : "CALL_CUSTOMER",
-              folio: view.folio,
-              customerName: view.customerName,
-              address: view.address,
-              date: alternative?.date,
-              windowStart: alternative?.windowStart,
-              ...(input.action === "none" ? { bestTime: input.bestTime, phone: input.phone } : {}),
-            }),
-            metadata: { proposalId: proposal.id, kind: alternative ? "CUSTOMER_PICKED_DAY" : "CALL_CUSTOMER" },
-          });
+            proposal,
+            input.action === "none" ? "CALL_CUSTOMER" : "CUSTOMER_PICKED_DAY",
+            input.action === "none" ? { bestTime: input.bestTime, phone: input.phone } : null,
+          );
         }
       }
     }

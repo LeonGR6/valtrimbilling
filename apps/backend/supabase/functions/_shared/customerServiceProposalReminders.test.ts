@@ -1,5 +1,6 @@
 import { assert, assertEquals } from "@std/assert";
 import { reminderEmail } from "./customerServiceEmailTemplates.mjs";
+import { setCustomerServiceSettings } from "./customerServiceScheduling.mjs";
 import {
   dueReminders,
   prepareReminder,
@@ -25,6 +26,23 @@ const row = (overrides: Partial<ReminderProposalRow> = {}): ReminderProposalRow 
     { option_number: 1, window_starts_at: "2026-11-27T16:00:00Z" },
   ],
   ...overrides,
+});
+
+Deno.test("the reminder delay is the one in service_scheduling_settings (M3)", () => {
+  try {
+    setCustomerServiceSettings({ reminder_after_hours: 48 });
+    assertEquals(reminderCutoff(now).toISOString(), "2026-11-23T17:00:00.000Z");
+    // Sent 24 hours ago: with 48 hours it is not due yet.
+    assertEquals(dueReminders([row()], now), []);
+    // A value the table would refuse keeps the one in use.
+    for (const value of [0, 169, 12.5, "abc", null]) {
+      setCustomerServiceSettings({ reminder_after_hours: value });
+      assertEquals(reminderCutoff(now).toISOString(), "2026-11-23T17:00:00.000Z", String(value));
+    }
+  } finally {
+    setCustomerServiceSettings({ reminder_after_hours: 24 });
+  }
+  assertEquals(reminderCutoff(now).toISOString(), "2026-11-24T17:00:00.000Z");
 });
 
 Deno.test("a proposal gets its reminder 24 calendar hours after it was sent", () => {

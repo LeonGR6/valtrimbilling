@@ -343,6 +343,11 @@ test('the coordinator reads whether the confirmation was emailed, failed or not 
   assert.deepEqual(registrationNotice('SR-20', { confirmation: { status: 'NOT_SENT', message: 'This request has no customer email, so no confirmation was sent.' } }), {
     severity: 'warning', message: `${registered} This request has no customer email, so no confirmation was sent.`,
   })
+  // M1 (7 Dec 2026): a passing error is tried again on its own.
+  const retry = 'The email did not go out yet: Microsoft 365 is busy. It is tried again on its own in about 15 minutes.'
+  assert.deepEqual(registrationNotice('SR-20', { confirmation: { status: 'RETRY', message: retry } }), {
+    severity: 'warning', message: `${registered} ${retry}`,
+  })
 })
 
 test('the planner previews the confirmation with the same template the server sends', () => {

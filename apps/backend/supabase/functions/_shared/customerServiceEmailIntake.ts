@@ -4,6 +4,7 @@ import type {
   CustomerServicePdfServiceItem,
 } from "./customerServicePdfExtractionSchema.ts";
 import { suggestRequestPlanning } from "./customerServicePlanning.mjs";
+import { californiaClockAt } from "./customerServiceScheduling.mjs";
 
 export interface SourceFacts {
   sourceId: string;
@@ -146,15 +147,7 @@ export function emptyEmailImportFacts(): CustomerServicePdfExtraction {
 }
 
 export function californiaToday(): string {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/Los_Angeles",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(new Date());
-  const part = (type: string) =>
-    parts.find((value) => value.type === type)?.value;
-  return `${part("year")}-${part("month")}-${part("day")}`;
+  return californiaClockAt().date;
 }
 
 function calendarDate(value: string | null, today: string): string | null {

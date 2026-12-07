@@ -10,8 +10,10 @@ import {
   proposalLeadBusinessDays, proposalStartDate, timeToMinutes as minutes, travelLegKey, visitDelayMargins,
 } from './customerServiceScheduling.js'
 
+// Read on use: the workday comes from service_scheduling_settings once the schedule loads.
 export const prototypePlanningHours = {
-  workdayStartsAt: customerServiceWorkday.startsAt, workdayEndsAt: customerServiceWorkday.endsAt,
+  get workdayStartsAt() { return customerServiceWorkday.startsAt },
+  get workdayEndsAt() { return customerServiceWorkday.endsAt },
 }
 // Each visit keeps the technician busy for 10 minutes after the work to collect tools.
 export const prototypePickupMinutes = customerServicePickupMinutes

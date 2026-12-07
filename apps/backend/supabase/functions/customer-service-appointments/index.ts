@@ -18,6 +18,9 @@
 // customer from the coordinator's mailbox, with a calendar file that updates or removes
 // the visit. Like the confirmation, the change stays saved if that email fails.
 // The test-mode cancel_customer_service_appointment RPC was retired in part R5.
+// M1 (7 Dec 2026): these three emails are claimed when sent, with the coordinator's mailbox
+// and text, so a passing Microsoft error is tried again on its own and one that fails for
+// good shows in the system status with Resend.
 import { handlePreflight, json } from "../_shared/cors.ts";
 import {
   AppointmentInputError,
@@ -35,14 +38,15 @@ import {
   applyCustomerEmail,
   authorizeCoordinator,
   closePassedProposal,
+  customerEmailDeliveryFromEnv,
   loadTechnicianDay,
   onlyChangedTravel,
   REQUEST_COLUMNS,
   RequestError,
-  sendConfirmation,
-  sendVisitChange,
 } from "../_shared/customerServiceCoordinator.ts";
-import { loadCustomerServiceHolidays } from "../_shared/customerServiceHolidays.ts";
+import { loadCustomerServiceCalendarRules } from "../_shared/customerServiceHolidays.ts";
+import { sendActionEmail } from "../_shared/customerServiceReminderRetries.ts";
+import { sendVisitEmail } from "../_shared/customerServiceReminderSenders.ts";
 import { californiaClockAt } from "../_shared/customerServiceScheduling.mjs";
 import { serviceClient } from "../_shared/supabase.ts";
 
@@ -56,6 +60,34 @@ function parsed<T>(parse: () => T): T {
     if (error instanceof AppointmentInputError) throw new RequestError(error.message, 400);
     throw error;
   }
+}
+
+// The confirmation, visit moved or visit cancelled email of one visit, from the coordinator's
+// mailbox with the text they wrote (M1).
+async function emailCustomer(admin: AdminClient, actor: Actor, kind: "CUSTOMER_CONFIRMATION" | "VISIT_MOVED" | "VISIT_CANCELLED", {
+  appointmentId,
+  requestId,
+  text,
+  previous,
+}: {
+  appointmentId: number;
+  requestId: number;
+  text: ConfirmationInput;
+  previous?: { date: string; time: string };
+}) {
+  const delivery = await customerEmailDeliveryFromEnv(admin);
+  return await sendActionEmail({
+    admin,
+    kind,
+    targetId: appointmentId,
+    requestId,
+    payload: {
+      mailbox: actor.email,
+      ...text,
+      ...(previous ? { previousDate: previous.date, previousWindowStart: previous.time } : {}),
+    },
+    send: () => sendVisitEmail(admin, kind, appointmentId, { delivery, actorId: actor.id }),
+  });
 }
 
 // An RPC refusal keeps its message and gets the matching status; an unknown error is a 500.
@@ -74,7 +106,7 @@ async function register(body: Body, actor: Actor) {
   const confirmation: ConfirmationInput | null = parsed(() => parseConfirmationInput(body?.confirmationEmail));
   const admin = serviceClient();
   // Holidays are not business days: a visit cannot be registered on one.
-  await loadCustomerServiceHolidays(admin);
+  await loadCustomerServiceCalendarRules(admin);
   const [requestResult, techniciansResult, day] = await Promise.all([
     admin.from("service_requests").select(REQUEST_COLUMNS).eq("id", input.requestId).maybeSingle(),
     admin.from("service_technician_roster")
@@ -111,14 +143,8 @@ async function register(body: Body, actor: Actor) {
     p_travel: travel,
   });
   const sent = confirmation
-    ? await sendConfirmation({
-      admin,
-      actor,
-      input: confirmation,
-      request,
-      appointmentId: data.appointmentId,
-      date: input.date,
-      windowStart: input.windowStart,
+    ? await emailCustomer(admin, actor, "CUSTOMER_CONFIRMATION", {
+      appointmentId: data.appointmentId, requestId: input.requestId, text: confirmation,
     })
     : null;
   return json({ ok: true, ...data, confirmation: sent });
@@ -128,7 +154,7 @@ async function reschedule(body: Body, actor: Actor) {
   const input = parsed(() => parseMoveInput(body));
   const emailInput = parsed(() => parseConfirmationInput(body?.email));
   const admin = serviceClient();
-  await loadCustomerServiceHolidays(admin);
+  await loadCustomerServiceCalendarRules(admin);
   const visit = await admin.from("service_appointments")
     .select("id, request_id, state, is_current, window_starts_at, window_ends_at")
     .eq("id", input.appointmentId)
@@ -178,19 +204,12 @@ async function reschedule(body: Body, actor: Actor) {
     p_reason: input.reason,
     p_note: input.note,
   });
-  const previous = californiaClockAt(new Date(visit.data.window_starts_at));
   const email = emailInput
-    ? await sendVisitChange({
-      admin,
-      actor,
-      input: emailInput,
-      // deno-lint-ignore no-explicit-any
-      request: requestResult.data as any,
+    ? await emailCustomer(admin, actor, "VISIT_MOVED", {
       appointmentId: data.appointmentId,
-      change: {
-        kind: "MOVED", date: input.date, windowStart: input.windowStart,
-        previousDate: previous.date, previousWindowStart: previous.time,
-      },
+      requestId: input.requestId,
+      text: emailInput,
+      previous: californiaClockAt(new Date(visit.data.window_starts_at)),
     })
     : null;
   return json({ ok: true, ...data, warnings: validation.warnings, email });
@@ -200,19 +219,6 @@ async function cancel(body: Body, actor: Actor) {
   const input = parsed(() => parseCancelInput(body));
   const emailInput = parsed(() => parseConfirmationInput(body?.email));
   const admin = serviceClient();
-  // What the customer email needs, read before the visit is cancelled.
-  let emailContext: { request: unknown; windowStartsAt: string } | null = null;
-  if (emailInput) {
-    const visit = await admin.from("service_appointments")
-      .select("request_id, window_starts_at")
-      .eq("id", input.appointmentId)
-      .maybeSingle();
-    if (visit.error) throw visit.error;
-    if (!visit.data) throw new RequestError("The visit was not found.", 404);
-    const request = await admin.from("service_requests").select(REQUEST_COLUMNS).eq("id", visit.data.request_id).maybeSingle();
-    if (request.error) throw request.error;
-    emailContext = { request: request.data, windowStartsAt: visit.data.window_starts_at };
-  }
   const data = await callRpc(admin, "cancel_customer_service_visit", {
     p_actor_id: actor.id,
     p_appointment_id: input.appointmentId,
@@ -222,19 +228,11 @@ async function cancel(body: Body, actor: Actor) {
     p_close_request: input.closeRequest,
     p_duplicate_of_request_id: input.duplicateOfRequestId,
   });
-  let email = null;
-  if (emailInput && emailContext?.request) {
-    const when = californiaClockAt(new Date(emailContext.windowStartsAt));
-    email = await sendVisitChange({
-      admin,
-      actor,
-      input: emailInput,
-      // deno-lint-ignore no-explicit-any
-      request: emailContext.request as any,
-      appointmentId: input.appointmentId,
-      change: { kind: "CANCELLED", date: when.date, windowStart: when.time },
-    });
-  }
+  const email = emailInput
+    ? await emailCustomer(admin, actor, "VISIT_CANCELLED", {
+      appointmentId: input.appointmentId, requestId: data.requestId, text: emailInput,
+    })
+    : null;
   return json({ ok: true, ...data, email });
 }
 

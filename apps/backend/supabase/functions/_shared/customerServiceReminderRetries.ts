@@ -10,20 +10,49 @@
 // Plan v2 step 1.4 (1 Dec 2026; migration 20261201150000): a proposal's invitation follows the
 // same rules. It is claimed when the proposal is sent; a function that stops leaves it to
 // the next run, and one that fails for good closes the proposal (the database does that).
+// M1 (7 Dec 2026; migration 20261207180000): the emails sent when someone acts (the
+// confirmation, visit moved and visit cancelled emails, and the coordinator's notices when the
+// customer answers) follow them too, with their retries at any hour. Their first attempt is
+// claimed when they are sent (sendActionEmail). M2: the picked-day notices are claimed like
+// the reminders.
+// An email that no longer applies when its turn comes (the visit moved, emails are off) is
+// SKIPPED: closed without sending and never listed as failed.
 // The database keeps the record (service_reminder_deliveries); these rules live here.
 import type { AdminClient } from "./customerServiceCoordinator.ts";
 import { californiaInstant, customerServiceEmailHours } from "./customerServiceScheduling.mjs";
 
-export type ReminderKind = "PROPOSAL_REMINDER" | "BUILDER_CALL" | "DAYS_PASSED" | "VISIT_REMINDER" | "PROPOSAL_INVITATION";
+// Sent when the coordinator or the customer acts (M1); the rest are sent on their own.
+export const ACTION_EMAIL_KINDS = [
+  "CUSTOMER_CONFIRMATION",
+  "VISIT_MOVED",
+  "VISIT_CANCELLED",
+  "CUSTOMER_PICKED_DAY",
+  "CALL_CUSTOMER",
+] as const;
+export type ActionEmailKind = (typeof ACTION_EMAIL_KINDS)[number];
+export type ReminderKind =
+  | "PROPOSAL_REMINDER"
+  | "BUILDER_CALL"
+  | "DAYS_PASSED"
+  | "VISIT_REMINDER"
+  | "PROPOSAL_INVITATION"
+  | "PICKED_DAY_SOON"
+  | "PICKED_DAY_STARTED"
+  | ActionEmailKind;
 export const REMINDER_ATTEMPTS = 3;
 export const REMINDER_CLAIM_MINUTES = 10;
 export const REMINDER_RETRY_MINUTES = 15;
 
-export type SendOutcome = { sent: true } | { sent: false; retryable: boolean; message: string };
+// to and testMode: where it went, for the coordinator's message. skipped: it no longer
+// applies, so it is closed without sending and is not a failure.
+export type SendOutcome =
+  | { sent: true; to?: string; testMode?: boolean }
+  | { sent: false; retryable: boolean; message: string; skipped?: boolean };
 export type ReminderSettlement =
   | { outcome: "SENT" }
   | { outcome: "RETRY"; retryAt: string; error: string }
-  | { outcome: "FAILED"; error: string };
+  | { outcome: "FAILED"; error: string }
+  | { outcome: "SKIPPED"; error: string };
 type Rpc = Pick<AdminClient, "rpc">;
 
 // An invitation whose result is unknown (Microsoft did not answer) may have gone out: it
@@ -44,6 +73,7 @@ export function reminderSettlement({ result, attempt, now, closesAt = null }: {
   closesAt?: Date | null;
 }): ReminderSettlement {
   if (result.sent) return { outcome: "SENT" };
+  if (result.skipped) return { outcome: "SKIPPED", error: result.message };
   if (!result.retryable) return { outcome: "FAILED", error: result.message };
   if (attempt >= REMINDER_ATTEMPTS) {
     return { outcome: "FAILED", error: `${result.message} It was tried ${attempt} times.` };
@@ -95,7 +125,7 @@ export async function sendClaimedReminders({ admin, kind, claimed, send, now, cl
   now: Date;
   closesAt?: (targetId: number) => Date | null;
 }) {
-  const counts = { sent: 0, retrying: 0, failed: 0 };
+  const counts = { sent: 0, retrying: 0, failed: 0, skipped: 0 };
   for (const [targetId, attempt] of claimed) {
     let result: SendOutcome;
     try {
@@ -108,7 +138,85 @@ export async function sendClaimedReminders({ admin, kind, claimed, send, now, cl
     await finishReminder(admin, kind, targetId, settlement);
     if (settlement.outcome === "SENT") counts.sent += 1;
     else if (settlement.outcome === "RETRY") counts.retrying += 1;
+    else if (settlement.outcome === "SKIPPED") counts.skipped += 1;
     else counts.failed += 1;
   }
   return counts;
+}
+
+// The emails of these kinds waiting for their next attempt, by kind: a retry whose time
+// came, or a claim left by a run that stopped.
+export async function waitingDeliveries(admin: Pick<AdminClient, "from">, kinds: readonly ReminderKind[], now: Date) {
+  const { data, error } = await admin.from("service_reminder_deliveries")
+    .select("kind, target_id, status, claimed_until, next_attempt_at")
+    .in("kind", [...kinds])
+    .in("status", ["CLAIMED", "RETRY"]);
+  if (error) throw error;
+  const due = new Map<ReminderKind, number[]>();
+  type Row = { kind: ReminderKind; target_id: number; status: string; claimed_until: string | null; next_attempt_at: string | null };
+  for (const row of (data ?? []) as Row[]) {
+    if (!(Date.parse((row.status === "RETRY" ? row.next_attempt_at : row.claimed_until) ?? "") <= now.getTime())) continue;
+    due.set(row.kind, [...(due.get(row.kind) ?? []), Number(row.target_id)]);
+  }
+  return due;
+}
+
+// What the coordinator reads about an email sent when they acted (M1), as the screens show it.
+export type ActionEmailResult =
+  | { status: "SENT"; to?: string; testMode?: boolean }
+  | { status: "RETRY" | "FAILED" | "NOT_SENT"; message: string };
+
+// The first attempt of an email sent when someone acts (M1, 7 Dec 2026): it is claimed with
+// what a retry needs (payload), sent and recorded. A passing error is tried again on its own,
+// at any hour; one that fails for good shows in the system status with Resend. Nothing is
+// sent when it was already started. It never throws: what the person did is already saved.
+export async function sendActionEmail({ admin, kind, targetId, requestId, payload = null, send, now = new Date() }: {
+  admin: Rpc;
+  kind: ActionEmailKind;
+  targetId: number;
+  requestId: number;
+  payload?: Record<string, unknown> | null;
+  send: () => Promise<SendOutcome>;
+  now?: Date;
+}): Promise<ActionEmailResult> {
+  const started = await admin.rpc("start_customer_service_email", {
+    p_kind: kind,
+    p_target_id: targetId,
+    p_request_id: requestId,
+    p_payload: payload,
+    p_lease_minutes: REMINDER_CLAIM_MINUTES,
+  });
+  if (started.error) {
+    console.error(`A ${kind} email could not be started.`, targetId, started.error.message);
+    return { status: "FAILED", message: "The email could not be sent. Try again in a few minutes." };
+  }
+  if (!started.data) return { status: "NOT_SENT", message: "This email was already sent." };
+
+  let result: SendOutcome;
+  try {
+    result = await send();
+  } catch (error) {
+    console.error(`A ${kind} email could not be prepared.`, targetId, error);
+    result = { sent: false, retryable: true, message: "The email could not be prepared." };
+  }
+  const settlement = reminderSettlement({ result, attempt: 1, now });
+  try {
+    await finishReminder(admin, kind, targetId, settlement);
+  } catch (error) {
+    // The claim expires and the next run takes it again.
+    console.error(`A ${kind} email result was not recorded.`, targetId, error instanceof Error ? error.message : error);
+  }
+  return actionEmailResult(result, settlement);
+}
+
+export function actionEmailResult(result: SendOutcome, settlement: ReminderSettlement): ActionEmailResult {
+  if (result.sent) return { status: "SENT", to: result.to, testMode: result.testMode };
+  if (settlement.outcome === "SKIPPED") return { status: "NOT_SENT", message: settlement.error };
+  if (settlement.outcome === "RETRY") {
+    return {
+      status: "RETRY",
+      message: `The email did not go out yet: ${settlement.error} It is tried again on its own in about ${REMINDER_RETRY_MINUTES} minutes.`,
+    };
+  }
+  return { status: "FAILED", message: `${result.message} You can resend it from the system status.` };
 }

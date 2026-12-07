@@ -198,9 +198,40 @@ Deno.test("a document date with its time, in US form or with the month name is r
   }
 });
 
+Deno.test("a document date with a time zone is read as the California day, not the UTC one (M4)", () => {
+  const baseWarnings = parseCustomerServicePdfExtraction(warrantyRequestFixture()).warnings.length;
+  for (
+    const value of [
+      // 5:15 PM on 19 Oct in California is already 20 Oct in UTC.
+      "2026-10-20T00:15:00Z",
+      "2026-10-20T00:15:00.000Z",
+      "2026-10-20 00:15z",
+      "2026-10-20T00:15:00+00:00",
+      "2026-10-20T00:15+0000",
+      "2026-10-19T17:15:00-07:00",
+      // 11:59 PM on 19 Oct in California is 20 Oct in UTC as well.
+      "2026-10-20T06:59:00Z",
+    ]
+  ) {
+    const fixture = warrantyRequestFixture();
+    (fixture.document as Record<string, unknown>).sourceEmailSentDate = value;
+    const parsed = parseCustomerServicePdfExtraction(fixture);
+    assertEquals(parsed.document.sourceEmailSentDate, "2026-10-19", value);
+    assertEquals(parsed.warnings.length, baseWarnings, value);
+  }
+  // Winter (PST): an email sent at 5:30 PM on 7 Dec is 01:30 UTC on 8 Dec.
+  const winter = warrantyRequestFixture();
+  (winter.document as Record<string, unknown>).sourceEmailSentDate = "2026-12-08T01:30:00Z";
+  assertEquals(parseCustomerServicePdfExtraction(winter).document.sourceEmailSentDate, "2026-12-07");
+  // Morning in UTC is still the same day in California.
+  const morning = warrantyRequestFixture();
+  (morning.document as Record<string, unknown>).sourceEmailSentDate = "2026-12-08T16:00:00Z";
+  assertEquals(parseCustomerServicePdfExtraction(morning).document.sourceEmailSentDate, "2026-12-08");
+});
+
 Deno.test("an unreadable document date is left empty with a warning instead of failing the import", () => {
   const baseWarnings = parseCustomerServicePdfExtraction(warrantyRequestFixture()).warnings.length;
-  for (const value of ["lunes, 19 de octubre de 2026", "2026-02-30", "13/45/2026", "yesterday", 20261019]) {
+  for (const value of ["lunes, 19 de octubre de 2026", "2026-02-30", "2026-02-30T01:00:00Z", "13/45/2026", "yesterday", 20261019]) {
     const fixture = warrantyRequestFixture();
     (fixture.document as Record<string, unknown>).sourceEmailSentDate = value;
     const parsed = parseCustomerServicePdfExtraction(fixture);

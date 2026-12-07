@@ -6,7 +6,6 @@ import {
   failedEmailLabel,
   failedEmailsOfRequest,
   failedEmailText,
-  isTrackedReminder,
   lateAutomationTasks,
   lateTaskImpact,
   lateTaskText,
@@ -15,7 +14,6 @@ import {
   microsoftKeyText,
   systemStatus,
   toEmailHistory,
-  toFailedEmails,
   toFailedReminders,
 } from '../src/features/customer-service/utils/automationHealth.js'
 import { loadAutomationHealth } from '../src/features/customer-service/services/customerServiceAutomationHealth.js'
@@ -77,7 +75,7 @@ test('the last error shows only when it came after the last good run', () => {
 test('the header status: ADMIN sees everything, SCHEDULING only the failed emails (30 Nov 2026)', () => {
   const lateRun = run('VISIT_REMINDERS', { last_success_at: minutesAgo(60) })
   const goodRun = run('EMAIL_PHOTOS', { last_success_at: minutesAgo(1) })
-  const emails = toFailedEmails([{ id: 9, request_id: 3404, communication_type: 'REMINDER', kind: 'VISIT', occurred_at: minutesAgo(5) }])
+  const emails = toFailedReminders([{ id: 9, request_id: 3404, kind: 'VISIT_REMINDER', failed_at: minutesAgo(5) }])
 
   const ok = systemStatus({ role: 'ADMIN', runs: [goodRun] }, now)
   assert.deepEqual([ok.visible, ok.severity, ok.label, ok.issues], [true, 'success', 'All systems OK', 0])
@@ -101,16 +99,15 @@ test('failed emails say what they were', () => {
   assert.equal(failedEmailLabel('CUSTOMER_CONFIRMATION', null), 'Confirmation to the customer')
   assert.equal(failedEmailLabel('SOMETHING_NEW', null), 'Email')
 
-  const emails = toFailedEmails([
-    { id: 9, request_id: 3404, communication_type: 'REMINDER', kind: 'VISIT', occurred_at: '2026-11-30T23:00:00Z',
-      error_message: 'Microsoft 365 rejected the email. Check the customer\'s email address.' },
-    { id: 8, request_id: 2022, communication_type: 'CUSTOMER_CONFIRMATION', kind: null, occurred_at: '2026-11-29T18:30:00Z',
-      error_message: null },
+  const emails = toFailedReminders([
+    { id: 9, request_id: 3404, kind: 'VISIT_REMINDER', failed_at: '2026-11-30T23:00:00Z',
+      last_error: 'Microsoft 365 rejected the email. Check the customer\'s email address.' },
+    { id: 8, request_id: 2022, kind: 'CUSTOMER_CONFIRMATION', failed_at: '2026-11-29T18:30:00Z', last_error: null },
   ])
   assert.equal(failedEmailText(emails[0], 'CS-3404'), 'CS-3404: Visit reminder failed Mon, Nov 30, 3:00 PM. '
     + 'Microsoft 365 rejected the email. Check the customer\'s email address.')
   assert.equal(failedEmailText(emails[1]), 'Confirmation to the customer failed Sun, Nov 29, 10:30 AM.')
-  assert.deepEqual(failedEmailsOfRequest(emails, '3404').map((email) => email.id), ['email-9'])
+  assert.deepEqual(failedEmailsOfRequest(emails, '3404').map((email) => email.id), ['reminder-9'])
   assert.deepEqual(failedEmailsOfRequest(emails, 1), [])
 })
 
@@ -125,11 +122,21 @@ test('reminders that failed for good can be resent; their earlier attempts are n
   })
   assert.equal(toFailedReminders([{ id: 42, kind: 'BUILDER_CALL', request_id: 1 }])[0].label,
     'Call-the-Builder notice to the coordinator')
-  assert.equal(isTrackedReminder('REMINDER', 'VISIT'), true)
-  assert.equal(isTrackedReminder('COORDINATOR_NOTICE', 'DAYS_PASSED'), true)
-  // The confirmation and the notices sent right away by the customer page have no retries.
-  assert.equal(isTrackedReminder('CUSTOMER_CONFIRMATION', null), false)
-  assert.equal(isTrackedReminder('COORDINATOR_NOTICE', 'CALL_ME'), false)
+  // M1 and M2 (7 Dec 2026): the emails sent when someone acts and the picked-day notices too.
+  assert.deepEqual(toFailedReminders([
+    { id: 50, kind: 'CUSTOMER_CONFIRMATION' }, { id: 51, kind: 'VISIT_MOVED' }, { id: 52, kind: 'VISIT_CANCELLED' },
+    { id: 53, kind: 'CUSTOMER_PICKED_DAY' }, { id: 54, kind: 'CALL_CUSTOMER' }, { id: 55, kind: 'PICKED_DAY_SOON' },
+    { id: 56, kind: 'PICKED_DAY_STARTED' },
+  ]).map((email) => [email.label, email.deliveryId]), [
+    ['Confirmation to the customer', 50],
+    ['Visit moved email', 51],
+    ['Visit cancelled email', 52],
+    ['Customer-picked day notice to the coordinator', 53],
+    ['Call-the-customer notice to the coordinator', 54],
+    ['Picked day not approved notice to the coordinator', 55],
+    ['Picked day started notice to the coordinator', 56],
+  ])
+  assert.equal(failedEmailLabel('COORDINATOR_NOTICE', 'PICKED_DAY_SOON'), 'Picked day not approved notice to the coordinator')
   // A failed invitation closed its proposal (plan v2 step 1.4): no Resend, send a new one.
   const [invitation] = toFailedReminders([{
     id: 43, kind: 'PROPOSAL_INVITATION', request_id: 3390, failed_at: '2026-12-01T18:00:00Z', last_error: 'Rejected.',
@@ -137,7 +144,6 @@ test('reminders that failed for good can be resent; their earlier attempts are n
   assert.equal(invitation.deliveryId, null)
   assert.equal(invitation.label, 'Proposal invitation')
   assert.equal(invitation.message, 'Rejected. The proposal was cancelled and its days released: send a new one.')
-  assert.equal(isTrackedReminder('APPOINTMENT_PROPOSAL', null), true)
 })
 
 test('the request shows its emails, read-only, newest first as read', () => {
@@ -157,7 +163,7 @@ test('the request shows its emails, read-only, newest first as read', () => {
   assert.deepEqual(history.map((email) => email.byCoordinator), [false, false, true])
 })
 
-test('the monitor reads the runs and only the automatic emails that failed in the last 7 days', async () => {
+test('the monitor reads the runs and the emails that failed for good in the last 7 days', async () => {
   const calls = []
   const query = (table, data, error = null) => {
     const chain = {
@@ -173,13 +179,9 @@ test('the monitor reads the runs and only the automatic emails that failed in th
   }
   const tables = {
     service_automation_runs: [run('EMAIL_PHOTOS', { last_success_at: minutesAgo(1) })],
-    service_communications: [
-      // A reminder's attempt: its final result comes from service_reminder_deliveries.
-      { id: 9, request_id: 3404, communication_type: 'REMINDER', kind: 'VISIT', occurred_at: minutesAgo(5), error_message: 'x' },
-      { id: 8, request_id: 3404, communication_type: 'CUSTOMER_CONFIRMATION', kind: null, occurred_at: minutesAgo(30), error_message: 'y' },
-    ],
     service_reminder_deliveries: [
       { id: 41, kind: 'VISIT_REMINDER', request_id: 3404, failed_at: minutesAgo(10), last_error: 'z' },
+      { id: 40, kind: 'CUSTOMER_CONFIRMATION', request_id: 3404, failed_at: minutesAgo(30), last_error: 'y' },
     ],
   }
   const client = { from: (table) => query(table, tables[table]) }
@@ -189,17 +191,17 @@ test('the monitor reads the runs and only the automatic emails that failed in th
   assert.equal(health.runs.length, 1)
   assert.deepEqual(health.failedEmails.map((email) => [email.id, email.label, email.deliveryId ?? null]), [
     ['reminder-41', 'Visit reminder', 41],
-    ['email-8', 'Confirmation to the customer', null],
+    ['reminder-40', 'Confirmation to the customer', 40],
   ])
-  const emailCalls = calls.filter(([table]) => table === 'service_communications').map(([, ...rest]) => rest)
+  const emailCalls = calls.filter(([table]) => table === 'service_reminder_deliveries').map(([, ...rest]) => rest)
   assert.deepEqual(emailCalls.slice(1), [
     ['eq', 'status', 'FAILED'],
-    ['is', 'created_by', null],
-    ['gte', 'occurred_at', '2026-11-24T00:00:00.000Z'],
-    ['order', 'occurred_at', { ascending: false }],
+    ['gte', 'failed_at', '2026-11-24T00:00:00.000Z'],
+    ['order', 'failed_at', { ascending: false }],
     ['limit', 50],
   ])
-  assert.equal(emailCalls[0][1].includes('text'), false)
+  // Every email keeps its own record: service_communications is not read every minute.
+  assert.equal(calls.some(([table]) => table === 'service_communications'), false)
 
   const failing = { from: (table) => query(table, null, new Error('denied')) }
   await assert.rejects(loadAutomationHealth(failing, now), /denied/)

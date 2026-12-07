@@ -3,9 +3,10 @@ import { Button, Stack, Typography } from '@mui/material'
 import { useCustomerServicePrototype } from '../context/customerServicePrototypeContext.js'
 import { resendCustomerServiceReminder } from '../services/customerServiceAppointmentsRepository.js'
 
-// Resend (plan v2 step 1.3): one more attempt for an automatic reminder or coordinator
-// notice that failed, from the system status panel or from the request. Once it is sent,
-// the next status check takes it off the failed list.
+// Resend (plan v2 step 1.3): one more attempt for an email that failed for good, from the
+// system status panel or from the request. Once it is sent, or no longer applies (SKIPPED:
+// the visit moved, the day was approved; M1, 7 Dec 2026), the next status check takes it
+// off the failed list.
 export default function ResendReminderButton({ deliveryId }) {
   const { refreshEmailAutomation } = useCustomerServicePrototype()
   const [state, setState] = useState({ sending: false, failed: false, message: '' })
@@ -14,7 +15,7 @@ export default function ResendReminderButton({ deliveryId }) {
     setState({ sending: true, failed: false, message: '' })
     try {
       const result = await resendCustomerServiceReminder(deliveryId)
-      setState({ sending: false, failed: result?.status !== 'SENT', message: result?.message ?? '' })
+      setState({ sending: false, failed: !['SENT', 'SKIPPED'].includes(result?.status), message: result?.message ?? '' })
     } catch (error) {
       setState({ sending: false, failed: true, message: error.message })
     }

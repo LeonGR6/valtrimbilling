@@ -161,6 +161,10 @@ const emailLabels = {
 const noticeLabels = {
   BUILDER_CALL: 'Call-the-Builder notice to the coordinator',
   DAYS_PASSED: 'Days passed notice to the coordinator',
+  CUSTOMER_PICKED_DAY: 'Customer-picked day notice to the coordinator',
+  CALL_CUSTOMER: 'Call-the-customer notice to the coordinator',
+  PICKED_DAY_SOON: 'Picked day not approved notice to the coordinator',
+  PICKED_DAY_STARTED: 'Picked day started notice to the coordinator',
 }
 
 // What the email was, from its communication type and the kind in its metadata.
@@ -170,34 +174,20 @@ export function failedEmailLabel(type, kind) {
   return emailLabels[type] ?? 'Email'
 }
 
-// The reminders and coordinator notices sent on their own keep a record of their own,
-// with retries and Resend (plan v2 step 1.3, service_reminder_deliveries).
+// Every email Customer Service sends keeps a record of its own, with retries and Resend
+// (service_reminder_deliveries): the reminders and coordinator notices sent on their own
+// (plan v2 step 1.3), the invitations (step 1.4), and since M1 (7 Dec 2026) the emails sent
+// when someone acts and the picked-day notices (M2). Only its final result is listed, never
+// an attempt that was tried again.
 const reminderLabels = {
   PROPOSAL_INVITATION: 'Proposal invitation',
   PROPOSAL_REMINDER: 'Proposal reminder',
   VISIT_REMINDER: 'Visit reminder',
+  ...emailLabels,
   ...noticeLabels,
 }
 
-// True for an email that service_reminder_deliveries tracks: its failed attempts in
-// service_communications are not listed, only the reminder's final result.
-// A proposal invitation the server sent again is tracked too (step 1.4).
-export function isTrackedReminder(type, kind) {
-  return type === 'REMINDER' || type === 'APPOINTMENT_PROPOSAL' || (type === 'COORDINATOR_NOTICE' && kind in noticeLabels)
-}
-
-// Rows of service_communications that failed and were sent by the server (no created_by).
-export function toFailedEmails(rows) {
-  return (rows ?? []).map((row) => ({
-    id: `email-${row.id}`,
-    requestId: row.request_id,
-    label: failedEmailLabel(row.communication_type, row.kind),
-    at: row.occurred_at,
-    message: row.error_message ?? '',
-  }))
-}
-
-// Reminders that failed for good: each one can be resent (deliveryId). A failed invitation
+// Emails that failed for good: each one can be resent (deliveryId). A failed invitation
 // already closed its proposal and released the days (step 1.4): a new proposal is sent
 // instead, so it has no Resend.
 export function toFailedReminders(rows) {
@@ -234,11 +224,6 @@ export function toEmailHistory(rows) {
 export function emailHistoryText(email) {
   const what = `${email.label} · ${email.sent ? 'sent' : 'failed'} ${formatCaliforniaDateTime(email.at)}`
   return email.message ? `${what}. ${email.message}` : what
-}
-
-// Every failed automatic email, newest first.
-export function mergeFailedEmails(reminders, emails) {
-  return [...reminders, ...emails].sort((left, right) => String(right.at).localeCompare(String(left.at)))
 }
 
 // The emails of one request, newest first as they were read.

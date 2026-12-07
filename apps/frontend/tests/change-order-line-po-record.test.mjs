@@ -57,3 +57,25 @@ test('a match says what agrees, net of OCIP included', () => {
   assert.equal(net.net, '$1689.60')
   assert.match(net.facts.join(' '), /OCIP/)
 })
+
+test('a PO that prints a price per Lot shows it, not its line divided among the Lots read', () => {
+  const formatCurrency = (value) => `$${Number(value).toFixed(2)}`
+  const printed = describeMatch(row({
+    lot_amount: '495', lot_amount_source: 'PER_LOT', po_line_amount: '9990', po_line_lot_count: 18, lots_printed: 20,
+    number_matches: true, amount_matches: 'GROSS', line_amount: '495',
+  }), formatCurrency)
+  assert.equal(printed.amountLabel, 'Price per Lot on the PO')
+  assert.equal(printed.amount, '$495.00')
+  assert.match(printed.facts.join(' '), /prints 20 lots x \$495\.00, \$9990\.00 in all/)
+  assert.match(printed.facts.join(' '), /amount of the Lot is the same/)
+
+  const shared = describeMatch(row({
+    lot_amount: '500', lot_net_amount: '490', lot_amount_source: 'SHARED', po_line_amount: '2000', po_line_lot_count: 4,
+    amount_matches: null,
+  }), formatCurrency)
+  assert.equal(shared.amountLabel, 'Line on the PO (4 Lots)')
+  assert.equal(shared.amount, '$2000.00')
+  assert.equal(shared.net, null)
+  assert.match(shared.facts.join(' '), /no price per Lot/)
+  assert.doesNotMatch(shared.facts.join(' '), /not the same/)
+})

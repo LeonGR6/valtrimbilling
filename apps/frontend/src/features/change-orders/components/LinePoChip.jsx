@@ -29,7 +29,7 @@ function Fact({ label, children }) {
 
 /** One PO behind the line, laid out like the top of the order it came from, with its PDF. */
 export function PoMatchSlip({ match, opening, onOpen }) {
-  const { amount, net, facts } = describeMatch(match, formatCurrency)
+  const { amount, amountLabel, net, facts } = describeMatch(match, formatCurrency)
   const level = MATCH_LEVELS[match.level]
   return (
     <Box>
@@ -45,7 +45,7 @@ export function PoMatchSlip({ match, opening, onOpen }) {
 
       <Box sx={{ mt: 1.25, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(96px, 1fr))', gap: 1.25 }}>
         {match.lotText && <Fact label="Lot on the PO">{match.lotText}</Fact>}
-        {amount && <Fact label="Amount on the PO">{amount}</Fact>}
+        {amount && <Fact label={amountLabel}>{amount}</Fact>}
         {net && <Fact label="Net of OCIP">{net}</Fact>}
         {match.issuedDate && <Fact label="Dated">{formatDate(match.issuedDate)}</Fact>}
       </Box>

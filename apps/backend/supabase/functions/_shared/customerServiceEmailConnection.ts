@@ -38,6 +38,8 @@ export type EmailConnectionState = {
   last_error_message: string | null;
   last_error_at: string | null;
   retry_not_before?: string | null;
+  failing_message_id?: string | null;
+  failing_message_attempts?: number;
   created_at: string;
   updated_at: string;
 };
@@ -374,10 +376,13 @@ export function createCustomerServiceEmailConnectionRepository(
         p_error_code: errorCode,
       }, row.id))!;
     },
+    // failingMessageId: the message whose own processing failed, so SQL can count
+    // its failures in a row. Leave it null for provider or connection errors.
     async defer(
       row: EmailConnectionState,
       errorCode: EmailConnectionErrorCode,
       retryAfterSeconds: number,
+      failingMessageId: string | null = null,
     ) {
       if (
         !Number.isInteger(retryAfterSeconds) || retryAfterSeconds < 0 ||
@@ -389,6 +394,7 @@ export function createCustomerServiceEmailConnectionRepository(
         ...reservation(row),
         p_error_code: errorCode,
         p_retry_after_seconds: retryAfterSeconds,
+        p_failing_message_id: failingMessageId,
       }, row.id))!;
     },
   };

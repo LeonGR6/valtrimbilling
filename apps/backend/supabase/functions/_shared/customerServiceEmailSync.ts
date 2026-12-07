@@ -75,6 +75,8 @@ export type EmailSyncResult = {
   removed: number;
   baselineSkipped: number;
   resolvedSkipped?: number;
+  // Emails set aside for a person after failing MAX_MESSAGE_FAILURES times in a row.
+  setAside?: number;
   importIds: string[];
   errorCode?: string;
   retryAfterSeconds?: number;
@@ -83,6 +85,43 @@ export type EmailSyncResult = {
 function durable(result: Pick<ImportSourceResult, "sourceStatus" | "status">) {
   return ["AVAILABLE", "REJECTED", "LEGACY"].includes(result.sourceStatus) ||
     result.status === "NEEDS_ATTENTION";
+}
+
+// One email that keeps failing must not stop the whole folder. After this many
+// failures in a row, its next failure sets it aside for a person and the cursor
+// moves on. Provider, lease and outage errors never count (see messageFault).
+export const MAX_MESSAGE_FAILURES = 3;
+const SET_ASIDE_REASON =
+  `The sync could not save this email after ${MAX_MESSAGE_FAILURES} attempts. Manual recovery is required; its body and files were not saved.`;
+
+// True when the failure belongs to the message being processed: the database
+// rejecting its data, an unexpected response about it, or its own slowness.
+// Throttling, outages, credentials and a lost lease are not about one message.
+function messageFault(error: unknown) {
+  if (error instanceof MicrosoftGraphSyncError) {
+    return error.code === "SYNC_ERROR" || error.code === "SYNC_INTERRUPTED";
+  }
+  const code = (error as { code?: unknown })?.code;
+  return code !== "55000" && code !== "40001";
+}
+
+// Logs only the kind of failure, never the message, its content or a provider body.
+function logMessageFailure(
+  event: "EMAIL_SYNC_MESSAGE_FAILED" | "EMAIL_SYNC_MESSAGE_SET_ASIDE",
+  connectionId: string,
+  error: unknown,
+  details: { attempt?: number; importId?: string },
+) {
+  const code = (error as { code?: unknown })?.code;
+  console.warn(JSON.stringify({
+    event,
+    connectionId,
+    ...details,
+    error: error instanceof Error ? error.constructor.name : typeof error,
+    code: typeof code === "string" && /^[A-Z0-9_]{1,40}$/.test(code)
+      ? code
+      : undefined,
+  }));
 }
 
 // One complete Graph page per invocation. No cursor moves for a partially
@@ -138,6 +177,8 @@ export async function syncCustomerServiceEmailPage(options: {
     folderId: claimed.folder_id,
   };
   let checkpointAttempted = false;
+  // The message being processed, so a failure can be counted against it.
+  let failing: string | null = null;
   try {
     const page = await graph.page(
       target,
@@ -166,6 +207,7 @@ export async function syncCustomerServiceEmailPage(options: {
         : [],
     );
     for (const message of messages.values()) {
+      failing = null;
       // Unlike baseline exclusions, a human-confirmed link survives removal
       // and re-entry of this same immutable message. SQL verifies its target.
       if (resolved.has(message.id)) {
@@ -181,7 +223,21 @@ export async function syncCustomerServiceEmailPage(options: {
       if (now() >= (options.deadline ?? Infinity)) {
         throw new MicrosoftGraphSyncError("SYNC_INTERRUPTED");
       }
-      const receipt = await sources.register(target, message);
+      // Its last allowed try: a message-level failure now sets it aside.
+      const lastTry = claimed.failing_message_id === message.id &&
+        (claimed.failing_message_attempts ?? 0) >= MAX_MESSAGE_FAILURES - 1;
+      failing = message.id;
+      let receipt: EmailSyncReceipt;
+      try {
+        receipt = await sources.register(target, message);
+      } catch (error) {
+        if (!lastTry || !messageFault(error)) throw error;
+        // No receipt can hold the problem. The folder scan lists this message
+        // as missing, where a person links it to a request or dismisses it.
+        logMessageFailure("EMAIL_SYNC_MESSAGE_SET_ASIDE", connectionId, error, {});
+        result.setAside = (result.setAside ?? 0) + 1;
+        continue;
+      }
       if (
         ["AVAILABLE", "REJECTED", "LEGACY"].includes(receipt.sourceStatus) ||
         receipt.requestId !== null || receipt.status === "NEEDS_ATTENTION"
@@ -247,9 +303,21 @@ export async function syncCustomerServiceEmailPage(options: {
           receipt.manifest === null ? 2 : receipt.sourceContractVersion,
         );
       } catch (error) {
-        if (!(error instanceof EmailAttachmentValidationError)) throw error;
+        let problem: EmailAttachmentValidationError;
+        if (error instanceof EmailAttachmentValidationError) problem = error;
+        else {
+          if (!lastTry || !messageFault(error)) throw error;
+          logMessageFailure("EMAIL_SYNC_MESSAGE_SET_ASIDE", connectionId, error, {
+            importId: receipt.importId,
+          });
+          result.setAside = (result.setAside ?? 0) + 1;
+          problem = new EmailAttachmentValidationError(
+            "SOURCE_METADATA",
+            SET_ASIDE_REASON,
+          );
+        }
         retained = receipt.manifest === null
-          ? await sources.reject(receipt.importId, error.code, error.message)
+          ? await sources.reject(receipt.importId, problem.code, problem.message)
           : await sources.failPinned(receipt.importId);
       }
       if (retained.importId !== receipt.importId || !durable(retained)) {
@@ -258,6 +326,7 @@ export async function syncCustomerServiceEmailPage(options: {
       result.retained++;
       result.importIds.push(receipt.importId);
     }
+    failing = null;
     checkpointAttempted = true;
     claimed = await connections.checkpoint(
       claimed,
@@ -284,8 +353,21 @@ export async function syncCustomerServiceEmailPage(options: {
     const failure = error instanceof MicrosoftGraphSyncError
       ? error
       : new MicrosoftGraphSyncError("SYNC_ERROR");
+    const failedMessage = failing && messageFault(error) ? failing : null;
+    if (failedMessage) {
+      logMessageFailure("EMAIL_SYNC_MESSAGE_FAILED", connectionId, error, {
+        attempt: claimed.failing_message_id === failedMessage
+          ? (claimed.failing_message_attempts ?? 0) + 1
+          : 1,
+      });
+    }
     try {
-      await connections.defer(claimed, failure.code, failure.retryAfterSeconds);
+      await connections.defer(
+        claimed,
+        failure.code,
+        failure.retryAfterSeconds,
+        failedMessage,
+      );
     } catch (finishError) {
       if (
         ["55000", "40001"].includes(

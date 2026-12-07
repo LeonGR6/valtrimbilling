@@ -403,6 +403,7 @@ Deno.test("provider backoff forwards the current lease and server revision witho
       p_sync_token: syncToken,
       p_error_code: "GRAPH_THROTTLED",
       p_retry_after_seconds: 120,
+      p_failing_message_id: null,
     },
   }]);
   for (const delay of [-1, NaN, 1.5, Infinity, 2_147_483_648]) {
@@ -411,6 +412,13 @@ Deno.test("provider backoff forwards the current lease and server revision witho
     );
   }
   assertEquals(calls.length, 1);
+});
+
+Deno.test("a message-level failure names the failing message so SQL can count its failures in a row", async () => {
+  const { repository, calls } = fixture(row({ failing_message_id: "Poison+/=", failing_message_attempts: 1 }));
+  await repository.defer(claimed(), "SYNC_ERROR", 0, "Poison+/=");
+  assertEquals(calls[0].args.p_failing_message_id, "Poison+/=");
+  assertEquals(calls[0].args.p_error_code, "SYNC_ERROR");
 });
 
 Deno.test("Graph checkpoint binds baseline membership and removals to the same fenced cursor write", async () => {

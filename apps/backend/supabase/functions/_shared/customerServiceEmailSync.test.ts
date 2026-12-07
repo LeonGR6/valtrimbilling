@@ -12,10 +12,12 @@ import {
   createCustomerServiceEmailSyncHandler,
   type EmailSyncReceipt,
   type EmailSyncResult,
+  MAX_MESSAGE_FAILURES,
   syncCustomerServiceEmailPage,
 } from "./customerServiceEmailSync.ts";
 import {
   createCustomerServiceMicrosoftGraph,
+  graphEmailSource,
   type GraphDeltaPage,
   type GraphMessage,
   MicrosoftGraphSyncError,
@@ -87,6 +89,7 @@ function fixture(overrides: Partial<EmailConnectionState> = {}) {
   const passedImports: string[][] = [];
   const seenCursors: (EmailSyncCursor | null)[] = [];
   const retainedSources: Record<string, unknown>[] = [];
+  const failedMessages: (string | null)[] = [];
   let messageFailure: ((id: string) => void) | undefined;
   let checkpointFailure: unknown;
   let finishFailure: unknown;
@@ -159,14 +162,25 @@ function fixture(overrides: Partial<EmailConnectionState> = {}) {
         _claimed: EmailConnectionState,
         code: EmailConnectionState["last_error_code"],
         delay: number,
+        failingMessageId: string | null = null,
       ) => {
         events.push(`defer:${code}:${delay}`);
+        failedMessages.push(failingMessageId);
         if (deferFailure) throw deferFailure;
+        // Same counting as defer_customer_service_email_sync in SQL.
         row = {
           ...row,
           sync_token: null,
           last_error_code: code,
           retry_not_before: delay ? new Date(delay * 1000).toISOString() : null,
+          ...(failingMessageId
+            ? {
+              failing_message_id: failingMessageId,
+              failing_message_attempts: row.failing_message_id === failingMessageId
+                ? (row.failing_message_attempts ?? 0) + 1
+                : 1,
+            }
+            : {}),
         };
         return Promise.resolve({ ...row });
       },
@@ -267,6 +281,7 @@ function fixture(overrides: Partial<EmailConnectionState> = {}) {
     passedImports,
     seenCursors,
     retainedSources,
+    failedMessages,
     ports,
     read: () => row,
     failMessage: (fn: typeof messageFailure) => {
@@ -641,6 +656,91 @@ Deno.test("Already linked requests and durable source problems are never reproce
   assertEquals((await f.run()).replayed, 3);
   assertEquals(f.retainedSources.length, 0);
   assertEquals(f.receipts.get("M1")!.requestId, 596);
+});
+
+// The database rejects this one email's data the same way on every try, e.g. a
+// check constraint (22P05 would be a NUL, now dropped before saving).
+const poison = Object.assign(new Error("private database detail"), { code: "23514" });
+
+Deno.test("One email that keeps failing is set aside after a few tries and the folder moves on", async () => {
+  const f = fixture({ initialized_at: "2026-10-27T12:00:01Z" });
+  const retain = f.ports.sources.retain;
+  f.ports.sources.retain = (id, source, files) =>
+    id === idFor(1) ? Promise.reject(poison) : retain(id, source, files);
+  const page = { messages: [message("Poison"), message("Next")], cursor: delta };
+  for (let attempt = 1; attempt < MAX_MESSAGE_FAILURES; attempt++) {
+    f.pages.push(page);
+    const failed = await f.run();
+    assertEquals(failed.status, "FAILED");
+    assertEquals(failed.errorCode, "SYNC_ERROR");
+    assertEquals(f.read().failing_message_id, "Poison");
+    assertEquals(f.read().failing_message_attempts, attempt);
+    assertEquals(f.read().cursor_url, null);
+  }
+  f.pages.push(page);
+  const result = await f.run();
+  assertEquals(result.status, "ROUND_COMPLETE");
+  assertEquals(result.setAside, 1);
+  assertEquals(result.retained, 2);
+  assert(f.events.includes("reject:SOURCE_METADATA"));
+  assertEquals(f.receipts.get("Poison")!.status, "NEEDS_ATTENTION");
+  assertEquals(f.receipts.get("Next")!.sourceStatus, "AVAILABLE");
+  assertEquals(f.passedImports, [[idFor(1), idFor(2)]]);
+  assertEquals(f.read().cursor_url, delta.url);
+});
+
+Deno.test("An email that cannot even get a receipt is skipped on its last try, for the folder scan to list", async () => {
+  const f = fixture({
+    initialized_at: "2026-10-27T12:00:01Z",
+    failing_message_id: "Poison",
+    failing_message_attempts: MAX_MESSAGE_FAILURES - 1,
+  });
+  const register = f.ports.sources.register;
+  f.ports.sources.register = (target, value) =>
+    value.id === "Poison" ? Promise.reject(poison) : register(target, value);
+  f.pages.push({ messages: [message("Poison"), message("Next")], cursor: delta });
+  const result = await f.run();
+  assertEquals(result.status, "ROUND_COMPLETE");
+  assertEquals(result.setAside, 1);
+  assertEquals(f.receipts.has("Poison"), false);
+  assertEquals(f.passedImports, [[idFor(1)]]);
+});
+
+Deno.test("Provider throttling never counts against an email, and a failure of another email starts a new count", async () => {
+  const f = fixture({
+    initialized_at: "2026-10-27T12:00:01Z",
+    failing_message_id: "Poison",
+    failing_message_attempts: MAX_MESSAGE_FAILURES - 1,
+  });
+  f.failMessage((id) => {
+    if (id === "Poison") throw new MicrosoftGraphSyncError("GRAPH_THROTTLED", 60);
+  });
+  f.pages.push({ messages: [message("Poison")], cursor: delta });
+  assertEquals((await f.run()).status, "FAILED");
+  assertEquals(f.failedMessages, [null]);
+  assertEquals(f.receipts.get("Poison")!.status, "PENDING");
+  assertEquals(f.read().failing_message_attempts, MAX_MESSAGE_FAILURES - 1);
+
+  f.read().retry_not_before = null;
+  f.failMessage(undefined);
+  f.ports.sources.retain = () => Promise.reject(poison);
+  f.pages.push({ messages: [message("Other")], cursor: delta });
+  assertEquals((await f.run()).status, "FAILED");
+  assertEquals(f.read().failing_message_id, "Other");
+  assertEquals(f.read().failing_message_attempts, 1);
+});
+
+Deno.test("A NUL character in the subject, sender or body is dropped instead of failing every save", () => {
+  const source = graphEmailSource({
+    ...message("M"),
+    subject: "Door\u0000 repair",
+    from: { emailAddress: { name: "Builder\u0000", address: "builder@example.com" } },
+    body: { contentType: "text", content: "Owner:\u0000 Test" },
+  });
+  assertEquals(source.subject, "Door repair");
+  assertEquals(source.from, { emailAddress: { name: "Builder", address: "builder@example.com" } });
+  assertEquals(source.body, { contentType: "text", content: "Owner: Test" });
+  assertEquals(graphEmailSource({ ...message("M"), subject: "\u0000Late" }, false).subject, "Late");
 });
 
 Deno.test("Disabled, throttled or expired connections do not call Graph or acquire a lease", async () => {

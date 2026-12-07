@@ -9,9 +9,9 @@ create temporary table graph_retry_fixture as select gen_random_uuid() tenant,ge
 create temporary table graph_retry_state(data jsonb,previous jsonb);
 create temporary table graph_delivery_state(data jsonb,import_id uuid,worker jsonb);
 grant select,insert,update on graph_retry_state,graph_retry_fixture,graph_retry_tap,graph_delivery_state to service_role,authenticated;
-insert into graph_retry_tap select ok(has_function_privilege('service_role','valtrim.defer_customer_service_email_sync(uuid,uuid,bigint,text,integer)','EXECUTE')
-  and not has_function_privilege('anon','valtrim.defer_customer_service_email_sync(uuid,uuid,bigint,text,integer)','EXECUTE')
-  and not has_function_privilege('authenticated','valtrim.defer_customer_service_email_sync(uuid,uuid,bigint,text,integer)','EXECUTE'),'Graph backoff RPC is server-only');
+insert into graph_retry_tap select ok(has_function_privilege('service_role','valtrim.defer_customer_service_email_sync(uuid,uuid,bigint,text,integer,text)','EXECUTE')
+  and not has_function_privilege('anon','valtrim.defer_customer_service_email_sync(uuid,uuid,bigint,text,integer,text)','EXECUTE')
+  and not has_function_privilege('authenticated','valtrim.defer_customer_service_email_sync(uuid,uuid,bigint,text,integer,text)','EXECUTE'),'Graph backoff RPC is server-only');
 insert into graph_retry_tap select ok(not has_table_privilege(actor,'private.customer_service_email_baseline_messages','SELECT')
   and not has_table_privilege(actor,'private.customer_service_email_baseline_messages','INSERT'),'Baseline IDs are private to the system RPCs: ' || actor)
   from unnest(array['anon','authenticated','service_role']) actor;

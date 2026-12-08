@@ -10,7 +10,8 @@ import { failedEmailDays, toFailedReminders } from '../utils/automationHealth.js
 export async function loadAutomationHealth(client, now = new Date()) {
   const since = new Date(now.getTime() - failedEmailDays * 86_400_000).toISOString()
   const [runs, reminders] = await Promise.all([
-    client.from('service_automation_runs').select('job, last_success_at, last_failure_at, last_error, created_at'),
+    // last_result: what the last good run did, shown for the file cleanup (finding 4).
+    client.from('service_automation_runs').select('job, last_success_at, last_failure_at, last_error, last_result, created_at'),
     client.from('service_reminder_deliveries')
       .select('id, kind, request_id, failed_at, last_error')
       .eq('status', 'FAILED')

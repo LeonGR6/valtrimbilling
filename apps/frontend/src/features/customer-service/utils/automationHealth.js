@@ -40,6 +40,25 @@ export const automationTasks = {
     label: 'Email import', every: 'when an email is waiting', marginMinutes: null,
     impact: 'new Builder emails are not being turned into requests', email: true,
   },
+  // Finding 4 (8 Dec 2026): the nightly cleanup of files without an owner. Its last good run
+  // also says what it removed (resultText).
+  FILE_CLEANUP: {
+    label: 'File cleanup', every: 'every night', marginMinutes: 26 * 60,
+    impact: 'files of requests and emails deleted by hand are not being removed from storage',
+    resultText: fileCleanupResultText,
+  },
+}
+
+// What the last file cleanup did, e.g. "It removed 80 files without an owner."
+function fileCleanupResultText(result) {
+  const count = (value) => (Number.isSafeInteger(value) && value > 0 ? value : 0)
+  const removed = count(result?.removed)
+  const notRemoved = count(result?.notRemoved)
+  const files = (total) => `${total} ${total === 1 ? 'file' : 'files'}`
+  const parts = [removed ? `It removed ${files(removed)} without an owner.` : 'There were no files without an owner.']
+  if (notRemoved) parts.push(`${files(notRemoved)} could not be removed and will be tried again.`)
+  if (result?.more === true) parts.push('More remain for the next night.')
+  return parts.join(' ')
 }
 
 // P3: the automatic emails that failed in the last 7 days.
@@ -74,7 +93,8 @@ export function lateAutomationTasks(runs, now = new Date(), { emailPaused = fals
 }
 
 // Every task's last good run, for the details of the System status (M6, 7 Dec 2026), e.g.
-// "Outlook sync: last good run Mon, Dec 7, 9:15 AM."
+// "Outlook sync: last good run Mon, Dec 7, 9:15 AM." A task with resultText adds what that
+// run did.
 export function automationRunLines(runs) {
   const byJob = new Map((runs ?? []).map((run) => [run.job, run]))
   return Object.entries(automationTasks).flatMap(([job, task]) => {
@@ -83,7 +103,10 @@ export function automationRunLines(runs) {
     return [{
       job,
       text: run.last_success_at
-        ? `${task.label}: last good run ${formatCaliforniaDateTime(run.last_success_at)}.`
+        ? [
+          `${task.label}: last good run ${formatCaliforniaDateTime(run.last_success_at)}.`,
+          task.resultText?.(run.last_result),
+        ].filter(Boolean).join(' ')
         : `${task.label}: no good run recorded yet.`,
     }]
   })

@@ -15,7 +15,9 @@ export type AutomationJob =
   | "VISIT_REMINDERS"
   | "TRAVEL_CHECK"
   | "EMAIL_SYNC"
-  | "EMAIL_IMPORTS";
+  | "EMAIL_IMPORTS"
+  // Finding 4 (8 Dec 2026): the nightly cleanup of files without an owner.
+  | "FILE_CLEANUP";
 export type AutomationResult = Record<string, unknown>;
 export type AutomationOutcome = { result: AutomationResult } | { error: unknown };
 type RunsClient = Pick<AdminClient, "from">;

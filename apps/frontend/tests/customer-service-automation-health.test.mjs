@@ -43,8 +43,8 @@ test('each task is late only after its margin without a good run (P1)', () => {
     run('TRAVEL_CHECK', { last_success_at: minutesAgo(26 * 60 + 1) }),
   ]), ['APPOINTMENT_TRANSITIONS', 'EMAIL_PHOTOS', 'PROPOSAL_REMINDERS', 'VISIT_REMINDERS', 'TRAVEL_CHECK'])
   assert.deepEqual(Object.keys(automationTasks).sort(),
-    ['APPOINTMENT_TRANSITIONS', 'EMAIL_IMPORTS', 'EMAIL_PHOTOS', 'EMAIL_SYNC', 'PROPOSAL_REMINDERS', 'TRAVEL_CHECK',
-      'VISIT_REMINDERS'])
+    ['APPOINTMENT_TRANSITIONS', 'EMAIL_IMPORTS', 'EMAIL_PHOTOS', 'EMAIL_SYNC', 'FILE_CLEANUP', 'PROPOSAL_REMINDERS',
+      'TRAVEL_CHECK', 'VISIT_REMINDERS'])
 })
 
 test('a task that never ran counts from when its monitoring started', () => {
@@ -300,4 +300,34 @@ test('the details list the last good run of every task, in the panel order (M6)'
     { job: 'EMAIL_SYNC', text: 'Outlook sync: last good run Mon, Dec 7, 9:15 AM.' },
     { job: 'EMAIL_IMPORTS', text: 'Email import: no good run recorded yet.' },
   ])
+})
+
+test('the file cleanup says what its last night removed (finding 4)', () => {
+  const lines = (result) => automationRunLines([
+    run('FILE_CLEANUP', { last_success_at: '2026-12-08T11:00:30Z', last_result: result }),
+  ]).map((line) => line.text)
+  assert.deepEqual(lines({ status: 'CLEANED', removed: 80, notRemoved: 0, more: false }), [
+    'File cleanup: last good run Tue, Dec 8, 3:00 AM. It removed 80 files without an owner.',
+  ])
+  assert.deepEqual(lines({ status: 'CLEANED', removed: 1, notRemoved: 2, more: true }), [
+    'File cleanup: last good run Tue, Dec 8, 3:00 AM. It removed 1 file without an owner. '
+    + '2 files could not be removed and will be tried again. More remain for the next night.',
+  ])
+  assert.deepEqual(lines({ status: 'NOTHING_TO_REMOVE', removed: 0, notRemoved: 0 }), [
+    'File cleanup: last good run Tue, Dec 8, 3:00 AM. There were no files without an owner.',
+  ])
+  // A run that never happened only says so.
+  assert.deepEqual(automationRunLines([run('FILE_CLEANUP')]).map((line) => line.text), [
+    'File cleanup: no good run recorded yet.',
+  ])
+})
+
+test('a file cleanup without a good run for more than a day shows as late (finding 4)', () => {
+  // 25 hours after the night's run: still within the 26-hour margin.
+  const now = new Date('2026-12-09T12:00:00Z')
+  const late = (lastGoodRun) => lateAutomationTasks([
+    run('FILE_CLEANUP', { last_success_at: lastGoodRun }),
+  ], now).map((task) => task.job)
+  assert.deepEqual(late('2026-12-08T11:00:30Z'), [])
+  assert.deepEqual(late('2026-12-07T11:00:30Z'), ['FILE_CLEANUP'])
 })

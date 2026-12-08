@@ -104,6 +104,7 @@ export function emailSyncRunOutcome(result: EmailSyncResult): AutomationOutcome 
       retained: result.retained,
       replayed: result.replayed,
       removed: result.removed,
+      ...(result.linkedReplies ? { linkedReplies: result.linkedReplies } : {}),
       ...(result.setAside ? { setAside: result.setAside } : {}),
     },
   };

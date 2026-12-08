@@ -24,8 +24,17 @@ export function createCustomerServiceIntakeRepository({ getClient, uploadPdf }) 
     return toCustomerServiceIntakeRecord(data)
   }
 
+  // The list leaves out the email body, the PDF text and the analysis (M8, 7 Dec 2026).
+  async function list() {
+    const client = await getClient()
+    const { data, error } = await client.rpc('list_customer_service_requests')
+    if (error) throw new Error(error.message || 'Customer Service requests could not be loaded.', { cause: error })
+    return (data ?? []).map(toCustomerServiceIntakeRecord)
+  }
+
   return {
-    list: () => read(),
+    list,
+    readOne,
     completeRecovery,
     async recover(receipt, values) {
       const { payload, source } = toCustomerServiceEmailRecoveryPayload(values)

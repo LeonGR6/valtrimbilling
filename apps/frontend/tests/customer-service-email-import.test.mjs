@@ -14,6 +14,9 @@ import { toCustomerServiceIntakeEditPayload } from '../src/features/customer-ser
 import { createCustomerServiceIntakeRepository } from '../src/features/customer-service/services/customerServiceIntakeRepository.js'
 import { createCustomerServiceRequestStore } from '../src/features/customer-service/context/customerServiceRequestStore.js'
 
+// The list (light since M8) and one request read in full both answer from the same fixture.
+const requestReads = ['read_customer_service_request_intakes', 'list_customer_service_requests']
+
 const importId = '00000000-0000-4000-8000-000000000002'
 
 function importedRecord() {
@@ -188,7 +191,7 @@ test('a partial human update uses the existing versioned RPC and a fresh reload 
   const record = importedRecord()
   let lastCall
   const repository = createCustomerServiceIntakeRepository({ getClient: async () => ({ rpc: async (name, params) => {
-    if (name === 'read_customer_service_request_intakes') return { data: [record] }
+    if (requestReads.includes(name)) return { data: [record] }
     lastCall = { name, params }
     assert.equal(params.p_payload.property.jobId, null)
     assert.equal(params.p_payload.source, undefined)

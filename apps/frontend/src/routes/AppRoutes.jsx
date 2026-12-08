@@ -1,12 +1,14 @@
 import { Suspense } from 'react'
 import {
   createBrowserRouter,
+  Outlet,
 } from 'react-router-dom'
 import RouteLoading from '../components/common/RouteLoading'
 import AppLayout from '../components/layout/AppLayout'
 import ErrorPage from '../pages/ErrorPage'
 import NotFound from '../pages/NotFound'
 import { contextualRoutes, navigationRoutes } from './navigation.jsx'
+import { isCustomerServiceTabPath } from './customerServiceRoutes.js'
 import {
   AcceptInvitePage,
   BuilderFollowUpResponsePage,
@@ -22,6 +24,13 @@ import CustomerServicePrototypeProvider from '../features/customer-service/conte
 function withRoleAccess(element, allowedRoles) {
   if (!allowedRoles?.length) return element
   return <RequireRole allowedRoles={allowedRoles}>{element}</RequireRole>
+}
+
+function toChildRoute({ path, element, allowedRoles }) {
+  return {
+    ...(path === '/' ? { index: true } : { path: path.slice(1) }),
+    element: withRoleAccess(element, allowedRoles),
+  }
 }
 
 export const appRouter = createBrowserRouter([
@@ -55,18 +64,19 @@ export const appRouter = createBrowserRouter([
     element: (
       <Suspense fallback={<RouteLoading />}>
         <RequireAuth>
-          <CustomerServicePrototypeProvider>
-            <AppLayout />
-          </CustomerServicePrototypeProvider>
+          <AppLayout />
         </RequireAuth>
       </Suspense>
     ),
     errorElement: <ErrorPage />,
     children: [
-      ...navigationRoutes.map(({ path, element, allowedRoles }) => ({
-        ...(path === '/' ? { index: true } : { path: path.slice(1) }),
-        element: withRoleAccess(element, allowedRoles),
-      })),
+      ...navigationRoutes.filter(({ path }) => !isCustomerServiceTabPath(path)).map(toChildRoute),
+      {
+        // Customer Service loads its data only on its own tabs, and keeps it while moving
+        // between them: the other pages no longer query it every minute (M8, 7 Dec 2026).
+        element: <CustomerServicePrototypeProvider><Outlet /></CustomerServicePrototypeProvider>,
+        children: navigationRoutes.filter(({ path }) => isCustomerServiceTabPath(path)).map(toChildRoute),
+      },
       ...contextualRoutes.map(({ path, element }) => ({ path: path.slice(1), element })),
       { path: '*', element: <NotFound /> },
     ],

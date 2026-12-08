@@ -148,6 +148,9 @@ Deno.test("an Outlook sync records a good run, Microsoft's refusal, or an unconf
   assertEquals(emailSyncRunOutcome(sync({ status: "IDLE", setAside: 1 })), {
     result: { status: "IDLE", retained: 2, replayed: 1, removed: 0, setAside: 1 },
   });
+  assertEquals(emailSyncRunOutcome(sync({ linkedReplies: 2 })), {
+    result: { status: "ROUND_COMPLETE", retained: 2, replayed: 1, removed: 0, linkedReplies: 2 },
+  });
   assertEquals(emailSyncRunOutcome(sync({ status: "FAILED", errorCode: "AUTH_FAILED" })), {
     error: "Microsoft 365 answered AUTH_FAILED.",
   });

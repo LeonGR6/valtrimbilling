@@ -85,6 +85,9 @@ function fixture(overrides: Partial<EmailConnectionState> = {}) {
   const receipts = new Map<string, EmailSyncReceipt>();
   const baselineIds = new Set<string>();
   const resolvedIds = new Set<string>();
+  // Conversation -> its single open request, as link_customer_service_email_reply decides.
+  const openThreads = new Map<string, number>();
+  const linkedReplies = new Map<string, unknown>();
   const pages: GraphDeltaPage[] = [];
   const passedImports: string[][] = [];
   const seenCursors: (EmailSyncCursor | null)[] = [];
@@ -154,6 +157,19 @@ function fixture(overrides: Partial<EmailConnectionState> = {}) {
         Promise.resolve(ids.filter((id) => baselineIds.has(id))),
       resolvedMatches: (_claimed: EmailConnectionState, ids: string[]) =>
         Promise.resolve(ids.filter((id) => resolvedIds.has(id))),
+      linkReply: (
+        _claimed: EmailConnectionState,
+        reply: { messageId: string; conversationId: string },
+      ): Promise<
+        { requestId: number; requestFolio: string; linked: boolean } | null
+      > => {
+        events.push(`link:${reply.messageId}`);
+        const requestId = openThreads.get(reply.conversationId);
+        if (requestId === undefined) return Promise.resolve(null);
+        const linked = linkedReplies.has(reply.messageId);
+        linkedReplies.set(reply.messageId, reply);
+        return Promise.resolve({ requestId, requestFolio: `CS-${requestId}`, linked: !linked });
+      },
       finish: () => {
         events.push("finish");
         row = { ...row, sync_token: null };
@@ -284,6 +300,8 @@ function fixture(overrides: Partial<EmailConnectionState> = {}) {
   return {
     events,
     resolvedIds,
+    openThreads,
+    linkedReplies,
     receipts,
     pages,
     passedImports,
@@ -341,6 +359,56 @@ Deno.test("human-confirmed messages are skipped even after removal/reentry, whil
   assertEquals(f.receipts.has("Different"), true);
   assertEquals(f.events.includes("message:Related"), false);
   assertEquals(f.passedImports, [[idFor(1)]]);
+});
+
+Deno.test("a new reply of a single open request is linked to it without registering, downloading or analyzing it (M5)", async () => {
+  const f = fixture({ initialized_at: "2026-10-27T12:00:01Z" });
+  f.openThreads.set("open-thread", 42);
+  const reply: GraphMessage = {
+    ...message("Reply"),
+    conversationId: "open-thread",
+    subject: "Re: Owner request",
+    from: { emailAddress: { name: "Anelda", address: "anelda@example.com" } },
+    receivedDateTime: "2026-12-07T18:00:00Z",
+  };
+  f.pages.push({ messages: [reply, message("Other")], cursor: delta });
+  const result = await f.run();
+  assertEquals(result.status, "ROUND_COMPLETE");
+  assertEquals(result.linkedReplies, 1);
+  assertEquals(result.retained, 1);
+  assertEquals(f.receipts.has("Reply"), false);
+  assertEquals(f.receipts.has("Other"), true);
+  assertEquals(f.events.filter((event) => event.endsWith(":Reply")), ["link:Reply"]);
+  assertEquals(f.linkedReplies.get("Reply"), {
+    messageId: "Reply",
+    conversationId: "open-thread",
+    webLink: "https://outlook.office.com/mail/original",
+    subject: "Re: Owner request",
+    sender: "Anelda · anelda@example.com",
+    receivedAt: "2026-12-07T18:00:00Z",
+  });
+  // The same reply again (a re-delivered delta) is only skipped.
+  f.pages.push({ messages: [reply], cursor: delta });
+  const again = await f.run();
+  assertEquals([again.linkedReplies, again.resolvedSkipped], [undefined, 1]);
+  assertEquals(f.receipts.has("Reply"), false);
+});
+
+Deno.test("an email without a conversation is imported without asking for a link (M5)", async () => {
+  const f = fixture({ initialized_at: "2026-10-27T12:00:01Z" });
+  const { conversationId: _, ...withoutThread } = message("Lonely");
+  f.pages.push({ messages: [withoutThread as GraphMessage], cursor: delta });
+  assertEquals((await f.run()).retained, 1);
+  assertEquals(f.events.includes("link:Lonely"), false);
+});
+
+Deno.test("a failed link check retains the cursor without registering the email (M5)", async () => {
+  const f = fixture({ initialized_at: "2026-10-27T12:00:01Z" });
+  f.ports.connections.linkReply = () => Promise.reject(new Error("database unavailable"));
+  f.pages.push({ messages: [message("Related")], cursor: delta });
+  assertEquals((await f.run()).status, "FAILED");
+  assertEquals(f.receipts.size, 0);
+  assertEquals(f.read().cursor_url, null);
 });
 
 Deno.test("a deleted resolution target no longer excludes that message from the next delta", async () => {

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useBeforeUnload, useBlocker, useLocation, useNavigate } from 'react-router-dom'
 import {
   Alert,
@@ -60,6 +60,7 @@ import ProposalWorkspace from './ProposalWorkspace.jsx'
 import RequestHistory from './RequestHistory.jsx'
 import RequestInboxList from './RequestInboxList.jsx'
 import RequestViewDialog from './RequestViewDialog.jsx'
+import RequestDetailLoading from './RequestDetailLoading.jsx'
 import CloseRequestDialog from './CloseRequestDialog.jsx'
 import ServiceSummaryCards from './ServiceSummaryCards.jsx'
 import SourcePdfPreviewDialog from './SourcePdfPreviewDialog.jsx'
@@ -100,7 +101,7 @@ export default function CustomerServiceCatalog() {
     recoverRequest: persistRecovery,
     completeRecovery,
     markRequestReady: persistApproval,
-    proposalDrafts, setProposalDrafts, technicians, scheduleError, closeRequest,
+    proposalDrafts, setProposalDrafts, technicians, scheduleError, closeRequest, loadRequestDetail,
   } = useCustomerServicePrototype()
   const { addCommunityAlias } = useJobs()
   const draftDirty = useRef(false)
@@ -158,6 +159,35 @@ export default function CustomerServiceCatalog() {
   const sourceRequest = emailRequestId != null && viewRequest == null
     ? requests.find((entry) => String(entry.id) === String(pdfPreviewRequest?.id)) ?? null
     : findRequestForView(requests, pdfPreviewRequest?.id, activeView)
+  // The list is light (M8, 7 Dec 2026): a request shown, edited or opened at its source is read
+  // in full first. The edit form keeps the full copy it opened with.
+  const editingLight = requestDialog?.mode === 'edit' && requestDialog.request?.detailLoaded === false
+    ? requestDialog.request : null
+  const pendingDetail = [visibleRequest, sourceRequest, editingLight]
+    .find((entry) => entry?.detailLoaded === false) ?? null
+  const pendingDetailId = pendingDetail?.id ?? null
+  const [detailError, setDetailError] = useState(null)
+  const [detailAttempt, setDetailAttempt] = useState(0)
+  useEffect(() => {
+    if (pendingDetailId == null) return undefined
+    let active = true
+    loadRequestDetail(pendingDetailId).then((full) => {
+      if (!active) return
+      setDetailError(null)
+      setRequestDialog((dialog) => (dialog?.mode === 'edit' && dialog.request?.detailLoaded === false
+        && String(dialog.request.id) === String(full.id) ? { ...dialog, request: full } : dialog))
+    }).catch((failure) => {
+      if (active) setDetailError({ id: pendingDetailId, attempt: detailAttempt, message: failure.message })
+    })
+    return () => { active = false }
+  }, [pendingDetailId, detailAttempt, loadRequestDetail])
+  const closePendingDetail = () => {
+    setDetailError(null)
+    setViewRequest(null)
+    setEmailRequestId(null)
+    setPdfPreviewRequest(null)
+    if (editingLight) setRequestDialog(null)
+  }
 
   const reviewRequests = useMemo(() => requestsForView(requests), [requests])
   const areaOptions = useMemo(
@@ -265,7 +295,9 @@ export default function CustomerServiceCatalog() {
         const completed = await completeRecovery(receipt.id)
         setViewRequest(completed)
         setImportPanelRevision((value) => value + 1)
-      } else setRequestDialog({ mode: 'recover', emailImport: receipt, recoveryRequest: existing })
+      } else {
+        setRequestDialog({ mode: 'recover', emailImport: receipt, recoveryRequest: await loadRequestDetail(existing.id) })
+      }
     } else setViewRequest(existing)
   }
 
@@ -697,7 +729,16 @@ export default function CustomerServiceCatalog() {
         </Stack>
       </Popover>
 
-      {visibleRequest && (
+      {pendingDetail && (
+        <RequestDetailLoading
+          request={pendingDetail}
+          error={detailError?.id === pendingDetail.id && detailError.attempt === detailAttempt ? detailError.message : null}
+          onRetry={() => setDetailAttempt((value) => value + 1)}
+          onClose={closePendingDetail}
+        />
+      )}
+
+      {visibleRequest && visibleRequest.detailLoaded !== false && (
         <RequestViewDialog
           key={`${visibleRequest.id}-${visibleRequest.workflowStage}-${visibleRequest.updatedAt}`}
           request={visibleRequest}
@@ -740,7 +781,7 @@ export default function CustomerServiceCatalog() {
           }} />
       )}
 
-      {sourceRequest && (
+      {sourceRequest && sourceRequest.detailLoaded !== false && (
         <SourcePdfPreviewDialog
           key={sourceRequest.id}
           request={sourceRequest}
@@ -753,7 +794,8 @@ export default function CustomerServiceCatalog() {
         />
       )}
 
-      {requestDialog && ((['create', 'recover'].includes(requestDialog.mode) && activeView === 'REQUESTS') || editableRequest) && (
+      {requestDialog && ((['create', 'recover'].includes(requestDialog.mode) && activeView === 'REQUESTS') || editableRequest)
+        && editableRequest?.detailLoaded !== false && (
         <NewRequestPrototypeDialog
           key={editableRequest ? `${editableRequest.id}-${editableRequest.workflowStage}` : requestDialog.emailImport?.id ?? 'new-request'}
           request={editableRequest}

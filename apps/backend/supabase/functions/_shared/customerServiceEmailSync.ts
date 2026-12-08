@@ -14,6 +14,8 @@ import {
   type SkippedAttachment,
   graphEmailSource,
   type GraphMessage,
+  graphMessageHeader,
+  graphWebLink,
   MicrosoftGraphSyncError,
 } from "./customerServiceMicrosoftGraph.ts";
 import type { EmailSourceRecoveryInput } from "./customerServiceEmailSourceRecovery.ts";
@@ -76,6 +78,8 @@ export type EmailSyncResult = {
   removed: number;
   baselineSkipped: number;
   resolvedSkipped?: number;
+  // New replies linked to the single open request of their conversation, not imported (M5).
+  linkedReplies?: number;
   // Emails set aside for a person after failing MAX_MESSAGE_FAILURES times in a row.
   setAside?: number;
   importIds: string[];
@@ -230,6 +234,24 @@ export async function syncCustomerServiceEmailPage(options: {
       failing = message.id;
       let receipt: EmailSyncReceipt;
       try {
+        // A reply of a case still open is linked to its request: nothing is
+        // downloaded or analyzed, and no second request is created (M5).
+        const header = graphMessageHeader(message);
+        if (header.conversationId) {
+          const linked = await connections.linkReply(claimed, {
+            messageId: message.id,
+            conversationId: header.conversationId,
+            webLink: graphWebLink(message),
+            subject: header.subject,
+            sender: header.sender,
+            receivedAt: header.receivedAt,
+          });
+          if (linked) {
+            if (linked.linked) result.linkedReplies = (result.linkedReplies ?? 0) + 1;
+            else result.resolvedSkipped = (result.resolvedSkipped ?? 0) + 1;
+            continue;
+          }
+        }
         receipt = await sources.register(target, message);
       } catch (error) {
         if (!lastTry || !messageFault(error)) throw error;

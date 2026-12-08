@@ -49,7 +49,8 @@ async function adapterFixture() {
         }
         if (
           path.endsWith("/builders") || path.endsWith("/jobs") ||
-          path.endsWith("/job_community_aliases")
+          path.endsWith("/job_community_aliases") ||
+          path.endsWith("/builder_aliases")
         ) return Promise.resolve(Response.json([]));
         if (path.endsWith("/record_customer_service_import_analysis")) {
           if (recordingFailure) {
@@ -181,8 +182,9 @@ Deno.test("successful stored analysis is reused without repeating paid inference
     { extractor: fixture.extractor },
   );
   assertEquals(result.idempotentReplay, true);
-  // The import, Builders, Jobs, saved community names and the analysis record.
-  assertEquals(fixture.requests.length, 5);
+  // The import, Builders, Jobs, saved community names, saved Builder names and the
+  // analysis record.
+  assertEquals(fixture.requests.length, 6);
   assertEquals(fixture.calls.text.length, 0);
 });
 Deno.test("unavailable original fails before inference or report writes", async () => {

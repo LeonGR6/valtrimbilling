@@ -1,22 +1,9 @@
 // Customer Service keeps requests in memory, but its Builder -> Job ->
 // coordinates catalog comes from the existing Supabase-backed providers.
 
-const builderAliasesByCode = Object.freeze({
-  BR: ['Brookfield', 'Brookfield Residential'],
-  CV: ['City Ventures'],
-  KBH: ['KB', 'KB Home', 'KB Homes'],
-  MH: ['Melia', 'Melia Homes'],
-  TOC: ['Olson Homes', 'The Olson Company'],
-  TPIE: [
-    'Tri Pointe',
-    'Tri Pointe Homes',
-    'Tri Pointe Homes Inland Empire',
-    'TriPointeHomes',
-  ],
-})
-
 // The comparison key shared with the email import (accents removed, lower case, each run
-// of other characters as one space); job_community_aliases.alias_key stores it.
+// of other characters as one space); job_community_aliases.alias_key and
+// builder_aliases.alias_key store it.
 export function normalizeAlias(value) {
   return String(value ?? '')
     .normalize('NFKD')
@@ -83,8 +70,9 @@ export function buildCustomerServiceBuilderOptions(builders = [], jobs = []) {
         label: builder.code ? `${builder.code} · ${builder.name}` : builder.name,
         aliases: uniqueAliases(builder.name, [
           builder.code,
-          ...(builderAliasesByCode[builder.code] ?? []),
-          ...(builder.aliases ?? []),
+          // Other names saved in builder_aliases, shared with the email import (finding 3,
+          // 8 Dec 2026).
+          ...(builder.builderAliases ?? []).map((entry) => entry.alias),
         ]),
         jobs: builderJobs,
         communities: builderJobs.map((job) => job.name),

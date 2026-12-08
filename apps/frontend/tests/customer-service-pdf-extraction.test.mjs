@@ -10,9 +10,12 @@ import {
 } from '../src/features/customer-service/utils/pdfExtraction.js'
 import { buildCustomerServiceBuilderOptions } from '../src/features/customer-service/data/customerServiceJobCatalog.js'
 
+// The Builders' other names come from builder_aliases (finding 3, 8 Dec 2026).
 const registeredBuilderOptions = buildCustomerServiceBuilderOptions([
-  { id: 7, code: 'BR', name: 'Brookfield Residential', isActive: true },
-  { id: 9, code: 'TPIE', name: 'Tri Pointe Homes Inland Empire', isActive: true },
+  { id: 7, code: 'BR', name: 'Brookfield Residential', isActive: true,
+    builderAliases: [{ id: 1, alias: 'Brookfield' }] },
+  { id: 9, code: 'TPIE', name: 'Tri Pointe Homes Inland Empire', isActive: true,
+    builderAliases: [{ id: 2, alias: 'Tri Pointe Homes' }, { id: 3, alias: 'TriPointeHomes' }] },
 ], [
   {
     id: 101,

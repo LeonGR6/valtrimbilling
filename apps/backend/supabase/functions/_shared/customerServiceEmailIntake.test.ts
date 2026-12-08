@@ -387,7 +387,12 @@ Deno.test("a Pulte work order that says only \"Pulte\" links its community Job",
   facts.property.builderName = "Pulte";
   facts.property.communityName = "Pickwick Lane";
   const catalog = {
-    builders: [...testCatalog.builders, { id: 2, code: "PUL", name: "Pulte Homes" }],
+    builders: [...testCatalog.builders, {
+      id: 2,
+      code: "PUL",
+      name: "Pulte Homes",
+      aliases: ["Pulte"],
+    }],
     jobs: [...testCatalog.jobs, {
       id: 20,
       builderId: 2,
@@ -400,6 +405,33 @@ Deno.test("a Pulte work order that says only \"Pulte\" links its community Job",
   const result = buildEmailImportIntake(wrap(facts), catalog, "2026-10-22");
   assertEquals(result.intakePayload?.property.jobId, 20);
   assertEquals(result.intakePayload?.property.latitude, 34.2);
+});
+Deno.test("a Builder name is recognized only when it is saved for that Builder", () => {
+  const facts = importFacts();
+  facts.property.builderName = "KB Homes";
+  facts.property.communityName = "Arroyo";
+  const unsaved = {
+    ...testCatalog,
+    builders: [{ id: 1, code: "KBH", name: "KB Home" }],
+  };
+  assertEquals(
+    buildEmailImportIntake(wrap(facts), unsaved, "2026-10-22").intakePayload
+      ?.property.jobId,
+    null,
+  );
+  const twice = {
+    ...testCatalog,
+    builders: [...testCatalog.builders, {
+      id: 2,
+      code: "KBX",
+      name: "KB Homes",
+    }],
+  };
+  assertEquals(
+    buildEmailImportIntake(wrap(facts), twice, "2026-10-22").intakePayload
+      ?.property.jobId,
+    null,
+  );
 });
 Deno.test("ambiguous or invalid catalog location is not filled with zero coordinates", () => {
   const facts = importFacts();

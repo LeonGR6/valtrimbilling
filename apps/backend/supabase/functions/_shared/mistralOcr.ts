@@ -4,6 +4,7 @@ import {
   CustomerServicePdfExtractionValidationError,
   parseCustomerServicePdfExtraction,
 } from "./customerServicePdfExtractionSchema.ts";
+import { MISTRAL_OCR_MODEL, MISTRAL_TEXT_MODEL } from "./mistralModels.ts";
 
 const MISTRAL_API_BASE = "https://api.mistral.ai/v1";
 
@@ -344,7 +345,7 @@ export async function extractPdfWithMistral(
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          model: "mistral-ocr-latest",
+          model: MISTRAL_OCR_MODEL,
           document: {
             type: "document_url",
             document_url: signedUrlPayload.url,
@@ -363,7 +364,7 @@ export async function extractPdfWithMistral(
     return {
       model: typeof ocrPayload.model === "string"
         ? ocrPayload.model
-        : "mistral-ocr-latest",
+        : MISTRAL_OCR_MODEL,
       pages,
       text: pages.map((page) => page.markdown.trim()).filter(Boolean).join(
         "\n\n",
@@ -413,7 +414,7 @@ export async function extractEmailTextWithMistral(
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: "mistral-small-latest",
+        model: MISTRAL_TEXT_MODEL,
         temperature: 0,
         response_format: mistralDocumentAnnotationFormat(),
         messages: [
@@ -439,7 +440,7 @@ export async function extractEmailTextWithMistral(
   return {
     model: typeof payload.model === "string"
       ? payload.model
-      : "mistral-small-latest",
+      : MISTRAL_TEXT_MODEL,
     text: normalizedText,
     structuredData: chatStructuredData(payload),
     usageInfo: payload.usage ?? null,

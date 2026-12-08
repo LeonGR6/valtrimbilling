@@ -7,6 +7,7 @@ import {
   updateBuilder as updateBuilderRecord,
   updateBuilderDateConfiguration as updateBuilderDateConfigurationRecord,
 } from '../services/buildersRepository.js'
+import { createBuilderAlias } from '../services/builderAliasesRepository.js'
 import { BuildersContext } from './buildersContext.js'
 
 function sortBuilders(builders) {
@@ -24,6 +25,8 @@ export function BuildersProvider({ children }) {
     'PROJECT_MANAGEMENT',
     'SCHEDULING',
   ].includes(profile?.role)
+  // The roles the builder_aliases policies let save a name.
+  const canManageBuilderAliases = ['ADMIN', 'SCHEDULING', 'PROJECT_MANAGEMENT'].includes(profile?.role)
 
   const refreshBuilders = useCallback(async () => {
     if (!profile?.id) {
@@ -94,19 +97,37 @@ export function BuildersProvider({ children }) {
     return updated
   }, [])
 
+  const addBuilderAlias = useCallback(async ({ builderId, alias, aliasKey }) => {
+    const created = await createBuilderAlias({ builderId, alias, aliasKey })
+    setBuilders((current) => current.map((builder) => (
+      String(builder.id) === String(builderId)
+        ? {
+            ...builder,
+            builderAliases: [...(builder.builderAliases ?? []), created]
+              .sort((left, right) => left.alias.localeCompare(right.alias)),
+          }
+        : builder
+    )))
+    return created
+  }, [])
+
   const value = useMemo(() => ({
     builders,
     loading,
     error,
     canManageBuilders,
     canManageBuilderDateConfiguration,
+    canManageBuilderAliases,
+    addBuilderAlias,
     refreshBuilders,
     createBuilder,
     updateBuilder,
     deactivateBuilder,
     updateBuilderDateConfiguration,
   }), [
+    addBuilderAlias,
     builders,
+    canManageBuilderAliases,
     canManageBuilderDateConfiguration,
     canManageBuilders,
     createBuilder,

@@ -9,9 +9,12 @@ import {
 } from '../src/features/customer-service/data/customerServiceJobCatalog.js'
 
 const builders = [
-  { id: 7, code: 'BR', name: 'Brookfield Residential', isActive: true },
-  { id: 9, code: 'TPIE', name: 'Tri Pointe Homes Inland Empire', isActive: true },
-  { id: 10, code: 'KBH', name: 'KB Home', isActive: true },
+  { id: 7, code: 'BR', name: 'Brookfield Residential', isActive: true,
+    builderAliases: [{ id: 1, alias: 'Brookfield' }] },
+  { id: 9, code: 'TPIE', name: 'Tri Pointe Homes Inland Empire', isActive: true,
+    builderAliases: [{ id: 2, alias: 'Tri Pointe' }, { id: 3, alias: 'Tri Pointe Homes' }, { id: 4, alias: 'TriPointeHomes' }] },
+  { id: 10, code: 'KBH', name: 'KB Home', isActive: true,
+    builderAliases: [{ id: 5, alias: 'KB' }, { id: 6, alias: 'KB Homes' }] },
   { id: 99, code: 'OLD', name: 'Inactive Builder', isActive: false },
 ]
 
@@ -70,6 +73,16 @@ test('Builder aliases ignore case, accents, punctuation and internal spacing', (
 
   assert.equal(result.status, 'MATCHED')
   assert.equal(result.match.value, 'Tri Pointe Homes Inland Empire')
+})
+
+test('a Builder answers only to its code, its name and the names saved for it', () => {
+  const unsaved = buildCustomerServiceBuilderOptions([
+    { id: 9, code: 'TPIE', name: 'Tri Pointe Homes Inland Empire', isActive: true },
+  ], [])
+
+  assert.equal(resolveCustomerServiceBuilder('Tri Pointe', unsaved).status, 'NOT_FOUND')
+  assert.equal(resolveCustomerServiceBuilder('tpie', unsaved).status, 'MATCHED')
+  assert.equal(resolveCustomerServiceBuilder('Tri Pointe', builderOptions).status, 'MATCHED')
 })
 
 test('Project / Job resolution stays inside the selected Builder and exposes coordinates', () => {

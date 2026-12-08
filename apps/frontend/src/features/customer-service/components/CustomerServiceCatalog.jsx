@@ -34,6 +34,7 @@ import ViewListRoundedIcon from '@mui/icons-material/ViewListRounded'
 import ResponsiveCreateButton from '../../../components/common/ResponsiveCreateButton'
 import { useAuth } from '../../auth/context/useAuth.js'
 import { useJobs } from '../../jobs/context/useJobs.js'
+import { useBuilders } from '../../builders/context/useBuilders.js'
 import { useCustomerServicePrototype } from '../context/customerServicePrototypeContext.js'
 import { priorityOptions } from '../data/customerService.js'
 import {
@@ -104,6 +105,7 @@ export default function CustomerServiceCatalog() {
     proposalDrafts, setProposalDrafts, technicians, scheduleError, closeRequest, loadRequestDetail,
   } = useCustomerServicePrototype()
   const { addCommunityAlias } = useJobs()
+  const { addBuilderAlias } = useBuilders()
   const draftDirty = useRef(false)
   const [pendingDraftNavigation, setPendingDraftNavigation] = useState(null)
   const reportDraftDirty = useCallback((dirty) => { draftDirty.current = dirty }, [])
@@ -258,15 +260,26 @@ export default function CustomerServiceCatalog() {
       return { severity: 'warning', text: `“${communityAlias.alias}” was not remembered for ${communityAlias.jobLabel}: ${aliasError.message}` }
     }
   }
-  const noticeWithAlias = (message, alias) => ({
-    severity: alias?.severity === 'warning' ? 'warning' : 'success',
-    message: [message, alias?.text].filter(Boolean).join(' '),
+  // The Builder name the coordinator chose to remember (finding 3, 8 Dec 2026), the same way.
+  const rememberBuilderAlias = async (builderAlias) => {
+    if (!builderAlias) return null
+    try {
+      await addBuilderAlias(builderAlias)
+      return { severity: 'success', text: `Future emails that name the Builder “${builderAlias.alias}” will find ${builderAlias.builderLabel}.` }
+    } catch (aliasError) {
+      return { severity: 'warning', text: `“${builderAlias.alias}” was not remembered for ${builderAlias.builderLabel}: ${aliasError.message}` }
+    }
+  }
+  const noticeWithAlias = (message, ...aliases) => ({
+    severity: aliases.some((alias) => alias?.severity === 'warning') ? 'warning' : 'success',
+    message: [message, ...aliases.map((alias) => alias?.text)].filter(Boolean).join(' '),
   })
 
-  const createRequest = async (values, attachmentNames, submissionKey, { communityAlias = null } = {}) => {
+  const createRequest = async (values, attachmentNames, submissionKey, { communityAlias = null, builderAlias = null } = {}) => {
     const request = requestDialog?.mode === 'recover'
       ? await persistRecovery(requestDialog.emailImport, values)
       : await persistRequest(values, submissionKey)
+    const builderNote = await rememberBuilderAlias(builderAlias)
     const alias = await rememberCommunityAlias(communityAlias)
     if (requestDialog?.mode === 'recover') setImportPanelRevision((value) => value + 1)
     setSearch('')
@@ -279,7 +292,7 @@ export default function CustomerServiceCatalog() {
     setViewRequest(request)
     setNotice(noticeWithAlias(request.sourceDocument?.storage
       ? `${request.requestNumber} was saved in Supabase and its private PDF was retained.`
-      : `${request.requestNumber} was saved in Supabase.`, alias))
+      : `${request.requestNumber} was saved in Supabase.`, builderNote, alias))
   }
 
   const openImportRecovery = async (receipt) => {
@@ -309,7 +322,7 @@ export default function CustomerServiceCatalog() {
     setViewRequest(null)
   }
 
-  const updateRequest = async (values, { communityAlias = null } = {}) => {
+  const updateRequest = async (values, { communityAlias = null, builderAlias = null } = {}) => {
     const originalRequest = requestDialog?.request
     const current = findRequestForView(requests, originalRequest?.id, activeView)
     if (!current || !canEditRequestInView(current, activeView)) {
@@ -317,6 +330,7 @@ export default function CustomerServiceCatalog() {
     }
 
     const updatedRequest = await persistUpdate(originalRequest, values)
+    const builderNote = await rememberBuilderAlias(builderAlias)
     const alias = await rememberCommunityAlias(communityAlias)
     setSearch('')
     setStageFilter('all')
@@ -328,7 +342,7 @@ export default function CustomerServiceCatalog() {
     setNotice(noticeWithAlias(['READY_TO_PROPOSE', 'NEEDS_CONTACT'].includes(originalRequest.workflowStage)
       && updatedRequest.workflowStage === 'NEEDS_REVIEW'
       ? `${updatedRequest.requestNumber} saved. Important changes require a new review.`
-      : `${updatedRequest.requestNumber} changes saved.`, alias))
+      : `${updatedRequest.requestNumber} changes saved.`, builderNote, alias))
   }
 
   const markReadyToPropose = async (request, reviewDetails) => {

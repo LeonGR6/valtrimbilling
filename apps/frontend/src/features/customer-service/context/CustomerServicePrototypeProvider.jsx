@@ -58,12 +58,16 @@ export default function CustomerServicePrototypeProvider({ children }) {
       // The warning is a help, not a gate: the last signals stay until the next reload.
     }
   }, [canSchedule])
+  // Opening a request swaps its light copy for the full one (M8) without changing it: only a
+  // request added, removed or saved reloads the signals.
+  const requestsKey = useMemo(() => state.requests.map((request) => `${request.id}:${request.updatedAt}`).join('|'),
+    [state.requests])
   useEffect(() => {
     if (state.loading) return
     // Loading external data when the requests change; the state update happens after it resolves.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void reloadDuplicateSignals()
-  }, [reloadDuplicateSignals, state.requests, state.loading])
+  }, [reloadDuplicateSignals, requestsKey, state.loading])
 
   const reloadSchedule = useCallback(async () => {
     if (!canSchedule) return
@@ -175,6 +179,8 @@ export default function CustomerServicePrototypeProvider({ children }) {
       updateRequest: (request, values) => store.updateRequest(request, values),
       markRequestReady: (request, confirmation) => store.markRequestReady(request, confirmation),
       retrySourcePdf: (id) => store.retrySourcePdf(id),
+      // The list is light (M8): a dialog reads its request in full first.
+      loadRequestDetail: store.loadRequestDetail,
       proposalDrafts, setProposalDrafts,
       technicians: toPlanningTechnicians(schedule.roster),
       storedTravelMinutes: travelEstimatesToMinutes(schedule.travelEstimates),

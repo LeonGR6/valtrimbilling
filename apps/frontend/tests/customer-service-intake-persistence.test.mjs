@@ -7,6 +7,9 @@ import { createCustomerServiceRequestStore } from '../src/features/customer-serv
 import { requestToPrototypeFormValues } from '../src/features/customer-service/utils/newRequestPrototype.js'
 import { toCustomerServiceIntakeEditPayload } from '../src/features/customer-service/utils/customerServiceIntake.js'
 
+// The list (light since M8) and one request read in full both answer from the same fixture.
+const requestReads = ['read_customer_service_request_intakes', 'list_customer_service_requests']
+
 function fixture() {
   return {
     request: {
@@ -61,7 +64,7 @@ test('approval awaits the server, sends only confirmation and the reviewed versi
   record.request.updated_at = '2026-10-20T18:00:00.123456+00:00'
   let call
   const repository = createCustomerServiceIntakeRepository({ getClient: async () => ({ rpc: async (name, params) => {
-    if (name === 'read_customer_service_request_intakes') return { data: [record] }
+    if (requestReads.includes(name)) return { data: [record] }
     call = { name, params }
     return result.promise
   } }) })
@@ -102,7 +105,7 @@ test('approval validation, stale-version, permission and state errors leave the 
   for (const code of ['22023', '40001', '42501', '55000']) {
     const record = fixture()
     const repository = createCustomerServiceIntakeRepository({ getClient: async () => ({ rpc: async (name) => (
-      name === 'read_customer_service_request_intakes' ? { data: [record] } : { error: { code, message: 'Approval failed' } }
+      requestReads.includes(name) ? { data: [record] } : { error: { code, message: 'Approval failed' } }
     ) }) })
     const store = createCustomerServiceRequestStore(repository)
     await store.reloadRequests()
@@ -233,7 +236,7 @@ test('creating email details without a document never uploads a PDF and returns 
   let payload
   const repository = createCustomerServiceIntakeRepository({
     getClient: async () => ({ rpc: async (name, params) => {
-      if (name === 'read_customer_service_request_intakes') return { data: [record] }
+      if (requestReads.includes(name)) return { data: [record] }
       payload = params.p_payload
       return { data: { requestId: record.request.id, folio: record.request.folio } }
     } }),
@@ -384,7 +387,7 @@ test('editing waits for the atomic response, preserves the exact version and rep
   const original = toCustomerServiceIntakeRecord(record)
   let savedCall
   const repository = createCustomerServiceIntakeRepository({ getClient: async () => ({ rpc: async (name, params) => {
-    if (name === 'read_customer_service_request_intakes') return { data: [record] }
+    if (requestReads.includes(name)) return { data: [record] }
     savedCall = { name, params }
     return result.promise
   } }) })
@@ -425,7 +428,7 @@ test('edit validation and stale-version errors propagate without changing the sa
   ]) {
     const record = fixture()
     const repository = createCustomerServiceIntakeRepository({ getClient: async () => ({ rpc: async (name) => (
-      name === 'read_customer_service_request_intakes' ? { data: [record] } : { error }
+      requestReads.includes(name) ? { data: [record] } : { error }
     ) }) })
     const store = createCustomerServiceRequestStore(repository)
     await store.reloadRequests()
@@ -460,7 +463,7 @@ test('an invalidated approval from the server clears the local review and surviv
   const after = fixture()
   after.request.crew_size = 2
   const repository = createCustomerServiceIntakeRepository({ getClient: async () => ({ rpc: async (name) => (
-    name === 'read_customer_service_request_intakes' ? { data: [before] } : { data: after }
+    requestReads.includes(name) ? { data: [before] } : { data: after }
   ) }) })
   const store = createCustomerServiceRequestStore(repository)
   await store.reloadRequests()

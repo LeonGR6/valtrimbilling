@@ -5,6 +5,8 @@ export function createCustomerServiceRequestStore(repository) {
   let loadVersion = 0
   let mutationVersion = 0
   const pendingPdfs = new Map()
+  // Requests being read in full, so two dialogs opening the same one share the read.
+  const detailLoads = new Map()
   const listeners = new Set()
   const publish = (changes) => {
     snapshot = { ...snapshot, ...changes }
@@ -40,13 +42,37 @@ export function createCustomerServiceRequestStore(repository) {
         if (version !== loadVersion) return
         // A load started before a create/edit must not replace newer local data.
         if (mutations !== mutationVersion) return this.reloadRequests()
-        publish({ requests, error: null })
-        return requests
+        // The list is light (M8): a request already read in full and unchanged since keeps
+        // its email, PDF text and analysis, so an open dialog does not lose them.
+        const opened = new Map(snapshot.requests.filter((entry) => entry.detailLoaded !== false)
+          .map((entry) => [String(entry.id), entry]))
+        const merged = requests.map((entry) => {
+          const full = opened.get(String(entry.id))
+          return entry.detailLoaded === false && full?.updatedAt === entry.updatedAt ? full : entry
+        })
+        publish({ requests: merged, error: null })
+        return merged
       } catch (error) {
         if (version === loadVersion) publish({ error: error.message })
       } finally {
         if (version === loadVersion) publish({ loading: false })
       }
+    },
+    // The whole request (email body, PDF text, analysis) for a dialog that shows or edits it.
+    // It replaces the light one in place: the list order and filters stay the same.
+    loadRequestDetail(id) {
+      const current = snapshot.requests.find((entry) => String(entry.id) === String(id))
+      if (current && current.detailLoaded !== false) return Promise.resolve(current)
+      const key = String(id)
+      if (!detailLoads.has(key)) {
+        detailLoads.set(key, repository.readOne(id).then((full) => {
+          // A newer full copy (a save that finished meanwhile) is never replaced by an older read.
+          publish({ requests: snapshot.requests.map((entry) => (String(entry.id) === key
+            && (entry.detailLoaded === false || entry.updatedAt === full.updatedAt) ? full : entry)) })
+          return full
+        }).finally(() => detailLoads.delete(key)))
+      }
+      return detailLoads.get(key)
     },
     async createRequest(values, submissionKey) {
       try {

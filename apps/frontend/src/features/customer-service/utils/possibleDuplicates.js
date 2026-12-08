@@ -49,7 +49,8 @@ export function notDuplicatePairKey(requestId, otherRequestId) {
 
 function signalsOf(request, importRows) {
   const imports = request.id == null ? [] : importRows.filter((row) => row.requestId === Number(request.id))
-  const pdfOrders = request.sourceDocument?.extraction?.structuredData?.document?.workOrderNumbers
+  // A saved request keeps them (also in the light list); a New request draft has its extraction.
+  const pdfOrders = request.workOrderNumbers ?? request.sourceDocument?.extraction?.structuredData?.document?.workOrderNumbers
   const orders = [...imports.flatMap((row) => row.orderNumbers), ...(Array.isArray(pdfOrders) ? pdfOrders : [])]
   const lot = lotKey(request.lotNumber)
   const address = textKey(request.address)

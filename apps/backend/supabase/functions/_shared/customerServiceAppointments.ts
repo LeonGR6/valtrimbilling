@@ -425,9 +425,19 @@ export function changedTravelLegs(
 
 // Postgres error codes from the RPC mapped to HTTP statuses for the planner.
 export function statusForDatabaseError(code: string | undefined) {
-  if (code === "40001" || code === "55000" || code === "23505") return 409;
+  if (code === "40001" || code === "40P01" || code === "55000" || code === "23505") return 409;
   if (code === "42501") return 403;
   if (code === "P0002") return 404;
   if (code === "22023" || code === "23514") return 422;
   return 500;
+}
+
+// Two people saved at the same moment and the database stopped one of them (40P01, finding 1,
+// 8 Dec 2026). Nothing of theirs was saved, so trying again works.
+export const SAVED_AT_THE_SAME_TIME =
+  "Someone else was saving a change here at the same moment, so nothing was saved. Try again.";
+
+// The message a refused database call shows: the database's own, except for that case.
+export function databaseErrorMessage(error: { code?: string; message: string }) {
+  return error.code === "40P01" ? SAVED_AT_THE_SAME_TIME : error.message;
 }

@@ -24,6 +24,7 @@
 import { handlePreflight, json } from "../_shared/cors.ts";
 import {
   AppointmentInputError,
+  databaseErrorMessage,
   parseCancelInput,
   parseCloseInput,
   parseMoveInput,
@@ -86,7 +87,7 @@ async function emailCustomer(admin: AdminClient, actor: Actor, kind: "CUSTOMER_C
       ...text,
       ...(previous ? { previousDate: previous.date, previousWindowStart: previous.time } : {}),
     },
-    send: () => sendVisitEmail(admin, kind, appointmentId, { delivery, actorId: actor.id }),
+    send: (mark) => sendVisitEmail(admin, kind, appointmentId, { delivery, actorId: actor.id, mark }),
   });
 }
 
@@ -96,7 +97,7 @@ async function callRpc(admin: AdminClient, name: string, args: Record<string, un
   if (error) {
     const status = statusForDatabaseError(error.code);
     if (status === 500) throw error;
-    throw new RequestError(error.message, status);
+    throw new RequestError(databaseErrorMessage(error), status);
   }
   return data;
 }

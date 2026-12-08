@@ -83,6 +83,10 @@ function databaseFailure(error: { code?: string; message: string }): never {
   }
   // The technicians' schedule changed between the check and the hold.
   if (error.code === "40001") throw new PageError(DAY_TAKEN, 409);
+  // The coordinator changed this proposal at the same moment (finding 1): nothing was saved.
+  if (error.code === "40P01") {
+    throw new PageError("Your answer could not be saved because this proposal was being updated at the same moment. Please try again.", 409);
+  }
   throw error;
 }
 
@@ -151,7 +155,7 @@ async function confirmAccepted(admin: Admin, proposal: ProposalRecord, appointme
     targetId: appointmentId,
     requestId: proposal.request_id,
     payload: { mailbox: proposal.sender_mailbox, from: "CUSTOMER_LINK" },
-    send: () => sendVisitEmail(admin, "CUSTOMER_CONFIRMATION", appointmentId, { delivery }),
+    send: (mark) => sendVisitEmail(admin, "CUSTOMER_CONFIRMATION", appointmentId, { delivery, mark }),
   });
 }
 
@@ -166,7 +170,7 @@ async function notifyAnswer(admin: Admin, proposal: ProposalRecord, kind: "CUSTO
     targetId: proposal.id,
     requestId: proposal.request_id,
     payload: call,
-    send: () => sendAnswerNotice(admin, kind, proposal.id, { delivery }),
+    send: (mark) => sendAnswerNotice(admin, kind, proposal.id, { delivery, mark }),
   });
 }
 

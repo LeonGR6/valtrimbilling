@@ -15,11 +15,13 @@ import {
   type AppointmentRow,
   californiaDayRange,
   changedTravelLegs,
+  databaseErrorMessage,
   type HoldRow,
   statusForDatabaseError,
   type TravelLegArg,
 } from "./customerServiceAppointments.ts";
 import { proposalDaysPassed } from "./customerServiceProposals.ts";
+import { markSending, type SendMark } from "./customerServiceReminderRetries.ts";
 import { serviceClient, userClient } from "./supabase.ts";
 
 // What the capacity check and the customer emails need from a request.
@@ -122,7 +124,7 @@ export async function closePassedProposal(admin: AdminClient, request: { id: num
   if (error) {
     const status = statusForDatabaseError(error.code);
     if (status === 500) throw error;
-    throw new RequestError(error.message, status);
+    throw new RequestError(databaseErrorMessage(error), status);
   }
   const reread = await admin.from("service_requests").select("updated_at").eq("id", request.id).single();
   if (reread.error) throw reread.error;
@@ -151,7 +153,7 @@ export async function applyCustomerEmail<T extends { homeowner_email?: string | 
   if (error) {
     const status = statusForDatabaseError(error.code);
     if (status === 500) throw error;
-    throw new RequestError(error.message, status);
+    throw new RequestError(databaseErrorMessage(error), status);
   }
   const reread = await admin.from("service_requests").select(REQUEST_COLUMNS).eq("id", input.requestId).single();
   if (reread.error) throw reread.error;
@@ -189,7 +191,11 @@ export type CustomerEmail = {
 // service_communications. It never throws: the caller decides what a failure means.
 // actor.id is who sent it; null for an automatic reminder (step B7). retryable: the
 // failure usually passes and nothing was sent (plan v2 step 1.3).
-export async function deliverCustomerEmail({ admin, actor, requestId, appointmentId = null, type, email, metadata = {} }: {
+// mark: the claimed email this attempt belongs to (finding 2, 8 Dec 2026). It is marked as being
+// sent right before Microsoft 365 is called and named in the record (metadata.delivery). When
+// the mark cannot be written (its claim ended), nothing is sent or recorded and it waits for
+// its retry.
+export async function deliverCustomerEmail({ admin, actor, requestId, appointmentId = null, type, email, metadata = {}, mark }: {
   admin: AdminClient;
   actor: { id: string | null; email: string };
   requestId: number;
@@ -197,7 +203,11 @@ export async function deliverCustomerEmail({ admin, actor, requestId, appointmen
   type: "CUSTOMER_CONFIRMATION" | "APPOINTMENT_PROPOSAL" | "REMINDER" | "COORDINATOR_NOTICE" | "VISIT_MOVED" | "VISIT_CANCELLED";
   email: CustomerEmail;
   metadata?: Record<string, unknown>;
+  mark: SendMark;
 }): Promise<{ sent: true } | { sent: false; certain: boolean; retryable: boolean; message: string }> {
+  if (!await markSending(admin, mark, actor.email)) {
+    return { sent: false, certain: true, retryable: true, message: "The app could not mark it as being sent." };
+  }
   let failure: { certain: boolean; retryable: boolean; message: string } | null = null;
   try {
     const graph = createCustomerServiceMicrosoftGraph({
@@ -237,6 +247,7 @@ export async function deliverCustomerEmail({ admin, actor, requestId, appointmen
       customerEmail: email.customerEmail,
       testMode: email.testMode,
       ...(email.attachments?.length ? { attachments: email.attachments.map((file) => file.name) } : {}),
+      delivery: { kind: mark.kind, targetId: mark.targetId },
     },
     created_by: actor.id,
   });
@@ -247,8 +258,8 @@ export async function deliverCustomerEmail({ admin, actor, requestId, appointmen
 // A notice to the coordinator who sent a proposal (decided 23 Nov 2026), from and to
 // their own mailbox, recorded like the customer emails. It never throws. actorId: who
 // resent it from Customer Service; null when the system sends it. skipped: nothing was
-// tried because emails are off or there is no mailbox.
-export async function notifyCoordinator({ admin, mailbox, requestId, email, metadata = {}, actorId = null, delivery }: {
+// tried because emails are off or there is no mailbox. mark: as for deliverCustomerEmail.
+export async function notifyCoordinator({ admin, mailbox, requestId, email, metadata = {}, actorId = null, delivery, mark }: {
   admin: AdminClient;
   mailbox: string;
   requestId: number;
@@ -256,6 +267,7 @@ export async function notifyCoordinator({ admin, mailbox, requestId, email, meta
   metadata?: Record<string, unknown>;
   actorId?: string | null;
   delivery?: CustomerEmailDelivery;
+  mark: SendMark;
 }) {
   const prepared = prepareCoordinatorNotice({ mailbox, email, delivery: delivery ?? await customerEmailDeliveryFromEnv(admin) });
   if (!prepared) {
@@ -268,5 +280,6 @@ export async function notifyCoordinator({ admin, mailbox, requestId, email, meta
     type: "COORDINATOR_NOTICE",
     email: prepared,
     metadata,
+    mark,
   });
 }

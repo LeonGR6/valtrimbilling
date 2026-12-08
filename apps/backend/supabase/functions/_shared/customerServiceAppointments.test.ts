@@ -4,6 +4,7 @@ import {
   type AppointmentRow,
   californiaDayRange,
   changedTravelLegs,
+  databaseErrorMessage,
   type HoldRow,
   parseCancelInput,
   parseCloseInput,
@@ -12,6 +13,7 @@ import {
   parseRegisterInput,
   type RegisterAppointmentInput,
   type RequestRow,
+  SAVED_AT_THE_SAME_TIME,
   statusForDatabaseError,
   validateRegistration,
 } from "./customerServiceAppointments.ts";
@@ -217,6 +219,11 @@ Deno.test("database errors map to planner statuses", () => {
   assertEquals(statusForDatabaseError("42501"), 403);
   assertEquals(statusForDatabaseError("23514"), 422);
   assertEquals(statusForDatabaseError("XX000"), 500);
+  // Two people saved at the same moment (finding 1): a clear message to try again, not an error 500.
+  assertEquals(statusForDatabaseError("40P01"), 409);
+  assertEquals(databaseErrorMessage({ code: "40P01", message: "deadlock detected" }), SAVED_AT_THE_SAME_TIME);
+  assertEquals(databaseErrorMessage({ code: "40001", message: "This request changed after you opened it." }),
+    "This request changed after you opened it.");
 });
 
 // Reschedule block (27 Nov 2026). The visit being moved: Tech One, Monday 10:00–10:45.

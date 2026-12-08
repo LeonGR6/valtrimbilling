@@ -17,6 +17,10 @@
 // the reminders.
 // An email that no longer applies when its turn comes (the visit moved, emails are off) is
 // SKIPPED: closed without sending and never listed as failed.
+// Finding 2 (8 Dec 2026; migration 20261208150000): each attempt is marked as being sent right
+// before Microsoft 365 is called (SendMark), and its record names the claimed email. A run that
+// stops after the mark is never followed by the same email again: the next claim closes it as
+// sent when its record says so, and otherwise fails it for good with Resend.
 // The database keeps the record (service_reminder_deliveries); these rules live here.
 import type { AdminClient } from "./customerServiceCoordinator.ts";
 import { californiaInstant, customerServiceEmailHours } from "./customerServiceScheduling.mjs";
@@ -54,6 +58,24 @@ export type ReminderSettlement =
   | { outcome: "FAILED"; error: string }
   | { outcome: "SKIPPED"; error: string };
 type Rpc = Pick<AdminClient, "rpc">;
+
+// The claimed email an attempt belongs to (finding 2): marked as being sent right before
+// Microsoft 365 is called, and named in the attempt's record (service_communications).
+export type SendMark = { kind: ReminderKind; targetId: number };
+
+// True when the claim still holds and the mark was written: the email may go out now.
+export async function markSending(admin: Rpc, mark: SendMark, mailbox: string): Promise<boolean> {
+  const { data, error } = await admin.rpc("mark_customer_service_email_sending", {
+    p_kind: mark.kind,
+    p_target_id: mark.targetId,
+    p_mailbox: mailbox,
+  });
+  if (error) {
+    console.error(`A ${mark.kind} email could not be marked as being sent.`, mark.targetId, error.message);
+    return false;
+  }
+  return data === true;
+}
 
 // An invitation whose result is unknown (Microsoft did not answer) may have gone out: it
 // counts as sent so the customer never gets it twice, and the 24-hour reminder carries the
@@ -116,12 +138,13 @@ export async function finishReminder(admin: Rpc, kind: ReminderKind, targetId: n
 }
 
 // Sends each claimed reminder and records how it ended. A send that throws (a read that
-// failed before the email) sent nothing, so it counts as a passing error.
+// failed before the email) sent nothing, so it counts as a passing error. send gets the mark
+// its email must carry (finding 2).
 export async function sendClaimedReminders({ admin, kind, claimed, send, now, closesAt = () => null }: {
   admin: Rpc;
   kind: ReminderKind;
   claimed: Map<number, number>;
-  send: (targetId: number) => Promise<SendOutcome>;
+  send: (targetId: number, mark: SendMark) => Promise<SendOutcome>;
   now: Date;
   closesAt?: (targetId: number) => Date | null;
 }) {
@@ -129,7 +152,7 @@ export async function sendClaimedReminders({ admin, kind, claimed, send, now, cl
   for (const [targetId, attempt] of claimed) {
     let result: SendOutcome;
     try {
-      result = await send(targetId);
+      result = await send(targetId, { kind, targetId });
     } catch (error) {
       console.error(`A ${kind} could not be prepared.`, targetId, error);
       result = { sent: false, retryable: true, message: "The email could not be prepared." };
@@ -170,13 +193,14 @@ export type ActionEmailResult =
 // what a retry needs (payload), sent and recorded. A passing error is tried again on its own,
 // at any hour; one that fails for good shows in the system status with Resend. Nothing is
 // sent when it was already started. It never throws: what the person did is already saved.
+// send gets the mark its email must carry (finding 2).
 export async function sendActionEmail({ admin, kind, targetId, requestId, payload = null, send, now = new Date() }: {
   admin: Rpc;
   kind: ActionEmailKind;
   targetId: number;
   requestId: number;
   payload?: Record<string, unknown> | null;
-  send: () => Promise<SendOutcome>;
+  send: (mark: SendMark) => Promise<SendOutcome>;
   now?: Date;
 }): Promise<ActionEmailResult> {
   const started = await admin.rpc("start_customer_service_email", {
@@ -194,7 +218,7 @@ export async function sendActionEmail({ admin, kind, targetId, requestId, payloa
 
   let result: SendOutcome;
   try {
-    result = await send();
+    result = await send({ kind, targetId });
   } catch (error) {
     console.error(`A ${kind} email could not be prepared.`, targetId, error);
     result = { sent: false, retryable: true, message: "The email could not be prepared." };
@@ -203,7 +227,8 @@ export async function sendActionEmail({ admin, kind, targetId, requestId, payloa
   try {
     await finishReminder(admin, kind, targetId, settlement);
   } catch (error) {
-    // The claim expires and the next run takes it again.
+    // The claim expires and the next run settles it: it was marked as being sent, so it is
+    // closed from its record instead of being sent again (finding 2).
     console.error(`A ${kind} email result was not recorded.`, targetId, error instanceof Error ? error.message : error);
   }
   return actionEmailResult(result, settlement);

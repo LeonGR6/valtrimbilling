@@ -66,7 +66,7 @@ async function sendPendingInvitations(admin: AdminClient, delivery: Delivery, no
     kind: "PROPOSAL_INVITATION",
     claimed,
     now,
-    send: (proposalId) => sendProposalInvitation(admin, proposalId, { delivery, now }),
+    send: (proposalId, mark) => sendProposalInvitation(admin, proposalId, { delivery, now, mark }),
   });
 }
 
@@ -86,7 +86,7 @@ async function remindCustomers(admin: AdminClient, delivery: Delivery, now: Date
     kind: "PROPOSAL_REMINDER",
     claimed,
     now,
-    send: (proposalId) => sendProposalReminder(admin, proposalId, { delivery, now }),
+    send: (proposalId, mark) => sendProposalReminder(admin, proposalId, { delivery, now, mark }),
   });
 }
 
@@ -100,7 +100,7 @@ async function retryActionEmails(admin: AdminClient, delivery: Delivery, now: Da
       kind,
       claimed,
       now,
-      send: (targetId) => sendReminder(admin, kind, targetId, { delivery, now }),
+      send: (targetId, mark) => sendReminder(admin, kind, targetId, { delivery, now, mark }),
     }));
   }
   return counts;
@@ -131,7 +131,7 @@ async function noticePickedDays(admin: AdminClient, delivery: Delivery, now: Dat
       kind,
       claimed,
       now,
-      send: (proposalId) => sendAnswerNotice(admin, kind, proposalId, { delivery, now }),
+      send: (proposalId, mark) => sendAnswerNotice(admin, kind, proposalId, { delivery, now, mark }),
     }));
   }
   return counts;
@@ -152,7 +152,7 @@ async function notifyCoordinators(admin: AdminClient, now: Date) {
       kind,
       claimed,
       now,
-      send: (proposalId) => sendCoordinatorNotice(admin, kind, proposalId),
+      send: (proposalId, mark) => sendCoordinatorNotice(admin, kind, proposalId, { mark }),
     });
     add(counts, result);
   }

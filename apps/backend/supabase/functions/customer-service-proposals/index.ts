@@ -18,7 +18,11 @@
 //          three dates (back to Ready to propose). Both release the held days.
 // Cancelling a proposal (test mode only) has no capacity rule: the browser calls that RPC.
 import { handlePreflight, json } from "../_shared/cors.ts";
-import { AppointmentInputError, statusForDatabaseError } from "../_shared/customerServiceAppointments.ts";
+import {
+  AppointmentInputError,
+  databaseErrorMessage,
+  statusForDatabaseError,
+} from "../_shared/customerServiceAppointments.ts";
 import {
   type Actor,
   type AdminClient,
@@ -63,7 +67,7 @@ const parse = <T>(read: () => T): T => {
 function databaseFailure(error: { code?: string; message: string }): never {
   const status = statusForDatabaseError(error.code);
   if (status === 500) throw error;
-  throw new RequestError(error.message, status);
+  throw new RequestError(databaseErrorMessage(error), status);
 }
 
 async function send(actor: Actor, body: unknown) {
@@ -148,6 +152,7 @@ async function send(actor: Actor, body: unknown) {
       proposalId: data.proposalId,
       options: input.options.map((option) => ({ date: option.date, windowStart: option.windowStart })),
     },
+    mark: { kind: "PROPOSAL_INVITATION", targetId: data.proposalId },
   });
   // How the claimed invitation ended (plan v2 step 1.4). If this record fails, the claim
   // expires and the scheduled reminders take it again.
@@ -228,7 +233,7 @@ async function accept(admin: AdminClient, actor: Actor, input: Extract<ReturnTyp
     targetId: data.appointmentId,
     requestId: data.requestId,
     payload: { mailbox: actor.email, ...input.confirmationEmail },
-    send: () => sendVisitEmail(admin, "CUSTOMER_CONFIRMATION", data.appointmentId, { delivery, actorId: actor.id }),
+    send: (mark) => sendVisitEmail(admin, "CUSTOMER_CONFIRMATION", data.appointmentId, { delivery, actorId: actor.id, mark }),
   });
   return json({ ok: true, ...data, confirmation });
 }

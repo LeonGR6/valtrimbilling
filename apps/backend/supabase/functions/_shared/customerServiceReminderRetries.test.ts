@@ -3,7 +3,9 @@ import {
   ACTION_EMAIL_KINDS,
   claimReminders,
   invitationOutcome,
+  markSending,
   REMINDER_ATTEMPTS,
+  type SendMark,
   reminderSettlement,
   sendActionEmail,
   sendClaimedReminders,
@@ -107,16 +109,22 @@ Deno.test("each claimed reminder is sent and only then recorded", async () => {
     3: () => Promise.reject(new Error("read failed")),
     4: () => Promise.resolve(moved),
   };
+  const marks: SendMark[] = [];
   const counts = await quiet(() =>
     sendClaimedReminders({
       admin,
       kind: "VISIT_MOVED",
       claimed: new Map([[1, 1], [2, 1], [3, 3], [4, 2]]),
       now,
-      send: (id) => results[id](),
+      send: (id, mark) => {
+        marks.push(mark);
+        return results[id]();
+      },
     })
   );
   assertEquals(counts, { sent: 1, retrying: 1, failed: 1, skipped: 1 });
+  // Each send gets the mark its email must carry (finding 2).
+  assertEquals(marks.map((mark) => `${mark.kind}:${mark.targetId}`), ["VISIT_MOVED:1", "VISIT_MOVED:2", "VISIT_MOVED:3", "VISIT_MOVED:4"]);
   assertEquals(calls.map((call) => [call.args.p_target_id, call.args.p_outcome]), [
     [1, "SENT"],
     [2, "RETRY"],
@@ -143,6 +151,7 @@ Deno.test("the emails sent when someone acts are claimed before sending, with wh
   ]);
   const { admin, calls } = fakeAdmin();
   const callsBeforeSending: number[] = [];
+  const marks: SendMark[] = [];
   const payload = { mailbox: "anelda@valtriminc.com", greeting: "Hi", message: "Moved.", previousDate: "2026-12-08" };
   const result = await sendActionEmail({
     admin,
@@ -151,13 +160,15 @@ Deno.test("the emails sent when someone acts are claimed before sending, with wh
     requestId: 9,
     payload,
     now,
-    send: () => {
+    send: (mark) => {
       callsBeforeSending.push(calls.length);
+      marks.push(mark);
       return Promise.resolve({ sent: true, to: "home@example.com", testMode: false });
     },
   });
   assertEquals(result, { status: "SENT", to: "home@example.com", testMode: false });
   assertEquals(callsBeforeSending, [1]);
+  assertEquals(marks, [{ kind: "VISIT_MOVED", targetId: 41 }]);
   assertEquals(calls[0], {
     name: "start_customer_service_email",
     args: { p_kind: "VISIT_MOVED", p_target_id: 41, p_request_id: 9, p_payload: payload, p_lease_minutes: 10 },
@@ -210,6 +221,31 @@ Deno.test("an email already started, or that cannot be started, is not sent (M1)
   );
   assertEquals(sends, 0);
   assertEquals(again.calls.length + broken.calls.length, 2);
+});
+
+Deno.test("an email may go out only once its mark is written while its claim holds (finding 2)", async () => {
+  const answering = (answer: { data: unknown; error: { message: string } | null }) => {
+    const calls: { name: string; args: Record<string, unknown> }[] = [];
+    const admin = {
+      rpc: (name: string, args: Record<string, unknown>) => {
+        calls.push({ name, args });
+        return Promise.resolve(answer);
+      },
+    } as unknown as Rpc;
+    return { admin, calls };
+  };
+  const mark: SendMark = { kind: "PROPOSAL_REMINDER", targetId: 81 };
+  const marked = answering({ data: true, error: null });
+  assertEquals(await markSending(marked.admin, mark, "anelda@valtriminc.com"), true);
+  assertEquals(marked.calls, [{
+    name: "mark_customer_service_email_sending",
+    args: { p_kind: "PROPOSAL_REMINDER", p_target_id: 81, p_mailbox: "anelda@valtriminc.com" },
+  }]);
+  assertEquals(await markSending(answering({ data: false, error: null }).admin, mark, "anelda@valtriminc.com"), false);
+  assertEquals(
+    await quiet(() => markSending(answering({ data: null, error: { message: "database down" } }).admin, mark, "x@y.com")),
+    false,
+  );
 });
 
 Deno.test("the emails waiting for another attempt: a retry whose time came or a stopped claim, by kind", async () => {

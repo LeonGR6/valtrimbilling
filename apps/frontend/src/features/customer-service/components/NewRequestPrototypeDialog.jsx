@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { zodResolver } from '@hookform/resolvers/zod'
 import {
-  Controller,
   useFieldArray,
   useForm,
   useWatch,
@@ -11,7 +10,6 @@ import {
   AccordionDetails,
   AccordionSummary,
   Alert,
-  Autocomplete,
   Box,
   Button,
   Checkbox,
@@ -22,14 +20,9 @@ import {
   DialogContent,
   DialogTitle,
   Divider,
-  FormControl,
   FormControlLabel,
   FormHelperText,
   IconButton,
-  InputAdornment,
-  InputLabel,
-  MenuItem,
-  Select,
   Stack,
   Table,
   TableBody,
@@ -45,12 +38,10 @@ import {
 } from '@mui/material'
 import AttachFileRoundedIcon from '@mui/icons-material/AttachFileRounded'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
-import CalendarMonthRoundedIcon from '@mui/icons-material/CalendarMonthRounded'
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded'
 import ScienceOutlinedIcon from '@mui/icons-material/ScienceOutlined'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded'
-import ErrorOutlineRoundedIcon from '@mui/icons-material/ErrorOutlineRounded'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded'
 import FactCheckRoundedIcon from '@mui/icons-material/FactCheckRounded'
@@ -75,25 +66,16 @@ import {
   buildPrototypeSourceDocument,
   calculateGeneralFixDuration,
   calculatePrototypeDueDate,
-  canSavePartialImportedRequest,
-  completedRequestEditSchema,
   createRequestedWorkItem,
   findDuplicateRequestedWorkItemDescriptions,
   hasNewRequestSource,
-  isRequestPlanningLocked,
-  importedRequestDraftSchema,
-  importedRequestStandardEditSchema,
   maxRequestedWorkItemDescriptionCharacters,
   maxRequestedWorkItems,
   maxServiceDurationMinutes,
-  newRequestDraftSchema,
-  newRequestPrototypeSchema,
   parsePrototypeCoordinates,
   prototypeServiceTaskOptions,
   prototypeWorkTypeOptions,
-  requestAdministrativeEditSchema,
   renumberRequestedWorkItems,
-  requestToPrototypeFormValues,
   serviceKindOptions,
   summarizeNewRequestFormErrors,
   validatePrototypeSourcePdf,
@@ -112,18 +94,14 @@ import {
 import {
   customerServiceTimeZone,
   formatLongDate,
-  formatUsDateInput,
-  getCustomerServiceClock,
-  parseUsDateInput,
 } from '../utils/dates.js'
 import { createCustomerServiceSubmissionKey } from '../utils/customerServiceIntake.js'
 import { communityAliasOffer, extractedSourceProperty } from '../utils/communityAliasOffer.js'
-import { searchCatalogOptions } from '../utils/catalogSearch.js'
 import { failedEmailDays, failedEmailText } from '../utils/automationHealth.js'
 import { readImportedProperty } from '../services/customerServiceImportProperty.js'
+import { requestFormMode, requestFormSchemas } from '../utils/requestFormMode.js'
 import {
   buildRequestReviewSummary,
-  effectiveRequestWorkflowStage,
   isRequestOverdue,
   requestWorkflowStages,
 } from '../utils/requestInbox.js'
@@ -135,352 +113,21 @@ import RequestSourcePdfViewer from './RequestSourcePdfViewer.jsx'
 import useRequestSourcePdfs from '../hooks/useRequestSourcePdfs.js'
 import RequestPhotos from './RequestPhotos.jsx'
 import ResendReminderButton from './ResendReminderButton.jsx'
-
-function SectionHeading({ title, description }) {
-  return (
-    <Box>
-      <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>
-        {title}
-      </Typography>
-      {description && (
-        <Typography variant="body2" sx={{ color: 'text.secondary', mt: 0.25 }}>
-          {description}
-        </Typography>
-      )}
-    </Box>
-  )
-}
-
-function ReviewCheck({ check }) {
-  const Icon = check.complete ? CheckCircleRoundedIcon : ErrorOutlineRoundedIcon
-
-  return (
-    <Stack direction="row" spacing={1.25} sx={{ alignItems: 'flex-start' }}>
-      <Icon
-        color={check.complete ? 'success' : 'warning'}
-        fontSize="small"
-        sx={{ mt: 0.25, flexShrink: 0 }}
-      />
-      <Box>
-        <Typography variant="body2" sx={{ fontWeight: 800 }}>
-          {check.label}
-        </Typography>
-        <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-          {check.complete ? check.completeDetail : check.incompleteDetail}
-        </Typography>
-      </Box>
-    </Stack>
-  )
-}
-
-function SelectField({
-  control,
-  name,
-  label,
-  options,
-  error,
-  helperText,
-  onValueChange,
-  disabled = false,
-  readOnly = false,
-  required = false,
-}) {
-  return (
-    <Controller
-      name={name}
-      control={control}
-      render={({ field }) => (
-        <FormControl error={Boolean(error)} fullWidth required={required}>
-          <InputLabel id={`new-request-${name}-label`} required={required}>{label}</InputLabel>
-          <Select
-            {...field}
-            labelId={`new-request-${name}-label`}
-            label={label}
-            disabled={readOnly || disabled}
-            onChange={(event) => {
-              field.onChange(event)
-              onValueChange?.(event.target.value)
-            }}
-          >
-            {field.value && !options.some((option) => option.value === field.value) && (
-              <MenuItem value={field.value} disabled>{field.value} · needs review</MenuItem>
-            )}
-            {options.map((option) => (
-              <MenuItem key={option.value} value={option.value}>
-                {option.label}
-              </MenuItem>
-            ))}
-          </Select>
-          <FormHelperText>{error?.message ?? helperText ?? ' '}</FormHelperText>
-        </FormControl>
-      )}
-    />
-  )
-}
-
-// A catalog field searched as the coordinator types (decided 26 Nov 2026): Builder and
-// Project / Job, by code, name or a known name. Options are { value, label, aliases }.
-// A saved value outside the catalog stays visible for the review, as in the plain list.
-function SearchSelectField({
-  control,
-  name,
-  label,
-  options,
-  error,
-  helperText,
-  noOptionsText,
-  onValueChange,
-  disabled = false,
-  readOnly = false,
-  required = false,
-}) {
-  return (
-    <Controller
-      name={name}
-      control={control}
-      render={({ field }) => {
-        const current = options.find((option) => String(option.value) === String(field.value))
-        const missing = !current && field.value
-          ? { value: field.value, label: `${field.value} · needs review`, missing: true }
-          : null
-        return (
-          <Autocomplete
-            options={missing ? [missing, ...options] : options}
-            value={current ?? missing}
-            openOnFocus
-            autoHighlight
-            fullWidth
-            disabled={readOnly || disabled}
-            getOptionLabel={(option) => option.label}
-            getOptionKey={(option) => String(option.value)}
-            getOptionDisabled={(option) => Boolean(option.missing)}
-            isOptionEqualToValue={(option, value) => String(option.value) === String(value.value)}
-            filterOptions={(list, { inputValue }) => searchCatalogOptions(list, inputValue)}
-            noOptionsText={noOptionsText}
-            onChange={(_, next) => {
-              const value = next?.value ?? ''
-              field.onChange(value)
-              onValueChange?.(value)
-            }}
-            onBlur={field.onBlur}
-            slotProps={{ listbox: { sx: { maxHeight: 320 } } }}
-            renderInput={(params) => (
-              <TextField
-                {...params}
-                inputRef={field.ref}
-                label={label}
-                required={required}
-                error={Boolean(error)}
-                helperText={error?.message ?? helperText ?? ' '}
-              />
-            )}
-          />
-        )
-      }}
-    />
-  )
-}
-
-function ControlledTextField({
-  control,
-  name,
-  error,
-  helperText,
-  onValueChange,
-  slotProps,
-  readOnly = false,
-  ...props
-}) {
-  return (
-    <Controller
-      name={name}
-      control={control}
-      render={({ field }) => {
-        const { ref, ...controlledField } = field
-        const hasValue = field.value !== '' && field.value !== null && field.value !== undefined
-        const inputLabelSlotProps = typeof slotProps?.inputLabel === 'object'
-          ? slotProps.inputLabel
-          : {}
-
-        return (
-          <TextField
-            {...props}
-            {...controlledField}
-            value={field.value ?? ''}
-            onChange={(event) => {
-              field.onChange(event)
-              onValueChange?.(event.target.value)
-            }}
-            inputRef={ref}
-            error={Boolean(error)}
-            helperText={error?.message ?? helperText ?? ' '}
-            slotProps={{
-              ...slotProps,
-              htmlInput: {
-                ...slotProps?.htmlInput,
-                ...(readOnly ? { readOnly: true } : {}),
-              },
-              inputLabel: {
-                ...inputLabelSlotProps,
-                ...(hasValue || props.type === 'date' || props.type === 'number'
-                  ? { shrink: true }
-                  : {}),
-              },
-            }}
-          />
-        )
-      }}
-    />
-  )
-}
-
-function ControlledUsDateField({
-  control,
-  name,
-  error,
-  helperText,
-  onValueChange,
-  readOnly = false,
-  ...props
-}) {
-  const nativePickerRef = useRef(null)
-
-  return (
-    <Controller
-      name={name}
-      control={control}
-      render={({ field }) => {
-        const { ref, ...controlledField } = field
-        const displayValue = formatUsDateInput(field.value)
-        const pickerValue = parseUsDateInput(displayValue) === field.value ? field.value : ''
-
-        const updateValue = (value) => {
-          field.onChange(value)
-          onValueChange?.(value)
-        }
-
-        const openPicker = () => {
-          if (readOnly) return
-          if (typeof nativePickerRef.current?.showPicker === 'function') {
-            nativePickerRef.current.showPicker()
-          } else {
-            nativePickerRef.current?.click()
-          }
-        }
-
-        return (
-          <Box sx={{ position: 'relative' }}>
-            <TextField
-              {...props}
-              {...controlledField}
-              value={displayValue}
-              onChange={(event) => {
-                const displayDate = event.target.value
-                updateValue(parseUsDateInput(displayDate) || displayDate)
-              }}
-              inputRef={ref}
-              error={Boolean(error)}
-              helperText={error?.message ?? helperText ?? ' '}
-              placeholder="MM/DD/YYYY"
-              slotProps={{
-                input: {
-                  endAdornment: (
-                    <InputAdornment position="end">
-                      <IconButton
-                        aria-label="Choose reported date"
-                        disabled={readOnly}
-                        edge="end"
-                        onClick={openPicker}
-                      >
-                        <CalendarMonthRoundedIcon fontSize="small" />
-                      </IconButton>
-                    </InputAdornment>
-                  ),
-                },
-                htmlInput: {
-                  inputMode: 'numeric',
-                  maxLength: 10,
-                  ...(readOnly ? { readOnly: true } : {}),
-                },
-                inputLabel: { shrink: true },
-              }}
-            />
-            <input
-              ref={nativePickerRef}
-              aria-hidden="true"
-              tabIndex={-1}
-              type="date"
-              value={pickerValue}
-              onChange={(event) => updateValue(event.target.value)}
-              style={{
-                position: 'absolute',
-                width: 1,
-                height: 1,
-                overflow: 'hidden',
-                clipPath: 'inset(50%)',
-                opacity: 0,
-                pointerEvents: 'none',
-              }}
-            />
-          </Box>
-        )
-      }}
-    />
-  )
-}
-
-function formatPdfSize(bytes) {
-  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-}
-
-const MAX_EMAIL_TEXT_CHARACTERS = 50_000
-
-const reportedAtSourceLabels = {
-  EMAIL_SENT: 'Original email date',
-  ORDER_DATE: 'PDF Order Date',
-  SCHEDULED_DATE: 'Source Scheduled Date',
-  MANUAL: 'Manual or default date',
-}
-
-function describedRequestedWorkItemCount(items) {
-  return items.filter((item) => item.description.trim()).length
-}
-
-function requestFormDefaults(request, now) {
-  if (!request) {
-    return {
-      reportedAt: getCustomerServiceClock(now).date,
-      priority: 'MEDIUM',
-      builderName: '',
-      jobId: '',
-      community: '',
-      lotNumber: '',
-      address: '',
-      coordinates: '',
-      contactName: '',
-      contactPhoneCountry: 'US',
-      contactPhone: '',
-      contactEmail: '',
-      additionalContacts: [],
-      additionalContactName: '',
-      additionalContactPhoneCountry: 'US',
-      additionalContactPhone: '',
-      additionalContactEmail: '',
-      serviceKind: '',
-      workType: '',
-      serviceTask: '',
-      requestedWorkItems: [createRequestedWorkItem()],
-      estimatedDurationMinutes: '',
-      crewSize: '',
-      internalNotes: '',
-      sourceEmailFrom: '',
-      sourceEmailSubject: '',
-    }
-  }
-
-  return requestToPrototypeFormValues(request)
-}
+import {
+  ControlledTextField,
+  ControlledUsDateField,
+  ReviewCheck,
+  SearchSelectField,
+  SectionHeading,
+  SelectField,
+} from './RequestFormFields.jsx'
+import {
+  describedRequestedWorkItemCount,
+  formatPdfSize,
+  maxEmailTextCharacters,
+  reportedAtSourceLabels,
+  requestFormDefaults,
+} from '../utils/requestFormValues.js'
 
 export default function NewRequestPrototypeDialog({
   request = null,
@@ -518,11 +165,13 @@ export default function NewRequestPrototypeDialog({
     canManageCommunityAliases,
   } = useJobs()
   const now = useMemo(() => new Date(), [])
-  const isEditMode = Boolean(request)
-  const isRecoveryUpload = Boolean(emailImport?.requestId)
-  const isReadOnlyMode = isEditMode && readOnly
-  const planningLocked = isRequestPlanningLocked(request)
-  const isFormDataReadOnly = isReadOnlyMode || planningLocked || isRecoveryUpload
+  // How the window was opened decides its title, what can change and its buttons (M9 block 1).
+  const formMode = requestFormMode({ request, emailImport, recoveryRequest, readOnly, canEdit: Boolean(onEdit) })
+  const isEditMode = formMode.saved
+  const isRecoveryUpload = formMode.recoveryUpload
+  const isReadOnlyMode = formMode.viewOnly
+  const planningLocked = formMode.planningLocked
+  const isFormDataReadOnly = formMode.locks.requestData
   // While reviewing (the view Review request opens) or editing on a wide screen, the source PDF
   // stays beside the request so it can be compared without closing anything (decided 1 Dec 2026).
   // Hide source PDF folds it away.
@@ -532,11 +181,11 @@ export default function NewRequestPrototypeDialog({
     && (sourcePdfs.loading || Boolean(sourcePdfs.error) || sourcePdfs.pdfs.length > 0)
   const [sourcePanelHidden, setSourcePanelHidden] = useState(false)
   const showSourcePanel = hasSourcePdf && !sourcePanelHidden
-  const workflowStage = request ? effectiveRequestWorkflowStage(request) : 'NEEDS_REVIEW'
-  const isCompleted = workflowStage === 'COMPLETED'
+  const workflowStage = formMode.stage
+  const isCompleted = formMode.completed
   const workflow = requestWorkflowStages[workflowStage] ?? requestWorkflowStages.NEEDS_REVIEW
-  const canSaveIncomplete = !request || ['NEEDS_REVIEW', 'READY_TO_PROPOSE'].includes(workflowStage)
-  const canSavePartialImport = Boolean(emailImport) || canSavePartialImportedRequest(request)
+  const canSaveIncomplete = formMode.canSaveIncomplete
+  const canSavePartialImport = formMode.canSavePartialImport
   const requestReview = useMemo(
     () => (request ? buildRequestReviewSummary(request) : null),
     [request],
@@ -642,11 +291,7 @@ export default function NewRequestPrototypeDialog({
     trigger,
     formState: { errors, isDirty, isSubmitting, isValid },
   } = useForm({
-    resolver: zodResolver(isCompleted ? completedRequestEditSchema
-      : planningLocked ? requestAdministrativeEditSchema
-      : canSavePartialImport ? importedRequestDraftSchema
-      : request?.emailImportId ? importedRequestStandardEditSchema
-      : canSaveIncomplete ? newRequestDraftSchema : newRequestPrototypeSchema),
+    resolver: zodResolver(requestFormSchemas[formMode.validation]),
     defaultValues,
     mode: 'onSubmit',
     reValidateMode: 'onChange',
@@ -954,7 +599,7 @@ export default function NewRequestPrototypeDialog({
       setSourceExtractionError('Paste the email text to analyze.')
       return
     }
-    if (sourceEmailText.length > MAX_EMAIL_TEXT_CHARACTERS) {
+    if (sourceEmailText.length > maxEmailTextCharacters) {
       setSourceExtractionError('The email text must be 50,000 characters or fewer.')
       return
     }
@@ -1282,14 +927,11 @@ export default function NewRequestPrototypeDialog({
           <Box>
             <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
               <Typography id="request-form-title" variant="h6" sx={{ fontWeight: 800 }}>
-                {isReadOnlyMode
-                  ? `View request · ${request.requestNumber}`
-                  : isEditMode ? `${isCompleted ? 'Edit internal notes' : planningLocked ? 'Edit priority & notes' : 'Edit request'} · ${request.requestNumber}`
-                  : emailImport ? isRecoveryUpload ? `Complete recovery PDF · ${recoveryRequest?.requestNumber ?? ''}` : 'Recover email import' : 'New request'}
+                {formMode.title}
               </Typography>
               {/* The stage, in the same tinted label as the lists; a completed request in green
                   with a check (decided 25 Nov 2026). */}
-              {(isReadOnlyMode || planningLocked) && (
+              {formMode.showsStage && (
                 <Pill
                   label={workflow.label}
                   color={isCompleted ? 'success' : workflow.color}
@@ -1298,17 +940,7 @@ export default function NewRequestPrototypeDialog({
               )}
             </Stack>
             <Typography variant="body2" sx={{ color: 'text.secondary', mt: 0.5 }}>
-              {isEditMode
-                ? isReadOnlyMode
-                  ? onEdit
-                    ? planningLocked
-                      ? isCompleted
-                        ? 'View the completed request. Only internal notes can be edited.'
-                        : 'View the saved request. Only priority and internal notes can be edited.'
-                      : 'Review the saved request. Select Edit request to complete or correct its information.'
-                    : 'View the saved request. Request information is read-only in this workspace.'
-                  : 'Saves changes to this same request and preserves its folio and original source.'
-                : 'Saves the request in Supabase and privately retains its optional source PDF.'}
+              {formMode.subtitle}
             </Typography>
           </Box>
           <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-start', flexShrink: 0 }}>
@@ -1319,9 +951,7 @@ export default function NewRequestPrototypeDialog({
             </Button>
           )}
           <IconButton
-            aria-label={isReadOnlyMode
-              ? 'Close request view'
-              : isEditMode ? 'Close request editor' : 'Close new request'}
+            aria-label={formMode.closeLabel}
             onClick={requestClose}
             disabled={saving || isAutofillApplying}
             edge="end"
@@ -1501,7 +1131,7 @@ export default function NewRequestPrototypeDialog({
               {' '}Operational changes require a replan workflow, which is not implemented yet.
             </Alert>
           )}
-          {isReadOnlyMode && workflowStage === 'NEEDS_REVIEW' && requestReview && (
+          {formMode.showsReview && requestReview && (
             <Box
               sx={{
                 border: 1,
@@ -1610,15 +1240,7 @@ export default function NewRequestPrototypeDialog({
           <Box>
             <SectionHeading
               title="Request"
-              description={isReadOnlyMode
-                ? 'Request identity, ownership and priority.'
-                : planningLocked
-                ? isCompleted
-                  ? 'Only internal notes can be edited. The completed service record stays unchanged.'
-                  : 'Only priority and internal notes can be edited. Planning stays unchanged.'
-                : isEditMode
-                ? 'Edit the operational details without changing the request identity.'
-                : 'The request starts in Needs review. The five-business-day period is calculated from Reported on; Created on is recorded when the request is saved.'}
+              description={formMode.requestSectionDescription}
             />
             <Box
               sx={{
@@ -1670,7 +1292,7 @@ export default function NewRequestPrototypeDialog({
                 label="Priority"
                 options={priorityOptions}
                 error={visibleErrors.priority}
-                readOnly={isReadOnlyMode || isCompleted || isRecoveryUpload}
+                readOnly={formMode.locks.priority}
               />
             </Box>
           </Box>
@@ -2377,7 +1999,7 @@ export default function NewRequestPrototypeDialog({
               helperText={visibleErrors.internalNotes?.message ?? 'Optional · not shown to the customer'}
               fullWidth
               sx={{ mt: 1 }}
-              readOnly={isReadOnlyMode}
+              readOnly={formMode.locks.internalNotes}
             />
             {!isReadOnlyMode && <Alert severity="info" variant="outlined" sx={{ mt: 2 }}>
               Duration and crew are used for Valtrim route planning. The customer still receives a
@@ -2393,7 +2015,7 @@ export default function NewRequestPrototypeDialog({
               description="Keep the original service email with the request, as in the current process."
             />
             <Stack spacing={1} sx={{ mt: 2 }}>
-              {!isEditMode && !emailImport && (
+              {formMode.showsSourceChoice && (
                 <ToggleButtonGroup
                   value={sourceInputMode}
                   exclusive
@@ -2414,7 +2036,7 @@ export default function NewRequestPrototypeDialog({
                 error={visibleErrors.sourceEmailFrom}
                 helperText={visibleErrors.sourceEmailFrom?.message ?? 'Optional'}
                 fullWidth
-                readOnly={isFormDataReadOnly || isEditMode || Boolean(emailImport)}
+                readOnly={formMode.locks.sourceEmail}
               />
               <ControlledTextField
                 control={control}
@@ -2423,7 +2045,7 @@ export default function NewRequestPrototypeDialog({
                 error={visibleErrors.sourceEmailSubject}
                 helperText={visibleErrors.sourceEmailSubject?.message ?? 'Optional'}
                 fullWidth
-                readOnly={isFormDataReadOnly || isEditMode || Boolean(emailImport)}
+                readOnly={formMode.locks.sourceEmail}
               />
               {isEditMode ? (
                 <Stack spacing={1}>
@@ -2553,8 +2175,8 @@ export default function NewRequestPrototypeDialog({
                       setSourceExtractionError('')
                     }}
                     placeholder="Paste the body of the service email here…"
-                    error={sourceEmailText.length > MAX_EMAIL_TEXT_CHARACTERS}
-                    helperText={`${sourceEmailText.length.toLocaleString()} / ${MAX_EMAIL_TEXT_CHARACTERS.toLocaleString()} characters`}
+                    error={sourceEmailText.length > maxEmailTextCharacters}
+                    helperText={`${sourceEmailText.length.toLocaleString()} / ${maxEmailTextCharacters.toLocaleString()} characters`}
                     multiline
                     minRows={8}
                     maxRows={18}
@@ -2913,18 +2535,18 @@ export default function NewRequestPrototypeDialog({
               ? canSaveIncomplete ? 'Ready to save for review; remaining planning can be completed later.' : 'Ready to save.'
               : 'Select Save to check the information entered.'}
         </Typography>}
-        {isReadOnlyMode && onCloseRequest && (
+        {formMode.buttons.closeRequest && onCloseRequest && (
           <Button color="error" onClick={() => onCloseRequest(request)} disabled={saving || isAutofillApplying}>
             Close request
           </Button>
         )}
-        {isReadOnlyMode && onEdit && (
+        {formMode.buttons.edit && onEdit && (
           <Button variant="outlined" startIcon={<EditOutlinedIcon />} onClick={() => onEdit(request)}
             disabled={saving || isAutofillApplying}>
-            {isCompleted ? 'Edit internal notes' : planningLocked ? 'Edit priority & notes' : 'Edit request'}
+            {formMode.buttons.edit}
           </Button>
         )}
-        {isReadOnlyMode && workflowStage === 'READY_TO_PROPOSE' && onOpenProposal && (
+        {formMode.buttons.openProposal && onOpenProposal && (
           <Button variant="contained" onClick={() => onOpenProposal(request)} disabled={saving || isAutofillApplying}>
             Open Proposal Workspace
           </Button>
@@ -2935,14 +2557,14 @@ export default function NewRequestPrototypeDialog({
           disabled={saving || isAutofillApplying}
           sx={{ ml: isReadOnlyMode ? 'auto' : undefined }}
         >
-          {isReadOnlyMode || savedSubmission ? 'Close' : 'Cancel'}
+          {savedSubmission ? 'Close' : formMode.buttons.dismiss}
         </Button>
-        {!isReadOnlyMode && <Button
+        {formMode.buttons.save && <Button
           type="submit"
           variant="contained"
           disabled={saving || isAutofillApplying}
         >
-          {saving ? 'Saving…' : savedSubmission ? 'Retry saved request' : isEditMode ? 'Save changes' : 'Save for review'}
+          {saving ? 'Saving…' : savedSubmission ? 'Retry saved request' : formMode.buttons.save}
         </Button>}
       </DialogActions>
 
@@ -2990,13 +2612,11 @@ export default function NewRequestPrototypeDialog({
         aria-labelledby="confirm-new-request-close-title"
       >
         <DialogTitle id="confirm-new-request-close-title">
-          {isEditMode ? 'Discard changes?' : 'Discard this request?'}
+          {formMode.discard.title}
         </DialogTitle>
         <DialogContent dividers>
           <Typography variant="body2">
-            {isEditMode
-              ? 'This form has unsaved changes. Closing it will restore the request to the version shown before editing.'
-              : 'This form has unsaved changes. Closing it will discard your field edits, work items, uploaded source, and extracted OCR information.'}
+            {formMode.discard.text}
           </Typography>
         </DialogContent>
         <DialogActions>

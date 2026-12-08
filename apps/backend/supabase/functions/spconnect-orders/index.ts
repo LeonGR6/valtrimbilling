@@ -37,15 +37,39 @@ import { createClient } from 'jsr:@supabase/supabase-js@2'
 const supabaseUrl = Deno.env.get('SUPABASE_URL')!
 const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
 
-// A request answered without reading its body (401, 405, 413) must drop the
-// body first: on Supabase an unread body over ~500 KB leaves the connection
-// hanging until the client times out instead of returning the answer.
-async function refuse(req: Request, status: number, message: string, detail: string) {
+// How long a refused request may take to drain its body before we give up.
+const DRAIN_MILLISECONDS = 5_000
+
+// Reads the body to its end without keeping it, stopping after MAX_BODY_BYTES
+// or DRAIN_MILLISECONDS. Cancelling the stream instead left POSTs of ~60 KB or
+// more hanging until the client timed out on Supabase.
+async function drain(req: Request) {
+  const reader = req.body?.getReader()
+  if (!reader) return
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<'timeout'>((resolve) => {
+    timer = setTimeout(() => resolve('timeout'), DRAIN_MILLISECONDS)
+  })
   try {
-    await req.body?.cancel()
+    let total = 0
+    while (true) {
+      const chunk = await Promise.race([reader.read(), timeout])
+      if (chunk === 'timeout') break
+      if (chunk.done) return
+      total += chunk.value.byteLength
+      if (total > MAX_BODY_BYTES) break
+    }
+    await reader.cancel().catch(() => {})
   } catch {
     // The body was already closed: nothing to drop.
+  } finally {
+    clearTimeout(timer)
   }
+}
+
+// A request answered without using its body (401, 405, 413) drains it first.
+async function refuse(req: Request, status: number, message: string, detail: string) {
+  await drain(req)
   return json(errorAcknowledgement(message, detail), status)
 }
 

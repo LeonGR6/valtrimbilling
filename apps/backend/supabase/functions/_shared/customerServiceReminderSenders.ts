@@ -6,6 +6,8 @@
 // M1 (7 Dec 2026): the same holds for the emails sent when someone acts. Their first attempt
 // goes through here too, so a retry builds the same email; what the database does not keep
 // (the mailbox, the text the coordinator wrote) comes from the payload of their delivery.
+// Finding 2 (8 Dec 2026): every sender gets the mark of its claimed email and hands it to
+// deliverCustomerEmail, which marks it as being sent right before Microsoft 365 is called.
 import {
   type ConfirmationInput,
   type CustomerEmailDelivery,
@@ -28,7 +30,12 @@ import {
 import { prepareReminder, upcomingReminderOptions } from "./customerServiceProposalReminders.ts";
 import { proposalLinksFromEnv } from "./customerServiceProposalLink.ts";
 import { prepareInvitation } from "./customerServiceProposals.ts";
-import { invitationOutcome, type ReminderKind, type SendOutcome } from "./customerServiceReminderRetries.ts";
+import {
+  invitationOutcome,
+  type ReminderKind,
+  type SendMark,
+  type SendOutcome,
+} from "./customerServiceReminderRetries.ts";
 import { californiaClockAt } from "./customerServiceScheduling.mjs";
 import { prepareVisitReminder } from "./customerServiceVisitReminders.ts";
 
@@ -38,7 +45,7 @@ const NOTICE_REQUEST_COLUMNS = "id, folio, homeowner_name, workflow_stage, close
   "service_properties(address, city, state, postal_code, " +
   "jobs(builders(name), superintendent:builder_contacts!jobs_superintendent_id_builder_id_superintendent_type_fkey(name, phone, office_phone, email)))";
 
-type Options = { delivery: CustomerEmailDelivery; actorId?: string | null; now?: Date };
+type Options = { delivery: CustomerEmailDelivery; actorId?: string | null; now?: Date; mark: SendMark };
 const notSent = (message: string): SendOutcome => ({ sent: false, retryable: false, message });
 const skipped = (message: string): SendOutcome => ({ sent: false, retryable: false, message, skipped: true });
 const outcome = (
@@ -50,7 +57,7 @@ const outcome = (
     : { sent: false, retryable: result.retryable, message: result.message, skipped: result.skipped };
 
 // The 24-hour reminder to the customer, with the buttons of the days that have not started.
-export async function sendProposalReminder(admin: AdminClient, proposalId: number, { delivery, actorId = null, now = new Date() }: Options) {
+export async function sendProposalReminder(admin: AdminClient, proposalId: number, { delivery, actorId = null, now = new Date(), mark }: Options) {
   const proposal = await admin.from("service_proposals")
     .select(`id, public_id, request_id, status, sender_mailbox, ${OPTIONS}(option_number, window_starts_at)`)
     .eq("id", proposalId).maybeSingle();
@@ -77,13 +84,14 @@ export async function sendProposalReminder(admin: AdminClient, proposalId: numbe
     type: "REMINDER",
     email,
     metadata: { proposalId, options },
+    mark,
   }));
 }
 
 // A proposal's invitation sent again (plan v2 step 1.4) when the first sending stopped or
 // Microsoft was busy: the text the coordinator wrote, the offered days that have not started,
 // from the mailbox that sent the proposal.
-export async function sendProposalInvitation(admin: AdminClient, proposalId: number, { delivery, actorId = null, now = new Date() }: Options) {
+export async function sendProposalInvitation(admin: AdminClient, proposalId: number, { delivery, actorId = null, now = new Date(), mark }: Options) {
   const proposal = await admin.from("service_proposals")
     .select(`id, public_id, request_id, status, sender_mailbox, invitation, ${OPTIONS}(option_number, window_starts_at)`)
     .eq("id", proposalId).maybeSingle();
@@ -118,6 +126,7 @@ export async function sendProposalInvitation(admin: AdminClient, proposalId: num
     type: "APPOINTMENT_PROPOSAL",
     email,
     metadata: { proposalId, options: options.map((option) => ({ date: option.date, windowStart: option.windowStart })) },
+    mark,
   }));
 }
 
@@ -126,7 +135,7 @@ export async function sendCoordinatorNotice(
   admin: AdminClient,
   kind: "BUILDER_CALL" | "DAYS_PASSED",
   proposalId: number,
-  { actorId = null }: { actorId?: string | null } = {},
+  { actorId = null, mark }: { actorId?: string | null; mark: SendMark },
 ) {
   const proposal = await admin.from("service_proposals")
     .select("id, request_id, status, sender_mailbox").eq("id", proposalId).maybeSingle();
@@ -162,12 +171,13 @@ export async function sendCoordinatorNotice(
         : null,
     }),
     metadata: { proposalId, kind },
+    mark,
   }));
 }
 
 // The visit reminder to the customer, from the mailbox of the proposal that booked the
 // visit or of the coordinator who registered it.
-export async function sendVisitReminder(admin: AdminClient, appointmentId: number, { delivery, actorId = null, now = new Date() }: Options) {
+export async function sendVisitReminder(admin: AdminClient, appointmentId: number, { delivery, actorId = null, now = new Date(), mark }: Options) {
   const appointment = await admin.from("service_appointments")
     .select("id, request_id, state, is_current, window_starts_at, created_by, proposal_id")
     .eq("id", appointmentId).maybeSingle();
@@ -208,6 +218,7 @@ export async function sendVisitReminder(admin: AdminClient, appointmentId: numbe
     type: "REMINDER",
     email,
     metadata: { appointmentId, kind: "VISIT", date: visit.date, windowStart: visit.time },
+    mark,
   }));
 }
 
@@ -240,7 +251,7 @@ export async function sendVisitEmail(
   admin: AdminClient,
   kind: "CUSTOMER_CONFIRMATION" | "VISIT_MOVED" | "VISIT_CANCELLED",
   appointmentId: number,
-  { delivery, actorId = null, now = new Date() }: Options,
+  { delivery, actorId = null, now = new Date(), mark }: Options,
 ) {
   const [appointment, payload] = await Promise.all([
     admin.from("service_appointments")
@@ -300,6 +311,7 @@ export async function sendVisitEmail(
       metadata: kind === "CUSTOMER_CONFIRMATION"
         ? (payload.from ? { proposalId: row.proposal_id, from: payload.from } : {})
         : { change: kind === "VISIT_MOVED" ? "MOVED" : "CANCELLED" },
+      mark,
     }),
     email,
   );
@@ -313,7 +325,7 @@ export async function sendAnswerNotice(
   admin: AdminClient,
   kind: "CUSTOMER_PICKED_DAY" | "CALL_CUSTOMER" | "PICKED_DAY_SOON" | "PICKED_DAY_STARTED",
   proposalId: number,
-  { delivery, actorId = null, now = new Date() }: Options,
+  { delivery, actorId = null, now = new Date(), mark }: Options,
 ) {
   if (delivery.mode === "OFF") {
     return skipped(emailsOffMessage(delivery, "Emails are turned off, so the coordinator was not emailed."));
@@ -371,6 +383,7 @@ export async function sendAnswerNotice(
       phone: payload.phone ?? "",
     }),
     metadata: { proposalId, kind },
+    mark,
   }));
 }
 
@@ -383,7 +396,7 @@ export function sendReminder(admin: AdminClient, kind: ReminderKind, targetId: n
     return sendVisitEmail(admin, kind, targetId, options);
   }
   if (kind === "BUILDER_CALL" || kind === "DAYS_PASSED") {
-    return sendCoordinatorNotice(admin, kind, targetId, { actorId: options.actorId });
+    return sendCoordinatorNotice(admin, kind, targetId, { actorId: options.actorId, mark: options.mark });
   }
   return sendAnswerNotice(admin, kind, targetId, options);
 }

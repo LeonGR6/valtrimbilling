@@ -84,7 +84,7 @@ async function sendVisitReminders(admin: Admin) {
     claimed,
     now,
     closesAt: () => closesAt,
-    send: (appointmentId) => sendVisitReminder(admin, appointmentId, { delivery, now }),
+    send: (appointmentId, mark) => sendVisitReminder(admin, appointmentId, { delivery, now, mark }),
   });
   return { status: due.length || closedLate ? "DONE" : "NONE_DUE", ...counts, closedLate };
 }

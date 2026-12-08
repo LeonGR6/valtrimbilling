@@ -8,6 +8,7 @@ import {
   providerJson,
 } from "./mistralOcr.ts";
 import type { CustomerServicePdfExtraction } from "./customerServicePdfExtractionSchema.ts";
+import { MISTRAL_TEXT_MODEL } from "./mistralModels.ts";
 import {
   assertEmailSourceWithoutBinary,
   emailImportUsageCounters,
@@ -206,7 +207,7 @@ export function mistralEmailImportExtractor(
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          model: "mistral-small-latest",
+          model: MISTRAL_TEXT_MODEL,
           temperature: 0,
           response_format: format,
           messages: [{
@@ -266,7 +267,7 @@ export function mistralEmailImportExtractor(
     return {
       model: typeof payload.model === "string"
         ? payload.model
-        : "mistral-small-latest",
+        : MISTRAL_TEXT_MODEL,
       structuredData: parseStructuredData(
         annotation,
         "Mistral imported source analysis",

@@ -4,9 +4,12 @@ import { buildCustomerServiceBuilderOptions } from '../src/features/customer-ser
 import { searchCatalogOptions } from '../src/features/customer-service/utils/catalogSearch.js'
 
 const builders = [
-  { id: 7, code: 'BR', name: 'Brookfield Residential', isActive: true },
-  { id: 9, code: 'TPIE', name: 'Tri Pointe Homes Inland Empire', isActive: true },
-  { id: 10, code: 'KBH', name: 'KB Home', isActive: true },
+  { id: 7, code: 'BR', name: 'Brookfield Residential', isActive: true,
+    builderAliases: [{ id: 1, alias: 'Brookfield' }] },
+  { id: 9, code: 'TPIE', name: 'Tri Pointe Homes Inland Empire', isActive: true,
+    builderAliases: [{ id: 2, alias: 'Tri Pointe' }, { id: 3, alias: 'Tri Pointe Homes' }, { id: 4, alias: 'TriPointeHomes' }] },
+  { id: 10, code: 'KBH', name: 'KB Home', isActive: true,
+    builderAliases: [{ id: 5, alias: 'KB' }, { id: 6, alias: 'KB Homes' }] },
   { id: 11, code: 'CV', name: 'City Ventures', isActive: true },
 ]
 const jobs = [

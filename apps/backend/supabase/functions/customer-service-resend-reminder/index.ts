@@ -51,7 +51,12 @@ Deno.serve(async (req) => {
     const targetId = Number(row.target_id);
     let result: SendOutcome;
     try {
-      result = await sendReminder(admin, row.kind, targetId, { delivery, actorId: actor.id, now: new Date() });
+      result = await sendReminder(admin, row.kind, targetId, {
+        delivery,
+        actorId: actor.id,
+        now: new Date(),
+        mark: { kind: row.kind, targetId },
+      });
     } catch (error) {
       console.error("A reminder could not be resent.", deliveryId, error);
       result = { sent: false, retryable: false, message: "The email could not be prepared. Try again in a few minutes." };

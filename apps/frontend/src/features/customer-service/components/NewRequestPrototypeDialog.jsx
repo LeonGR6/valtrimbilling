@@ -97,6 +97,7 @@ import {
 } from '../utils/dates.js'
 import { createCustomerServiceSubmissionKey } from '../utils/customerServiceIntake.js'
 import { communityAliasOffer, extractedSourceProperty } from '../utils/communityAliasOffer.js'
+import { builderAliasOffer } from '../utils/builderAliasOffer.js'
 import { failedEmailDays, failedEmailText } from '../utils/automationHealth.js'
 import { readImportedProperty } from '../services/customerServiceImportProperty.js'
 import { requestFormMode, requestFormSchemas } from '../utils/requestFormMode.js'
@@ -156,6 +157,7 @@ export default function NewRequestPrototypeDialog({
     loading: buildersLoading,
     error: buildersError,
     refreshBuilders,
+    canManageBuilderAliases,
   } = useBuilders()
   const {
     jobs,
@@ -218,6 +220,8 @@ export default function NewRequestPrototypeDialog({
   // remember for the selected Job ("jobId|key"), saved after the request (26 Nov 2026).
   const [importedProperty, setImportedProperty] = useState(null)
   const [rememberedCommunity, setRememberedCommunity] = useState('')
+  // The Builder name the coordinator chose to remember ("builderId|key", finding 3, 8 Dec 2026).
+  const [rememberedBuilder, setRememberedBuilder] = useState('')
   const [retryingSave, setRetryingSave] = useState(false)
   useEffect(() => {
     if (!saveError) return
@@ -384,24 +388,36 @@ export default function NewRequestPrototypeDialog({
 
   const editableImportId = isEditMode && !isFormDataReadOnly && request?.emailImportId ? request.id : null
   useEffect(() => {
-    if (!editableImportId || !canManageCommunityAliases) return undefined
+    if (!editableImportId || (!canManageCommunityAliases && !canManageBuilderAliases)) return undefined
     let current = true
     // Only an offer depends on it: a failed read leaves the review as it was.
     readImportedProperty(editableImportId)
       .then((property) => { if (current) setImportedProperty(property) })
       .catch(() => {})
     return () => { current = false }
-  }, [canManageCommunityAliases, editableImportId])
+  }, [canManageBuilderAliases, canManageCommunityAliases, editableImportId])
   const sourceProperty = extractedSourceProperty({
     imported: importedProperty,
     extraction: isEditMode ? request?.sourceDocument?.extraction : sourceExtraction,
   })
+  // The Builder name the source used, when the chosen Builder does not answer to it yet
+  // (finding 3): "Pulte Homes Inc" chosen as Pulte is offered so the next email finds Pulte.
+  const builderOffer = !isFormDataReadOnly && canManageBuilderAliases && selectedBuilderOption
+    ? builderAliasOffer({
+      extractedName: sourceProperty.builderName,
+      builderOption: selectedBuilderOption,
+      builderOptions,
+    })
+    : null
+  const builderOfferId = builderOffer?.status === 'OFFER' ? `${selectedBuilderOption.builderId}|${builderOffer.key}` : ''
+  const rememberBuilder = Boolean(builderOfferId) && rememberedBuilder === builderOfferId
   // Only for the Builder the source named: CS-3572's email names KB Home, so its community
-  // is never offered for a Brookfield Job.
+  // is never offered for a Brookfield Job. A Builder name being remembered for the chosen
+  // Builder counts as naming it.
   const communityOffer = !isFormDataReadOnly && canManageCommunityAliases && selectedJob
     ? communityAliasOffer({
       extractedName: sourceProperty.communityName,
-      sourceBuilderName: sourceProperty.builderName,
+      sourceBuilderName: rememberBuilder ? selectedBuilderOption.value : sourceProperty.builderName,
       builderOption: selectedBuilderOption,
       builderOptions,
       job: selectedJob,
@@ -734,17 +750,23 @@ export default function NewRequestPrototypeDialog({
         alias: communityOffer.name, aliasKey: communityOffer.key,
       }
       : null
+    const builderAlias = rememberBuilder
+      ? {
+        builderId: selectedBuilderOption.builderId, builderLabel: selectedBuilderOption.label,
+        alias: builderOffer.name, aliasKey: builderOffer.key,
+      }
+      : null
 
     if (isEditMode) {
-      try { await onSave(submittedValues, { communityAlias }) }
+      try { await onSave(submittedValues, { communityAlias, builderAlias }) }
       catch (error) { setSaveError(error?.message || 'The changes could not be saved. Try again.') }
       return
     }
 
     try {
-      await onCreate(submittedValues, attachments, submissionKey, { communityAlias })
+      await onCreate(submittedValues, attachments, submissionKey, { communityAlias, builderAlias })
     } catch (error) {
-      if (error.savedIdentity) setSavedSubmission({ values: submittedValues, attachments, communityAlias })
+      if (error.savedIdentity) setSavedSubmission({ values: submittedValues, attachments, communityAlias, builderAlias })
       setSaveError(error?.message || 'The request could not be saved. Try again.')
     }
   }
@@ -756,6 +778,7 @@ export default function NewRequestPrototypeDialog({
     try {
       await onCreate(savedSubmission.values, savedSubmission.attachments, submissionKey, {
         communityAlias: savedSubmission.communityAlias,
+        builderAlias: savedSubmission.builderAlias,
       })
     } catch (error) {
       setSaveError(error?.message || 'The saved request could not be completed. Try again.')
@@ -1397,6 +1420,35 @@ export default function NewRequestPrototypeDialog({
                 readOnly={isFormDataReadOnly}
               />
             </Stack>
+            {builderOffer?.status === 'OFFER' && (
+              <FormControlLabel
+                sx={{ mt: 1, alignItems: 'flex-start' }}
+                control={(
+                  <Checkbox
+                    checked={rememberBuilder}
+                    onChange={(event) => setRememberedBuilder(event.target.checked ? builderOfferId : '')}
+                  />
+                )}
+                label={(
+                  <Box sx={{ pt: 0.75 }}>
+                    <Typography variant="body2" sx={{ fontWeight: 700 }}>
+                      Remember “{builderOffer.name}” as a name for {selectedBuilderOption.label}
+                    </Typography>
+                    <Typography variant="caption" sx={{ color: 'text.secondary' }} component="div">
+                      The source named the Builder this way. Future emails that use this name will find this
+                      Builder by themselves.
+                    </Typography>
+                  </Box>
+                )}
+              />
+            )}
+            {builderOffer?.status === 'TAKEN' && (
+              <Typography variant="caption" component="div" sx={{ color: 'text.secondary', mt: 1 }}>
+                The source names “{builderOffer.name}”, which is a name of{' '}
+                {builderOffer.otherBuilders.map((option) => option.label).join(', ')}, so it cannot be remembered
+                for this Builder.
+              </Typography>
+            )}
             {communityOffer?.status === 'OFFER' && (
               <FormControlLabel
                 sx={{ mt: 1, alignItems: 'flex-start' }}

@@ -78,22 +78,6 @@ export interface ImportedIntakePayload {
   items: Array<{ itemNumber: number; description: string }>;
 }
 
-// Same configured Builder aliases as the existing intake, not fuzzy matching.
-const aliasesByCode: Record<string, string[]> = {
-  BR: ["Brookfield", "Brookfield Residential"],
-  CV: ["City Ventures"],
-  KBH: ["KB", "KB Home", "KB Homes"],
-  MH: ["Melia", "Melia Homes"],
-  // Pulte work orders say "Pulte" in the email and "Pulte Homes" in the PDF (30 Nov 2026).
-  PUL: ["Pulte", "Pulte Homes", "PulteGroup", "Pulte Group"],
-  TOC: ["Olson Homes", "The Olson Company"],
-  TPIE: [
-    "Tri Pointe",
-    "Tri Pointe Homes",
-    "Tri Pointe Homes Inland Empire",
-    "TriPointeHomes",
-  ],
-};
 const normalized = (value: string) =>
   value.trim().replace(/\s+/g, " ").toLowerCase();
 const alias = (value: string) =>
@@ -578,8 +562,8 @@ export function buildEmailImportIntake(
     [
       builder.name,
       builder.code,
+      // Other names saved in builder_aliases (finding 3, 8 Dec 2026), not fuzzy matching.
       ...(builder.aliases ?? []),
-      ...(aliasesByCode[builder.code] ?? []),
     ]
       .some((name) =>
         alias(name) === alias(builderValue ?? data.document.issuerName ?? "")

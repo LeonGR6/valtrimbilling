@@ -10,7 +10,7 @@ import type { EmailImportExtractor } from "./mistralEmailImport.ts";
 export const TEST_IMPORT_ID = "00000000-0000-4000-8000-000000000004";
 export const emptyCatalog: IntakeCatalog = { builders: [], jobs: [] };
 export const testCatalog: IntakeCatalog = {
-  builders: [{ id: 1, code: "KBH", name: "KB Home" }],
+  builders: [{ id: 1, code: "KBH", name: "KB Home", aliases: ["KB Homes"] }],
   jobs: [{
     id: 10,
     builderId: 1,

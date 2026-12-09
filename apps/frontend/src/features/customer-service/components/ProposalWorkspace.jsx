@@ -5,7 +5,7 @@ import {
 } from '@mui/material'
 import { formatPhoneNumber } from '../../../utils/phoneNumbers.js'
 import {
-  canEditRequestInView, defaultProposalStage, effectiveRequestWorkflowStage, filterAndSortRequestInbox,
+  canEditRequestInView, defaultProposalQueue, effectiveRequestWorkflowStage, filterAndSortRequestInbox,
   findRequestForView, isRequestOverdue,
   paginateRequestInbox, proposalFilterOptions, proposalQueueOf, requestLocationLabel,
   requestsForView, requestWorkflowStages,
@@ -23,7 +23,7 @@ export default function ProposalWorkspace({
   const [search, setSearch] = useState('')
   const [stage, setStage] = useState(() => {
     const initial = findRequestForView(requests, selectedRequestId, 'PROPOSALS')
-    return initial ? proposalQueueOf(initial) : defaultProposalStage
+    return initial ? proposalQueueOf(initial) : defaultProposalQueue(requests)
   })
   const [page, setPage] = useState(0)
   const [rowsPerPage, setRowsPerPage] = useState(10)
@@ -61,7 +61,7 @@ export default function ProposalWorkspace({
   const selectRequest = (request) => {
     if (request?.id === selected?.id) return
     onBeforeLeave(() => {
-      setStage(request ? proposalQueueOf(request) : defaultProposalStage)
+      setStage(request ? proposalQueueOf(request) : defaultProposalQueue(requests))
       setPage(0)
       onSelectRequest(request)
     })

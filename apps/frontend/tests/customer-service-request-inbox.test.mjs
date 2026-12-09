@@ -11,6 +11,8 @@ import {
   canEditRequestInView,
   isNewRequest,
   isCustomerAnswered,
+  countWaitingOnValtrim,
+  defaultProposalQueue,
   defaultProposalStage,
   filterAndSortRequestInbox,
   findRequestForView,
@@ -29,6 +31,7 @@ import {
   requestPropertyLabel,
   requestsForView,
   summarizeRequestInbox,
+  waitingOnValtrimText,
 } from '../src/features/customer-service/utils/requestInbox.js'
 import { setCustomerServiceHolidays } from '../src/features/customer-service/utils/customerServiceScheduling.js'
 
@@ -392,7 +395,7 @@ test('New requests go first in Action required, the latest on top; other sorts k
   assert.deepEqual(order('DUE_DATE'), ['CS-3401', 'CS-3403', 'CS-3402', 'CS-3404'])
 })
 
-test('a customer who answered waits apart in Customer answered and goes first (1 Dec 2026)', () => {
+test('a customer who answered waits apart in Customer answered and goes first there (1 and 9 Dec 2026)', () => {
   const now = new Date('2026-12-01T19:00:00Z')
   const request = (requestNumber, workflowStage, dueOn, latestProposal = null) => ({
     id: requestNumber, requestNumber, workflowStage, dueOn, reportedAt: dueOn, createdAt: '2026-11-20T17:00:00Z',
@@ -416,11 +419,41 @@ test('a customer who answered waits apart in Customer answered and goes first (1
   const list = (stage) => filterAndSortRequestInbox(inbox, { view: 'PROPOSALS', stage, now }).map((entry) => entry.requestNumber)
   assert.deepEqual(list('READY_TO_PROPOSE'), ['CS-2497'])
   assert.deepEqual(list('CUSTOMER_ANSWERED'), ['CS-4390'])
-  // In Requests it stays in Ready to propose, first in Action required, before an overdue review.
+  // In all of Proposal Workspace it goes first, in Action required.
+  assert.equal(list('all')[0], 'CS-4390')
+  // Requests leaves it out (9 Dec 2026): it waits in Proposal Workspace, like Awaiting customer.
   assert.deepEqual(filterAndSortRequestInbox(inbox, { stage: 'READY_TO_PROPOSE', now }).map((entry) => entry.requestNumber),
-    ['CS-4390', 'CS-2497'])
+    ['CS-2497'])
   // CS-2497 is due the next business day, so it is at risk and goes before the review (plan v2 step 3.2).
-  assert.deepEqual(filterAndSortRequestInbox(inbox, { now }).map((entry) => entry.requestNumber), ['CS-4390', 'CS-2497', 'CS-3572'])
+  assert.deepEqual(filterAndSortRequestInbox(inbox, { now }).map((entry) => entry.requestNumber), ['CS-2497', 'CS-3572'])
+  assert.equal(findRequestForView(inbox, 'CS-4390', 'REQUESTS'), null)
+  assert.strictEqual(findRequestForView(inbox, 'CS-4390', 'PROPOSALS'), answered)
+  // The Requests cards count only what that list shows: Ready to propose 1, not 2.
+  assert.deepEqual(summarizeRequestInbox(requestsForView(inbox)), { needsReview: 1, readyToPropose: 1 })
+})
+
+test('the Proposal Workspace tab counts the customers waiting for Valtrim and opens on them (9 Dec 2026)', () => {
+  const request = (requestNumber, workflowStage, latestProposal = null, closedAt = null) => ({
+    id: requestNumber, requestNumber, workflowStage, closedAt, ...(latestProposal && { latestProposal }),
+  })
+  const answered = request('CS-4390', 'READY_TO_PROPOSE', { status: 'COUNTER_PROPOSED', counterDates: ['2026-12-04'] })
+  const call = request('CS-4482', 'NEEDS_CONTACT', { status: 'REJECTED' })
+  const others = [
+    request('CS-2022', 'READY_TO_PROPOSE'),
+    // Waiting for the customer, not for Valtrim.
+    request('CS-4483', 'AWAITING_CUSTOMER', { status: 'SENT' }),
+    request('CS-3572', 'NEEDS_REVIEW'),
+    // Closed without a visit: nobody waits.
+    request('CS-4484', 'NEEDS_CONTACT', { status: 'REJECTED' }, '2026-12-05T18:00:00Z'),
+  ]
+  assert.equal(countWaitingOnValtrim([answered, call, ...others]), 2)
+  assert.equal(countWaitingOnValtrim(others), 0)
+  // It opens on the most urgent list that has a request: Customer answered, then Needs contact.
+  assert.equal(defaultProposalQueue([call, answered, ...others]), 'CUSTOMER_ANSWERED')
+  assert.equal(defaultProposalQueue([call, ...others]), 'NEEDS_CONTACT')
+  assert.equal(defaultProposalQueue(others), defaultProposalStage)
+  assert.equal(waitingOnValtrimText(1), '1 customer waits for Valtrim: confirm the day they picked or call them.')
+  assert.equal(waitingOnValtrimText(2), '2 customers wait for Valtrim: confirm the day they picked or call them.')
 })
 
 test('a request to review or propose due today or the next business day is at risk and goes up (plan v2 step 3.2)', () => {

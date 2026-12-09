@@ -39,6 +39,7 @@ import { useCustomerServicePrototype } from '../context/customerServicePrototype
 import { priorityOptions } from '../data/customerService.js'
 import {
   canEditRequestInView,
+  countWaitingOnValtrim,
   filterAndSortRequestInbox,
   findRequestForView,
   customerServiceViewFromPath,
@@ -48,6 +49,7 @@ import {
   paginateRequestInbox,
   proposalWorkspacePath,
   requestsForView,
+  waitingOnValtrimText,
 } from '../utils/requestInbox.js'
 import { buildRequestClose, canCloseRequest, requestClosedNotice } from '../utils/customerServiceVisitChanges.js'
 import {
@@ -58,6 +60,7 @@ import EmailInboxPanel from './EmailInboxPanel.jsx'
 import ImportedEmailHistory from './ImportedEmailHistory.jsx'
 import NewRequestPrototypeDialog from './NewRequestPrototypeDialog.jsx'
 import ProposalWorkspace from './ProposalWorkspace.jsx'
+import Pill from './Pill.jsx'
 import RequestHistory from './RequestHistory.jsx'
 import RequestInboxList from './RequestInboxList.jsx'
 import RequestViewDialog from './RequestViewDialog.jsx'
@@ -192,6 +195,7 @@ export default function CustomerServiceCatalog() {
   }
 
   const reviewRequests = useMemo(() => requestsForView(requests), [requests])
+  const waitingOnValtrim = useMemo(() => countWaitingOnValtrim(requests), [requests])
   const areaOptions = useMemo(
     () => [...new Set(reviewRequests.map((request) => request.community).filter(Boolean))].sort(),
     [reviewRequests],
@@ -446,11 +450,20 @@ export default function CustomerServiceCatalog() {
             iconPosition="start"
             label="Requests"
           />
+          {/* The number of customers waiting for Valtrim, seen from every tab (9 Dec 2026). */}
           <Tab
             value="PROPOSALS"
             icon={<EventNoteRoundedIcon />}
             iconPosition="start"
-            label="Proposal Workspace"
+            label={waitingOnValtrim > 0 ? (
+              <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                <span>Proposal Workspace</span>
+                {/* The same tinted label as Overdue, in red, so it reads as a notice (9 Dec 2026). */}
+                <Pill dense label={waitingOnValtrim} color="error" />
+              </Stack>
+            ) : 'Proposal Workspace'}
+            title={waitingOnValtrim > 0 ? waitingOnValtrimText(waitingOnValtrim) : undefined}
+            aria-label={waitingOnValtrim > 0 ? `Proposal Workspace, ${waitingOnValtrim} waiting for Valtrim` : undefined}
           />
           <Tab
             value="CALENDAR"

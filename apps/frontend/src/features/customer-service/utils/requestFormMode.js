@@ -8,7 +8,7 @@ import {
   newRequestPrototypeSchema,
   requestAdministrativeEditSchema,
 } from './newRequestPrototype.js'
-import { effectiveRequestWorkflowStage } from './requestInbox.js'
+import { effectiveRequestWorkflowStage, proposalQueueOf } from './requestInbox.js'
 
 // The request window opens in 8 ways (M9 block 1, 7 Dec 2026). Every rule that depends on how
 // it was opened lives here, so one test covers each way: its title, what can be edited, what
@@ -57,6 +57,9 @@ export function requestFormMode({ request = null, emailImport = null, recoveryRe
   return {
     mode,
     stage,
+    // The stage label beside the title: Customer answered for a Ready to propose request the
+    // customer answered, as in Proposal Workspace (9 Dec 2026).
+    displayStage: saved ? proposalQueueOf(request) : stage,
     saved,
     viewOnly,
     completed,

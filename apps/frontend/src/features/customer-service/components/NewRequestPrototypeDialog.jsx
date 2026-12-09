@@ -127,7 +127,7 @@ export default function NewRequestPrototypeDialog({
   const showSourcePanel = hasSourcePdf && !sourcePanelHidden
   const workflowStage = formMode.stage
   const isCompleted = formMode.completed
-  const workflow = requestWorkflowStages[workflowStage] ?? requestWorkflowStages.NEEDS_REVIEW
+  const workflow = requestWorkflowStages[formMode.displayStage] ?? requestWorkflowStages.NEEDS_REVIEW
   const canSaveIncomplete = formMode.canSaveIncomplete
   const canSavePartialImport = formMode.canSavePartialImport
   const requestReview = useMemo(

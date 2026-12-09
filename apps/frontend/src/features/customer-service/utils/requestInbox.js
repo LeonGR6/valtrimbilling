@@ -125,9 +125,34 @@ export function proposalQueueOf(request) {
   return isCustomerAnswered(request) ? 'CUSTOMER_ANSWERED' : effectiveRequestWorkflowStage(request)
 }
 
+// Requests leaves out a Ready to propose request the customer answered: it waits in Proposal
+// Workspace, like Awaiting customer and Needs contact, so each list shows one step of the
+// process (decided 9 Dec 2026).
 export function requestsForView(requests, view = 'REQUESTS') {
   const stages = requestViewStages[view] ?? []
-  return requests.filter((request) => stages.includes(effectiveRequestWorkflowStage(request)))
+  return requests.filter((request) => stages.includes(effectiveRequestWorkflowStage(request))
+    && !(view === 'REQUESTS' && isCustomerAnswered(request)))
+}
+
+// The Proposal Workspace lists where the customer waits for Valtrim: confirm the day they
+// picked or the dates they asked for, or call them (9 Dec 2026). Most urgent first.
+export const waitingOnValtrimQueues = ['CUSTOMER_ANSWERED', 'NEEDS_CONTACT']
+
+// The number beside the Proposal Workspace tab.
+export function countWaitingOnValtrim(requests) {
+  return requests.filter((request) => waitingOnValtrimQueues.includes(proposalQueueOf(request))).length
+}
+
+// The hint over that number.
+export function waitingOnValtrimText(count) {
+  return `${count} ${count === 1 ? 'customer waits' : 'customers wait'} for Valtrim: confirm the day they picked or call them.`
+}
+
+// The list Proposal Workspace opens on: the first one where a customer waits for Valtrim,
+// otherwise Ready to propose.
+export function defaultProposalQueue(requests) {
+  return waitingOnValtrimQueues.find((queue) => requests.some((request) => proposalQueueOf(request) === queue))
+    ?? defaultProposalStage
 }
 
 // Resolve the current record, not a saved dialog snapshot from another workflow phase.

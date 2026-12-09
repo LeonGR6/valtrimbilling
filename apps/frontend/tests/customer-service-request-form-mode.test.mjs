@@ -127,3 +127,18 @@ test('closing with unsaved changes asks the right question', () => {
   assert.equal(formOf('EDIT').closeLabel, 'Close request editor')
   assert.equal(formOf('NEW').closeLabel, 'Close new request')
 })
+
+test('the label beside the title says Customer answered when the customer answered (9 Dec 2026)', () => {
+  const request = {
+    id: 1, requestNumber: 'CS-4390', workflowStage: 'READY_TO_PROPOSE',
+    latestProposal: { status: 'COUNTER_PROPOSED', counterDates: ['2026-12-04'] },
+  }
+  const form = requestFormMode({ request, readOnly: true, canEdit: true })
+  // The stored stage still drives the rules; only the label changes.
+  assert.equal(form.stage, 'READY_TO_PROPOSE')
+  assert.equal(form.displayStage, 'CUSTOMER_ANSWERED')
+  assert.equal(form.buttons.openProposal, true)
+  assert.equal(requestFormMode({ request: { ...request, latestProposal: null }, readOnly: true }).displayStage,
+    'READY_TO_PROPOSE')
+  assert.equal(requestFormMode().displayStage, 'NEEDS_REVIEW')
+})

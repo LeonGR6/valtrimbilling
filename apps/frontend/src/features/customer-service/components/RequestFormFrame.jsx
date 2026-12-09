@@ -21,7 +21,7 @@ import FactCheckRoundedIcon from '@mui/icons-material/FactCheckRounded'
 import PictureAsPdfRoundedIcon from '@mui/icons-material/PictureAsPdfRounded'
 import { customerServiceTimeZone } from '../utils/dates.js'
 import { failedEmailText } from '../utils/automationHealth.js'
-import { failedEmailsHeading } from '../utils/requestFormStatus.js'
+import { failedEmailsHeading, readyToProposeNotice } from '../utils/requestFormStatus.js'
 import { isRequestOverdue } from '../utils/requestInbox.js'
 import Pill from './Pill.jsx'
 import RequestPhotos from './RequestPhotos.jsx'
@@ -113,6 +113,7 @@ export function RequestFormNotices({
   failedEmails, duplicateNotice, onViewSource, showValidationSummary, validationErrorSummary,
   onFocusValidationError, planningLocked, isCompleted,
 }) {
+  const ready = isReadOnlyMode && workflowStage === 'READY_TO_PROPOSE' ? readyToProposeNotice(request) : null
   return (
     <>
     {!isReadOnlyMode && canSaveIncomplete && (
@@ -130,7 +131,7 @@ export function RequestFormNotices({
         Later edits must be completed manually.
       </Alert>
     )}
-    {isReadOnlyMode && workflowStage === 'READY_TO_PROPOSE' && (
+    {ready?.showsReview && (
       <Alert severity="success" variant="outlined">
         Ready to propose. Review completed
         {request.review?.completedBy ? ` by ${request.review.completedBy}` : ''}
@@ -138,7 +139,17 @@ export function RequestFormNotices({
           ? ` on ${new Date(request.review.completedAt).toLocaleString('en-US', {
             timeZone: customerServiceTimeZone, timeZoneName: 'short',
           })}` : ''}.
-        {' '}No appointment has been proposed or scheduled yet.
+        {ready.neverProposed && ' No appointment has been proposed or scheduled yet.'}
+      </Alert>
+    )}
+    {/* The customer's last answer, as Proposal Workspace shows it (9 Dec 2026). */}
+    {ready?.answer && (
+      <Alert severity={ready.answer.severity} color={ready.answer.color} variant="outlined">
+        <Typography variant="body2" sx={{ fontWeight: 700 }}>{ready.answer.title}</Typography>
+        {ready.answer.detail}
+        {ready.answer.note && (
+          <Typography variant="body2" sx={{ mt: 0.5 }}>Customer note: {ready.answer.note}</Typography>
+        )}
       </Alert>
     )}
     {isReadOnlyMode && workflowStage === 'NEEDS_CONTACT' && (

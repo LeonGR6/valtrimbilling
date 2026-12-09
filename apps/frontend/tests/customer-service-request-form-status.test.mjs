@@ -4,6 +4,7 @@ import { failedEmailDays } from '../src/features/customer-service/utils/automati
 import {
   failedEmailsHeading,
   formStatusText,
+  readyToProposeNotice,
 } from '../src/features/customer-service/utils/requestFormStatus.js'
 
 test('the status beside the buttons counts the fields to review once Save was tried', () => {
@@ -41,4 +42,37 @@ test('the failed emails heading says one or how many', () => {
     `An automatic email of this request failed in the last ${failedEmailDays} days. Fix the cause and resend it, or tell the person by phone.`,
   )
   assert.match(failedEmailsHeading(2), /^2 automatic emails of this request failed/)
+})
+
+test('View request says what happened to a Ready to propose request (9 Dec 2026)', () => {
+  const ready = (latestProposal = null) => ({
+    id: 1, requestNumber: 'CS-4390', workflowStage: 'READY_TO_PROPOSE', ...(latestProposal && { latestProposal }),
+  })
+  // Never proposed: the review line and "No appointment has been proposed".
+  assert.deepEqual(readyToProposeNotice(ready()), { showsReview: true, neverProposed: true, answer: null })
+
+  // The customer picked another day on the proposal page: their answer, not the review line.
+  const picked = readyToProposeNotice(ready({
+    status: 'COUNTER_PROPOSED', counterDates: ['2026-12-04'], counterDayPart: 'MORNING', customerNote: '',
+    alternatives: [{ date: '2026-12-04', windowStart: '08:00', workStart: '08:00', technicianIds: [7] }],
+  }))
+  assert.equal(picked.showsReview, false)
+  assert.equal(picked.neverProposed, false)
+  assert.equal(picked.answer.title, 'The customer picked another day')
+  assert.match(picked.answer.detail, /Dec 4/)
+
+  // They asked for other dates.
+  const asked = readyToProposeNotice(ready({
+    status: 'COUNTER_PROPOSED', counterDates: ['2026-12-10', '2026-12-11'], counterDayPart: 'MORNING', customerNote: 'After 9',
+  }))
+  assert.equal(asked.showsReview, false)
+  assert.equal(asked.answer.title, 'The customer asked for other dates')
+  assert.equal(asked.answer.note, 'After 9')
+
+  // The coordinator cancelled the proposal: the review line, the reason, and no "never proposed".
+  const cancelled = readyToProposeNotice(ready({ status: 'CANCELLED', cancelReason: 'Wrong address' }))
+  assert.equal(cancelled.showsReview, true)
+  assert.equal(cancelled.neverProposed, false)
+  assert.equal(cancelled.answer.title, 'The last proposal was cancelled')
+  assert.equal(cancelled.answer.detail, 'Wrong address')
 })

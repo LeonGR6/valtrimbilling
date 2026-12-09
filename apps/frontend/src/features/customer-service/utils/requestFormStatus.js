@@ -1,4 +1,6 @@
 import { failedEmailDays } from './automationHealth.js'
+import { latestProposalAnswer } from './proposalAnswers.js'
+import { isCustomerAnswered } from './requestInbox.js'
 
 // Texts of the frame of the request window (M9 block 6, 8 Dec 2026).
 
@@ -23,3 +25,13 @@ export function failedEmailsHeading(count) {
   return `${count === 1 ? 'An automatic email' : `${count} automatic emails`} of this request failed in the last ${failedEmailDays} days. Fix the cause and resend it, or tell the person by phone.`
 }
 
+// What View request says about a Ready to propose request (9 Dec 2026). A customer who
+// answered shows their answer, as in Proposal Workspace, in place of the review line; a
+// cancelled proposal shows under it; "No appointment has been proposed" only when none was sent.
+export function readyToProposeNotice(request) {
+  return {
+    showsReview: !isCustomerAnswered(request),
+    neverProposed: !request?.latestProposal,
+    answer: latestProposalAnswer(request, 'READY_TO_PROPOSE'),
+  }
+}

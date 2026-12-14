@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { PAGE_ROLES, pageRoles, ADMIN_ROLES } from '../src/features/auth/authorization/roleAccess.js'
 import { sectionsForRole } from '../src/components/layout/Sidebar/sidebarSections.js'
 
-// The menu as the Sidebar declares it, without the icons.
+// The menu as the Sidebar declares it, without the icons (built pages only).
 const sections = [
   {
     label: 'OPERATION',
@@ -15,21 +15,19 @@ const sections = [
   },
   {
     label: 'PRICING',
-    items: [{ label: 'Proposals' }, { label: 'Plan Pricing', path: '/pricing' }, { label: 'Builder Setup', path: '/builder-draw-schedules' }],
+    items: [{ label: 'Plan Pricing', path: '/pricing' }, { label: 'Builder Setup', path: '/builder-draw-schedules' }],
   },
   { label: 'CUSTOMER SERVICE', items: [{ label: 'Customer Service', path: '/customer-service' }] },
-  { label: 'REPORTING', items: [{ label: 'Reports' }] },
   {
     label: 'CATALOGS',
     items: [
       { label: 'Company Contacts', path: '/people' },
       { label: 'Builder Contacts', path: '/builder-contacts' },
-      { label: 'Builder Types', children: [{ label: 'Single Family' }] },
     ],
   },
   {
     label: 'ADMINISTRATION',
-    items: [{ label: 'Users & Roles', path: '/users' }, { label: 'Settings' }],
+    items: [{ label: 'Users & Roles', path: '/users' }],
   },
 ]
 
@@ -67,7 +65,6 @@ test('PROJECT_MANAGEMENT sees Jobs, Pricing and Change Orders only', () => {
     { section: 'OPERATION', pages: ['Jobs'] },
     { section: 'BILLING', pages: ['Extra / Change Orders'] },
     { section: 'PRICING', pages: ['Plan Pricing'] },
-    { section: 'REPORTING', pages: [] },
   ])
 })
 
@@ -75,14 +72,12 @@ test('ACCOUNTING sees Draw & Invoice and Builder Setup only', () => {
   assert.deepEqual(menuOf('ACCOUNTING'), [
     { section: 'BILLING', pages: ['Draw & Invoice Packages'] },
     { section: 'PRICING', pages: ['Builder Setup'] },
-    { section: 'REPORTING', pages: [] },
   ])
 })
 
 test('DRAW_INVOICE sees Draw & Invoice only, with no Builder Setup', () => {
   assert.deepEqual(menuOf('DRAW_INVOICE'), [
     { section: 'BILLING', pages: ['Draw & Invoice Packages'] },
-    { section: 'REPORTING', pages: [] },
   ])
 })
 
@@ -90,14 +85,12 @@ test('SCHEDULING sees the Calendar, the Sequence Sheets and Change Orders only',
   assert.deepEqual(menuOf('SCHEDULING'), [
     { section: 'OPERATION', pages: ['Sequence Sheets', 'Calendar'] },
     { section: 'BILLING', pages: ['Extra / Change Orders'] },
-    { section: 'REPORTING', pages: [] },
   ])
 })
 
 test('CUSTOMER_SERVICE sees Customer Service only', () => {
   assert.deepEqual(menuOf('CUSTOMER_SERVICE'), [
     { section: 'CUSTOMER SERVICE', pages: ['Customer Service'] },
-    { section: 'REPORTING', pages: [] },
   ])
 })
 

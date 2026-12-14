@@ -1,16 +1,11 @@
+import { drawPackageStatusLabel } from '../../draw-invoice/utils/packageStatus.js'
+
 // Pending price differences: what Packages that cannot change (QuickBooks invoice,
 // sent or paid) would have billed at the new price of their Phases, next to what
 // they billed. The Package keeps its amount; this is only what is left to collect.
 
-const WORKFLOW_LABELS = {
-  DRAFT: 'Draft',
-  READY_TO_SUBMIT: 'Draft',
-  AWAITING_PAYMENT: 'Awaiting payment',
-  PAID_CLOSED: 'Paid',
-}
-
 export function workflowStatusLabel(status) {
-  return WORKFLOW_LABELS[status] ?? 'Package'
+  return drawPackageStatusLabel(status, 'Package')
 }
 
 function money(value) {

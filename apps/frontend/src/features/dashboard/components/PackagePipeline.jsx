@@ -1,22 +1,16 @@
 import { Link as RouterLink } from 'react-router-dom'
 import { Box, Link, Skeleton, Typography } from '@mui/material'
 import {
-  DRAW_PACKAGE_STATUSES, DRAW_PACKAGE_STATUS_LABELS,
-} from '../../draw-invoice/services/drawInvoicePackageRecord.js'
+  DRAW_PACKAGE_STATUSES, DRAW_PACKAGE_STATUS_LABELS, drawPackageStatusPalette,
+} from '../../draw-invoice/utils/packageStatus.js'
 import SegmentedBar from './SegmentedBar.jsx'
-
-const STATUS_COLORS = {
-  DRAFT: 'text.disabled',
-  AWAITING_PAYMENT: 'primary.main',
-  PAID_CLOSED: 'success.main',
-}
 
 export default function PackagePipeline({ statusCounts, loading }) {
   const rows = DRAW_PACKAGE_STATUSES.map((status) => ({
     status,
     label: DRAW_PACKAGE_STATUS_LABELS[status],
     value: statusCounts[status] ?? 0,
-    color: STATUS_COLORS[status],
+    color: `${drawPackageStatusPalette(status)}.main`,
   }))
   const total = rows.reduce((sum, row) => sum + row.value, 0)
 

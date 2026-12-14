@@ -5,13 +5,13 @@ import FullCalendar from '@fullcalendar/react'
 import timeGridPlugin from '@fullcalendar/timegrid'
 import { proposedServiceCalendarEvent, serviceCalendarEventForRequest } from '../data/serviceCalendarEvents.js'
 import { formatLongDate, formatTime } from '../utils/dates.js'
-import { prototypePlanningHours } from '../utils/proposalDraft.js'
+import { delayMarginLabel, prototypePlanningHours } from '../utils/proposalDraft.js'
 import CustomerServiceCalendarDetail from './CustomerServiceCalendarDetail.jsx'
 import '../../calendar/components/CalendarScheduler.css'
 import './CustomerServiceCalendar.css'
 
-// " · Margin N min" when the visit's delay margin is known for this draft.
-const marginText = (margin) => (Number.isInteger(margin) ? ` · Margin ${Math.max(0, margin)} min` : '')
+// " · Margin N min" (or " · No margin") when the visit's delay margin is known for this draft.
+const marginText = (margin) => (Number.isInteger(margin) ? ` · ${delayMarginLabel(Math.max(0, margin))}` : '')
 
 // proposedVisit: the slot being planned, or the recommended slot shown before one is chosen
 // (recommended: true). { label, date, windowStart, start, workEnd, end, margin, technicianNames }

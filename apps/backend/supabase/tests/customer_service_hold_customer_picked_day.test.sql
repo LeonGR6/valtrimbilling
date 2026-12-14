@@ -145,6 +145,22 @@ select lives_ok(format('select pg_temp.register(%s, %L, %L)', request_a, array[p
   'The coordinator registers the picked day') from picked_fixture;
 select is(pg_temp.holds(request_a), '', 'The registered visit replaces the hold') from picked_fixture;
 
+-- Finding H-03 (14 Dec 2026): the visit handles the customer's answer, so cancelling it does not
+-- bring the picked day back as a day to approve.
+select ok((select answer_handled_at is not null from valtrim.service_proposals
+    where id = (select proposal_a from picked_fixture)),
+  'Registering the visit marks the customer''s answer as handled');
+select lives_ok(format('select valtrim.cancel_customer_service_visit(%L, %s, %L, %L)',
+    f.admin_id, appointment.id, appointment.updated_at, 'CUSTOMER_CANCELLED'),
+  'The visit is cancelled without closing the request')
+from picked_fixture f
+join valtrim.service_appointments appointment on appointment.request_id = f.request_a and appointment.is_current;
+select is((select workflow_stage::text from valtrim.service_requests where id = (select request_a from picked_fixture)),
+  'READY_TO_PROPOSE', 'The request is back in Ready to propose');
+select is(pg_temp.holds(request_a), '', 'The picked day is not held again') from picked_fixture;
+select is((select status::text from valtrim.service_proposals where id = (select proposal_a from picked_fixture)),
+  'COUNTER_PROPOSED', 'The customer''s answer stays as it was recorded');
+
 -- Request C: another stage or a new proposal releases the picked day.
 update picked_fixture set proposal_c = (pg_temp.send(request_c, '{}',
   jsonb_build_array(pg_temp.option(array[tech], '2030-01-14', '10:00', '10:00', '10:30'))) ->> 'proposalId')::bigint;

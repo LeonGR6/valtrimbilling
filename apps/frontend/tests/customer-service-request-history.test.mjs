@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { completedRequestHistory, historyTechnicianOptions } from '../src/features/customer-service/utils/requestHistory.js'
 import {
-  canEditRequestInView, customerServiceViewFromPath, requestsForView,
+  canEditRequestInView, customerServiceViewFromPath, historyPageSizeOptions, inboxPageSizeOptions, paginateRequestInbox,
+  requestsForView,
 } from '../src/features/customer-service/utils/requestInbox.js'
 
 // The History tab (25 Nov 2026): completed requests, the most recent visit first.
@@ -40,6 +41,19 @@ test('the technician filter lists who did completed visits, by name', () => {
     { value: '4', label: 'Jorge Murillo' },
     { value: '7', label: 'Victor Ruiz' },
   ])
+})
+
+// 14 Dec 2026: History's two tables open with 5 per page; Requests keeps 10, 15 and 20.
+test('History pages by 5 at first and still offers 10, 15 and 20', () => {
+  assert.deepEqual(historyPageSizeOptions, [5, 10, 15, 20])
+  assert.deepEqual(inboxPageSizeOptions, [10, 15, 20])
+  const twelve = Array.from({ length: 12 }, (_, index) => ({ id: index + 1 }))
+  const first = paginateRequestInbox(twelve, 0, historyPageSizeOptions[0], historyPageSizeOptions)
+  assert.deepEqual([first.items.length, first.rowsPerPage, first.totalPages], [5, 5, 3])
+  assert.deepEqual(paginateRequestInbox(twelve, 2, 5, historyPageSizeOptions).items.map((row) => row.id), [11, 12])
+  // A size the table does not offer falls back to its first one: 5 here, 10 in Requests.
+  assert.equal(paginateRequestInbox(twelve, 0, 7, historyPageSizeOptions).rowsPerPage, 5)
+  assert.equal(paginateRequestInbox(twelve, 0, 5).rowsPerPage, 10)
 })
 
 test('History has its own address and edits only completed requests (internal notes)', () => {

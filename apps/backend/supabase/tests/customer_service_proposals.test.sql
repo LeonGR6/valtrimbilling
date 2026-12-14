@@ -284,6 +284,28 @@ select is((select workflow_stage::text from valtrim.service_requests where id = 
 select is((valtrim.decline_customer_service_proposal(null, p3, null, null, null) ->> 'alreadyRecorded')::boolean, true,
   'A repeated rejection returns the first answer')
 from proposal_fixture;
+-- Finding H-04 (14 Dec 2026): a coordinator whose answer differs from the stored one is told,
+-- and nothing is saved. The same answer again is still a repeated click.
+select throws_ok(format('select valtrim.decline_customer_service_proposal(%L, %s, null, null, %L)', admin_id, p3,
+    'Customer called: not needed'),
+  '55000', 'This proposal was already answered. Reload to see that answer; yours was not saved.',
+  'A coordinator''s different answer over the customer''s is refused')
+from proposal_fixture;
+select ok(exists (select 1 from valtrim.service_proposals p, proposal_fixture f
+  where p.id = f.p3 and p.response_via = 'CUSTOMER_LINK' and p.customer_note = 'Not needed anymore'),
+  'The customer''s answer stays as it was');
+select is((valtrim.decline_customer_service_proposal(null, p3, null, null, 'Another note from the page') ->> 'alreadyRecorded')::boolean,
+  true, 'The customer page keeps the first answer, as before')
+from proposal_fixture;
+select is((valtrim.decline_customer_service_proposal(admin_id, p2, '{2030-01-20,2030-01-21}', 'MORNING', '  Mornings only, please ')
+    ->> 'alreadyRecorded')::boolean,
+  true, 'The coordinator''s same counter-proposal again is a repeated click')
+from proposal_fixture;
+select throws_ok(format('select valtrim.decline_customer_service_proposal(%L, %s, %L, %L, %L)',
+    admin_id, p2, '{2030-01-22}', 'MORNING', 'Mornings only, please'),
+  '55000', 'This proposal was already answered. Reload to see that answer; yours was not saved.',
+  'Other dates over a stored counter-proposal are refused')
+from proposal_fixture;
 select throws_ok(format('select valtrim.decline_customer_service_proposal(null, %s, %L, null, null)', p3, '{2030-01-20}'),
   '55000', 'This proposal was already answered or cancelled', 'A rejected proposal cannot be counter-proposed')
 from proposal_fixture;

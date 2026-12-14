@@ -13,6 +13,7 @@ import {
   getServiceWorkTypeFilterOptions,
   resolveServiceCustomerWindow,
   serviceCalendarInitialView,
+  serviceCalendarStatusFilterOptions,
   serviceCalendarViewOptions,
   serviceCustomerWindowOptions,
   servicePeriodSummaryText,
@@ -353,4 +354,21 @@ test('days held by a proposal waiting for the customer appear as tentative event
   assert.deepEqual(filterServiceCalendarEvents(events, { status: 'AWAITING_CUSTOMER' }).length, 2)
   assert.deepEqual(filterServiceCalendarEvents(events, { status: 'CONFIRMED' }).length, 0)
   assert.deepEqual(filterServiceCalendarEvents(events, { technician: '83' }).map((event) => event.id), ['held-31-2'])
+})
+
+test('the Status filter offers only what a Calendar event can be (H-16)', () => {
+  const window = { date: '2026-10-14', start: '08:00', end: '10:00' }
+  const visits = createServiceCalendarEventsFromRequests(['CONFIRMED', 'WORKING', 'COMPLETED', 'AWAITING_CUSTOMER', 'CANCELLED', 'NEEDS_REVIEW']
+    .map((workflowStage, index) => ({ id: `request-${index}`, workType: 'Doors', workflowStage, customerWindow: window })))
+  const held = { ...visits[0], id: 'held-1', extendedProps: { ...visits[0].extendedProps, status: 'AWAITING_CUSTOMER' } }
+  const events = [...visits, held]
+  const statuses = new Set(events.map((event) => event.extendedProps.status))
+  assert.deepEqual(serviceCalendarStatusFilterOptions.map(({ value, label }) => [value, label]), [
+    ['CONFIRMED', 'Confirmed'], ['AWAITING_CUSTOMER', 'Awaiting customer'], ['WORKING', 'In progress'], ['COMPLETED', 'Completed'],
+  ])
+  // Every option finds what it names, and every status an event can have is an option.
+  for (const { value } of serviceCalendarStatusFilterOptions) {
+    assert.ok(filterServiceCalendarEvents(events, { status: value }).length > 0, value)
+  }
+  assert.deepEqual([...statuses].sort(), serviceCalendarStatusFilterOptions.map(({ value }) => value).sort())
 })

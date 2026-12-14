@@ -4,7 +4,8 @@ import customerServiceMockDatabase from '../src/features/customer-service/data/c
 import { applyAppointmentsToRequests, toPlanningTechnicians } from '../src/features/customer-service/utils/appointmentRecords.js'
 import { validatePrototypeProposalDraft } from '../src/features/customer-service/utils/proposalDraft.js'
 import {
-  buildRequestClose, buildVisitCancel, buildVisitMove, canChangeVisit, canCloseRequest, currentVisit, moveReasons,
+  buildRequestClose, buildVisitCancel, buildVisitMove, canChangeVisit, canCloseRequest, changedSinceOpened, currentVisit,
+  moveReasons,
   requestClosedNotice, requestPlanningForMove, requestsPlanningForMove, visitCancelledNotice, visitChangeProblem,
   visitChangeReasonOptions, visitMovedNotice,
 } from '../src/features/customer-service/utils/customerServiceVisitChanges.js'
@@ -12,6 +13,7 @@ import {
   canEditRequestInView, effectiveRequestWorkflowStage, requestsForView,
 } from '../src/features/customer-service/utils/requestInbox.js'
 import { completedRequestHistory } from '../src/features/customer-service/utils/requestHistory.js'
+import { isVersionConflict, reloadedConflictError } from '../src/features/customer-service/utils/versionConflicts.js'
 
 // Reschedule block, part R4 (27 Nov 2026).
 const roster = [{ id: 4, name: 'Jorge Murillo', isActive: true }, { id: 5, name: 'Helper', isActive: true }]
@@ -129,4 +131,64 @@ test('the notices say what changed and what happened to the email', () => {
   assert.deepEqual(requestClosedNotice('CS-3402', 'DUPLICATE'), {
     severity: 'success', message: 'CS-3402 was closed (Duplicate request). It is in History.',
   })
+})
+
+test('Move and Cancel keep the visit they opened with and say what changed since (H-15)', () => {
+  const opts = { action: 'visit', now: friday }
+  assert.equal(changedSinceOpened(confirmed, confirmed, opts), null)
+  // Moving replaces the visit with a new one: its latest version can be used.
+  const [moved] = applyAppointmentsToRequests([{ ...ready, workflowStage: 'CONFIRMED' }],
+    [{ ...visitRow(11, 20), window_starts_at: '2026-11-10T16:00:00Z', window_ends_at: '2026-11-10T18:00:00Z' }], roster)
+  assert.deepEqual(changedSinceOpened(confirmed, moved, opts),
+    { message: "SR-20's visit was moved after you opened this window.", canUseLatest: true })
+  const [reminded] = applyAppointmentsToRequests([{ ...ready, workflowStage: 'CONFIRMED' }],
+    [{ ...visitRow(9, 20), updated_at: '2026-11-08T23:00:00Z' }], roster)
+  assert.deepEqual(changedSinceOpened(confirmed, reminded, opts),
+    { message: "SR-20's visit changed after you opened this window.", canUseLatest: true })
+  // Cancelled by someone else, or its window ended: nothing can be saved.
+  assert.deepEqual(changedSinceOpened(confirmed, { ...ready, workflowStage: 'READY_TO_PROPOSE' }, opts),
+    { message: "SR-20's visit was cancelled after you opened this window.", canUseLatest: false })
+  assert.deepEqual(changedSinceOpened(confirmed, confirmed, { action: 'visit', now: new Date('2026-11-09T18:00:00Z') }),
+    { message: "SR-20's arrival window has ended, so its visit can no longer be moved or cancelled.", canUseLatest: false })
+  assert.deepEqual(changedSinceOpened(confirmed, null, opts), { message: 'SR-20 is no longer available.', canUseLatest: false })
+})
+
+test('Close request keeps the version it opened with, and offers the latest while it can still close (H-08)', () => {
+  const opts = { action: 'close' }
+  assert.equal(changedSinceOpened(ready, ready, opts), null)
+  assert.deepEqual(changedSinceOpened(ready, { ...ready, updatedAt: '2026-11-06T09:00:00Z' }, opts),
+    { message: 'SR-20 changed after you opened this window.', canUseLatest: true })
+  assert.deepEqual(changedSinceOpened(ready, confirmed, opts),
+    { message: 'SR-20 can no longer be closed here: it is Confirmed now.', canUseLatest: false })
+  assert.deepEqual(changedSinceOpened(ready, { ...ready, closedAt: '2026-11-06T09:00:00Z' }, opts),
+    { message: 'SR-20 was closed after you opened this window.', canUseLatest: false })
+})
+
+test('a refused save for a changed version says the latest is loaded instead of asking to reload (H-08)', () => {
+  const rpc = new Error('This request changed after you opened it. Close the review, reload requests and review the latest version before approving.',
+    { cause: { code: '40001' } })
+  const edge = new Error('This visit changed after you opened it. Reload and try again.')
+  const other = new Error('The schedule changed. Review the plan again.')
+  assert.equal(isVersionConflict(rpc), true)
+  assert.equal(isVersionConflict(edge), true)
+  assert.equal(isVersionConflict(other), false)
+  assert.equal(reloadedConflictError(rpc).message,
+    'This request changed after you opened it. The latest version is loaded now: check it and try again.')
+  assert.equal(reloadedConflictError(rpc).cause.code, '40001')
+  assert.equal(reloadedConflictError(edge).message,
+    'This visit changed after you opened it. The latest version is loaded now: check it and try again.')
+  assert.equal(reloadedConflictError(other), other)
+})
+
+// Finding H-13 (14 Dec 2026): only an open request can be the original of a duplicate.
+test('the original of a duplicate is chosen only among the open requests (H-13)', async () => {
+  const { duplicateCandidates } = await import('../src/features/customer-service/utils/customerServiceVisitChanges.js')
+  const requests = [
+    { id: 1, requestNumber: 'CS-1', workflowStage: 'READY_TO_PROPOSE' },
+    { id: 2, requestNumber: 'CS-2', workflowStage: 'CONFIRMED' },
+    { id: 3, requestNumber: 'CS-3', workflowStage: 'COMPLETED' },
+    { id: 4, requestNumber: 'CS-4', workflowStage: 'READY_TO_PROPOSE', closedAt: '2026-12-10T18:00:00Z' },
+    { id: 5, requestNumber: 'CS-5', workflowStage: 'NEEDS_REVIEW' },
+  ]
+  assert.deepEqual(duplicateCandidates(requests, requests[4]).map((request) => request.requestNumber), ['CS-2', 'CS-1'])
 })

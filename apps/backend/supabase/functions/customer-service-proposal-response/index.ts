@@ -40,6 +40,7 @@ import {
   type CustomerProposalRow,
   customerProposalView,
   dayPartForWindow,
+  type ProposalAftermath,
   parseResponseInput,
 } from "../_shared/customerServiceProposalResponse.ts";
 import { sendActionEmail } from "../_shared/customerServiceReminderRetries.ts";
@@ -47,9 +48,9 @@ import { sendAnswerNotice, sendVisitEmail } from "../_shared/customerServiceRemi
 import { travelLegKey } from "../_shared/customerServiceScheduling.mjs";
 import { serviceClient } from "../_shared/supabase.ts";
 
-const PROPOSAL_COLUMNS = "id, status, sender_mailbox, accepted_option_id, alternatives, request_id, " +
+const PROPOSAL_COLUMNS = "id, status, sender_mailbox, accepted_option_id, alternatives, request_id, responded_at, cancelled_at, " +
   "service_proposal_options!service_proposal_options_proposal_id_fkey(id, option_number, window_starts_at), " +
-  "service_requests(folio, homeowner_name, work_category, service_properties(address, city, state, postal_code))";
+  "service_requests(folio, homeowner_name, work_category, closed_at, service_properties(address, city, state, postal_code))";
 
 class PageError extends Error {
   constructor(message: string, readonly status: number) {
@@ -58,7 +59,39 @@ class PageError extends Error {
 }
 
 type Admin = ReturnType<typeof serviceClient>;
-type ProposalRecord = CustomerProposalRow & { request_id: number };
+type ProposalRecord = CustomerProposalRow & {
+  request_id: number;
+  responded_at: string | null;
+  cancelled_at: string | null;
+  service_requests: (NonNullable<CustomerProposalRow["service_requests"]> & { closed_at?: string | null }) | null;
+};
+
+// Finding H-06 (14 Dec 2026): what happened since the customer answered (or the proposal was
+// cancelled), so an old link shows the visit as it is now.
+async function loadAftermath(admin: Admin, proposal: ProposalRecord): Promise<ProposalAftermath> {
+  const since = proposal.responded_at ?? proposal.cancelled_at;
+  const [newer, visits, held] = await Promise.all([
+    admin.from("service_proposals").select("id").eq("request_id", proposal.request_id).gt("id", proposal.id).limit(1),
+    since
+      ? admin.from("service_appointments").select("window_starts_at, is_current")
+        .eq("request_id", proposal.request_id).gte("created_at", since)
+      : Promise.resolve({ data: [], error: null }),
+    admin.from("service_proposal_holds").select("option_id").eq("proposal_id", proposal.id).eq("picked_by_customer", true)
+      .limit(1),
+  ]);
+  for (const result of [newer, visits, held]) if (result.error) throw result.error;
+  return {
+    newerProposal: Boolean(newer.data?.length),
+    visits: (visits.data ?? []) as ProposalAftermath["visits"],
+    closed: Boolean(proposal.service_requests?.closed_at),
+    pickedHeld: Boolean(held.data?.length),
+  };
+}
+
+// The page of a proposal that no longer waits for the customer, as it is now (H-06).
+async function answeredView(admin: Admin, proposal: ProposalRecord) {
+  return customerProposalView(proposal, new Date(), undefined, await loadAftermath(admin, proposal));
+}
 
 async function loadProposal(admin: Admin, token: string): Promise<ProposalRecord> {
   const secret = Deno.env.get(PROPOSAL_LINK_SECRET_ENV)?.trim() ?? "";
@@ -137,6 +170,7 @@ async function checkAlternatives(admin: Admin, proposal: ProposalRecord) {
 // none is shown; the customer can still ask for a call.
 async function pageView(admin: Admin, token: string) {
   const proposal = await loadProposal(admin, token);
+  if (proposal.status !== "SENT") return answeredView(admin, proposal);
   const checks = await checkAlternatives(admin, proposal).catch((error) => {
     console.error("The other days of a proposal could not be checked.", error);
     return [];
@@ -186,7 +220,7 @@ Deno.serve(async (req) => {
 
     if (input.action !== "view") {
       if (proposal.status !== "SENT") {
-        return json({ proposal: customerProposalView(proposal) });
+        return json({ proposal: await answeredView(admin, proposal) });
       }
       if (input.action === "accept") {
         const option = proposal.service_proposal_options?.find((entry) => entry.option_number === input.optionNumber);

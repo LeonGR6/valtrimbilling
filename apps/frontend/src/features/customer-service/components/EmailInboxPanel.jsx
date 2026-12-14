@@ -126,12 +126,13 @@ export default function EmailInboxPanel({ inboxRepository = repository, requests
       {navigationError && <Alert severity="warning">{navigationError}</Alert>}
       {state.actionError && <Alert severity="warning">{state.actionError}</Alert>}
       {state.busy && <Loading>Checking the saved result. Wait before starting another action…</Loading>}
-      {result && <Alert severity={result.state === 'REGISTERED' ? 'success' : result.state === 'PROCESSING' ? 'info' : 'warning'} sx={barSx}
+      {result && <Alert severity={['REGISTERED', 'DISMISSED'].includes(result.state) ? 'success' : result.state === 'PROCESSING' ? 'info' : 'warning'} sx={barSx}
         action={result.requestId ? <Button color="inherit" disabled={busy} onClick={() => { void navigateToRequest(result) }}>Open request {result.requestFolio}</Button> : undefined}>
         <Typography variant="body2" sx={{ fontWeight: 700, overflowWrap: 'anywhere', mb: 0.5 }}>{result.subject}</Typography>
         <Typography variant="body2">{result.state === 'REGISTERED'
           ? `Email successfully registered as ${result.requestFolio}. ${emailInboxRequestStage(result.requestWorkflowStage)}.`
-          : emailInboxReason(result)}</Typography>
+          : result.state === 'DISMISSED' ? 'Marked as not a request. It is listed in History, under Imported emails.'
+            : emailInboxReason(result)}</Typography>
       </Alert>}
     </Stack>
     <Collapse in={open}>
@@ -201,6 +202,9 @@ export default function EmailInboxPanel({ inboxRepository = repository, requests
               </Button>}
               {selected.sourceKind === 'FOLDER_MESSAGE' && selected.state === 'REQUIRES_ACTION'
                 && <Button variant="contained" disabled={mutationBlocked} onClick={() => startConfirmation('CONFIRM')}>Match existing request</Button>}
+              {/* Finding H-10 (14 Dec 2026): a thank-you reply or an out-of-office leaves review. */}
+              {selected.state === 'REQUIRES_ACTION'
+                && <Button variant="outlined" color="inherit" disabled={mutationBlocked} onClick={() => startConfirmation('DISMISS')}>Not a request</Button>}
             </Stack>
             {selected.sourceKind === 'FOLDER_MESSAGE' && selected.state === 'REQUIRES_ACTION' && <Typography variant="body2" sx={{ color: 'text.secondary' }}>
               For a new case, create a request from New Request, then return here to match the email. Compare the actual case details before confirming.
@@ -211,7 +215,8 @@ export default function EmailInboxPanel({ inboxRepository = repository, requests
     </Collapse>
     <Dialog open={Boolean(confirmation)} onClose={() => { if (!busy) setConfirmation(null) }} fullWidth maxWidth="sm"
       aria-labelledby="email-inbox-confirm-title">
-      <DialogTitle id="email-inbox-confirm-title">{confirmation?.kind === 'CONFIRM' ? 'Match this email to a request' : 'Retry this email analysis'}</DialogTitle>
+      <DialogTitle id="email-inbox-confirm-title">{{ CONFIRM: 'Match this email to a request', DISMISS: 'Mark this email as not a request' }[confirmation?.kind]
+        ?? 'Retry this email analysis'}</DialogTitle>
       <DialogContent>
         <DialogContentText sx={{ mb: 2 }}>{confirmation?.item.subject}</DialogContentText>
         {confirmation?.kind === 'CONFIRM' ? <Stack spacing={2}>
@@ -231,6 +236,14 @@ export default function EmailInboxPanel({ inboxRepository = repository, requests
           <FormControlLabel control={<Checkbox checked={reviewed} disabled={!target} onChange={(event) => setReviewed(event.target.checked)} />}
             label="I reviewed the details and confirm this is the same case." />
           <Typography variant="body2" sx={{ color: 'text.secondary' }}>Your confirmation will be recorded. Saving the link removes this email from review without creating another request or approving it.</Typography>
+        </Stack> : confirmation?.kind === 'DISMISS' ? <Stack spacing={1.5}>
+          <DialogContentText>
+            Use this only for an email that is not a service request, such as a thank-you reply or an out-of-office message.
+          </DialogContentText>
+          <DialogContentText>
+            It leaves review without creating a request, and it is listed in History, under Imported emails, with your name.
+            This cannot be undone.
+          </DialogContentText>
         </Stack> : <DialogContentText>
           This import will resume using its completed valid analyses. It may require another AI service call.
           The saved result will be checked afterward. Human review of the request remains pending.
@@ -239,7 +252,7 @@ export default function EmailInboxPanel({ inboxRepository = repository, requests
       <DialogActions>
         <Button disabled={busy} onClick={() => setConfirmation(null)}>Cancel</Button>
         <Button variant="contained" disabled={busy || (confirmation?.kind === 'CONFIRM' && (!target || !reviewed))}
-          onClick={() => { void confirmAction() }}>{confirmation?.kind === 'CONFIRM' ? 'Confirm match' : 'Confirm retry'}</Button>
+          onClick={() => { void confirmAction() }}>{{ CONFIRM: 'Confirm match', DISMISS: 'Not a request' }[confirmation?.kind] ?? 'Confirm retry'}</Button>
       </DialogActions>
     </Dialog>
   </Box>

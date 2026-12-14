@@ -172,12 +172,12 @@ test('an older full read never replaces a newer saved copy', async () => {
     list: () => [emailRecord({ light: true })],
     full: (id) => new Promise((resolve) => { release = () => resolve([emailRecord({ id })]) }),
   })
-  const store = createCustomerServiceRequestStore(repository)
+  const saved = { ...toCustomerServiceIntakeRecord(emailRecord({ updated: '2026-12-07T20:00:00Z' })), internalNotes: 'Saved meanwhile' }
+  const store = createCustomerServiceRequestStore({ ...repository, update: async () => saved })
   await store.reloadRequests()
   const pending = store.loadRequestDetail(801)
   await new Promise((resolve) => setImmediate(resolve))
-  const saved = { ...toCustomerServiceIntakeRecord(emailRecord({ updated: '2026-12-07T20:00:00Z' })), internalNotes: 'Saved meanwhile' }
-  store.setRequests([saved])
+  await store.updateRequest(store.getSnapshot().requests[0], {})
   release()
   await pending
   assert.equal(store.getSnapshot().requests[0], saved)

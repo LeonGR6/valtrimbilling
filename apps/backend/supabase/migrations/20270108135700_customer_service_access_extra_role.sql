@@ -4,7 +4,8 @@
 -- extra role gave nothing: it now counts the same as the main role. The personal access of a
 -- Scheduling user is unchanged.
 -- It also checks that no Customer Service function or policy still lets SCHEDULING in by itself
--- (Leon's later migrations were written for ADMIN / SCHEDULING and are adapted in this branch).
+-- (Leon's later migrations were written for ADMIN / SCHEDULING and are adapted in this branch,
+-- including 20270108134900, 135300 and 135400 from his 14 Dec work; this check runs after them).
 
 begin;
 

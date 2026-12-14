@@ -61,10 +61,14 @@ type Rpc = Pick<AdminClient, "rpc">;
 
 // The claimed email an attempt belongs to (finding 2): marked as being sent right before
 // Microsoft 365 is called, and named in the attempt's record (service_communications).
-export type SendMark = { kind: ReminderKind; targetId: number };
+// resentBy: a coordinator sends again an email that already went out (10 Dec 2026). Nothing
+// is claimed for it: no run follows it up, and its record names who sent it.
+export type SendMark = { kind: ReminderKind; targetId: number; resentBy?: string };
 
-// True when the claim still holds and the mark was written: the email may go out now.
+// True when the claim still holds and the mark was written: the email may go out now. An
+// email sent again by a coordinator has no claim to mark.
 export async function markSending(admin: Rpc, mark: SendMark, mailbox: string): Promise<boolean> {
+  if (mark.resentBy !== undefined) return true;
   const { data, error } = await admin.rpc("mark_customer_service_email_sending", {
     p_kind: mark.kind,
     p_target_id: mark.targetId,

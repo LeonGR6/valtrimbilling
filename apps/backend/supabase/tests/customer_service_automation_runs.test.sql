@@ -7,7 +7,7 @@ select has_table('valtrim', 'service_automation_runs', 'Scheduled tasks record t
 select is((select array_agg(job order by job) from valtrim.service_automation_runs),
   array['APPOINTMENT_TRANSITIONS', 'EMAIL_IMPORTS', 'EMAIL_PHOTOS', 'EMAIL_SYNC', 'FILE_CLEANUP', 'PROPOSAL_REMINDERS',
     'TRAVEL_CHECK', 'VISIT_REMINDERS'],
-  'Every scheduled task has its row (the Outlook sync and the email import since M6, 7 Dec 2026; the file cleanup since 8 Dec)');
+  'Every scheduled task has its row (the Outlook sync and the email import since M6, 7 Dec 2026; the file cleanup since 8 Dec 2026)');
 select ok(not has_table_privilege('authenticated', 'valtrim.service_automation_runs', 'insert'), 'Browsers cannot record a run');
 select ok(not has_table_privilege('authenticated', 'valtrim.service_automation_runs', 'update'), 'Browsers cannot change a run');
 select ok(has_table_privilege('service_role', 'valtrim.service_automation_runs', 'update'), 'The Edge Functions record runs');

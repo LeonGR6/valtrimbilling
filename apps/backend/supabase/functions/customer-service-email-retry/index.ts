@@ -3,6 +3,7 @@ import { corsHeaders, handlePreflight } from "../_shared/cors.ts";
 import { createCustomerServiceEmailRetryHandler } from "../_shared/customerServiceEmailRetry.ts";
 import { processCustomerServiceEmailImport } from "../_shared/customerServiceEmailWorker.ts";
 import { emailWorkerFetch } from "../_shared/customerServiceEmailRuntime.ts";
+import { emailImportRunOutcome, recordEmailRun } from "../_shared/customerServiceAutomationRuns.ts";
 import { serviceClient, userClient } from "../_shared/supabase.ts";
 
 const handler = createCustomerServiceEmailRetryHandler({
@@ -55,11 +56,14 @@ const handler = createCustomerServiceEmailRetryHandler({
   },
   run: (importId) => {
     const now = performance.now();
-    return processCustomerServiceEmailImport(
-      serviceClient(
-        emailWorkerFetch(now + 125_000, fetch, () => performance.now(), 15_000),
-      ),
-      {
+    const admin = serviceClient(
+      emailWorkerFetch(now + 125_000, fetch, () => performance.now(), 15_000),
+    );
+    // Finding H-11b (14 Dec 2026): a retry records how it ended, like the automatic import.
+    // Before, a retry that fixed the failed email left "Email import" red in System status
+    // until another email was imported.
+    return recordEmailRun<Awaited<ReturnType<typeof processCustomerServiceEmailImport>>>(admin, "EMAIL_IMPORTS", () =>
+      processCustomerServiceEmailImport(admin, {
         importId,
         apiKey: Deno.env.get("API_KEY_MISTRAL_IA"),
         fetcher: emailWorkerFetch(now + 90_000),
@@ -68,8 +72,7 @@ const handler = createCustomerServiceEmailRetryHandler({
           clientId: Deno.env.get("MS365_CLIENT_ID") ?? "",
           clientSecret: Deno.env.get("MS365_CLIENT_SECRET") ?? "",
         },
-      },
-    );
+      }), emailImportRunOutcome);
   },
 });
 

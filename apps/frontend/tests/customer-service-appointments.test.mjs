@@ -49,7 +49,7 @@ test('a saved appointment is shown in California time on its request', () => {
   assert.deepEqual(mapped.internalSlot, { start: '08:00', end: '08:30' })
   assert.deepEqual(mapped.technicianIds, ['4', '5'])
   assert.deepEqual(mapped.assignedTechnicians, [{ id: '4', name: 'Jorge Murillo' }, { id: '5', name: 'Helper' }])
-  assert.deepEqual(mapped.appointment, { id: 7, updatedAt: '2026-11-05T11:00:00Z', acceptance: 'CUSTOMER_ACCEPTED_PROPOSAL', state: 'SCHEDULED' })
+  assert.deepEqual(mapped.appointment, { id: 7, updatedAt: '2026-11-05T11:00:00Z', createdAt: null, acceptance: 'CUSTOMER_ACCEPTED_PROPOSAL', state: 'SCHEDULED' })
   assert.equal(untouched, ready)
 
   const [event] = createServiceCalendarEventsFromRequests([mapped])

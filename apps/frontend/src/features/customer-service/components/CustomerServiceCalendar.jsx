@@ -24,9 +24,6 @@ import { useColorScheme, useTheme } from '@mui/material/styles'
 import ArrowBackIosNewRoundedIcon from '@mui/icons-material/ArrowBackIosNewRounded'
 import ArrowForwardIosRoundedIcon from '@mui/icons-material/ArrowForwardIosRounded'
 import EventAvailableRoundedIcon from '@mui/icons-material/EventAvailableRounded'
-import { getActivityTone } from '../../calendar/data/calendarEvents.js'
-import CalendarEventCard from '../../calendar/components/CalendarEventCard.jsx'
-import { useProductionActivities } from '../../calendar/context/useProductionActivities.js'
 import {
   createHeldServiceCalendarEvents,
   createServiceCalendarEventsFromRequests,
@@ -35,15 +32,17 @@ import {
   getServiceCalendarViewDescription,
   getServiceEventTone,
   getServiceWorkTypeFilterOptions,
-  serviceAppointmentStatusOptions,
+  serviceCalendarStatusFilterOptions,
   serviceCalendarInitialView,
   serviceCalendarViewOptions,
   servicePeriodSummaryText,
   summarizeServicePeriod,
 } from '../data/serviceCalendarEvents.js'
 import CustomerServiceCalendarDetail from './CustomerServiceCalendarDetail.jsx'
-import VisitChangeActions from './VisitChangeActions.jsx'
+import VisitChangeActions, { VisitChangeDialogs } from './VisitChangeActions.jsx'
 import CustomerServiceEventCard from './CustomerServiceEventCard.jsx'
+import CustomerServiceDayMap from './CustomerServiceDayMap.jsx'
+import { dayMapVisits } from '../utils/dayMap.js'
 import { customerServiceTimeZone, getCustomerServiceClock, toIsoDate } from '../utils/dates.js'
 import { scheduledDelayMargins } from '../utils/proposalDraft.js'
 import { useCustomerServicePrototype } from '../context/customerServicePrototypeContext.js'
@@ -73,18 +72,18 @@ const serviceCalendarViews = {
   },
 }
 
-// What each color means (25 Nov 2026). An in-progress visit keeps the confirmed color.
+// What each color means (25 Nov 2026). An in-progress visit keeps the confirmed color. Overdue
+// left with the Status filter's empty options (finding H-16, 14 Dec 2026): no visit takes it.
 const legendItems = [
   { tone: 'confirmed', label: 'Confirmed · In progress' },
   { tone: 'awaiting', label: 'Awaiting customer' },
   { tone: 'completed', label: 'Completed' },
-  { tone: 'overdue', label: 'Overdue' },
 ]
 
 // onNotice(notice): what to tell the coordinator after a visit moved or was cancelled.
 export default function CustomerServiceCalendar({ requests, settings, onViewRequest, onNotice }) {
   const calendarRef = useRef(null)
-  const { technicians, storedTravelMinutes, holidays } = useCustomerServicePrototype()
+  const { technicians, storedTravelMinutes, storedTravelRoutes, holidays } = useCustomerServicePrototype()
   // Each visit carries its delay margin from the saved travel legs, which the day-before
   // traffic check refreshes (block R6). One computation per day shown. Days held by a
   // proposal waiting for the customer are added as tentative (Awaiting customer).
@@ -100,7 +99,6 @@ export default function CustomerServiceCalendar({ requests, settings, onViewRequ
     })
     return [...visits, ...createHeldServiceCalendarEvents(requests, technicians)]
   }, [requests, technicians, storedTravelMinutes])
-  const { events: productionOverlayEvents } = useProductionActivities()
   const theme = useTheme()
   const { mode, systemMode } = useColorScheme()
   const resolvedColorMode = mode === 'system' ? systemMode : mode
@@ -112,10 +110,12 @@ export default function CustomerServiceCalendar({ requests, settings, onViewRequ
   const [technicianFilter, setTechnicianFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState('all')
   const [workTypeFilter, setWorkTypeFilter] = useState('all')
-  const [showProduction, setShowProduction] = useState(false)
   // Visits are Monday to Friday, so weekends are hidden unless asked for (25 Nov 2026).
   const [showWeekends, setShowWeekends] = useState(false)
   const [selectedId, setSelectedId] = useState(null)
+  // The open Move visit or Cancel visit window, { mode, request }: it outlives the visit panel
+  // (finding H-15, 14 Dec 2026).
+  const [visitChange, setVisitChange] = useState(null)
   const technicianOptions = useMemo(() => {
     const technicians = new Map()
     for (const event of serviceEvents) {
@@ -151,10 +151,15 @@ export default function CustomerServiceCalendar({ requests, settings, onViewRequ
   const visibleEvents = useMemo(() => [
     ...holidayEvents,
     ...filteredServiceEvents,
-    ...(showProduction ? productionOverlayEvents : []),
-  ], [filteredServiceEvents, holidayEvents, productionOverlayEvents, showProduction])
+  ], [filteredServiceEvents, holidayEvents])
 
   const selectedEvent = visibleEvents.find((event) => event.id === selectedId) ?? null
+
+  // The Day view shows the day's visits on a map beside the hours (11 Dec 2026, plan B1),
+  // with the same filters as the Calendar.
+  const isDayView = viewType === 'timeGridDay'
+  const day = useMemo(() => (isDayView && period ? dayMapVisits(filteredServiceEvents, period.start, storedTravelRoutes) : null),
+    [filteredServiceEvents, isDayView, period, storedTravelRoutes])
 
   // What the period shown holds, with the current filters (package 2, 30 Nov 2026).
   const periodSummary = useMemo(() => (period
@@ -210,7 +215,7 @@ export default function CustomerServiceCalendar({ requests, settings, onViewRequ
             onChange={(event) => setStatusFilter(event.target.value)}
           >
             <MenuItem value="all">All statuses</MenuItem>
-            {serviceAppointmentStatusOptions.map((status) => (
+            {serviceCalendarStatusFilterOptions.map((status) => (
               <MenuItem key={status.value} value={status.value}>{status.label}</MenuItem>
             ))}
           </Select>
@@ -242,17 +247,6 @@ export default function CustomerServiceCalendar({ requests, settings, onViewRequ
             />
           )}
           label="Show weekends"
-        />
-
-        <FormControlLabel
-          className="service-calendar-production-toggle"
-          control={(
-            <Switch
-              checked={showProduction}
-              onChange={(event) => setShowProduction(event.target.checked)}
-            />
-          )}
-          label="Show production events"
         />
       </Box>
 
@@ -322,74 +316,85 @@ export default function CustomerServiceCalendar({ requests, settings, onViewRequ
             </Box>
           </Box>
 
-          <Box className={`calendar-canvas service-calendar-canvas service-calendar-canvas--${viewType}`}>
-            <FullCalendar
-              ref={calendarRef}
-              plugins={[dayGridPlugin, interactionPlugin, listPlugin, timeGridPlugin]}
-              initialView={serviceCalendarInitialView}
-              initialDate={getCustomerServiceClock().date}
-              now={() => {
-                const clock = getCustomerServiceClock()
-                const hour = String(Math.floor(clock.minutesSinceMidnight / 60)).padStart(2, '0')
-                const minute = String(clock.minutesSinceMidnight % 60).padStart(2, '0')
-                return `${clock.date}T${hour}:${minute}:00`
-              }}
-              firstDay={1}
-              weekends={showWeekends}
-              headerToolbar={false}
-              views={serviceCalendarViews}
-              allDaySlot={showProduction}
-              allDayText="Production"
-              slotMinTime={settings.workdayStartsAt}
-              slotMaxTime={settings.workdayEndsAt}
-              slotDuration="01:00:00"
-              slotLabelInterval="01:00:00"
-              scrollTime={settings.workdayStartsAt}
-              nowIndicator
-              // Visits at the same hour (two technicians) sit side by side instead of one
-              // covering the other (2 Dec 2026).
-              slotEventOverlap={false}
-              displayEventTime={false}
-              navLinks
-              navLinkDayClick={openDayView}
-              noEventsContent="No service visits match these filters"
-              height={['timeGridWeek', 'timeGridDay'].includes(viewType)
-                ? 'var(--service-calendar-timegrid-height)'
-                : 'auto'}
-              expandRows
-              fixedWeekCount={false}
-              editable={false}
-              selectable={false}
-              events={visibleEvents}
-              eventClick={({ event }) => {
-                if (event.extendedProps.calendarType !== 'HOLIDAY') setSelectedId(event.id)
-              }}
-              eventContent={(info) => {
-                if (info.event.extendedProps.calendarType === 'HOLIDAY') {
-                  return info.view.type === 'listWeek'
-                    ? <span className="service-holiday__list">{info.event.title} · Closed, no visits</span>
-                    : <span className="service-holiday__label">{info.event.title} · Closed</span>
-                }
-                const displayMode = getServiceCalendarEventDisplayMode(info.view.type)
-                return info.event.extendedProps.calendarType === 'CUSTOMER_SERVICE'
-                  ? <CustomerServiceEventCard event={info.event} displayMode={displayMode} />
-                  : <CalendarEventCard event={info.event} displayMode={displayMode} />
-              }}
-              eventClassNames={({ event }) => {
-                if (event.extendedProps.calendarType === 'HOLIDAY') return ['service-holiday']
-                if (event.extendedProps.calendarType === 'CUSTOMER_SERVICE') {
+          <Box
+            className="service-calendar-body"
+            sx={{
+              display: 'grid',
+              gridTemplateColumns: day ? { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1fr) minmax(360px, 0.85fr)' } : 'minmax(0, 1fr)',
+            }}
+          >
+            <Box className={`calendar-canvas service-calendar-canvas service-calendar-canvas--${viewType}`}>
+              <FullCalendar
+                ref={calendarRef}
+                plugins={[dayGridPlugin, interactionPlugin, listPlugin, timeGridPlugin]}
+                initialView={serviceCalendarInitialView}
+                initialDate={getCustomerServiceClock().date}
+                now={() => {
+                  const clock = getCustomerServiceClock()
+                  const hour = String(Math.floor(clock.minutesSinceMidnight / 60)).padStart(2, '0')
+                  const minute = String(clock.minutesSinceMidnight % 60).padStart(2, '0')
+                  return `${clock.date}T${hour}:${minute}:00`
+                }}
+                firstDay={1}
+                weekends={showWeekends}
+                headerToolbar={false}
+                views={serviceCalendarViews}
+                allDaySlot={false}
+                slotMinTime={settings.workdayStartsAt}
+                slotMaxTime={settings.workdayEndsAt}
+                slotDuration="01:00:00"
+                slotLabelInterval="01:00:00"
+                scrollTime={settings.workdayStartsAt}
+                nowIndicator
+                // Visits at the same hour (two technicians) sit side by side instead of one
+                // covering the other (2 Dec 2026).
+                slotEventOverlap={false}
+                displayEventTime={false}
+                navLinks
+                navLinkDayClick={openDayView}
+                noEventsContent="No service visits match these filters"
+                height={['timeGridWeek', 'timeGridDay'].includes(viewType)
+                  ? 'var(--service-calendar-timegrid-height)'
+                  : 'auto'}
+                expandRows
+                fixedWeekCount={false}
+                editable={false}
+                selectable={false}
+                events={visibleEvents}
+                eventClick={({ event }) => {
+                  if (event.extendedProps.calendarType !== 'HOLIDAY') setSelectedId(event.id)
+                }}
+                eventContent={(info) => {
+                  if (info.event.extendedProps.calendarType === 'HOLIDAY') {
+                    return info.view.type === 'listWeek'
+                      ? <span className="service-holiday__list">{info.event.title} · Closed, no visits</span>
+                      : <span className="service-holiday__label">{info.event.title} · Closed</span>
+                  }
+                  return <CustomerServiceEventCard event={info.event} displayMode={getServiceCalendarEventDisplayMode(info.view.type)} />
+                }}
+                eventClassNames={({ event }) => {
+                  if (event.extendedProps.calendarType === 'HOLIDAY') return ['service-holiday']
                   const tone = getServiceEventTone(event.extendedProps.status)
                   return [`fc-service--${tone}`, `service-tone--${tone}`, event.id === selectedId ? 'is-selected' : '']
-                }
-                const tone = getActivityTone(event.extendedProps.activityType, event.extendedProps.orderMaterial)
-                return [`fc-activity--${tone}`, `activity-tone--${tone}`, event.id === selectedId ? 'is-selected' : '']
-              }}
-              datesSet={({ view }) => {
-                setViewTitle(view.title)
-                setViewType(view.type)
-                setPeriod({ start: toIsoDate(view.currentStart), end: toIsoDate(view.currentEnd) })
-              }}
-            />
+                }}
+                datesSet={({ view }) => {
+                  setViewTitle(view.title)
+                  setViewType(view.type)
+                  setPeriod({ start: toIsoDate(view.currentStart), end: toIsoDate(view.currentEnd) })
+                }}
+              />
+            </Box>
+            {day && (
+              <Box sx={{ p: 1.5, minWidth: 0, borderTop: { xs: 1, lg: 0 }, borderLeft: { lg: 1 }, borderColor: 'divider' }}>
+                <CustomerServiceDayMap
+                  key={colorMode}
+                  day={day}
+                  selectedId={selectedId}
+                  onSelectVisit={setSelectedId}
+                  colorMode={colorMode}
+                />
+              </Box>
+            )}
           </Box>
         </Box>
       </Box>
@@ -404,10 +409,7 @@ export default function CustomerServiceCalendar({ requests, settings, onViewRequ
           event={selectedEvent}
           onClose={() => setSelectedId(null)}
           visitActions={selectedEvent?.extendedProps.requestId != null && (
-            <VisitChangeActions requestId={selectedEvent.extendedProps.requestId} onChanged={(notice) => {
-              setSelectedId(null)
-              onNotice?.(notice)
-            }} />
+            <VisitChangeActions requestId={selectedEvent.extendedProps.requestId} onOpen={setVisitChange} />
           )}
           onViewRequest={onViewRequest ? (event) => {
             const request = requests.find((entry) => entry.id === event.extendedProps.requestId)
@@ -418,6 +420,12 @@ export default function CustomerServiceCalendar({ requests, settings, onViewRequ
           } : undefined}
         />
       </Drawer>
+      <VisitChangeDialogs change={visitChange} onClose={() => setVisitChange(null)}
+        onUseLatest={(request) => setVisitChange((current) => current && { ...current, request })}
+        onChanged={(notice) => {
+          setSelectedId(null)
+          onNotice?.(notice)
+        }} />
     </Box>
   )
 }

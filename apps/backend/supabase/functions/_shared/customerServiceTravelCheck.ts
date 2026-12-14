@@ -68,6 +68,8 @@ export interface ManualLegCheck {
   from_request_id: number;
   to_request_id: number;
   google_minutes: number;
+  // The road route Google gave, for the Calendar day map; the manual minutes stay.
+  route_polyline: string | null;
 }
 
 // Decision P5 (12 Nov 2026): a manual leg is never recalculated, but the check also asks
@@ -106,7 +108,12 @@ export async function manualLegChecks({
       console.error("Manual leg check failed.", legKey(leg), route.detail);
       return null;
     }
-    return { from_request_id: leg.fromRequestId, to_request_id: leg.toRequestId, google_minutes: route.route.minutes };
+    return {
+      from_request_id: leg.fromRequestId,
+      to_request_id: leg.toRequestId,
+      google_minutes: route.route.minutes,
+      route_polyline: route.route.polyline,
+    };
   }));
   return checks.filter((check): check is ManualLegCheck => check !== null);
 }

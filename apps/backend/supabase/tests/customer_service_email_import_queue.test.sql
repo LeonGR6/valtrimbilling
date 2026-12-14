@@ -24,6 +24,21 @@ select is((select retry_not_before from private.customer_service_email_dispatch 
 select ok((select last_success_at is not null from private.customer_service_email_dispatch where kind = 'WORKER'),
   'The run counts as a good run');
 
+-- Finding H-11a (14 Dec 2026): a run that lost its turn to another run is not a failure, for the
+-- worker and for the sync. Before, it was ENDPOINT_ERROR and System status warned for hours.
+update private.customer_service_email_dispatch set request_id = -9103,started_at = clock_timestamp(),failures = 2 where kind = 'WORKER';
+insert into net._http_response(id,status_code,timed_out,content)
+values (-9103,200,false,'{"status":"LEASE_LOST","importId":"fixture","requestId":null}');
+update private.customer_service_email_dispatch set request_id = -9104,started_at = clock_timestamp(),failures = 0 where kind = 'SYNC';
+insert into net._http_response(id,status_code,timed_out,content) values (-9104,200,false,'{"status":"LEASE_LOST"}');
+select private.collect_customer_service_email_dispatch();
+select is((select array[outcome,coalesce(error_code,'-'),failures::text] from private.customer_service_email_dispatch where kind = 'WORKER'),
+  array['LEASE_LOST','-','0'], 'A worker run that lost its turn is a finished run, with no error');
+select is((select retry_not_before from private.customer_service_email_dispatch where kind = 'WORKER'), null::timestamptz,
+  'and the next email is not held back');
+select is((select array[outcome,coalesce(error_code,'-')] from private.customer_service_email_dispatch where kind = 'SYNC'),
+  array['LEASE_LOST','-'], 'A sync that lost its turn is not a failure either');
+
 -- A real failure still waits longer each time.
 update private.customer_service_email_dispatch set request_id = -9102,started_at = clock_timestamp() where kind = 'WORKER';
 insert into net._http_response(id,status_code,timed_out,content) values (-9102,500,false,'{}');

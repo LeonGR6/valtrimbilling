@@ -7,8 +7,8 @@ import { mergeTravelEstimateResults, travelLegsToEstimate } from '../utils/trave
 import { travelLegKey } from '../utils/customerServiceScheduling.js'
 import { formatTime, formatWeekdayDate } from '../utils/dates.js'
 import {
-  fitStatus, fitStatusLabels, proposalSuggestionLeadBusinessDays, proposalSuggestionSearchBusinessDays,
-  validatePrototypeProposalDraft,
+  delayMarginHint, delayMarginLabel, delayMarginSentence, fitStatus, fitStatusLabels, proposalSuggestionLeadBusinessDays,
+  proposalSuggestionSearchBusinessDays, validatePrototypeProposalDraft,
 } from '../utils/proposalDraft.js'
 import { useCustomerServicePrototype } from '../context/customerServicePrototypeContext.js'
 
@@ -33,8 +33,8 @@ function slotDetail(slot) {
 // How late the visit can start without it or a later visit leaving its window. Shown as
 // information: no minimum is required (decision of 17 Nov 2026).
 function MarginChip({ margin }) {
-  if (margin === null || margin === undefined) return null
-  return <Chip size="small" variant="outlined" label={`Margin ${Math.max(0, margin)} min`} />
+  if (!Number.isInteger(margin)) return null
+  return <Chip size="small" variant="outlined" label={delayMarginLabel(Math.max(0, margin))} title={delayMarginHint} />
 }
 
 // Warnings under a slot: a second technician added, or less notice than usual.
@@ -292,8 +292,7 @@ export default function ProposalNearbySlots({
               </Stack>
               {Number.isInteger(recommended.slot.margin) && (
                 <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-                  Margin {Math.max(0, recommended.slot.margin)} min: the visit can start that late and still finish, with
-                  pickup, inside its customer window.
+                  {delayMarginSentence(recommended.slot.margin)}
                 </Typography>
               )}
               <Button variant="contained" onClick={use(recommended.slot)} sx={{ alignSelf: 'flex-start' }}>Use this slot</Button>

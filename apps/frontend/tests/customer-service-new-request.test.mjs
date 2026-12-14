@@ -6,7 +6,6 @@ import {
   calculateGeneralFixDuration,
   calculatePrototypeDueDate,
   createRequestedWorkItem,
-  createPrototypeRequest,
   findDuplicateRequestedWorkItemDescriptions,
   getPrototypeServiceTask,
   hasNewRequestSource,
@@ -18,21 +17,19 @@ import {
   parsePrototypeCoordinates,
   prototypeServiceTaskOptions,
   prototypeWorkTypeOptions,
+  completedRequestEditSchema,
   requestAdministrativeEditSchema,
   renumberRequestedWorkItems,
   requestToPrototypeFormValues,
   serviceKindOptions,
   summarizeNewRequestFormErrors,
-  updatePrototypeRequest,
   validatePrototypeSourcePdf,
 } from '../src/features/customer-service/utils/newRequestPrototype.js'
 
-import {
-  buildRequestReviewSummary,
-  markRequestReadyToPropose,
-} from '../src/features/customer-service/utils/requestInbox.js'
+import { buildRequestReviewSummary } from '../src/features/customer-service/utils/requestInbox.js'
 import {
   formatUsDateInput,
+  getCustomerServiceClock,
   parseUsDateInput,
 } from '../src/features/customer-service/utils/dates.js'
 
@@ -85,17 +82,15 @@ test('required capture data can be saved while classification and planning remai
     estimatedDurationMinutes: '',
     crewSize: '',
   })
-  const request = createPrototypeRequest(draft, [])
+  const request = { ...draft, workflowStage: 'NEEDS_REVIEW' }
   const review = buildRequestReviewSummary(request)
 
-  assert.equal(request.workflowStage, 'NEEDS_REVIEW')
   assert.equal(request.estimatedDurationMinutes, null)
   assert.equal(request.crewSize, null)
   assert.equal(review.completedCount, 2)
   assert.equal(review.isComplete, false)
   assert.equal(review.checks.find((check) => check.id === 'property').complete, true)
   assert.equal(review.checks.find((check) => check.id === 'customer').complete, true)
-  assert.throws(() => markRequestReadyToPropose(request, { valtrimItemsConfirmed: true }), /Complete all/)
 })
 
 test('a blank request cannot be saved even when default classifications or source text exist', () => {
@@ -168,7 +163,7 @@ test('a described work item is mandatory for drafts but additional pending rows 
       createRequestedWorkItem({ itemNumber: 2, description: 'Adjust the front door.' }),
     ],
   })
-  const review = buildRequestReviewSummary(createPrototypeRequest(draft, []))
+  const review = buildRequestReviewSummary({ ...draft, workflowStage: 'NEEDS_REVIEW' })
   assert.equal(review.isComplete, false)
   assert.equal(review.checks.find((check) => check.id === 'work').complete, false)
 })
@@ -199,18 +194,33 @@ test('drafts permit missing fields, not invalid values entered by the user', () 
   assert.throws(() => calculatePrototypeDueDate('not-a-date'), /valid reported date/)
 })
 
-test('a partial additional contact is preserved in a draft and must be completed for review', () => {
-  const values = newRequestDraftSchema.parse({
+test('a manual draft saves another customer only with a name and a phone or email, as the server requires (H-12b)', () => {
+  const partial = newRequestDraftSchema.safeParse({
     ...validForm,
-    additionalContactEmail: 'another@example.com',
+    additionalContacts: [{ name: '', phoneCountry: 'US', phone: '', email: 'another@example.com' }],
   })
-  const request = createPrototypeRequest(values, [])
-  assert.equal(request.additionalContacts[0].email, 'another@example.com')
-  assert.equal(requestToPrototypeFormValues(request).additionalContactEmail, 'another@example.com')
-  assert.equal(buildRequestReviewSummary(request).checks[0].complete, false)
+  assert.equal(partial.success, false)
+  assert.deepEqual(partial.error.issues.map((issue) => [issue.path.join('.'), issue.message]),
+    [['additionalContacts.0.name', 'Enter the customer name.']])
+  const noChannel = newRequestDraftSchema.safeParse({
+    ...validForm,
+    additionalContacts: [{ name: 'Second Owner', phoneCountry: 'US', phone: '', email: '' }],
+  })
+  assert.deepEqual(noChannel.error.issues.map((issue) => [issue.path.join('.'), issue.message]),
+    [['additionalContacts.0.phone', 'Enter a customer phone or email.']])
+  // An empty customer row is left out, as before.
+  const empty = newRequestDraftSchema.parse({
+    ...validForm,
+    additionalContacts: [{ name: '', phoneCountry: 'US', phone: '', email: '' }],
+  })
+  assert.deepEqual(empty.additionalContacts, [])
+  // The older single copy follows the same rule.
+  const legacy = newRequestDraftSchema.safeParse({ ...validForm, additionalContactEmail: 'another@example.com' })
+  assert.deepEqual(legacy.error.issues.map((issue) => [issue.path[0], issue.message]),
+    [['additionalContactName', 'Enter the additional customer name.']])
 })
 
-test('three customers keep their own phones through save, reload and editing', () => {
+test('three customers keep their own phones through parsing, reopening and editing', () => {
   const values = newRequestPrototypeSchema.parse({
     ...validForm,
     additionalContacts: [
@@ -218,7 +228,7 @@ test('three customers keep their own phones through save, reload and editing', (
       { name: 'Third Owner', phoneCountry: 'MX', phone: '6645550103', email: 'THIRD@example.com' },
     ],
   })
-  const request = createPrototypeRequest(values, [])
+  const request = { ...values, workflowStage: 'NEEDS_REVIEW' }
   assert.deepEqual(request.additionalContacts, [
     { name: 'Second Owner', phone: '+19515550102', email: '' },
     { name: 'Third Owner', phone: '+526645550103', email: 'third@example.com' },
@@ -248,55 +258,6 @@ test('removing the second customer does not lose the third and nested errors rem
   const summary = summarizeNewRequestFormErrors({ additionalContacts: [undefined, { phone: { message: 'Invalid phone' } }] })
   assert.equal(summary[0].fieldName, 'additionalContacts.1.phone')
   assert.equal(summary[0].label, 'Customer 3 phone')
-})
-
-test('save incomplete, complete, approve and change critical data requires a fresh review', () => {
-  const draft = createPrototypeRequest(newRequestDraftSchema.parse({
-    ...validForm, contactEmail: '',
-  }), [], ['email.pdf'])
-  const completed = updatePrototypeRequest(draft, newRequestPrototypeSchema.parse(validForm))
-  assert.equal(completed.workflowStage, 'NEEDS_REVIEW')
-  const ready = markRequestReadyToPropose(completed, {
-    reviewedBy: 'Anelda Calvillo', valtrimItemsConfirmed: true,
-  })
-  const changes = [
-    { address: 'Another service location' },
-    { coordinates: '33.9, -117.3' },
-    { serviceTask: 'EXTERIOR_DOOR_REPLACEMENT' },
-    { requestedWorkItems: [{ ...validForm.requestedWorkItems[0], description: 'Replace the door.' }] },
-    { estimatedDurationMinutes: 45 },
-    { crewSize: 2 },
-  ]
-  changes.forEach((change) => {
-    const edited = updatePrototypeRequest(ready, newRequestPrototypeSchema.parse({ ...validForm, ...change }))
-    assert.equal(edited.id, draft.id)
-    assert.equal(edited.requestNumber, draft.requestNumber)
-    assert.equal(edited.workflowStage, 'NEEDS_REVIEW')
-    assert.equal(edited.review, null)
-    assert.equal(edited.activity.at(-1).label, 'Review required')
-    assert.deepEqual(edited.sourceEmail.attachmentNames, ['email.pdf'])
-    assert.equal(markRequestReadyToPropose(edited, { valtrimItemsConfirmed: true }).workflowStage, 'READY_TO_PROPOSE')
-  })
-  assert.equal(ready.workflowStage, 'READY_TO_PROPOSE')
-  assert.equal(ready.review.valtrimItemsConfirmed, true)
-})
-
-test('administrative edits preserve approval; removing required customer information does not', () => {
-  const ready = markRequestReadyToPropose(createPrototypeRequest(
-    newRequestPrototypeSchema.parse(validForm), [],
-  ), { valtrimItemsConfirmed: true })
-  const administrative = updatePrototypeRequest(ready, newRequestPrototypeSchema.parse({
-    ...validForm, internalNotes: 'Coordinator note.', priority: 'HIGH',
-  }))
-  assert.equal(administrative.workflowStage, 'READY_TO_PROPOSE')
-  assert.deepEqual(administrative.review, ready.review)
-  const incomplete = updatePrototypeRequest(ready, {
-    ...newRequestPrototypeSchema.parse(validForm),
-    contactPhone: '',
-    contactEmail: '',
-  })
-  assert.equal(incomplete.workflowStage, 'NEEDS_REVIEW')
-  assert.equal(incomplete.review, null)
 })
 
 test('coordinates accept a full precision pasted pair', () => {
@@ -639,14 +600,31 @@ test('the hidden copy of the second customer cannot block a corrected customer l
   const legacy = newRequestPrototypeSchema.safeParse({
     ...validForm,
     additionalContactName: 'Craig, Nancy',
-    additionalContactEmail: 'nancy@example.com',
+    additionalContactEmail: 'not an email',
   })
 
   assert.equal(corrected.success, true)
   assert.deepEqual(corrected.data.additionalContacts.map((contact) => contact.name), ['Nancy Craig'])
+  // Without the customer list, the older copy is still checked.
   assert.equal(legacy.success, false)
   assert.deepEqual(legacy.error.issues.map((issue) => [issue.path[0], issue.message]),
-    [['additionalContactName', 'Enter a valid customer name.']])
+    [['additionalContactEmail', 'Enter a valid email address.']])
+})
+
+test('a customer name is any text of 100 characters or fewer, as the import keeps it (H-07)', () => {
+  for (const name of ['John & Jane Smith', 'Smith/Jones', 'Owner Lot 12', 'Craig Paul J']) {
+    assert.equal(newRequestPrototypeSchema.safeParse({ ...validForm, contactName: name }).success, true, name)
+  }
+  const long = newRequestPrototypeSchema.safeParse({ ...validForm, contactName: 'x'.repeat(101) })
+  assert.deepEqual(long.error.issues.map((issue) => [issue.path[0], issue.message]),
+    [['contactName', 'Use 100 characters or fewer.']])
+})
+
+test('the address takes 240 characters, the server limit, manual or imported (H-12a)', () => {
+  assert.equal(newRequestPrototypeSchema.safeParse({ ...validForm, address: 'a'.repeat(240) }).success, true)
+  const long = newRequestPrototypeSchema.safeParse({ ...validForm, address: 'a'.repeat(241) })
+  assert.deepEqual(long.error.issues.map((issue) => [issue.path[0], issue.message]),
+    [['address', 'Use 240 characters or fewer.']])
 })
 
 test('a second customer requires a name and either a phone or email', () => {
@@ -694,62 +672,6 @@ test('five business days start after the reported date', () => {
   assert.equal(calculatePrototypeDueDate('2026-10-05'), '2026-10-12')
 })
 
-test('created prototype request is immediately ready for inbox review', () => {
-  const parsed = newRequestPrototypeSchema.parse(validForm)
-  const created = createPrototypeRequest(
-    parsed,
-    customerServiceMockDatabase.requests,
-    ['door-photo.jpg'],
-    new Date('2026-10-01T17:00:00.000Z'),
-  )
-
-  assert.equal(created.requestNumber, 'CS-1065')
-  assert.equal(created.createdAt, '2026-10-01T17:00:00.000Z')
-  assert.equal(created.reportedAtSource, 'MANUAL')
-  assert.equal(created.dueOn, '2026-10-08')
-  assert.equal(created.workflowStage, 'NEEDS_REVIEW')
-  assert.equal(created.lotNumber, '88')
-  assert.equal(created.address, '')
-  assert.equal(Object.hasOwn(created, 'plan'), false)
-  assert.equal(Object.hasOwn(created, 'preferredContactMethod'), false)
-  assert.deepEqual(created.additionalContacts, [])
-  assert.equal(created.serviceTask, 'GENERAL_FIX')
-  assert.equal(created.issue, 'General fix')
-  assert.equal(created.estimatedDurationMinutes, 30)
-  assert.equal(created.crewSize, 1)
-  assert.deepEqual(created.customerUnavailableDates, [])
-  assert.equal(created.customerNeedsContact, false)
-  assert.equal(created.customerAvailabilityNotes, '')
-  assert.equal(created.sourceEmail.attachmentCount, 1)
-  assert.equal(created.sourceEmail.receivedAt, '2026-10-01T17:00:00.000Z')
-  assert.equal(created.sourceEmail.body, '')
-  assert.equal(created.sourceEmail.pinned, false)
-  assert.equal(created.sourceEmail.forwardedToCrew, false)
-  assert.deepEqual(created.requestedWorkItems, [{
-    id: primaryWorkItemId,
-    itemNumber: '1',
-    description: 'The entry door does not latch consistently.',
-    materialRequired: false,
-    chargeable: false,
-  }])
-  assert.equal(created.prototypeOnly, true)
-})
-
-test('pasted source email content is kept in the frontend request record', () => {
-  const parsed = newRequestPrototypeSchema.parse(validForm)
-  const created = createPrototypeRequest(
-    {
-      ...parsed,
-      sourceEmailBody: 'Original warranty email content.',
-    },
-    customerServiceMockDatabase.requests,
-    [],
-    new Date('2026-10-01T17:00:00.000Z'),
-  )
-
-  assert.equal(created.sourceEmail.body, 'Original warranty email content.')
-})
-
 const sourceExtractionFixture = {
   sourceType: 'PDF',
   fileName: 'original.pdf',
@@ -768,52 +690,21 @@ const sourceExtractionFixture = {
   },
 }
 
-test('a saved request retains the real PDF bytes and a separate complete extraction snapshot in memory', async () => {
+test('a chosen PDF keeps its real bytes and a separate complete extraction snapshot in memory', async () => {
   const file = new File(['%PDF-1.4\noriginal bytes'], 'original.pdf', { type: 'application/pdf' })
   const extraction = structuredClone(sourceExtractionFixture)
   const sourceDocument = buildPrototypeSourceDocument({
     sourceInputMode: 'PDF', sourcePdf: file, sourceExtraction: extraction,
   })
-  const created = createPrototypeRequest({
-    ...newRequestPrototypeSchema.parse(validForm), sourceDocument,
-  }, [], [file.name])
 
-  assert.equal(created.sourceDocument.sourceType, 'PDF')
-  assert.strictEqual(created.sourceDocument.file, file)
-  assert.equal(await created.sourceDocument.file.text(), '%PDF-1.4\noriginal bytes')
-  assert.deepEqual(created.sourceDocument.extraction, sourceExtractionFixture)
-  assert.notStrictEqual(created.sourceDocument.extraction, extraction)
+  assert.equal(sourceDocument.sourceType, 'PDF')
+  assert.strictEqual(sourceDocument.file, file)
+  assert.equal(await sourceDocument.file.text(), '%PDF-1.4\noriginal bytes')
+  assert.deepEqual(sourceDocument.extraction, sourceExtractionFixture)
+  assert.notStrictEqual(sourceDocument.extraction, extraction)
   extraction.structuredData.serviceItems[0].description = 'A later analysis changed this'
-  assert.equal(created.sourceDocument.extraction.structuredData.serviceItems[0].description, 'Original extracted work')
-  assert.equal(Object.hasOwn(created.sourceDocument, 'url'), false)
-})
-
-test('editing or approving a request preserves its original file and AI reference, not the corrected form', () => {
-  const file = new File(['%PDF-1.4\noriginal bytes'], 'original.pdf', { type: 'application/pdf' })
-  const sourceDocument = buildPrototypeSourceDocument({
-    sourceInputMode: 'PDF', sourcePdf: file, sourceExtraction: sourceExtractionFixture,
-  })
-  const original = createPrototypeRequest({
-    ...newRequestPrototypeSchema.parse(validForm), sourceDocument,
-  }, [], [file.name])
-  const ready = markRequestReadyToPropose(original, { valtrimItemsConfirmed: true })
-  const editedValues = newRequestPrototypeSchema.parse({
-    ...requestToPrototypeFormValues(ready),
-    requestedWorkItems: [{ ...validForm.requestedWorkItems[0], description: 'Corrected work scope.' }],
-  })
-  const updated = updatePrototypeRequest(ready, {
-    ...editedValues,
-    sourceDocument: null,
-  })
-
-  assert.strictEqual(ready.sourceDocument, sourceDocument)
-  assert.strictEqual(updated.sourceDocument, sourceDocument)
-  assert.strictEqual(updated.sourceDocument.file, file)
-  assert.equal(updated.sourceDocument.extraction.text, 'Original OCR text')
-  assert.equal(updated.sourceDocument.extraction.structuredData.serviceItems[0].description, 'Original extracted work')
-  assert.equal(updated.requestedWorkItems[0].description, 'Corrected work scope.')
-  assert.equal(updated.workflowStage, 'NEEDS_REVIEW')
-  assert.deepEqual(updated.sourceEmail.attachmentNames, [file.name])
+  assert.equal(sourceDocument.extraction.structuredData.serviceItems[0].description, 'Original extracted work')
+  assert.equal(Object.hasOwn(sourceDocument, 'url'), false)
 })
 
 test('a PDF can be retained for review even when AI extraction failed', () => {
@@ -827,7 +718,6 @@ test('manual requests do not require a source and do not retain inactive files o
   const file = new File(['%PDF-1.4'], 'inactive.pdf', { type: 'application/pdf' })
   assert.equal(buildPrototypeSourceDocument({ sourceInputMode: 'PDF' }), null)
   assert.equal(buildPrototypeSourceDocument({ sourceInputMode: 'EMAIL_TEXT', sourceEmailText: '  ', sourcePdf: file }), null)
-  assert.equal(createPrototypeRequest(newRequestPrototypeSchema.parse(validForm), []).sourceDocument, null)
 
   const emailSource = buildPrototypeSourceDocument({
     sourceInputMode: 'EMAIL_TEXT', sourceEmailText: 'Original email', sourcePdf: file,
@@ -843,51 +733,9 @@ test('pasted email retains its own complete analysis without attaching an inacti
   const sourceDocument = buildPrototypeSourceDocument({
     sourceInputMode: 'EMAIL_TEXT', sourceEmailText: 'Original warranty email', sourceExtraction: extraction,
   })
-  const created = createPrototypeRequest({
-    ...newRequestPrototypeSchema.parse(validForm), sourceDocument, sourceEmailBody: 'Original warranty email',
-  }, [])
-  assert.equal(created.sourceDocument.file, null)
-  assert.deepEqual(created.sourceDocument.extraction, extraction)
-  assert.equal(created.sourceEmail.body, 'Original warranty email')
-  assert.deepEqual(created.sourceEmail.attachmentNames, [])
-})
-
-test('editing a request before proposing preserves identity while updating form-owned data', () => {
-  const parsed = newRequestPrototypeSchema.parse({
-    ...validForm,
-    priority: 'HIGH',
-    estimatedDurationMinutes: 45,
-    crewSize: 2,
-  })
-  const original = {
-    ...customerServiceMockDatabase.requests.find((request) => request.workflowStage === 'NEEDS_REVIEW'),
-    sourceEmail: {
-      ...customerServiceMockDatabase.requests[5].sourceEmail,
-      body: 'Original source content',
-      attachmentNames: ['original.pdf'],
-    },
-  }
-  const updated = updatePrototypeRequest(
-    original,
-    parsed,
-    undefined,
-    new Date('2026-10-08T18:00:00.000Z'),
-    'Anelda Calvillo',
-  )
-
-  assert.equal(updated.id, original.id)
-  assert.equal(updated.requestNumber, original.requestNumber)
-  assert.equal(updated.workflowStage, original.workflowStage)
-  assert.deepEqual(updated.customerWindow, original.customerWindow)
-  assert.equal(updated.technicianName, original.technicianName)
-  assert.equal(updated.priority, 'HIGH')
-  assert.equal(updated.estimatedDurationMinutes, 45)
-  assert.equal(updated.crewSize, 2)
-  assert.equal(updated.coordinatorName, 'Anelda Calvillo')
-  assert.equal(updated.sourceEmail.body, 'Original source content')
-  assert.deepEqual(updated.sourceEmail.attachmentNames, ['original.pdf'])
-  assert.equal(updated.activity.at(-1).label, 'Request updated')
-  assert.equal(updated.activity.at(-1).detail, 'Edited by Anelda Calvillo')
+  assert.equal(sourceDocument.sourceType, 'EMAIL_TEXT')
+  assert.equal(sourceDocument.file, null)
+  assert.deepEqual(sourceDocument.extraction, extraction)
 })
 
 test('planning is locked while awaiting a customer, after confirmation and after completion', () => {
@@ -900,56 +748,10 @@ test('planning is locked while awaiting a customer, after confirmation and after
   assert.equal(isRequestPlanningLocked(null), false)
 })
 
-for (const workflowStage of ['AWAITING_CUSTOMER', 'CONFIRMED']) {
-  test(`${workflowStage} updates only priority and notes, preserving every operational field and source`, () => {
-    const original = {
-      ...customerServiceMockDatabase.requests.find((request) => request.workflowStage === workflowStage),
-      coordinatorName: 'Original coordinator',
-      sourceDocument: { file: new File(['%PDF-1.4'], 'original.pdf'), extraction: { text: 'Original OCR' } },
-    }
-    const before = { ...original }
-    const updatedAt = new Date('2026-10-12T18:00:00.000Z')
-    const updated = updatePrototypeRequest(original, {
-      ...newRequestPrototypeSchema.parse(validForm),
-      priority: 'HIGH',
-      internalNotes: '  Administrative correction  ',
-      estimatedDurationMinutes: 110,
-      crewSize: 3,
-      sourceEmailBody: 'Replacement content',
-      sourceDocument: null,
-      workflowStage: 'NEEDS_REVIEW',
-      customerWindow: null,
-      internalSlot: null,
-      review: null,
-    }, ['replacement.pdf'], updatedAt, 'Anelda Calvillo')
-
-    const { updatedAt: timestamp, activity, prototypeOnly, ...updatedFields } = updated
-    const { updatedAt: _timestamp, activity: _activity, prototypeOnly: _prototypeOnly, ...originalFields } = original
-    assert.deepEqual(updatedFields, {
-      ...originalFields, priority: 'HIGH', internalNotes: 'Administrative correction',
-    })
-    assert.equal(timestamp, updatedAt.toISOString())
-    assert.equal(prototypeOnly, true)
-    assert.equal(activity.at(-1).detail, 'Administrative fields edited by Anelda Calvillo')
-    for (const field of ['sourceDocument', 'sourceEmail', 'requestedWorkItems', 'customerWindow', 'internalSlot', 'review']) {
-      assert.strictEqual(updated[field], original[field])
-    }
-    assert.deepEqual(original, before)
-  })
-}
-
-test('COMPLETED updates only internal notes and preserves priority and operational data', () => {
-  const original = customerServiceMockDatabase.requests.find((request) => request.workflowStage === 'COMPLETED')
-  const updated = updatePrototypeRequest(original, {
-    ...requestToPrototypeFormValues(original),
-    priority: original.priority === 'HIGH' ? 'LOW' : 'HIGH',
-    internalNotes: '  Completion follow-up note  ',
-  })
-
-  assert.equal(updated.internalNotes, 'Completion follow-up note')
-  assert.equal(updated.priority, original.priority)
-  assert.strictEqual(updated.customerWindow, original.customerWindow)
-  assert.strictEqual(updated.internalSlot, original.internalSlot)
+test('a completed request edits only its internal notes', () => {
+  assert.deepEqual(completedRequestEditSchema.parse({
+    ...validForm, priority: 'HIGH', internalNotes: '  Completion follow-up note  ',
+  }), { internalNotes: 'Completion follow-up note' })
 })
 
 test('administrative edits validate their own fields without requiring changes to locked legacy records', () => {
@@ -965,11 +767,16 @@ test('administrative edits validate their own fields without requiring changes t
     ...requestToPrototypeFormValues(legacy), priority: 'LOW', internalNotes: 'Legacy appointment note',
   })
   assert.deepEqual(parsed, { priority: 'LOW', internalNotes: 'Legacy appointment note' })
-  const updated = updatePrototypeRequest(legacy, parsed)
-  assert.equal(updated.internalNotes, 'Legacy appointment note')
-  assert.equal(updated.workType, 'Woodwork')
-  assert.equal(updated.crewSize, undefined)
-  assert.strictEqual(updated.internalSlot, legacy.internalSlot)
-  assert.throws(() => updatePrototypeRequest(legacy, { priority: 'URGENT', internalNotes: '' }))
-  assert.throws(() => updatePrototypeRequest(legacy, { priority: 'LOW', internalNotes: 'x'.repeat(2001) }))
+  assert.equal(requestAdministrativeEditSchema.safeParse({ priority: 'URGENT', internalNotes: '' }).success, false)
+  assert.equal(requestAdministrativeEditSchema.safeParse({ priority: 'LOW', internalNotes: 'x'.repeat(2001) }).success, false)
+})
+
+test('Reported on may be today in California, never later, wherever the browser is (H-12c)', () => {
+  const today = getCustomerServiceClock().date
+  const [year, month, day] = today.split('-').map(Number)
+  const tomorrow = new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10)
+  assert.equal(newRequestPrototypeSchema.safeParse({ ...validForm, reportedAt: today }).success, true)
+  const future = newRequestPrototypeSchema.safeParse({ ...validForm, reportedAt: tomorrow })
+  assert.deepEqual(future.error.issues.map((issue) => [issue.path[0], issue.message]),
+    [['reportedAt', 'The reported date cannot be in the future.']])
 })

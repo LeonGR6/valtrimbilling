@@ -175,6 +175,24 @@ export async function sendCoordinatorNotice(
   }));
 }
 
+// The mailbox a visit's emails go out from: the one of the proposal that booked it, or of
+// the coordinator who registered it.
+async function visitMailbox(admin: AdminClient, visit: { proposal_id: number | null; created_by: string | null }) {
+  const [proposal, creator] = await Promise.all([
+    visit.proposal_id
+      ? admin.from("service_proposals").select("sender_mailbox").eq("id", visit.proposal_id).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+    visit.created_by
+      ? admin.from("app_users").select("email").eq("id", visit.created_by).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+  ]);
+  for (const result of [proposal, creator]) {
+    if (result.error) throw result.error;
+  }
+  return String((proposal.data as { sender_mailbox?: string } | null)?.sender_mailbox ?? "") ||
+    String((creator.data as { email?: string } | null)?.email ?? "");
+}
+
 // The visit reminder to the customer, from the mailbox of the proposal that booked the
 // visit or of the coordinator who registered it.
 export async function sendVisitReminder(admin: AdminClient, appointmentId: number, { delivery, actorId = null, now = new Date(), mark }: Options) {
@@ -189,20 +207,11 @@ export async function sendVisitReminder(admin: AdminClient, appointmentId: numbe
   if (!row || !row.is_current || row.state !== "SCHEDULED") return notSent("The visit was moved or cancelled.");
   if (Date.parse(row.window_starts_at) <= now.getTime()) return notSent("The visit already started.");
 
-  const [request, proposal, creator] = await Promise.all([
+  const [request, mailbox] = await Promise.all([
     admin.from("service_requests").select(REQUEST_COLUMNS).eq("id", row.request_id).maybeSingle(),
-    row.proposal_id
-      ? admin.from("service_proposals").select("sender_mailbox").eq("id", row.proposal_id).maybeSingle()
-      : Promise.resolve({ data: null, error: null }),
-    row.created_by
-      ? admin.from("app_users").select("email").eq("id", row.created_by).maybeSingle()
-      : Promise.resolve({ data: null, error: null }),
+    visitMailbox(admin, row),
   ]);
-  for (const result of [request, proposal, creator]) {
-    if (result.error) throw result.error;
-  }
-  const mailbox = String((proposal.data as { sender_mailbox?: string } | null)?.sender_mailbox ?? "") ||
-    String((creator.data as { email?: string } | null)?.email ?? "");
+  if (request.error) throw request.error;
   if (!request.data) return notSent("The request was not found.");
   if (!mailbox) return notSent("There is no mailbox to send it from.");
   const visit = californiaClockAt(new Date(row.window_starts_at));
@@ -246,7 +255,10 @@ async function actionPayload(admin: AdminClient, kind: ReminderKind, targetId: n
 // (M1), from the mailbox that sent it first and with the text written then (the customer
 // link's confirmation uses the default text). It applies until the visit's arrival window
 // ends: the confirmation and the moved email while the visit is still the current one, the
-// cancelled email while it stays cancelled.
+// cancelled email while it stays cancelled and the request has no newer visit (finding H-01,
+// 11 Dec 2026: its calendar file removes the request's one event, so a late one would remove
+// the new visit from the customer's calendar). A confirmation from before M1 kept no mailbox:
+// sent again (10 Dec 2026), it goes out from the visit's mailbox, like its reminder.
 export async function sendVisitEmail(
   admin: AdminClient,
   kind: "CUSTOMER_CONFIRMATION" | "VISIT_MOVED" | "VISIT_CANCELLED",
@@ -255,21 +267,32 @@ export async function sendVisitEmail(
 ) {
   const [appointment, payload] = await Promise.all([
     admin.from("service_appointments")
-      .select("id, request_id, state, is_current, window_starts_at, window_ends_at, proposal_id")
+      .select("id, request_id, state, is_current, window_starts_at, window_ends_at, proposal_id, created_by")
       .eq("id", appointmentId).maybeSingle(),
     actionPayload(admin, kind, appointmentId),
   ]);
   if (appointment.error) throw appointment.error;
   const row = appointment.data as {
     request_id: number; state: string; is_current: boolean; window_starts_at: string; window_ends_at: string;
-    proposal_id: number | null;
+    proposal_id: number | null; created_by: string | null;
   } | null;
   if (!row) return skipped("The visit was not found.");
   if (kind === "VISIT_CANCELLED" ? row.state !== "CANCELLED" : !row.is_current || row.state !== "SCHEDULED") {
     return skipped(kind === "VISIT_CANCELLED" ? "The visit is no longer cancelled." : "The visit was moved or cancelled since.");
   }
   if (Date.parse(row.window_ends_at) <= now.getTime()) return skipped("The visit's arrival window already ended.");
-  if (!payload.mailbox) return notSent("There is no mailbox to send it from.");
+  if (kind === "VISIT_CANCELLED") {
+    // A cancelled visit is never the current one, so any current visit of the request is newer.
+    const current = await admin.from("service_appointments").select("id")
+      .eq("request_id", row.request_id).eq("is_current", true).limit(1).maybeSingle();
+    if (current.error) throw current.error;
+    const currentId = (current.data as { id: number } | null)?.id;
+    if (currentId != null && currentId !== appointmentId) {
+      return skipped("The request has a newer visit, so this cancellation no longer applies.");
+    }
+  }
+  const mailbox = payload.mailbox || (mark.resentBy !== undefined ? await visitMailbox(admin, row) : "");
+  if (!mailbox) return notSent("There is no mailbox to send it from.");
 
   const request = await admin.from("service_requests").select(REQUEST_COLUMNS).eq("id", row.request_id).maybeSingle();
   if (request.error) throw request.error;
@@ -303,7 +326,7 @@ export async function sendVisitEmail(
   return outcome(
     await deliverCustomerEmail({
       admin,
-      actor: { id: actorId, email: payload.mailbox },
+      actor: { id: actorId, email: mailbox },
       requestId: row.request_id,
       appointmentId,
       type: kind,

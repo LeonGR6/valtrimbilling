@@ -14,6 +14,8 @@ import {
   customerProposalView,
   dayPartForWindow,
   parseResponseInput,
+  type ProposalAftermath,
+  proposalCurrent,
 } from "./customerServiceProposalResponse.ts";
 import { parseSendProposalInput } from "./customerServiceProposals.ts";
 
@@ -176,6 +178,8 @@ Deno.test("a closed proposal's link gives only the answer, the day and the refer
     }],
     alternatives: [],
     picked: null,
+    current: null,
+    visit: null,
   });
   for (const status of ["REJECTED", "CANCELLED"]) {
     const closed = customerProposalView(row({ status }), now);
@@ -235,4 +239,46 @@ Deno.test("another day becomes a counter-proposal with its part of the day and a
   assertEquals(customerAnswerNote({ bestTime: "After 5 PM", phone: "(951) 555-0101" }),
     "From the proposal page: none of the days work for the customer. Call them to find another time. " +
       "Best time to call: After 5 PM. Phone: (951) 555-0101.");
+});
+
+// Finding H-06 (14 Dec 2026, decided by the user): an old link shows the visit as it is now.
+Deno.test("an old link shows the visit as it is now: moved, cancelled, replaced or no longer held (H-06)", () => {
+  const after = (overrides: Partial<ProposalAftermath> = {}): ProposalAftermath => ({
+    newerProposal: false, visits: [], closed: false, pickedHeld: false, ...overrides,
+  });
+  const accepted = row({ status: "ACCEPTED", accepted_option_id: 72 });
+  // Moved from Mon Nov 30 to Wed Dec 2, 12:00 PM.
+  const moved = customerProposalView(accepted, now, undefined, after({
+    visits: [
+      { window_starts_at: "2026-11-30T16:00:00Z", is_current: false },
+      { window_starts_at: "2026-12-02T20:00:00Z", is_current: true },
+    ],
+  }));
+  assertEquals([moved.current, moved.visit], ["VISIT", { date: "2026-12-02", windowStart: "12:00", windowLabel: "12:00 PM–2:00 PM" }]);
+  const cancelled = customerProposalView(accepted, now, undefined, after({
+    visits: [{ window_starts_at: "2026-11-30T16:00:00Z", is_current: false }],
+  }));
+  assertEquals([cancelled.current, cancelled.visit], ["CANCELLED", null]);
+  // A newer proposal comes first, even with a visit.
+  assertEquals(proposalCurrent(after({ newerProposal: true, visits: [{ window_starts_at: "x", is_current: true }] })), "SUPERSEDED");
+  assertEquals(proposalCurrent(after({ closed: true })), "CLOSED");
+  assertEquals(proposalCurrent(after()), null);
+
+  // The day the customer picked: "holding" only while it is still held.
+  const picked = row({
+    status: "COUNTER_PROPOSED",
+    service_proposal_options: [
+      { id: 71, option_number: 1, window_starts_at: "2026-11-30T16:00:00Z" },
+      { id: 73, option_number: 3, window_starts_at: "2026-11-27T18:00:00Z" },
+    ],
+  });
+  assertEquals(customerProposalView(picked, now, undefined, after({ pickedHeld: true })).picked?.date, "2026-11-27");
+  assertEquals(customerProposalView(picked, now, undefined, after()).picked, null);
+  // Registered from the picked day: the page confirms the visit.
+  const registered = customerProposalView(picked, now, undefined, after({
+    visits: [{ window_starts_at: "2026-11-27T18:00:00Z", is_current: true }],
+  }));
+  assertEquals([registered.current, registered.visit?.date, registered.picked], ["VISIT", "2026-11-27", null]);
+  // Still nothing private.
+  assertEquals([registered.customerName, registered.address, registered.work], ["", "", ""]);
 });

@@ -23,11 +23,6 @@
   background: var(--calendar-panel);
 }
 
-.service-calendar-production-toggle .MuiFormControlLabel-label {
-  font-size: 0.82rem;
-  font-weight: 650;
-}
-
 .service-calendar-weekends-toggle {
   margin-left: auto;
 }
@@ -343,10 +338,6 @@
   font-size: 0.58rem;
 }
 
-.service-compact-event--production {
-  --service-accent: var(--activity-color, #2563eb);
-}
-
 .service-list-event {
   --service-accent: #8b5cf6;
   display: flex;
@@ -490,11 +481,6 @@
 }
 
 @media (max-width: 900px) {
-  .service-calendar-production-toggle {
-    width: 100%;
-    margin-left: 0;
-  }
-
   .service-calendar-filterbar .MuiFormControl-root {
     flex: 1 1 180px;
   }

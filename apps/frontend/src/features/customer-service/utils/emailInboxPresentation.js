@@ -1,10 +1,12 @@
-import { canRetryEmailImport, emailImportProblemTitle } from './emailImportProblems.js'
+import { canRetryEmailImport, emailImportProblemTitle, formatEmailImportDate } from './emailImportProblems.js'
 import { emailInboxImportReceipt } from '../services/customerServiceEmailInboxRepository.js'
 
 export const emailInboxStates = {
   REQUIRES_ACTION: { label: 'Import issue', color: 'warning' },
   PROCESSING: { label: 'Processing', color: 'info' },
   REGISTERED: { label: 'Registered', color: 'success' },
+  // Finding H-10 (14 Dec 2026).
+  DISMISSED: { label: 'Not a request', color: 'neutral' },
 }
 
 const emails = (count) => `${count} Outlook ${count === 1 ? 'email' : 'emails'}`
@@ -35,12 +37,17 @@ export function emailInboxItemState(item) {
 
 // How a registered email got its request, for the Imported emails list in History.
 export function importedEmailLinkLabel(item) {
+  if (item.state === 'DISMISSED') return `Not a request${item.dismissedBy ? `: marked by ${item.dismissedBy}` : ''}`
   if (item.reasonCode === 'SAME_CONVERSATION') return 'Linked automatically: same conversation'
   if (item.reasonCode === 'CONFIRMED_EXISTING_REQUEST') return 'Matched to an existing request'
   return ''
 }
 
 export function emailInboxReason(item) {
+  if (item.state === 'DISMISSED') {
+    return `Marked as not a request${item.dismissedBy ? ` by ${item.dismissedBy}` : ''}${
+      item.dismissedAt ? ` on ${formatEmailImportDate(item.dismissedAt)}` : ''}. It is listed in History, under Imported emails.`
+  }
   if (item.state === 'REGISTERED' && item.reasonCode === 'SAME_CONVERSATION') {
     return `Linked automatically: it is part of the same email conversation as ${item.requestFolio || 'its request'}.`
   }

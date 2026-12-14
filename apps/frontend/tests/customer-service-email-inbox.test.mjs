@@ -266,3 +266,53 @@ test('an import issue shows the cause the worker kept, and nothing else of the s
   assert.equal(toEmailInboxItem(row({ errorMessage: 'Error interno PRIVATE_TOKEN' })).errorCause, '')
   assert.equal(toEmailInboxItem(row({ errorMessage: null })).errorCause, '')
 })
+
+// Finding H-10 (14 Dec 2026): an email in review that is not a service request.
+const dismissedRow = (extra = {}) => row({ state: 'DISMISSED', dismissedAt: '2026-12-14T17:30:00Z', dismissedBy: 'Victor Ruiz', ...extra })
+
+test('an email marked "Not a request" reads with who marked it and when, and its counts stay compatible (H-10)', () => {
+  const item = toEmailInboxItem(dismissedRow())
+  assert.equal(item.state, 'DISMISSED')
+  assert.equal(item.dismissedBy, 'Victor Ruiz')
+  assert.equal(item.dismissedAt, '2026-12-14T17:30:00Z')
+  assert.deepEqual(emailInboxItemState(item), { label: 'Not a request', color: 'neutral' })
+  assert.match(emailInboxReason(item), /^Marked as not a request by Victor Ruiz on .+\. It is listed in History, under Imported emails\.$/)
+  assert.equal(importedEmailLinkLabel(item), 'Not a request: marked by Victor Ruiz')
+  // Counted apart from the total; a server without the change sends no "dismissed".
+  assert.equal(toEmailInboxCounts({ ...counts(1, 2), dismissed: 3 }).dismissed, 3)
+  assert.equal(toEmailInboxCounts(counts(1, 2)).dismissed, 0)
+  assert.throws(() => toEmailInboxCounts({ ...counts(1, 2), dismissed: -1 }), /could not be confirmed/)
+})
+
+test('marking an email sends its identity and accepts only a stored "Not a request" (H-10)', async () => {
+  const calls = []
+  let answer = dismissedRow({ sourceKind: 'FOLDER_MESSAGE', reasonCode: 'NO_IMPORT' })
+  const repository = createCustomerServiceEmailInboxRepository({ getClient: async () => ({ rpc: async (name, args) => {
+    calls.push({ name, args })
+    return { data: answer }
+  } }) })
+  const item = toEmailInboxItem(row({ sourceKind: 'FOLDER_MESSAGE', reasonCode: 'NO_IMPORT' }))
+  assert.equal((await repository.dismiss(item)).state, 'DISMISSED')
+  assert.deepEqual(calls, [{ name: 'dismiss_customer_service_email', args: { p_source_kind: 'FOLDER_MESSAGE', p_id: id } }])
+  answer = row({ sourceKind: 'FOLDER_MESSAGE' })
+  await assert.rejects(repository.dismiss(item), /was not marked/)
+  // Only an email that still needs review.
+  await assert.rejects(repository.dismiss(success()), /Only an email that needs review/)
+  assert.equal(calls.length, 2)
+})
+
+test('the inbox shows a marked email as done, without a warning, and it leaves the review list (H-10)', async () => {
+  const f = fixture()
+  f.repository.dismiss = async () => { f.calls.push('dismiss'); f.item = toEmailInboxItem(dismissedRow()); return f.item }
+  await f.store.refresh()
+  await f.store.select(f.item)
+  f.calls.length = 0
+  await f.store.act('DISMISS', f.item)
+  assert.deepEqual(f.calls.slice(0, 2), ['dismiss', 'read'])
+  const snapshot = f.store.getSnapshot()
+  assert.equal(snapshot.result.state, 'DISMISSED')
+  assert.equal(snapshot.actionError, null)
+  assert.equal(snapshot.selected.state, 'DISMISSED')
+  assert.equal(snapshot.items.length, 0)
+  assert.equal(snapshot.busy, false)
+})

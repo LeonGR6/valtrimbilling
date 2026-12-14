@@ -1,3 +1,5 @@
+import { emailInboxItemResolved } from '../services/customerServiceEmailInboxRepository.js'
+
 export const EMAIL_INBOX_PAGE_SIZE = 10
 
 export function createCustomerServiceEmailInboxStore(repository) {
@@ -48,12 +50,12 @@ export function createCustomerServiceEmailInboxStore(repository) {
               const sameSelection = !selected || (selected.id === updated.id && selected.sourceKind === updated.sourceKind)
               const wrongTarget = unconfirmed?.requestId != null && updated.state === 'REGISTERED' && unconfirmed.requestId !== updated.requestId
               const showResult = unconfirmed || (snapshot.result?.id === updated.id && snapshot.result.sourceKind === updated.sourceKind)
-                || (selected?.state !== 'REGISTERED' && updated.state === 'REGISTERED')
+                || (!emailInboxItemResolved(selected) && emailInboxItemResolved(updated))
               detailChanges = { ...(sameSelection ? { selected: updated, detailError: null } : {}),
                 ...(showResult ? { result: wrongTarget ? null : updated } : {}),
                 ...(unconfirmed ? { unconfirmedAction: null, actionError: wrongTarget
                   ? 'The email was matched to another request. Review the current result before continuing.' : null }
-                  : showResult && updated.state === 'REGISTERED' ? { actionError: null } : {}) }
+                  : showResult && emailInboxItemResolved(updated) ? { actionError: null } : {}) }
             }
           } catch {
             if (selectedVersion === detailVersion && !unconfirmed) detailChanges = { selected: null,
@@ -89,6 +91,7 @@ export function createCustomerServiceEmailInboxStore(repository) {
       try {
         if (kind === 'RETRY') await repository.retry(item)
         else if (kind === 'CONFIRM') await repository.confirm(item, requestId)
+        else if (kind === 'DISMISS') await repository.dismiss(item)
         else throw new Error('The selected operation is invalid.')
       } catch (error) { operationError = error }
       if (version !== actionVersion) return null
@@ -101,7 +104,7 @@ export function createCustomerServiceEmailInboxStore(repository) {
         const wrongTarget = kind === 'CONFIRM' && confirmed.state === 'REGISTERED' && confirmed.requestId !== requestId
         publish({ selected: confirmed, detailLoading: false, detailError: null,
           actionError: wrongTarget ? 'The email was matched to another request. Review the current result before continuing.'
-            : confirmed.state === 'REGISTERED' ? null : operationError?.message ?? null,
+            : emailInboxItemResolved(confirmed) ? null : operationError?.message ?? null,
           result: wrongTarget ? null : confirmed })
       } catch {
         if (version !== actionVersion) return null

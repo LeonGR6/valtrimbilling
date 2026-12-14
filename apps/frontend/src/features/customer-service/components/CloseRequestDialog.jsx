@@ -12,12 +12,17 @@ import VisitChangeReasonFields from './VisitChangeReasonFields.jsx'
 // waiting for the customer is closed by the system and its days are released.
 // onConfirm({ reason, note, duplicateOfRequestId }) rejects with the error to show.
 // initialChange: the reason and original already chosen ("Close as duplicate", 2 Dec 2026).
-export default function CloseRequestDialog({ request, requests, initialChange = null, onClose, onConfirm }) {
+// notice: what changed since the window opened (OpenedVersionAlert); while it shows, nothing can
+// be closed (finding H-08, 14 Dec 2026).
+export default function CloseRequestDialog({ request, requests, initialChange = null, onClose, onConfirm, notice = null }) {
   const [change, setChange] = useState({
     reason: 'NOT_VALTRIM_WORK', note: '', duplicateOfRequestId: null, ...initialChange,
   })
   const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
+  // A refusal belongs to the version it was for: once the latest version is used, it goes.
+  const [failure, setFailure] = useState(null)
+  const error = failure?.request === request ? failure.message : ''
+  const setError = (message) => setFailure(message ? { message, request } : null)
   const problem = visitChangeProblem({
     action: 'close', reason: change.reason, note: change.note, duplicateOfRequestId: change.duplicateOfRequestId,
   })
@@ -44,6 +49,7 @@ export default function CloseRequestDialog({ request, requests, initialChange = 
       </DialogTitle>
       <DialogContent dividers>
         <Stack spacing={2.5}>
+          {notice}
           <Typography variant="body2" sx={{ color: 'text.secondary' }}>
             The request leaves Requests and Proposal Workspace and stays in History with the reason. The customer is
             not emailed.
@@ -62,7 +68,7 @@ export default function CloseRequestDialog({ request, requests, initialChange = 
       </DialogContent>
       <DialogActions sx={{ px: 3, py: 2 }}>
         <Button onClick={onClose} disabled={saving}>Keep open</Button>
-        <Button variant="contained" color="error" onClick={submit} disabled={saving || Boolean(problem)}>
+        <Button variant="contained" color="error" onClick={submit} disabled={saving || Boolean(notice) || Boolean(problem)}>
           {saving ? 'Closing…' : 'Close request'}
         </Button>
       </DialogActions>

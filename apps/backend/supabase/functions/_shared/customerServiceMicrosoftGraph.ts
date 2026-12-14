@@ -1,9 +1,11 @@
 import {
   EmailAttachmentValidationError,
   type EmailImportAttachment,
+  importFileType,
   MAX_IMPORT_ATTACHMENT_BYTES,
   MAX_IMPORT_ATTACHMENTS,
   MAX_IMPORT_TOTAL_BYTES,
+  validSignature,
 } from "./customerServiceEmailAttachments.ts";
 import {
   type EmailConnectionErrorCode,
@@ -121,6 +123,25 @@ export type GraphAttachmentMetadata = {
   "@odata.type": string;
 };
 
+// M7 (7 Dec 2026): a file that cannot be imported is skipped with its reason instead
+// of rejecting the whole email; the email keeps the list (source skippedAttachments)
+// so the review says what was left out.
+export type SkippedAttachment = { name: string; reason: string };
+export const skippedAttachmentReasons = {
+  format: "not a PDF, JPG or PNG",
+  item: "an Outlook item or a link, not a file",
+  empty: "empty file",
+  size: "larger than 10 MB",
+  total: "the email's files pass 50 MB",
+  signature: "its content does not match its format",
+  limit: "over the 10-file limit",
+} as const;
+// Beyond this the listing itself is suspect: the whole email still goes to review.
+export const MAX_LISTED_ATTACHMENTS = 50;
+
+// A download larger than the limits: the file is skipped, unlike a broken transfer.
+class AttachmentTooLargeError extends EmailAttachmentValidationError {}
+
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const graphOrigin = "https://graph.microsoft.com";
 const jsonLimit = 16 * 1024 * 1024; // Transport protection; never truncate a source.
@@ -210,11 +231,62 @@ async function readBytes(
   return bytes;
 }
 
+// Postgres text and jsonb cannot hold U+0000: one stray NUL in a subject or body
+// would make every save of that email fail. It is dropped; nothing else changes.
+function withoutNul(value: unknown) {
+  return typeof value === "string" ? value.replaceAll("\u0000", "") : value;
+}
+
+export type GraphMessageHeader = {
+  subject: string | null;
+  sender: string | null;
+  receivedAt: string | null;
+  conversationId: string | null;
+};
+
+// The plain-text header View emails shows (subject, sender, date) and the Outlook
+// conversation, from the listing fields only. Anything that is not short safe text is null.
+export function graphMessageHeader(entry: GraphMessage): GraphMessageHeader {
+  const header = (value: unknown): string | null => typeof value === "string" && value.length <= 1000 &&
+      !hasControls(value) && !containsEmailBinary(value) ? value : null;
+  const source = graphEmailSource(entry, false);
+  const from = source.from;
+  const address = object(from) && object(from.emailAddress) ? from.emailAddress : null;
+  const sender = typeof from === "string" ? from : address
+    ? [header(address.name), header(address.address)].filter(Boolean).join(" · ") : null;
+  const date = source.receivedDateTime;
+  const conversation = source.conversationId;
+  return {
+    subject: header(source.subject),
+    sender: header(sender),
+    receivedAt: typeof date === "string" && date.length <= 80 && Number.isFinite(Date.parse(date)) ? date : null,
+    conversationId: typeof conversation === "string" && conversation.length > 0 && conversation.length <= 1024 &&
+        !hasControls(conversation) ? conversation : null,
+  };
+}
+
+// The email's Outlook link, only when it is an https link to Outlook on the web.
+export function graphWebLink(entry: GraphMessage): string | null {
+  const link = entry.webLink;
+  if (typeof link !== "string" || link.length > 8192 || /[\s\\]/.test(link) || hasControls(link) || containsEmailBinary(link)) {
+    return null;
+  }
+  try {
+    const parsed = new URL(link);
+    if (parsed.protocol === "https:" && !parsed.username && !parsed.password && !parsed.port &&
+      ["outlook.office.com", "outlook.office365.com", "outlook.cloud.microsoft", "outlook.live.com"].includes(parsed.hostname)) {
+      return parsed.href;
+    }
+  } catch { /* Missing/invalid original links never become executable UI. */ }
+  return null;
+}
+
 // Keep only the fields accepted by the existing immutable-source RPC. The delta
 // receipt is metadata only; body and files are pinned together after validation.
 export function graphEmailSource(message: GraphMessage, includeBody = true) {
   const source: Record<string, unknown> = {};
-  function metadata(key: string, value: unknown) {
+  function metadata(key: string, raw: unknown) {
+    const value = withoutNul(raw);
     if (value === undefined) return;
     if ((value !== null && typeof value !== "string") || containsEmailBinary(value)) {
       if (includeBody) sourceError("Microsoft returned headers that cannot be kept as text.");
@@ -222,7 +294,8 @@ export function graphEmailSource(message: GraphMessage, includeBody = true) {
     }
     source[key] = value;
   }
-  function recipient(value: unknown): unknown {
+  function recipient(raw: unknown): unknown {
+    const value = withoutNul(raw);
     if (typeof value === "string" || value === null) {
       if (containsEmailBinary(value)) throw new Error("Invalid address.");
       return value;
@@ -230,7 +303,7 @@ export function graphEmailSource(message: GraphMessage, includeBody = true) {
     if (!object(value) || !object(value.emailAddress)) throw new Error("Invalid address.");
     const address: Record<string, unknown> = {};
     for (const key of ["name", "address"]) {
-      const part = value.emailAddress[key];
+      const part = withoutNul(value.emailAddress[key]);
       if (part === undefined) continue;
       if ((part !== null && typeof part !== "string") || containsEmailBinary(part)) throw new Error("Invalid address.");
       address[key] = part;
@@ -266,15 +339,75 @@ export function graphEmailSource(message: GraphMessage, includeBody = true) {
     ) sourceError("Microsoft did not return the complete email body.");
     source.body = {
       contentType: String(message.body.contentType).toLowerCase(),
-      content: message.body.content,
+      content: withoutNul(message.body.content),
     };
     assertEmailSourceWithoutBinary(source);
   }
   return source;
 }
 
+// The attachments to import and the ones skipped. Real attachments go first, PDFs
+// before images, and inline images (signature logos) last, so when an email has more
+// than 10 usable files the logos are the ones left out. Contradictory metadata from
+// Microsoft still sends the whole email to review.
+export function selectGraphAttachments(value: unknown[]): {
+  files: GraphAttachmentMetadata[];
+  skipped: SkippedAttachment[];
+} {
+  if (value.length > MAX_LISTED_ATTACHMENTS) {
+    throw new EmailAttachmentValidationError(
+      "ATTACHMENT_COUNT",
+      `The email has more than ${MAX_LISTED_ATTACHMENTS} files, including inline images.`,
+    );
+  }
+  const usable: GraphAttachmentMetadata[] = [];
+  const skipped: SkippedAttachment[] = [];
+  const seen = new Set<string>();
+  for (const raw of value) {
+    if (!object(raw) || !validGraphId(raw.id) || seen.has(raw.id)) {
+      throw new EmailAttachmentValidationError(
+        "ATTACHMENT_METADATA",
+        "Microsoft returned incomplete or contradictory attachment metadata.",
+      );
+    }
+    seen.add(raw.id);
+    if (raw["@odata.type"] !== "#microsoft.graph.fileAttachment") {
+      const named = typeof raw.name === "string" && raw.name.trim() &&
+          [...raw.name].length <= 255 && !hasControls(raw.name)
+        ? raw.name
+        : "Outlook item";
+      skipped.push({ name: named, reason: skippedAttachmentReasons.item });
+      continue;
+    }
+    // A file attachment still needs complete metadata.
+    const [file] = validateGraphAttachmentMetadata([raw], false);
+    const type = importFileType(file.name);
+    const declared = file.contentType.toLowerCase();
+    if (
+      !type ||
+      (declared && declared !== "application/octet-stream" && declared !== type)
+    ) {
+      skipped.push({ name: file.name, reason: skippedAttachmentReasons.format });
+      continue;
+    }
+    usable.push(file);
+  }
+  const rank = (file: GraphAttachmentMetadata) =>
+    file.isInline ? 2 : importFileType(file.name) === "application/pdf" ? 0 : 1;
+  const ordered = usable.map((file, index) => ({ file, index }))
+    .sort((a, b) => rank(a.file) - rank(b.file) || a.index - b.index)
+    .map(({ file }) => file);
+  for (const file of ordered.slice(MAX_IMPORT_ATTACHMENTS)) {
+    skipped.push({ name: file.name, reason: skippedAttachmentReasons.limit });
+  }
+  return { files: ordered.slice(0, MAX_IMPORT_ATTACHMENTS), skipped };
+}
+
+// formats: false checks only the metadata, for selectGraphAttachments to decide the
+// format itself.
 export function validateGraphAttachmentMetadata(
   value: unknown[],
+  formats = true,
 ): GraphAttachmentMetadata[] {
   if (value.length > MAX_IMPORT_ATTACHMENTS) {
     throw new EmailAttachmentValidationError(
@@ -300,6 +433,7 @@ export function validateGraphAttachmentMetadata(
       );
     }
     seen.add(raw.id);
+    if (!formats) continue;
     const extension = raw.name.toLowerCase().match(/\.(pdf|jpe?g|png)$/)?.[1];
     const expected = extension === "pdf"
       ? "application/pdf"
@@ -462,7 +596,7 @@ export function createCustomerServiceMicrosoftGraph(options: {
       : jsonLimit;
     const overflow = (): never => {
       if (attachmentDownload) {
-        throw new EmailAttachmentValidationError(
+        throw new AttachmentTooLargeError(
           remainingAttachmentBytes < MAX_IMPORT_ATTACHMENT_BYTES
             ? "ATTACHMENT_TOTAL_SIZE"
             : "ATTACHMENT_SIZE",
@@ -705,13 +839,16 @@ export function createCustomerServiceMicrosoftGraph(options: {
     // An independent, metadata-only inventory. Never a substitute delta cursor.
     async folderMessageIds(target: EmailConnectionIdentity, nextUrl: string | null = null) {
       const path = folderPath(target);
-      const url = nextUrl ?? `${graphOrigin}${path}?$select=id,webLink,subject,from,receivedDateTime&$top=100`;
+      // conversationId: the email's conversation, to link it to the request of the same thread
+      // (1 Dec 2026). Pages already started by the previous code keep their own $select.
+      const url = nextUrl ?? `${graphOrigin}${path}?$select=id,webLink,subject,from,receivedDateTime,conversationId&$top=100`;
       const validate = (candidate: string) => {
         sameResource(candidate, path);
         if (candidate.length > 16384) throw new MicrosoftGraphSyncError("SYNC_ERROR");
         const params = new URL(candidate).searchParams;
         if ([...params.keys()].some((key) => !["$select", "$top", "$skip", "$skiptoken"].includes(key)) ||
-          (params.has("$select") && !["id", "id,webLink", "id,webLink,subject,from,receivedDateTime"].includes(params.get("$select")!)) ||
+          (params.has("$select") && !["id", "id,webLink", "id,webLink,subject,from,receivedDateTime",
+            "id,webLink,subject,from,receivedDateTime,conversationId"].includes(params.get("$select")!)) ||
           params.getAll("$skip").length + params.getAll("$skiptoken").length > 1) {
           throw new MicrosoftGraphSyncError("SYNC_ERROR");
         }
@@ -728,29 +865,15 @@ export function createCustomerServiceMicrosoftGraph(options: {
         validate(next);
         if (next === url) throw new MicrosoftGraphSyncError("SYNC_ERROR");
       }
-      const messageMetadata: { messageId: string;subject: string | null;sender: string | null;receivedAt: string | null }[] = [];
-      const header = (value: unknown): string | null => typeof value === "string" && value.length <= 1000 &&
-          !hasControls(value) && !containsEmailBinary(value) ? value : null;
+      const messageMetadata: ({ messageId: string } & GraphMessageHeader)[] = [];
       for (const entry of value.value as GraphMessage[]) {
         if (!["subject","from","receivedDateTime"].some((key) => Object.hasOwn(entry,key))) continue;
-        const source = graphEmailSource(entry,false);
-        const from = source.from;
-        const address = object(from) && object(from.emailAddress) ? from.emailAddress : null;
-        const sender = typeof from === "string" ? from : address
-          ? [header(address.name),header(address.address)].filter(Boolean).join(" · ") : null;
-        const date = source.receivedDateTime;
-        messageMetadata.push({ messageId: entry.id,subject: header(source.subject),sender: header(sender),
-          receivedAt: typeof date === "string" && date.length <= 80 && Number.isFinite(Date.parse(date)) ? date : null });
+        messageMetadata.push({ messageId: entry.id, ...graphMessageHeader(entry) });
       }
       const webLinks: Record<string,string> = {};
       for (const entry of value.value as GraphMessage[]) {
-        const link = entry.webLink;
-        if (typeof link !== "string" || link.length > 8192 || /[\s\\]/.test(link) || hasControls(link) || containsEmailBinary(link)) continue;
-        try {
-          const parsed = new URL(link);
-          if (parsed.protocol === "https:" && !parsed.username && !parsed.password && !parsed.port &&
-            ["outlook.office.com", "outlook.office365.com", "outlook.cloud.microsoft", "outlook.live.com"].includes(parsed.hostname)) webLinks[entry.id] = parsed.href;
-        } catch { /* Missing/invalid original links never become executable UI. */ }
+        const link = graphWebLink(entry);
+        if (link) webLinks[entry.id] = link;
       }
       return { messageIds: value.value.map((entry) => (entry as GraphMessage).id), webLinks, messageMetadata,nextUrl: next ?? null };
     },
@@ -802,10 +925,12 @@ export function createCustomerServiceMicrosoftGraph(options: {
       }
       return value as GraphMessage;
     },
+    // The files to import and the ones skipped (M7). Above MAX_LISTED_ATTACHMENTS
+    // the email still goes to review.
     async attachments(
       target: EmailConnectionIdentity,
       id: string,
-    ): Promise<GraphAttachmentMetadata[]> {
+    ): Promise<{ files: GraphAttachmentMetadata[]; skipped: SkippedAttachment[] }> {
       const path = `${messagePath(target, id)}/attachments`;
       let url: string | null =
         `${graphOrigin}${path}?$select=id,name,contentType,size,isInline`;
@@ -819,14 +944,8 @@ export function createCustomerServiceMicrosoftGraph(options: {
         if (!Array.isArray(value.value)) {
           throw new MicrosoftGraphSyncError("SYNC_ERROR");
         }
-        if (value.value.length > MAX_IMPORT_ATTACHMENTS - files.length) {
-          throw new EmailAttachmentValidationError(
-            "ATTACHMENT_COUNT",
-            "The email exceeds 10 files, including inline images.",
-          );
-        }
         files.push(...value.value);
-        validateGraphAttachmentMetadata(files);
+        if (files.length > MAX_LISTED_ATTACHMENTS) selectGraphAttachments(files);
         const next = value["@odata.nextLink"];
         if (next !== undefined && typeof next !== "string") {
           throw new MicrosoftGraphSyncError("SYNC_ERROR");
@@ -834,12 +953,16 @@ export function createCustomerServiceMicrosoftGraph(options: {
         url = next as string | undefined ?? null;
         if (url) sameResource(url, path);
       }
-      return validateGraphAttachmentMetadata(files);
+      return selectGraphAttachments(files);
     },
+    // With skipped, a file too large, empty or whose content does not match its name
+    // is left out and added there (M7); without it, as for a pinned manifest or a
+    // single photo, any such file still fails the whole read.
     async files(
       target: EmailConnectionIdentity,
       id: string,
       metadata: GraphAttachmentMetadata[],
+      skipped?: SkippedAttachment[],
     ): Promise<EmailImportAttachment[]> {
       validateGraphAttachmentMetadata(metadata);
       const files: EmailImportAttachment[] = [];
@@ -848,17 +971,38 @@ export function createCustomerServiceMicrosoftGraph(options: {
         const path = `${messagePath(target, id)}/attachments/${
           encodeURIComponent(attachment.id)
         }/$value`;
-        const bytes = await request(
-          `${graphOrigin}${path}`,
-          path,
-          "source",
-          MAX_IMPORT_TOTAL_BYTES - totalBytes,
-        );
+        let bytes: Awaited<ReturnType<typeof request>>;
+        try {
+          bytes = await request(
+            `${graphOrigin}${path}`,
+            path,
+            "source",
+            MAX_IMPORT_TOTAL_BYTES - totalBytes,
+          );
+        } catch (error) {
+          if (!skipped || !(error instanceof AttachmentTooLargeError)) throw error;
+          skipped.push({
+            name: attachment.name,
+            reason: error.code === "ATTACHMENT_TOTAL_SIZE"
+              ? skippedAttachmentReasons.total
+              : skippedAttachmentReasons.size,
+          });
+          continue;
+        }
         if (bytes.byteLength === 0) {
+          if (skipped) {
+            skipped.push({ name: attachment.name, reason: skippedAttachmentReasons.empty });
+            continue;
+          }
           throw new EmailAttachmentValidationError(
             "ATTACHMENT_SIZE",
             "A downloaded attachment is empty.",
           );
+        }
+        const type = importFileType(attachment.name);
+        if (skipped && (!type || !validSignature(bytes.subarray(0, 8), type))) {
+          skipped.push({ name: attachment.name, reason: skippedAttachmentReasons.signature });
+          continue;
         }
         totalBytes += bytes.byteLength;
         files.push({

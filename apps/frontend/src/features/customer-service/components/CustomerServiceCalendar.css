@@ -67,10 +67,6 @@
   height: var(--service-calendar-timegrid-height);
 }
 
-.service-calendar-canvas--multiMonthYear.calendar-canvas {
-  overflow: visible;
-}
-
 .customer-service-calendar .calendar-view-switcher {
   flex-wrap: wrap;
 }
@@ -90,33 +86,6 @@
   color: var(--calendar-primary);
   font-size: 0.68rem;
   font-weight: 800;
-}
-
-.service-calendar-canvas .fc .fc-multimonth {
-  gap: 16px 0;
-  padding: 16px;
-  border: 0;
-  background: var(--calendar-muted-surface);
-}
-
-.service-calendar-canvas .fc .fc-multimonth-month {
-  overflow: hidden;
-  border: 1px solid var(--calendar-grid-strong);
-  border-radius: 10px;
-  background: var(--calendar-surface);
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--calendar-text) 7%, transparent);
-}
-
-.service-calendar-canvas .fc .fc-multimonth-title {
-  padding: 10px 8px;
-  border-bottom: 1px solid var(--calendar-grid-strong);
-  font-size: 0.78rem;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-}
-
-.service-calendar-canvas .fc .fc-multimonth .fc-daygrid-day-frame {
-  min-height: 54px;
 }
 
 .service-calendar-canvas .fc .fc-timegrid-slot {
@@ -152,8 +121,15 @@
   box-shadow: none;
 }
 
+/* The general calendar's 2px 5px event margin, added to the harness margin, left a wide gap
+   between two visits side by side; .fc-event keeps this ahead of that rule. */
+.service-calendar-canvas .fc .fc-timegrid-event.fc-event {
+  margin: 0;
+}
+
 .service-calendar-canvas .fc .fc-timegrid-event .fc-event-main {
   padding: 0;
+  container-type: inline-size;
 }
 
 .service-calendar-canvas .fc .fc-timegrid .fc-daygrid-day-frame {
@@ -228,6 +204,41 @@
   letter-spacing: 0.02em;
   text-transform: none;
   white-space: nowrap;
+}
+
+/* Two visits at the same hour sit side by side (2 Dec 2026), so a card can be narrow. Then
+   it drops the status tag (its color and border already say it, as the legend shows) and
+   wraps its lines instead of cutting them, so the folio and the technician stay readable. */
+@container (max-width: 150px) {
+  .service-work-event__topline .service-status-tag {
+    display: none;
+  }
+
+  .service-work-event__property,
+  .service-work-event__time {
+    white-space: normal;
+    overflow-wrap: break-word;
+  }
+}
+
+@container (max-width: 100px) {
+  .service-work-event {
+    padding: 4px;
+    border-left-width: 3px;
+    font-size: 0.62rem;
+  }
+}
+
+/* A very narrow card keeps the folio (split after "CS-" rather than cut), the technician and
+   the time; the community and lot are in its tooltip and its details. */
+@container (max-width: 64px) {
+  .service-work-event__topline strong {
+    white-space: normal;
+  }
+
+  .service-work-event__property {
+    display: none;
+  }
 }
 
 .service-list-event__heading {
@@ -336,21 +347,6 @@
   --service-accent: var(--activity-color, #2563eb);
 }
 
-.service-compact-event--year {
-  justify-content: center;
-  gap: 3px;
-  min-height: 16px;
-  border-left-width: 2px;
-  padding: 1px 2px;
-  font-size: 0.54rem;
-}
-
-.service-compact-event--year .service-compact-event__marker {
-  width: 4px;
-  height: 4px;
-  flex-basis: 4px;
-}
-
 .service-list-event {
   --service-accent: #8b5cf6;
   display: flex;
@@ -449,10 +445,6 @@
   left: 0;
 }
 
-.service-calendar-canvas .fc .fc-multimonth .service-holiday__label {
-  display: none;
-}
-
 /* A day held by a proposal waiting for the customer: tentative, so dashed. The card sets
    the theme's secondary color inline (the Awaiting customer stage color in the Proposal
    Workspace); this is only the fallback. */
@@ -545,11 +537,6 @@
   .service-compact-event--compact .service-compact-event__marker,
   .service-compact-event--compact > span:last-child:not(.service-compact-event__marker) {
     display: none;
-  }
-
-  .service-calendar-canvas .fc .fc-multimonth {
-    gap: 12px 0;
-    padding: 10px;
   }
 
   .service-work-event__history,

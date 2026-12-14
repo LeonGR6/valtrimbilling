@@ -11,6 +11,10 @@ export function createCustomerServiceEmailInboxStore(repository) {
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener) },
     cancelLoads() { loadVersion++; detailVersion++; actionVersion++ },
     clearSelection() { if (!snapshot.busy) { detailVersion++; publish({ selected: null, detailLoading: false, detailError: null }) } },
+    // The next refresh loads this filter from its first page; nothing is loaded yet.
+    setFilter(filter) { if (!snapshot.busy) publish({ filter, page: 0 }) },
+    // Hiding the Requests bar also clears the last result, so a reviewed inbox leaves no bar behind.
+    dismissResult() { if (!snapshot.busy) publish({ result: null, actionError: null }) },
     async loadCounts() {
       const version = ++loadVersion
       try {

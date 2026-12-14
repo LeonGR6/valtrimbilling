@@ -1,6 +1,7 @@
 import { serviceWorkTypeOptions } from '../data/workTypes.js'
 import { serviceKindOptions, getPrototypeServiceTask } from '../utils/newRequestPrototype.js'
 import { safeEmailWebLink } from './customerServiceEmailImportRepository.js'
+import { skippedAttachmentsWarning, skippedEmailAttachments } from '../utils/emailImportProblems.js'
 
 function optionValue(options, value) {
   const key = String(value ?? '').replaceAll('_', ' ').toLowerCase()
@@ -37,12 +38,17 @@ function originalEmailReference(receipt) {
     attachmentNames: attachments.map((attachment) => text(attachment?.name)).filter(Boolean),
     // This is original metadata, not a claim that any file was uploaded.
     attachmentCount: attachments.length,
+    // M7: the files the import left out, with why.
+    skippedAttachments: skippedEmailAttachments(original),
   }
 }
 
 // The database supplies the property snapshot and all persisted content. Never
 // rebuild a saved request from form values: idempotent replays may be older.
+// A record from the light list (M8, 7 Dec 2026) has no email body, PDF text or analysis:
+// detailLoaded is false until the request is opened and read in full.
 export function toCustomerServiceIntakeRecord(record) {
+  const light = record.light === true
   const row = record.request
   const property = record.property
   const source = record.source
@@ -68,7 +74,7 @@ export function toCustomerServiceIntakeRecord(record) {
       model: source.extraction_model,
       pages: [],
     }
-    : emailImport?.extraction_payload ? {
+    : !light && emailImport?.extraction_payload ? {
       sourceType: 'EMAIL_TEXT',
       text: '',
       structuredData: emailImport.extraction_payload,
@@ -76,11 +82,22 @@ export function toCustomerServiceIntakeRecord(record) {
       pages: [],
     } : null
 
+  const workOrderNumbers = light ? record.workOrderNumbers : extraction?.structuredData?.document?.workOrderNumbers
+  const hasEmailSource = light
+    ? Boolean(emailImport?.has_body || emailImport?.has_extraction)
+    : Boolean(importedEmail?.body || extraction)
+
   return {
     id: row.id,
+    detailLoaded: !light,
     requestNumber: row.folio,
     submissionKey: row.submission_key,
     emailImportId: row.email_import_id ?? emailImport?.id ?? null,
+    // The Outlook conversation of the email that created it (possible duplicate warning).
+    conversationId: typeof emailImport?.source_payload?.conversationId === 'string'
+      ? emailImport.source_payload.conversationId : '',
+    // The order numbers its extraction found (possible duplicate warning).
+    workOrderNumbers: Array.isArray(workOrderNumbers) ? workOrderNumbers.filter((value) => typeof value === 'string') : [],
     createdAt: row.created_at,
     updatedAt: row.updated_at,
     coordinatorName: record.coordinatorName ?? '',
@@ -122,6 +139,8 @@ export function toCustomerServiceIntakeRecord(record) {
       valtrimItemsConfirmed: row.valtrim_items_confirmed,
     } : null,
     extractionReviewNotes: source?.review_notes ?? [],
+    // M7: the review warns about the files the import left out.
+    aiReviewWarnings: [skippedAttachmentsWarning(importedEmail?.skippedAttachments)].filter(Boolean),
     sourceEmail: importedEmail ?? (source ? {
       from: source?.sender_email ?? '',
       subject: source?.subject ?? '',
@@ -147,7 +166,7 @@ export function toCustomerServiceIntakeRecord(record) {
         objectPath: file.object_path,
         originalFilename: file.original_filename,
       } : null,
-    } : emailImport && (importedEmail?.body || extraction) ? {
+    } : emailImport && hasEmailSource ? {
       persisted: true,
       sourceType: 'EMAIL_TEXT',
       extraction,

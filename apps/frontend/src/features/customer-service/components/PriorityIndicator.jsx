@@ -27,7 +27,7 @@ export default function PriorityIndicator({ priority, variant = 'pill' }) {
       {variant === 'pill' && <Pill dense label="Priority" color="neutral" />}
       <Icon aria-hidden sx={{ fontSize: variant === 'pill' ? 18 : 20, color: level.color }} />
       {variant === 'detail' && (
-        <Typography component="span" variant="body2" fontWeight={600}>{option.label}</Typography>
+        <Typography component="span" variant="body2" sx={{ fontWeight: 600 }}>{option.label}</Typography>
       )}
     </Box>
   )

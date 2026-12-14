@@ -10,6 +10,7 @@ import { emailWorkerFetch } from "../_shared/customerServiceEmailRuntime.ts";
 import { recoverCustomerServiceEmailSource } from "../_shared/customerServiceEmailSourceRecovery.ts";
 import { customerServiceEmailSourceRecoveryStorage } from "../_shared/customerServiceEmailSourceRecoveryStorage.ts";
 import { withCustomerServiceEmailScheduledDispatch } from "../_shared/customerServiceEmailScheduledDispatch.ts";
+import { emailSyncRunOutcome, recordEmailRun } from "../_shared/customerServiceAutomationRuns.ts";
 
 const tenantId = Deno.env.get("MS365_TENANT_ID") ?? "";
 const clientId = Deno.env.get("MS365_CLIENT_ID") ?? "";
@@ -39,8 +40,15 @@ const handler = createCustomerServiceEmailSyncHandler({
   secret: Deno.env.get("CUSTOMER_SERVICE_EMAIL_SYNC_SECRET") ?? "",
   enabled: Deno.env.get("CUSTOMER_SERVICE_EMAIL_SYNC_ENABLED") === "true",
   credentialsConfigured: Boolean(tenantId && clientId && clientSecret),
+  // M6: each sync records how it ended, for the System status panel. A source recovery
+  // is a person's action, not the scheduled task, so it records nothing.
   run: (connectionId) =>
-    syncCustomerServiceEmailPage({ connectionId, ...services() }),
+    recordEmailRun(
+      serviceClient(emailWorkerFetch(Date.now() + 140_000, fetch, Date.now, 15_000)),
+      "EMAIL_SYNC",
+      () => syncCustomerServiceEmailPage({ connectionId, ...services() }),
+      emailSyncRunOutcome,
+    ),
   recover: (connectionId, input) =>
     recoverCustomerServiceEmailSource({ connectionId, input, ...services() }),
 });

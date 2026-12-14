@@ -12,8 +12,10 @@ import {
 } from '../src/features/customer-service/utils/communityAliasOffer.js'
 
 const builders = [
-  { id: 10, code: 'KBH', name: 'KB Home', isActive: true },
-  { id: 7, code: 'BR', name: 'Brookfield Residential', isActive: true },
+  { id: 10, code: 'KBH', name: 'KB Home', isActive: true,
+    builderAliases: [{ id: 5, alias: 'KB' }, { id: 6, alias: 'KB Homes' }] },
+  { id: 7, code: 'BR', name: 'Brookfield Residential', isActive: true,
+    builderAliases: [{ id: 1, alias: 'Brookfield' }] },
 ]
 const jobs = [
   {

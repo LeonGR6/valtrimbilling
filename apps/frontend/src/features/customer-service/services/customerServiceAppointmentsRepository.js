@@ -16,7 +16,7 @@ async function functionErrorMessage(error, data, fallback) {
 // Options of proposals still waiting for the customer: they occupy their technicians.
 const HOLD_COLUMNS = [
   'option_id', 'option_number', 'proposal_id', 'request_id', 'sent_at', 'technician_ids',
-  'window_starts_at', 'window_ends_at', 'starts_at', 'ends_at', 'pickup_minutes',
+  'window_starts_at', 'window_ends_at', 'starts_at', 'ends_at', 'pickup_minutes', 'picked_by_customer',
 ].join(', ')
 
 // Each request's proposals, newest first: the one waiting for the customer, or the
@@ -29,6 +29,7 @@ const PROPOSAL_COLUMNS = [
 
 const SETTINGS_COLUMNS = [
   'travel_traffic_mode', 'distance_green_max_miles', 'distance_yellow_max_miles', 'distance_orange_max_miles', 'test_mode',
+  'workday_starts_at', 'workday_ends_at', 'reminder_after_hours',
 ].join(', ')
 
 // Follow-ups of the proposals still waiting for the customer (block B, step B7): the
@@ -47,10 +48,11 @@ async function loadProposalFollowUps(client, proposals) {
     client.from('service_requests')
       .select('id, service_properties(jobs(builders(name), superintendent:builder_contacts!jobs_superintendent_id_builder_id_superintendent_type_fkey(name, phone, office_phone, email)))')
       .in('id', requestIds),
-    // A reminder waiting for its retry after a passing error (plan v2 step 1.3).
+    // A reminder waiting for its retry after a passing error (plan v2 step 1.3), and an
+    // invitation that did not go out yet (step 1.4).
     client.from('service_reminder_deliveries')
-      .select('target_id, status, next_attempt_at')
-      .eq('kind', 'PROPOSAL_REMINDER')
+      .select('kind, target_id, status, next_attempt_at, last_error')
+      .in('kind', ['PROPOSAL_REMINDER', 'PROPOSAL_INVITATION'])
       .in('target_id', waiting.map((row) => row.id)),
   ])
   return {
@@ -67,6 +69,15 @@ async function loadHolidays(client) {
   const { data, error } = await client.from('service_holidays').select('holiday_date, name').order('holiday_date')
   if (error) return []
   return data.map((row) => ({ date: row.holiday_date, name: row.name }))
+}
+
+// Plan v2 step 1.7 (3 Dec 2026): the Microsoft 365 key's expiry date, for ADMIN's system
+// status. It is read on its own so a failure (or a project without the column) only hides
+// the date and never blocks the schedule.
+async function loadMicrosoftKeyExpiry(client) {
+  const { data, error } = await client.from('service_scheduling_settings')
+    .select('microsoft_key_expires_on').eq('id', 1).maybeSingle()
+  return error ? null : data?.microsoft_key_expires_on ?? null
 }
 
 // Day-before traffic checks for visit dates from today on (block R6). They only add a
@@ -88,13 +99,14 @@ async function loadTravelChecks(client, now) {
 // the distance bands used for nearby visits and the day-before traffic checks.
 export async function loadCustomerServiceSchedule(now = new Date()) {
   const client = await requireSupabase()
-  const [appointments, holds, proposals, settings, travelChecks, holidays] = await Promise.all([
+  const [appointments, holds, proposals, settings, travelChecks, holidays, microsoftKeyExpiresOn] = await Promise.all([
     client.from('service_appointments').select(APPOINTMENT_COLUMNS).eq('is_current', true),
     client.from('service_proposal_holds').select(HOLD_COLUMNS),
     client.from('service_proposals').select(PROPOSAL_COLUMNS).order('sent_at', { ascending: false }),
     client.from('service_scheduling_settings').select(SETTINGS_COLUMNS).eq('id', 1).maybeSingle(),
     loadTravelChecks(client, now),
     loadHolidays(client),
+    loadMicrosoftKeyExpiry(client),
   ])
   for (const result of [appointments, holds, proposals, settings]) {
     if (result.error) {
@@ -108,7 +120,9 @@ export async function loadCustomerServiceSchedule(now = new Date()) {
 
   const loaded = {
     appointments: appointments.data, proposalHolds: holds.data, proposals: proposals.data, travelTrafficMode, distanceBands, testMode,
-    holidays,
+    holidays, microsoftKeyExpiresOn,
+    // The workday and the reminder delay, for setCustomerServiceSettings (M3, 7 Dec 2026).
+    calendarSettings: settings.data ?? null,
     travelChecks, proposalFollowUps: await loadProposalFollowUps(client, proposals.data),
   }
 

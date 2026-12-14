@@ -1,7 +1,9 @@
 import { assert, assertEquals, assertThrows } from "@std/assert";
 import { coordinatorNoticeEmail } from "./customerServiceEmailTemplates.mjs";
+import { setCustomerServiceHolidays } from "./customerServiceScheduling.mjs";
 import {
   dueCoordinatorNotices,
+  duePickedDayNotices,
   type NoticeProposalRow,
   prepareCoordinatorNotice,
 } from "./customerServiceCoordinatorNotices.ts";
@@ -89,4 +91,43 @@ Deno.test("each notice says what to do, with the details that help do it", () =>
   const passed = coordinatorNoticeEmail({ ...base, kind: "DAYS_PASSED" });
   assertEquals(passed.subject, "CS-3049: the offered days passed without an answer");
   assertThrows(() => coordinatorNoticeEmail({ ...base, kind: "OTHER" }));
+});
+
+Deno.test("the coordinator is told about a picked day still not approved: the business day before and when it starts (M2)", () => {
+  // The customer picked Mon 7 Dec 2026, arrival window 8:00 AM (4:00 PM UTC), on Wed 2 Dec.
+  const picked = { proposal_id: 81, window_starts_at: "2026-12-07T16:00:00Z", responded_at: "2026-12-02T19:00:00Z" };
+  // Fri 4 Dec: nothing at 7:59 AM, the "soon" notice from 8:00 AM (the business day before Monday).
+  assertEquals(duePickedDayNotices([picked], new Date("2026-12-04T15:59:00Z")), { soon: [], started: [] });
+  assertEquals(duePickedDayNotices([picked], new Date("2026-12-04T16:00:00Z")), { soon: [81], started: [] });
+  // Thu 3 Dec is too early.
+  assertEquals(duePickedDayNotices([picked], new Date("2026-12-03T20:00:00Z")), { soon: [], started: [] });
+  // Mon 7 Dec at 8:00 AM the window starts: "started" instead.
+  assertEquals(duePickedDayNotices([picked], new Date("2026-12-07T16:00:00Z")), { soon: [], started: [81] });
+  // Never at night.
+  assertEquals(duePickedDayNotices([picked], new Date("2026-12-08T04:00:00Z")), { soon: [], started: [] });
+});
+
+Deno.test("a day picked after that 8:00 AM gets no notice before it, and holidays are skipped (M2)", () => {
+  // Picked on Fri 4 Dec at 9:00 AM for Monday: the coordinator was just told.
+  const late = { proposal_id: 82, window_starts_at: "2026-12-07T16:00:00Z", responded_at: "2026-12-04T17:00:00Z" };
+  assertEquals(duePickedDayNotices([late], new Date("2026-12-04T18:00:00Z")), { soon: [], started: [] });
+  // Picked Mon 23 Nov for Fri 27 Nov: Thanksgiving (Thu 26) is skipped, so Wed 25 from 8:00 AM.
+  setCustomerServiceHolidays([{ date: "2026-11-26", name: "Thanksgiving Day" }]);
+  try {
+    const friday = { proposal_id: 83, window_starts_at: "2026-11-27T18:00:00Z", responded_at: "2026-11-23T18:00:00Z" };
+    assertEquals(duePickedDayNotices([friday], new Date("2026-11-25T16:00:00Z")), { soon: [83], started: [] });
+  } finally {
+    setCustomerServiceHolidays([]);
+  }
+});
+
+Deno.test("the picked-day notices say the day and what to do (M2)", () => {
+  const base = { folio: "CS-3049", customerName: "Fit Test Customer", address: "200 Test Court, Lake Elsinore, CA 92532" };
+  const soon = coordinatorNoticeEmail({ ...base, kind: "PICKED_DAY_SOON", date: "2026-12-07", windowStart: "08:00" });
+  assertEquals(soon.subject, "CS-3049: approve the day the customer picked (Mon, Dec 7)");
+  assert(soon.text.startsWith("Fit Test Customer picked Monday, December 7, 2026, arrival window 8:00 AM–10:00 AM"));
+  assert(soon.text.includes("still not approved. Approve it in the Proposal Workspace"));
+  const started = coordinatorNoticeEmail({ ...base, kind: "PICKED_DAY_STARTED", date: "2026-12-07", windowStart: "08:00" });
+  assertEquals(started.subject, "CS-3049: the day the customer picked started without a visit");
+  assert(started.text.includes("started without being approved: no visit is registered. Call the customer"));
 });

@@ -7,8 +7,9 @@ import { useAuth } from '../../auth/context/useAuth.js'
 import { useCustomerServicePrototype } from '../context/customerServicePrototypeContext.js'
 import { emailAutomationMessage } from '../services/customerServiceEmailAutomation.js'
 import {
-  failedEmailDays, failedEmailText, lateTaskImpact, lateTaskText, systemStatus,
+  automationRunLines, failedEmailDays, failedEmailText, lateTaskImpact, lateTaskText, microsoftKeyText, systemStatus,
 } from '../utils/automationHealth.js'
+import { formatLongDate } from '../utils/dates.js'
 import EmailAutomationStatus from './EmailAutomationStatus.jsx'
 import ResendReminderButton from './ResendReminderButton.jsx'
 
@@ -17,6 +18,8 @@ const icons = {
   warning: <WarningAmberRoundedIcon />,
   error: <ErrorOutlineRoundedIcon />,
 }
+
+const keyColors = { OK: 'text.secondary', NOT_RECORDED: 'text.secondary', ENDS_SOON: 'warning.main', EXPIRED: 'error.main' }
 
 function Section({ title, children }) {
   return (
@@ -34,7 +37,10 @@ function Section({ title, children }) {
 // Service team (CUSTOMER_SERVICE, or SCHEDULING with the personal access) sees only the
 // failed emails, and only while there are some.
 export default function SystemStatus({ requests, onOpenRequest }) {
-  const { automationHealth, emailAutomation, emailAutomationError, refreshEmailAutomation } = useCustomerServicePrototype()
+  const {
+    automationHealth, emailAutomation, emailAutomationError, refreshEmailAutomation, resetEmailSyncCursor,
+    holidays, microsoftKeyExpiresOn,
+  } = useCustomerServicePrototype()
   const { profile } = useAuth()
   const [anchor, setAnchor] = useState(null)
   // The check that reads this runs every minute, only for whoever works Customer Service.
@@ -42,12 +48,19 @@ export default function SystemStatus({ requests, onOpenRequest }) {
   const outlookMessage = emailAutomationError
     ? { severity: 'warning' }
     : emailAutomationMessage(emailAutomation)
+  // While the automatic Outlook import is not configured or paused on purpose, its sync and
+  // import are not judged as late (M6).
+  const emailPaused = !emailAutomationError && Boolean(emailAutomation)
+    && (!emailAutomation.configured || !emailAutomation.enabled)
   const status = systemStatus({
     role: profile.role,
     runs: automationHealth.runs,
+    emailPaused,
     outlookIssue: outlookMessage.severity === 'warning',
     failedEmails: automationHealth.failedEmails,
-  })
+    holidays,
+    microsoftKeyExpiresOn,
+  }, new Date(automationHealth.checkedAt))
   if (!status.visible) return null
   const requestById = new Map(requests.map((request) => [String(request.id), request]))
   const close = () => setAnchor(null)
@@ -97,11 +110,44 @@ export default function SystemStatus({ requests, onOpenRequest }) {
               ) : (
                 <Typography variant="body2" sx={{ color: 'text.secondary' }}>All automatic processes ran on time.</Typography>
               )}
+              <Box component="details" sx={{ mt: 0.5 }}>
+                <Typography component="summary" variant="caption" sx={{ cursor: 'pointer' }}>Last runs</Typography>
+                <Box component="ul" sx={{ my: 0.5, pl: 2.5 }}>
+                  {automationRunLines(automationHealth.runs).map((line) => (
+                    <Typography component="li" variant="caption" key={line.job}>{line.text}</Typography>
+                  ))}
+                </Box>
+              </Box>
+            </Section>
+          )}
+          {status.admin && status.holidayList && (
+            <Section title="Holidays">
+              {status.holidayList.endsSoon ? (
+                <Typography variant="body2" sx={{ color: 'warning.main' }}>
+                  The holiday list ends on {formatLongDate(status.holidayList.lastDate)}. Add the next year&apos;s
+                  holidays to service_holidays: after the last one, due dates, proposals and reminders count every
+                  weekday as a business day.
+                </Typography>
+              ) : (
+                <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+                  Holidays are listed through {formatLongDate(status.holidayList.lastDate)}.
+                </Typography>
+              )}
+            </Section>
+          )}
+          {status.admin && (
+            <Section title="Microsoft 365 key">
+              <Typography variant="body2" sx={{ color: keyColors[status.microsoftKey.state] }}>
+                {microsoftKeyText(status.microsoftKey)}
+              </Typography>
             </Section>
           )}
           {status.admin && (
             <Section title="Outlook import">
-              <EmailAutomationStatus status={emailAutomation} error={emailAutomationError} onRefresh={refreshEmailAutomation} />
+              <EmailAutomationStatus
+                status={emailAutomation} error={emailAutomationError} onRefresh={refreshEmailAutomation}
+                onResetCursor={profile.role === 'ADMIN' ? resetEmailSyncCursor : undefined}
+              />
             </Section>
           )}
           <Section title={`Automatic emails that failed (last ${failedEmailDays} days)`}>

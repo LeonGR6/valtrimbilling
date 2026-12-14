@@ -2,18 +2,27 @@
 //
 // send     validates one or two days with the shared capacity rules, holds them through
 //          send_customer_service_proposal and emails the invitation from the coordinator's
-//          own mailbox. If Microsoft refuses the email the system closes the proposal at
-//          once, so nothing stays held for a customer who was never told. If the outcome
-//          is unknown (a timeout), the days stay held and the coordinator checks Sent Items.
+//          own mailbox. The same step claims the invitation (plan v2 step 1.4, 1 Dec 2026):
+//          if this function stops before sending, the scheduled reminders send it later
+//          instead of leaving the days held without one. A passing Microsoft error is tried
+//          again 15 minutes later; if Microsoft refuses the email the system closes the
+//          proposal at once, so nothing stays held for a customer who was never told. If
+//          the outcome is unknown (a timeout), the days stay held and the coordinator checks
+//          Sent Items.
 //          A request still waiting on a proposal whose offered days all started gets the
 //          new one: the system closes the old one first (decided 23 Nov 2026).
 // accept   records that the customer accepted one option: it becomes the appointment and
-//          the customer can get the same confirmation email as path a.
+//          the customer can get the same confirmation email as path a, with its retries
+//          and Resend (M1, 7 Dec 2026).
 // decline  records a rejection (the request needs contact) or a counter-proposal of one to
 //          three dates (back to Ready to propose). Both release the held days.
 // Cancelling a proposal (test mode only) has no capacity rule: the browser calls that RPC.
 import { handlePreflight, json } from "../_shared/cors.ts";
-import { AppointmentInputError, statusForDatabaseError } from "../_shared/customerServiceAppointments.ts";
+import {
+  AppointmentInputError,
+  databaseErrorMessage,
+  statusForDatabaseError,
+} from "../_shared/customerServiceAppointments.ts";
 import {
   type Actor,
   type AdminClient,
@@ -26,7 +35,6 @@ import {
   onlyChangedTravel,
   REQUEST_COLUMNS,
   RequestError,
-  sendConfirmation,
 } from "../_shared/customerServiceCoordinator.ts";
 import {
   parseProposalAnswerInput,
@@ -35,8 +43,16 @@ import {
   validateProposalOptions,
 } from "../_shared/customerServiceProposals.ts";
 import { proposalLinksFromEnv } from "../_shared/customerServiceProposalLink.ts";
-import { californiaClockAt } from "../_shared/customerServiceScheduling.mjs";
-import { loadCustomerServiceHolidays } from "../_shared/customerServiceHolidays.ts";
+import {
+  finishReminder,
+  invitationOutcome,
+  REMINDER_RETRY_MINUTES,
+  type ReminderSettlement,
+  reminderSettlement,
+  sendActionEmail,
+} from "../_shared/customerServiceReminderRetries.ts";
+import { sendVisitEmail } from "../_shared/customerServiceReminderSenders.ts";
+import { loadCustomerServiceCalendarRules } from "../_shared/customerServiceHolidays.ts";
 import { serviceClient } from "../_shared/supabase.ts";
 
 const parse = <T>(read: () => T): T => {
@@ -51,7 +67,7 @@ const parse = <T>(read: () => T): T => {
 function databaseFailure(error: { code?: string; message: string }): never {
   const status = statusForDatabaseError(error.code);
   if (status === 500) throw error;
-  throw new RequestError(error.message, status);
+  throw new RequestError(databaseErrorMessage(error), status);
 }
 
 async function send(actor: Actor, body: unknown) {
@@ -61,7 +77,7 @@ async function send(actor: Actor, body: unknown) {
   }
   const admin = serviceClient();
   // Holidays are not business days: no day of a proposal can fall on one.
-  await loadCustomerServiceHolidays(admin);
+  await loadCustomerServiceCalendarRules(admin);
   const technicianIds = [...new Set(input.options.flatMap((option) => option.technicianIds))];
   const [requestResult, techniciansResult, ...days] = await Promise.all([
     admin.from("service_requests").select(REQUEST_COLUMNS).eq("id", input.requestId).maybeSingle(),
@@ -103,6 +119,8 @@ async function send(actor: Actor, body: unknown) {
     ...validation.rpcArgs,
     ...(replacedAt ? { p_expected_request_updated_at: replacedAt } : {}),
     p_travel: await onlyChangedTravel(admin, validation.rpcArgs.p_travel),
+    // Kept with the proposal and claimed in the same step (plan v2 step 1.4).
+    p_invitation: input.invitation,
   });
   if (error) databaseFailure(error);
 
@@ -134,7 +152,18 @@ async function send(actor: Actor, body: unknown) {
       proposalId: data.proposalId,
       options: input.options.map((option) => ({ date: option.date, windowStart: option.windowStart })),
     },
+    mark: { kind: "PROPOSAL_INVITATION", targetId: data.proposalId },
   });
+  // How the claimed invitation ended (plan v2 step 1.4). If this record fails, the claim
+  // expires and the scheduled reminders take it again.
+  const settlement: ReminderSettlement = reminderSettlement({ result: invitationOutcome(delivered), attempt: 1, now: new Date() });
+  let recorded = true;
+  try {
+    await finishReminder(admin, "PROPOSAL_INVITATION", data.proposalId, settlement);
+  } catch (error) {
+    recorded = false;
+    console.error("The invitation result was not recorded.", error instanceof Error ? error.message : error);
+  }
   if (delivered.sent) {
     return json({ ok: true, ...data, invitation: { status: "SENT", to: invitation.to, testMode: invitation.testMode } });
   }
@@ -150,7 +179,26 @@ async function send(actor: Actor, body: unknown) {
     });
   }
 
-  // Microsoft refused it: the system closes the proposal and releases the days.
+  if (settlement.outcome === "RETRY") {
+    return json({
+      ok: true,
+      ...data,
+      invitation: {
+        status: "RETRY",
+        message: `The invitation did not go out yet: ${delivered.message} It is tried again on its own in about ` +
+          `${REMINDER_RETRY_MINUTES} minutes (8:00 AM–6:00 PM), and the days stay held.`,
+      },
+    });
+  }
+
+  // Microsoft refused it: recording the failure closed the proposal and released the days.
+  // If it could not be recorded, the proposal is closed here as before.
+  if (recorded) {
+    throw new RequestError(
+      `The invitation was not sent, so the proposal was cancelled and its days released. ${delivered.message}`,
+      502,
+    );
+  }
   const { error: closeError } = await admin.rpc("close_customer_service_proposal", {
     p_proposal_id: data.proposalId,
     p_reason: "The invitation email could not be sent.",
@@ -178,27 +226,14 @@ async function accept(admin: AdminClient, actor: Actor, input: Extract<ReturnTyp
   // A repeated click returns the first result without a second email.
   if (!input.confirmationEmail || data.alreadyRecorded) return json({ ok: true, ...data, confirmation: null });
 
-  const [requestResult, optionResult] = await Promise.all([
-    admin.from("service_requests").select(REQUEST_COLUMNS).eq("id", data.requestId).maybeSingle(),
-    admin.from("service_proposal_options").select("window_starts_at").eq("id", input.optionId).maybeSingle(),
-  ]);
-  if (requestResult.error || optionResult.error || !requestResult.data || !optionResult.data) {
-    return json({
-      ok: true,
-      ...data,
-      confirmation: { status: "FAILED", message: "The visit was registered, but the confirmation could not be prepared." },
-    });
-  }
-  const window = californiaClockAt(new Date(optionResult.data.window_starts_at));
-  const confirmation = await sendConfirmation({
+  const delivery = await customerEmailDeliveryFromEnv(admin);
+  const confirmation = await sendActionEmail({
     admin,
-    actor,
-    input: input.confirmationEmail,
-    // deno-lint-ignore no-explicit-any
-    request: requestResult.data as any,
-    appointmentId: data.appointmentId,
-    date: window.date,
-    windowStart: window.time,
+    kind: "CUSTOMER_CONFIRMATION",
+    targetId: data.appointmentId,
+    requestId: data.requestId,
+    payload: { mailbox: actor.email, ...input.confirmationEmail },
+    send: (mark) => sendVisitEmail(admin, "CUSTOMER_CONFIRMATION", data.appointmentId, { delivery, actorId: actor.id, mark }),
   });
   return json({ ok: true, ...data, confirmation });
 }

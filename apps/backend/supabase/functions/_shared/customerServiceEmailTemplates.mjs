@@ -456,7 +456,7 @@ ${previousCard({ label: 'Cancelled visit', date, windowStart })}
 
 // Only when they must act: the customer picked another day or asked for a call on the
 // proposal page, 48 hours passed without an answer, or every offered day started.
-// kind: 'CUSTOMER_PICKED_DAY' (date, windowStart), 'CALL_CUSTOMER' (bestTime, phone),
+// kind: 'CUSTOMER_PICKED_DAY', 'PICKED_DAY_SOON' or 'PICKED_DAY_STARTED' (date, windowStart), 'CALL_CUSTOMER' (bestTime, phone),
 // 'BUILDER_CALL' (builder: { name, superintendent, phone, email }) or 'DAYS_PASSED'.
 /**
  * @param {{ kind: string, folio: any, customerName: any, address: any, date?: string, windowStart?: string,
@@ -474,7 +474,23 @@ export function coordinatorNoticeEmail({
       subject: `${reference}: the customer picked another day (${date ? shortDate(date) : 'see the request'})`,
       title: 'The customer picked another day',
       message: `None of the offered days worked for ${customer}, who picked ${date ? longDate(date) : 'another day'}${
-        window ? `, arrival window ${window}` : ''} on the proposal page. Approve it in the Proposal Workspace: the request is in Ready to propose.`,
+        window ? `, arrival window ${window}` : ''} on the proposal page. The day is held for this request until you approve it or plan another: approve it in the Proposal Workspace, under Customer answered.`,
+      rows: [],
+    },
+    // M2 (7 Dec 2026): the day the customer picked is still not approved, the business day
+    // before it, and again once its arrival window starts.
+    PICKED_DAY_SOON: {
+      subject: `${reference}: approve the day the customer picked (${date ? shortDate(date) : 'see the request'})`,
+      title: 'The day the customer picked is not approved yet',
+      message: `${customer} picked ${date ? longDate(date) : 'another day'}${
+        window ? `, arrival window ${window}` : ''} on the proposal page, and it is still not approved. Approve it in the Proposal Workspace, under Customer answered, or call the customer to plan another day.`,
+      rows: [],
+    },
+    PICKED_DAY_STARTED: {
+      subject: `${reference}: the day the customer picked started without a visit`,
+      title: 'The day the customer picked started',
+      message: `${customer} picked ${date ? longDate(date) : 'another day'}${
+        window ? `, arrival window ${window}` : ''} on the proposal page, and that day started without being approved: no visit is registered. Call the customer and plan another day in the Proposal Workspace.`,
       rows: [],
     },
     CALL_CUSTOMER: {

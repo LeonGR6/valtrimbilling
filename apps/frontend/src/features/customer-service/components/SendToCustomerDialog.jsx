@@ -25,8 +25,8 @@ function ChoiceCard({ value, title, description, selected, disabled }) {
   return (
     <FormControlLabel value={value} disabled={disabled} control={<Radio />} label={(
       <Box>
-        <Typography variant="body2" fontWeight={700}>{title}</Typography>
-        <Typography variant="caption" color="text.secondary" component="div">{description}</Typography>
+        <Typography variant="body2" sx={{ fontWeight: 700 }}>{title}</Typography>
+        <Typography variant="caption" sx={{ color: 'text.secondary' }} component="div">{description}</Typography>
       </Box>
     )} sx={{
       m: 0, py: 1.25, pr: 1.5, pl: 0.5, alignItems: 'flex-start', border: 1, borderRadius: 2,
@@ -52,8 +52,11 @@ function ChoiceCard({ value, title, description, selected, disabled }) {
 // onSend({ acceptance, confirmationEmail, customerEmail }) registers; onSendProposal({
 // includeSecond, invitation, customerEmail }) sends; customerEmail is set only when it was
 // corrected. Both reject with the error to show.
+// proposalBlocked: why the form's day cannot be emailed as a proposal (too soon for the
+// customer to answer, plan v2 step 1.11); it can still be registered.
 export default function SendToCustomerDialog({
   request, values, summary, secondOffer, senderEmail, onClose, onSend, onSendProposal, customerChoice = false,
+  proposalBlocked = '',
 }) {
   const savedEmail = String(request.contactEmail ?? '').trim().toLowerCase()
   const [emailInput, setEmailInput] = useState(String(request.contactEmail ?? '').trim())
@@ -61,7 +64,7 @@ export default function SendToCustomerDialog({
   const emailInvalid = emailInput.trim() !== '' && !customerEmail
   const emailChanged = Boolean(customerEmail) && customerEmail !== savedEmail
   // The day the customer picked on the proposal page: approving it registers the visit.
-  const [path, setPath] = useState(customerEmail && !customerChoice ? 'PROPOSAL' : 'ACCEPTED')
+  const [path, setPath] = useState(customerEmail && !customerChoice && !proposalBlocked ? 'PROPOSAL' : 'ACCEPTED')
   const [acceptance, setAcceptance] = useState(customerChoice ? 'COUNTER_PROPOSAL_ACCEPTED' : acceptanceOptions[0].value)
   const [emailOn, setEmailOn] = useState(Boolean(customerEmail))
   const [confirmationText, setConfirmationText] = useState(() => defaultConfirmationText({ homeownerName: request.contactName }))
@@ -130,7 +133,7 @@ export default function SendToCustomerDialog({
       slotProps={{ paper: { sx: { height: { md: 'calc(100% - 64px)' }, maxHeight: { md: 900 } } } }}>
       <DialogTitle>
         Send to customer
-        <Typography component="span" variant="body2" color="text.secondary" sx={{ display: 'block' }}>
+        <Typography component="span" variant="body2" sx={{ color: 'text.secondary', display: 'block' }}>
           {[request.requestNumber, request.contactName].filter(Boolean).join(' · ')}
         </Typography>
       </DialogTitle>
@@ -143,13 +146,14 @@ export default function SendToCustomerDialog({
           <Section title="How to send">
             <RadioGroup aria-label="How to send" value={path} sx={{ gap: 1 }}
               onChange={(event) => { setPath(event.target.value); setError('') }}>
-              <ChoiceCard value="PROPOSAL" selected={proposing} disabled={!customerEmail || saving}
+              <ChoiceCard value="PROPOSAL" selected={proposing} disabled={!customerEmail || saving || Boolean(proposalBlocked)}
                 title="Send a proposal"
                 description="Email the customer the days to choose from. They are held until you record the answer." />
               <ChoiceCard value="ACCEPTED" selected={!proposing} disabled={saving}
                 title="Customer accepted by phone"
                 description="Register the visit now: it moves to Confirmed, appears in Calendar and reserves the technicians' time." />
             </RadioGroup>
+            {proposalBlocked && <Alert severity="info" variant="outlined">{proposalBlocked}</Alert>}
           </Section>
 
           <Section title="Customer email">
@@ -186,11 +190,11 @@ export default function SendToCustomerDialog({
                     )} />
                 </Stack>
               ) : (
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                   Only this day is offered. {secondOffer?.reason ?? ''}
                 </Typography>
               )}
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                 The schedule is checked again before sending, and each day stays held until you record the customer&apos;s
                 answer in Awaiting customer.
               </Typography>
@@ -228,7 +232,7 @@ export default function SendToCustomerDialog({
               height: { md: '100%' }, minHeight: 160, display: 'grid', placeItems: 'center', p: 3, textAlign: 'center',
               border: 1, borderStyle: 'dashed', borderColor: 'divider', borderRadius: 2,
             }}>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" sx={{ color: 'text.secondary' }}>
                 No email is sent: the visit is registered without one.
               </Typography>
             </Box>

@@ -3,7 +3,8 @@ import { Alert, Box, Button, Chip, Collapse, Divider, Paper, Stack, Typography }
 import ExpandLessRoundedIcon from '@mui/icons-material/ExpandLessRounded'
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded'
 import {
-  getProposalNearbyVisits, isWithinNearbyRange, nearbyIdsToMeasure, nearbyVisitDistance,
+  getProposalNearbyVisits, isWithinNearbyRange, nearbyGroupSummary, nearbyIdsToMeasure, nearbySections,
+  nearbyVisitDistance,
 } from '../utils/proposalNearbyVisits.js'
 import { requestWorkflowStages } from '../utils/requestInbox.js'
 import { formatLongDate, formatTime, formatWeekdayDate as formatVisitDate } from '../utils/dates.js'
@@ -18,6 +19,8 @@ const noDriving = {}
 function candidateDetail(candidate) {
   if (candidate.kind === 'VISIT') {
     return [
+      candidate.pickedByCustomer ? 'Awaiting · Picked by its customer'
+        : candidate.awaitingCustomer ? `Awaiting customer · Option ${candidate.optionNumber} held` : '',
       formatVisitDate(candidate.date),
       `${formatTime(candidate.start)}–${formatTime(candidate.end)}`,
       candidate.technicianNames.join(', '),
@@ -39,6 +42,94 @@ function nearbySummary({ candidates, near, limit }) {
   const nearest = candidates.find((candidate) => candidate.miles !== null)
   if (!nearest) return 'None of the visits or open requests have coordinates.'
   return `None within ${limit} mi. The nearest, ${nearest.requestNumber}, is ≈ ${nearest.miles.toFixed(1)} mi away in a straight line.`
+}
+
+const candidateKey = (candidate) => `${candidate.kind}-${candidate.requestId}-${candidate.optionNumber ?? ''}`
+
+function DistanceChip({ candidate, drivingById, distanceBands }) {
+  const distance = nearbyVisitDistance(candidate, drivingById[candidate.requestId], distanceBands)
+  const color = bandColors[distance.band]
+  return (
+    <Chip size="small" variant="outlined" label={distance.text}
+      sx={color ? { color, borderColor: color, fontWeight: 700 } : undefined} />
+  )
+}
+
+function NearbyRow({ candidate, drivingById, distanceBands, showCommunity = true }) {
+  return (
+    <Paper variant="outlined"
+      sx={{ p: 1.25, display: 'flex', gap: 1, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
+      <Box sx={{ minWidth: 0, flex: '1 1 200px' }}>
+        <Typography variant="body2" sx={{ fontWeight: 700 }}>
+          {[candidate.requestNumber, showCommunity ? candidate.community : ''].filter(Boolean).join(' · ')}
+        </Typography>
+        <Typography variant="caption" sx={{ color: 'text.secondary' }}>{candidateDetail(candidate)}</Typography>
+      </Box>
+      <DistanceChip candidate={candidate} drivingById={drivingById} distanceBands={distanceBands} />
+    </Paper>
+  )
+}
+
+// A community with several visits or requests is one row that opens to them; its chip is
+// the nearest one's distance.
+function NearbyGroup({ group, drivingById, distanceBands }) {
+  const [open, setOpen] = useState(false)
+  const [nearest] = group.candidates
+  if (group.candidates.length === 1) {
+    return <NearbyRow candidate={nearest} drivingById={drivingById} distanceBands={distanceBands} />
+  }
+  return (
+    <Paper variant="outlined" sx={{ p: 1.25 }}>
+      <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
+        <Box sx={{ minWidth: 0, flex: '1 1 200px' }}>
+          <Typography variant="body2" sx={{ fontWeight: 700 }}>{group.title}</Typography>
+          <Typography variant="caption" sx={{ color: 'text.secondary' }}>{nearbyGroupSummary(group.candidates)}</Typography>
+        </Box>
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+          <DistanceChip candidate={nearest} drivingById={drivingById} distanceBands={distanceBands} />
+          <Button size="small" variant="text" onClick={() => setOpen((current) => !current)} aria-expanded={open}
+            endIcon={open ? <ExpandLessRoundedIcon /> : <ExpandMoreRoundedIcon />}>
+            {open ? 'Hide' : `Show ${group.candidates.length}`}
+          </Button>
+        </Stack>
+      </Box>
+      <Collapse in={open} unmountOnExit>
+        <Stack spacing={1} sx={{ mt: 1.25 }}>
+          {group.candidates.map((candidate) => (
+            <NearbyRow key={candidateKey(candidate)} candidate={candidate} drivingById={drivingById}
+              distanceBands={distanceBands} showCommunity={false} />
+          ))}
+        </Stack>
+      </Collapse>
+    </Paper>
+  )
+}
+
+// One distance band, folded or open with one click. A long section scrolls inside its own
+// box so it never stretches the page.
+function NearbySection({ section, drivingById, distanceBands }) {
+  const [open, setOpen] = useState(section.defaultOpen)
+  return (
+    <Box>
+      <Button size="small" variant="text" onClick={() => setOpen((current) => !current)} aria-expanded={open}
+        startIcon={open ? <ExpandLessRoundedIcon /> : <ExpandMoreRoundedIcon />}
+        sx={{ textTransform: 'none', color: 'text.primary', px: 0.5 }}>
+        <Typography component="span" variant="body2" sx={{ fontWeight: 800, color: bandColors[section.band] }}>
+          {section.label}
+        </Typography>
+        <Typography component="span" variant="body2" sx={{ color: 'text.secondary', ml: 0.75 }}>
+          {`· ${[section.range, section.count].filter(Boolean).join(' · ')}`}
+        </Typography>
+      </Button>
+      <Collapse in={open} unmountOnExit>
+        <Stack spacing={1} sx={{ mt: 0.5, maxHeight: 420, overflowY: 'auto' }}>
+          {section.groups.map((group) => (
+            <NearbyGroup key={group.key} group={group} drivingById={drivingById} distanceBands={distanceBands} />
+          ))}
+        </Stack>
+      </Collapse>
+    </Box>
+  )
 }
 
 // Driving miles for the nearby candidates, asked once per request and candidate list
@@ -77,14 +168,13 @@ export default function ProposalNearbyVisits({
   showSecondDay = true,
 }) {
   const [open, setOpen] = useState(false)
-  const [showFarther, setShowFarther] = useState(false)
-  const { hasCoordinates, through, candidates } = useMemo(() => getProposalNearbyVisits({ request, requests }), [request, requests])
+  const { hasCoordinates, through, candidates } = useMemo(
+    () => getProposalNearbyVisits({ request, requests, technicians }), [request, requests, technicians],
+  )
   const driving = useNearbyDriving(request.id, hasCoordinates && distanceBands ? nearbyIdsToMeasure(candidates, distanceBands) : [])
-  // Beyond the last band in a straight line the drive is longer still, so those go last.
   const limit = distanceBands?.distanceOrangeMaxMiles ?? null
   const near = candidates.filter((candidate) => isWithinNearbyRange(candidate, distanceBands))
-  const farther = candidates.filter((candidate) => !isWithinNearbyRange(candidate, distanceBands))
-  const shown = showFarther ? candidates : near
+  const sections = nearbySections(candidates, driving.byId, distanceBands)
   const unmeasured = near.some((candidate) => ['FAILED', 'NO_ROUTE'].includes(driving.byId[candidate.requestId]?.status))
 
   return (
@@ -98,9 +188,9 @@ export default function ProposalNearbyVisits({
       <Stack spacing={1}>
         <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
           <Box sx={{ minWidth: 0, flex: '1 1 240px' }}>
-            <Typography variant="subtitle2" fontWeight={800}>Nearby visits</Typography>
+            <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>Nearby visits</Typography>
             {hasCoordinates && (
-              <Typography variant="caption" color="text.secondary">{nearbySummary({ candidates, near, limit })}</Typography>
+              <Typography variant="caption" sx={{ color: 'text.secondary' }}>{nearbySummary({ candidates, near, limit })}</Typography>
             )}
           </Box>
           {hasCoordinates && candidates.length > 0 && (
@@ -124,38 +214,17 @@ export default function ProposalNearbyVisits({
         )}
         <Collapse in={open} unmountOnExit>
           <Stack spacing={1}>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" sx={{ color: 'text.secondary' }}>
               {through.byDueDate
-                ? `Scheduled visits through the due date (${formatVisitDate(through.date)})`
-                : `Overdue: scheduled visits through ${formatVisitDate(through.date)} (${proposalSuggestionSearchBusinessDays} business days)`}
-              {' '}and open requests, nearest first. Colors use Google Maps driving miles, with minutes without traffic;
-              {' '}≈ marks straight-line miles.
+                ? `Scheduled visits and days held for proposals through the due date (${formatVisitDate(through.date)})`
+                : `Overdue: scheduled visits and held days through ${formatVisitDate(through.date)} (${proposalSuggestionSearchBusinessDays} business days)`}
+              {' '}and open requests by driving distance, nearest first, one row per community. Colors use Google Maps
+              {' '}driving miles, with minutes without traffic; ≈ marks straight-line miles.
             </Typography>
-            {driving.loading && <Typography variant="caption" color="text.secondary">Checking driving miles with Google Maps…</Typography>}
-            {shown.map((candidate) => {
-              const distance = nearbyVisitDistance(candidate, driving.byId[candidate.requestId], distanceBands)
-              const color = bandColors[distance.band]
-              return (
-                <Paper key={`${candidate.kind}-${candidate.requestId}`} variant="outlined"
-                  sx={{ p: 1.25, display: 'flex', gap: 1, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
-                  <Box sx={{ minWidth: 0, flex: '1 1 200px' }}>
-                    <Typography variant="body2" fontWeight={700}>
-                      {[candidate.requestNumber, candidate.community].filter(Boolean).join(' · ')}
-                    </Typography>
-                    <Typography variant="caption" color="text.secondary">{candidateDetail(candidate)}</Typography>
-                  </Box>
-                  <Chip size="small" variant="outlined" label={distance.text}
-                    sx={color ? { color, borderColor: color, fontWeight: 700 } : undefined} />
-                </Paper>
-              )
-            })}
-            {farther.length > 0 && (
-              <Button size="small" variant="text" onClick={() => setShowFarther((current) => !current)} sx={{ alignSelf: 'flex-start' }}>
-                {showFarther
-                  ? 'Show nearby only'
-                  : `Show ${farther.length} more ${limit === null ? 'without coordinates' : `over ${limit} mi or without coordinates`}`}
-              </Button>
-            )}
+            {driving.loading && <Typography variant="caption" sx={{ color: 'text.secondary' }}>Checking driving miles with Google Maps…</Typography>}
+            {sections.map((section) => (
+              <NearbySection key={section.band} section={section} drivingById={driving.byId} distanceBands={distanceBands} />
+            ))}
           </Stack>
         </Collapse>
       </Stack>

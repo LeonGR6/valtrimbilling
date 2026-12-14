@@ -5,10 +5,13 @@ import { customerServiceIntakeRepository } from '../services/customerServiceRequ
 import { createCustomerServiceRequestStore } from './customerServiceRequestStore.js'
 import { CustomerServicePrototypeContext } from './customerServicePrototypeContext.js'
 import { requireSupabase } from '../../../services/api.js'
-import { createCustomerServiceEmailAutomationMonitor } from '../services/customerServiceEmailAutomation.js'
+import { createCustomerServiceEmailAutomationMonitor, resetEmailSyncCursor } from '../services/customerServiceEmailAutomation.js'
 import { loadAutomationHealth } from '../services/customerServiceAutomationHealth.js'
+import { loadScheduleRevision } from '../services/customerServiceScheduleRevision.js'
 import { listTechnicians } from '../services/techniciansRepository.js'
-import { setCustomerServiceHolidays } from '../utils/customerServiceScheduling.js'
+import { setCustomerServiceHolidays, setCustomerServiceSettings } from '../utils/customerServiceScheduling.js'
+import { loadDuplicateSignals, markRequestsNotDuplicate } from '../services/customerServiceDuplicatesRepository.js'
+import { findPossibleDuplicates, possibleDuplicatesByRequest } from '../utils/possibleDuplicates.js'
 import {
   answerCustomerServiceProposal, cancelCustomerServiceProposal, cancelCustomerServiceVisit, closeCustomerServiceRequest,
   markProposalBuilderContacted, estimateCustomerServiceNearby, estimateCustomerServiceTravel, loadCustomerServiceSchedule,
@@ -22,6 +25,7 @@ const emptySchedule = {
   roster: [], appointments: [], proposalHolds: [], proposals: [], proposalFollowUps: { reminders: [], builderContacts: [] },
   travelEstimates: [], travelTrafficMode: 'OFF', distanceBands: null, travelChecks: [], testMode: false, holidays: [],
 }
+const emptyDuplicateSignals = { importRows: [], notDuplicatePairs: [] }
 
 // Requests, accepted appointments, travel estimates and technicians come from
 // Supabase. Proposal drafts stay in memory: they are never stored.
@@ -41,13 +45,39 @@ export default function CustomerServicePrototypeProvider({ children }) {
   const [automationHealth, setAutomationHealth] = useState(null)
   const automationMonitor = useRef(null)
   const canSchedule = Boolean(profile?.id && profile.isActive && canWork(rolesOf(profile), CUSTOMER_SERVICE_ROLES))
+  // Possible duplicate warning (2 Dec 2026): the imports' order numbers and conversations, and
+  // the pairs marked Not a duplicate. They reload with the requests, so a new import is checked.
+  const [duplicateSignals, setDuplicateSignals] = useState(emptyDuplicateSignals)
+  const reloadDuplicateSignals = useCallback(async () => {
+    if (!canSchedule) {
+      setDuplicateSignals(emptyDuplicateSignals)
+      return
+    }
+    try {
+      setDuplicateSignals(await loadDuplicateSignals())
+    } catch {
+      // The warning is a help, not a gate: the last signals stay until the next reload.
+    }
+  }, [canSchedule])
+  // Opening a request swaps its light copy for the full one (M8) without changing it: only a
+  // request added, removed or saved reloads the signals.
+  const requestsKey = useMemo(() => state.requests.map((request) => `${request.id}:${request.updatedAt}`).join('|'),
+    [state.requests])
+  useEffect(() => {
+    if (state.loading) return
+    // Loading external data when the requests change; the state update happens after it resolves.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void reloadDuplicateSignals()
+  }, [reloadDuplicateSignals, requestsKey, state.loading])
 
   const reloadSchedule = useCallback(async () => {
     if (!canSchedule) return
     try {
       const [roster, loaded] = await Promise.all([listTechnicians(), loadCustomerServiceSchedule()])
-      // The business day rules read the holidays; they are set before the schedule renders.
+      // The business day rules read the holidays, and the planner the workday and the
+      // reminder delay (M3, 7 Dec 2026); they are set before the schedule renders.
       setCustomerServiceHolidays(loaded.holidays ?? [])
+      setCustomerServiceSettings(loaded.calendarSettings)
       setSchedule({ roster, ...loaded })
       setScheduleError(null)
     } catch (error) {
@@ -62,17 +92,29 @@ export default function CustomerServicePrototypeProvider({ children }) {
 
   useEffect(() => {
     if (!canSchedule) return undefined
+    // Plan v2 step 1.9: the schedule this tab last saw, to reload it when another coordinator
+    // changes a visit or a held day. The first check only records it: the schedule just loaded.
+    let lastScheduleRevision = null
     const monitor = createCustomerServiceEmailAutomationMonitor({
       readStatus: async () => {
         const client = await requireSupabase()
-        // The same check every minute also reads the scheduled tasks (M3). If they cannot be
-        // read, the last notice stays and the Outlook status is not affected.
-        const [{ data, error }, health] = await Promise.all([
+        // The same check every minute also reads the scheduled tasks (M3) and whether the
+        // schedule changed (1.9). If they cannot be read, the last notice and the last
+        // schedule stay, and the Outlook status is not affected.
+        const [{ data, error }, health, scheduleRevision] = await Promise.all([
           client.rpc('read_customer_service_email_automation_status'),
           loadAutomationHealth(client).catch(() => null),
+          loadScheduleRevision(client).catch(() => null),
         ])
         if (health) setAutomationHealth(health)
         if (error) throw error
+        if (scheduleRevision !== null) {
+          // A held day is also released when its request moves on (closed, another stage),
+          // which changes only the request, so the requests' revision counts too.
+          const revision = `${data?.requestRevision ?? ''}|${scheduleRevision}`
+          if (lastScheduleRevision !== null && revision !== lastScheduleRevision) void reloadSchedule()
+          lastScheduleRevision = revision
+        }
         return data
       },
       reloadRequests: () => store.reloadRequests(),
@@ -94,7 +136,14 @@ export default function CustomerServicePrototypeProvider({ children }) {
       window.removeEventListener('focus', refresh)
       document.removeEventListener('visibilitychange', refresh)
     }
-  }, [canSchedule, store])
+  }, [canSchedule, store, reloadSchedule])
+
+  const requests = useMemo(() => applyAppointmentsToRequests(
+    state.requests, schedule.appointments, schedule.roster, schedule.proposalHolds, schedule.proposals,
+    schedule.proposalFollowUps,
+  ), [state.requests, schedule])
+  const possibleDuplicates = useMemo(() => possibleDuplicatesByRequest(requests, duplicateSignals),
+    [requests, duplicateSignals])
 
   const value = useMemo(() => {
     // After a write, both the request stages and the appointments change.
@@ -104,12 +153,24 @@ export default function CustomerServicePrototypeProvider({ children }) {
     }
     return {
       ...state,
-      requests: applyAppointmentsToRequests(
-        state.requests, schedule.appointments, schedule.roster, schedule.proposalHolds, schedule.proposals,
-        schedule.proposalFollowUps,
-      ),
+      requests,
+      // Open request id → [{ request, reasons }] (possible duplicate warning, 2 Dec 2026).
+      possibleDuplicates,
+      // A New request draft is checked against the open requests before it is saved.
+      findPossibleDuplicates: (draft) => findPossibleDuplicates(draft, requests, duplicateSignals),
+      markNotDuplicate: async (requestId, otherRequestId) => {
+        await markRequestsNotDuplicate(requestId, otherRequestId)
+        await reloadDuplicateSignals()
+      },
       emailAutomation, emailAutomationError, automationHealth,
       refreshEmailAutomation: () => automationMonitor.current?.refresh(),
+      // ADMIN's way out of CURSOR_EXPIRED. The database refuses it unless the cursor is
+      // really expired; the status is read again so the panel stops showing the error.
+      resetEmailSyncCursor: async () => {
+        const client = await requireSupabase()
+        await resetEmailSyncCursor(client)
+        await automationMonitor.current?.refresh()
+      },
       setRequests: store.setRequests,
       // Callers use the returned request list; the schedule refreshes alongside.
       reloadRequests: async () => (await Promise.all([store.reloadRequests(), reloadSchedule()]))[0],
@@ -119,6 +180,8 @@ export default function CustomerServicePrototypeProvider({ children }) {
       updateRequest: (request, values) => store.updateRequest(request, values),
       markRequestReady: (request, confirmation) => store.markRequestReady(request, confirmation),
       retrySourcePdf: (id) => store.retrySourcePdf(id),
+      // The list is light (M8): a dialog reads its request in full first.
+      loadRequestDetail: store.loadRequestDetail,
       proposalDrafts, setProposalDrafts,
       technicians: toPlanningTechnicians(schedule.roster),
       storedTravelMinutes: travelEstimatesToMinutes(schedule.travelEstimates),
@@ -132,6 +195,8 @@ export default function CustomerServicePrototypeProvider({ children }) {
       testMode: schedule.testMode === true,
       // US holidays Valtrim closes: shown in Calendar, not business days.
       holidays: schedule.holidays ?? [],
+      // Expiry of the Microsoft 365 key, for ADMIN's system status (plan v2 step 1.7).
+      microsoftKeyExpiresOn: schedule.microsoftKeyExpiresOn ?? null,
       estimateTravel: estimateCustomerServiceTravel,
       estimateNearby: estimateCustomerServiceNearby,
       scheduleError,
@@ -171,8 +236,8 @@ export default function CustomerServicePrototypeProvider({ children }) {
       cancelProposal: async (payload) => afterScheduleChange(await cancelCustomerServiceProposal(payload)),
       markBuilderContacted: async (proposalId) => afterScheduleChange(await markProposalBuilderContacted(proposalId)),
     }
-  }, [state, store, proposalDrafts, emailAutomation, emailAutomationError, automationHealth, schedule, scheduleError,
-    reloadSchedule])
+  }, [state, store, requests, possibleDuplicates, duplicateSignals, reloadDuplicateSignals, proposalDrafts,
+    emailAutomation, emailAutomationError, automationHealth, schedule, scheduleError, reloadSchedule])
   return (
     <CustomerServicePrototypeContext.Provider value={value}>
       {children}

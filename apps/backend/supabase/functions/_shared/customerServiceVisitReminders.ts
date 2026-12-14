@@ -4,6 +4,7 @@
 // after that time gets none: its confirmation just gave the details. The Edge Function
 // customer-service-visit-reminders claims and sends them.
 import {
+  addressedTo,
   type ConfirmationRequest,
   type CustomerEmailDelivery,
   emailsOffMessage,
@@ -27,6 +28,25 @@ export function previousBusinessDay(date: string) {
   if (!day) return "";
   do day.setUTCDate(day.getUTCDate() - 1); while (!isCustomerServiceBusinessDay(day.toISOString().slice(0, 10)));
   return day.toISOString().slice(0, 10);
+}
+
+// The business day after a date: Monday after a Friday, skipping holidays too.
+export function nextBusinessDay(date: string) {
+  const day = parseServiceDate(date);
+  if (!day) return "";
+  do day.setUTCDate(day.getUTCDate() + 1); while (!isCustomerServiceBusinessDay(day.toISOString().slice(0, 10)));
+  return day.toISOString().slice(0, 10);
+}
+
+// Plan v2 step 1.8 (2 Dec 2026): today's reminders are for the visits up to the end of the
+// next business day, however far it is. A fixed four days ahead missed them when two
+// holidays met a weekend: with Thursday and Friday closed, Wednesday reminds Monday's visits.
+// The holidays must be loaded first.
+export function visitReminderSearchEnd(now: Date) {
+  const next = parseServiceDate(nextBusinessDay(californiaClockAt(now).date));
+  if (!next) return null;
+  next.setUTCDate(next.getUTCDate() + 1);
+  return californiaInstant(next.toISOString().slice(0, 10), "00:00");
 }
 
 export interface VisitReminderRow {
@@ -118,13 +138,13 @@ export function prepareVisitReminder({ request, date, windowStart, delivery }: {
     }),
     work: serviceWorkTypeLabel(request.work_category),
   });
-  const testMode = delivery.mode === "TEST";
+  const target = addressedTo(delivery, customerEmail, email.subject);
   return {
     send: true,
-    to: testMode ? delivery.recipient : customerEmail,
+    to: target.to,
     customerEmail,
-    testMode,
-    subject: testMode ? `[TEST for ${customerEmail}] ${email.subject}` : email.subject,
+    testMode: target.testMode,
+    subject: target.subject,
     text: email.text,
     html: email.html,
   };

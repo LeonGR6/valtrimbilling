@@ -10,10 +10,14 @@ import { isCustomerServiceBusinessDay } from './customerServiceScheduling.js'
 import {
   calculateGeneralFixDuration,
   getServiceTask as getPrototypeServiceTask,
+  maxServiceDurationMinutes,
   serviceKindOptions,
   serviceTaskOptions as prototypeServiceTaskOptions,
 } from './customerServicePlanning.js'
-export { calculateGeneralFixDuration, getPrototypeServiceTask, serviceKindOptions, prototypeServiceTaskOptions }
+export {
+  calculateGeneralFixDuration, getPrototypeServiceTask, maxServiceDurationMinutes,
+  serviceKindOptions, prototypeServiceTaskOptions,
+}
 
 const namePattern = /^[\p{L}\p{M}\s.'-]+$/u
 
@@ -168,7 +172,7 @@ const durationSchema = z.preprocess(
     .number({ invalid_type_error: 'Enter the estimated duration.' })
     .int('Use complete minutes.')
     .min(15, 'Duration must be at least 15 minutes.')
-    .max(720, 'Duration cannot exceed 720 minutes.'),
+    .max(maxServiceDurationMinutes, `Duration cannot exceed ${maxServiceDurationMinutes} minutes.`),
 )
 
 const crewSizeSchema = z.preprocess(
@@ -365,22 +369,13 @@ function buildNewRequestSchema(allowIncomplete = false, importedReview = false, 
       .trim()
       .max(160, 'Use 160 characters or fewer.')
       .refine((value) => !value || z.string().email().safeParse(value).success, 'Enter a valid email address.'),
-    additionalContactName: z
-      .string()
-      .trim()
-      .max(100, 'Use 100 characters or fewer.')
-      .refine((value) => !value || namePattern.test(value), 'Enter a valid customer name.')
-      .default(''),
+    // The single additional customer of older forms. The form edits additionalContacts, so these
+    // are checked below only when additionalContacts is absent; otherwise a hidden copy of the
+    // second customer could block saving with an error nobody can fix (1 Dec 2026).
+    additionalContactName: z.string().trim().default(''),
     additionalContactPhoneCountry: z.enum(['US', 'MX']).default('US'),
     additionalContactPhone: z.string().trim().default(''),
-    additionalContactEmail: z
-      .string()
-      .trim()
-      .max(160, 'Use 160 characters or fewer.')
-      .refine((value) => !value || z.string().email().safeParse(value).success, {
-        message: 'Enter a valid email address.',
-      })
-      .default(''),
+    additionalContactEmail: z.string().trim().default(''),
     serviceKind: z.string().refine((value) => (allowIncomplete && !value) || isServiceKind(value), 'Choose a service kind.'),
     workType: z.string().refine((value) => (allowIncomplete && !value) || isPrototypeWorkType(value), 'Choose a work type.'),
     serviceTask: z.string().refine(
@@ -490,6 +485,24 @@ function buildNewRequestSchema(allowIncomplete = false, importedReview = false, 
         data.additionalContactPhone,
         data.additionalContactPhoneCountry,
       )
+      if ([...data.additionalContactName].length > 100) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom, path: ['additionalContactName'], message: 'Use 100 characters or fewer.',
+        })
+      } else if (data.additionalContactName && !namePattern.test(data.additionalContactName)) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom, path: ['additionalContactName'], message: 'Enter a valid customer name.',
+        })
+      }
+      if ([...data.additionalContactEmail].length > 160) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom, path: ['additionalContactEmail'], message: 'Use 160 characters or fewer.',
+        })
+      } else if (data.additionalContactEmail && !z.string().email().safeParse(data.additionalContactEmail).success) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom, path: ['additionalContactEmail'], message: 'Enter a valid email address.',
+        })
+      }
       if (!allowIncomplete && !data.additionalContactName) {
         context.addIssue({
           code: z.ZodIssueCode.custom,

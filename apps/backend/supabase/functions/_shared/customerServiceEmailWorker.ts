@@ -4,9 +4,12 @@ import type { AnalyzedImportSource } from "./customerServiceEmailAnalysis.ts";
 import type { EmailImportExtractor } from "./mistralEmailImport.ts";
 import type { GraphImageCredentials } from "./customerServiceGraphImageSource.ts";
 import {
+  emailImportFailureDetail,
   EmailImportContinuation,
+  emailImportSourceDetail,
   EmailImportSourceFailure,
   isTransientEmailImportError,
+  shortEmailImportCause,
 } from "./customerServiceEmailRuntime.ts";
 
 type WorkerClient = ReturnType<typeof serviceClient>;
@@ -55,16 +58,19 @@ export async function processCustomerServiceEmailImport(
     p_import_id: claim.importId,
     p_worker_token: claim.workerToken,
   };
+  // v3 (M6, 7 Dec 2026) also keeps the cause after the error message of a retry or failure.
   async function finish(
     action: string,
     code: string | null,
     retryAfterSeconds: number,
+    detail: string,
   ) {
-    const result = await rpc("finish_customer_service_email_worker_v2", {
+    const result = await rpc("finish_customer_service_email_worker_v3", {
       ...identity,
       p_action: action,
       p_code: code,
       p_retry_after_seconds: retryAfterSeconds,
+      p_detail: detail || null,
     });
     if (
       !result?.status ||
@@ -77,6 +83,7 @@ export async function processCustomerServiceEmailImport(
   let action: "COMMIT" | "CONTINUE" | "RETRY" | "ATTENTION";
   let code: string | null = null;
   let retryAfterSeconds = 0;
+  let detail = "";
   try {
     const result = await extractCustomerServiceEmailImport(
       admin,
@@ -108,6 +115,7 @@ export async function processCustomerServiceEmailImport(
               source.error?.retryable === true,
               source.error?.code ?? "ANALYSIS_FAILED",
               source.error?.retryAfterSeconds ?? 0,
+              emailImportSourceDetail(source),
             );
           }
         },
@@ -126,6 +134,9 @@ export async function processCustomerServiceEmailImport(
         ? "RETRY"
         : "ATTENTION";
       code = failures.length ? "ANALYSIS_FAILED" : "ANALYSIS_INCOMPLETE";
+      detail = failures.length
+        ? emailImportSourceDetail(failures[0])
+        : shortEmailImportCause(`Missing or unclear: ${result.report.issues.slice(0, 6).join(", ")}`);
     }
   } catch (error) {
     if ((error as { code?: string })?.code === "55000") {
@@ -142,17 +153,21 @@ export async function processCustomerServiceEmailImport(
       code = error.code === "SOURCE_UNAVAILABLE"
         ? "SOURCE_UNAVAILABLE"
         : "ANALYSIS_FAILED";
+      detail = error.detail;
     } else if (error instanceof EmailImportContinuation) {
       action = "CONTINUE";
       retryAfterSeconds = error.retryAfterSeconds;
     } else {
       action = isTransientEmailImportError(error) ? "RETRY" : "ATTENTION";
       code = "WORKER_ERROR";
+      detail = emailImportFailureDetail(error);
+      // M6: the real error also reaches the function log, not only the import.
+      console.error("EMAIL_IMPORT_WORKER_ERROR", claim.importId, detail);
     }
   }
   // Completion errors propagate. A network timeout may hide a committed result;
   // the next invocation reconciles via the import identity, never creates anew.
-  return await finish(action, code, retryAfterSeconds);
+  return await finish(action, code, retryAfterSeconds, detail);
 }
 
 async function secretsMatch(left: string, right: string) {
@@ -233,7 +248,9 @@ export function createCustomerServiceEmailWorkerHandler(options: {
     }
     try {
       return Response.json(await options.run(importId));
-    } catch {
+    } catch (error) {
+      // M6: the answer stays generic; the log keeps the cause.
+      console.error("EMAIL_IMPORT_WORKER_NOT_CONFIRMED", emailImportFailureDetail(error));
       return reply(503, "WORKER_EXECUTION_NOT_CONFIRMED");
     }
   };

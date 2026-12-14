@@ -2,7 +2,7 @@
 // customer-service-travel-estimates Edge Function. A value the coordinator typed is
 // never replaced. A Google value is replaced only when the traffic setting changed or,
 // with traffic, its departure moved to another 30-minute slot. A failure stays blank.
-import { travelLegKey } from './customerServiceScheduling.js'
+import { customerServiceTimeZone, travelLegKey } from './customerServiceScheduling.js'
 
 const isRecordId = (id) => /^\d+$/u.test(String(id))
 const DEPARTURE_SLOT_MS = 30 * 60 * 1000
@@ -10,7 +10,7 @@ const DEPARTURE_SLOT_MS = 30 * 60 * 1000
 const departureSlot = (instant) => (instant ? Math.floor(Date.parse(instant) / DEPARTURE_SLOT_MS) : null)
 
 const californiaTime = new Intl.DateTimeFormat('en-US', {
-  timeZone: 'America/Los_Angeles',
+  timeZone: customerServiceTimeZone,
   hour: 'numeric',
   minute: '2-digit',
 })

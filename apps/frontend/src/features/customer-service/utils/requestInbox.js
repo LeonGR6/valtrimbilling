@@ -3,6 +3,7 @@ import {
   requestToPrototypeFormValues,
 } from './newRequestPrototype.js'
 import { getCustomerServiceClock } from './dates.js'
+import { proposalStartDate } from './customerServiceScheduling.js'
 
 export const requestViewStages = {
   REQUESTS: ['NEEDS_REVIEW', 'READY_TO_PROPOSE'],
@@ -57,14 +58,22 @@ export const requestWorkflowStages = {
     color: 'warning',
     nextAction: 'Contact customer',
   },
+  // Not stored: a Ready to propose request the customer answered (see isCustomerAnswered).
+  CUSTOMER_ANSWERED: {
+    label: 'Customer answered',
+    // Its own theme color (styles/theme.js), so it is not mistaken for New.
+    color: 'answered',
+    nextAction: 'Confirm the day',
+  },
   OVERDUE: {
     label: 'Overdue',
     color: 'error',
     nextAction: 'Resolve overdue request',
   },
+  // Green, like Completed in the History table (3 Dec 2026).
   COMPLETED: {
     label: 'Completed',
-    color: 'neutral',
+    color: 'success',
     nextAction: 'View completed request',
   },
   // Closed without a visit: shown from closedAt, not stored as a stage.
@@ -85,6 +94,7 @@ export const proposalFilterOptions = [
   { value: 'all', label: 'All proposals' },
   { value: 'READY_TO_PROPOSE', label: 'Ready to propose' },
   { value: 'AWAITING_CUSTOMER', label: 'Awaiting customer' },
+  { value: 'CUSTOMER_ANSWERED', label: 'Customer answered' },
   { value: 'NEEDS_CONTACT', label: 'Needs contact' },
 ]
 
@@ -101,9 +111,48 @@ export function effectiveRequestWorkflowStage(request) {
   return request?.workflowStage || 'NEEDS_REVIEW'
 }
 
+// The customer answered a proposal and it is Valtrim's turn (decided 1 Dec 2026): they picked
+// another day on the proposal page, or asked for other dates by email or phone. The request
+// stays Ready to propose in the database; Proposal Workspace lists it apart as Customer
+// answered, and the default order puts it first, until a new proposal or a visit answers it.
+export function isCustomerAnswered(request) {
+  return effectiveRequestWorkflowStage(request) === 'READY_TO_PROPOSE'
+    && request?.latestProposal?.status === 'COUNTER_PROPOSED'
+}
+
+// The Proposal Workspace list a request belongs to: its stage, or Customer answered.
+export function proposalQueueOf(request) {
+  return isCustomerAnswered(request) ? 'CUSTOMER_ANSWERED' : effectiveRequestWorkflowStage(request)
+}
+
+// Requests leaves out a Ready to propose request the customer answered: it waits in Proposal
+// Workspace, like Awaiting customer and Needs contact, so each list shows one step of the
+// process (decided 9 Dec 2026).
 export function requestsForView(requests, view = 'REQUESTS') {
   const stages = requestViewStages[view] ?? []
-  return requests.filter((request) => stages.includes(effectiveRequestWorkflowStage(request)))
+  return requests.filter((request) => stages.includes(effectiveRequestWorkflowStage(request))
+    && !(view === 'REQUESTS' && isCustomerAnswered(request)))
+}
+
+// The Proposal Workspace lists where the customer waits for Valtrim: confirm the day they
+// picked or the dates they asked for, or call them (9 Dec 2026). Most urgent first.
+export const waitingOnValtrimQueues = ['CUSTOMER_ANSWERED', 'NEEDS_CONTACT']
+
+// The number beside the Proposal Workspace tab.
+export function countWaitingOnValtrim(requests) {
+  return requests.filter((request) => waitingOnValtrimQueues.includes(proposalQueueOf(request))).length
+}
+
+// The hint over that number.
+export function waitingOnValtrimText(count) {
+  return `${count} ${count === 1 ? 'customer waits' : 'customers wait'} for Valtrim: confirm the day they picked or call them.`
+}
+
+// The list Proposal Workspace opens on: the first one where a customer waits for Valtrim,
+// otherwise Ready to propose.
+export function defaultProposalQueue(requests) {
+  return waitingOnValtrimQueues.find((queue) => requests.some((request) => proposalQueueOf(request) === queue))
+    ?? defaultProposalStage
 }
 
 // Resolve the current record, not a saved dialog snapshot from another workflow phase.
@@ -144,6 +193,22 @@ export function isRequestOverdue(request, today = getCustomerServiceClock().date
   return stage === 'OVERDUE'
     || (typeof request.dueOn === 'string' && /^\d{4}-\d{2}-\d{2}$/u.test(request.dueOn)
       && request.dueOn < today)
+}
+
+// Plan v2 step 3.2 (3 Dec 2026): a request still in review or ready to propose that is due
+// today or on the next business day is at risk of being late. It shows an orange At risk
+// label and goes up in the default order with the overdue ones of those stages, so it is
+// proposed before its due date passes. Holidays count as in the due date itself.
+const dueDateStages = new Set(['NEEDS_REVIEW', 'READY_TO_PROPOSE'])
+
+function dueByNextBusinessDay(request, today) {
+  return dueDateStages.has(effectiveRequestWorkflowStage(request))
+    && typeof request.dueOn === 'string' && /^\d{4}-\d{2}-\d{2}$/u.test(request.dueOn)
+    && request.dueOn <= proposalStartDate({ today, leadBusinessDays: 1 }).leadDate
+}
+
+export function isRequestAtRisk(request, today = getCustomerServiceClock().date) {
+  return dueByNextBusinessDay(request, today) && request.dueOn >= today
 }
 
 function hasText(value) {
@@ -308,8 +373,10 @@ export function requestPropertyLabel(request) {
     .join(' · ')
 }
 
-function matchesStageFilter(request, filter) {
+// In Proposal Workspace, Ready to propose leaves out the requests the customer answered.
+function matchesStageFilter(request, filter, view) {
   if (filter === 'all') return true
+  if (view === 'PROPOSALS') return proposalQueueOf(request) === filter
   return effectiveRequestWorkflowStage(request) === filter
 }
 
@@ -361,7 +428,7 @@ export function filterAndSortRequestInbox(
 
     return (
       (!query || searchable.includes(query)) &&
-      matchesStageFilter(request, stage) &&
+      matchesStageFilter(request, stage, view) &&
       (area === 'all' || request.community === area) &&
       (priority === 'all' || request.priority === priority)
     )
@@ -374,12 +441,25 @@ export function filterAndSortRequestInbox(
     if (sortBy === 'DUE_DATE') {
       return compareKnownDates(left.dueOn, right.dueOn)
     }
+    // A customer who answered waits for Valtrim, so those go first of all (1 Dec 2026).
+    const answered = Number(isCustomerAnswered(right)) - Number(isCustomerAnswered(left))
+    if (answered) return answered
     // New requests go first, the latest on top, so a request just imported from an email
     // can be checked right away (decided 25 Nov 2026).
     const leftIsNew = isNewRequest(left, now)
     const rightIsNew = isNewRequest(right, now)
     if (leftIsNew || rightIsNew) {
       return Number(rightIsNew) - Number(leftIsNew) || Date.parse(right.createdAt) - Date.parse(left.createdAt)
+    }
+    // Then the requests to review or propose that are overdue or at risk, earliest due first
+    // (plan v2 step 3.2).
+    const today = getCustomerServiceClock(now).date
+    const leftDue = dueByNextBusinessDay(left, today)
+    const rightDue = dueByNextBusinessDay(right, today)
+    if (leftDue !== rightDue) return Number(rightDue) - Number(leftDue)
+    if (leftDue) {
+      const byDueDate = compareKnownDates(left.dueOn, right.dueOn)
+      if (byDueDate) return byDueDate
     }
     return (
       actionRank[effectiveRequestWorkflowStage(left)]

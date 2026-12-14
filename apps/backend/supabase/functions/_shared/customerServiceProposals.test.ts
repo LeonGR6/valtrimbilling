@@ -11,9 +11,11 @@ import {
   type SendProposalInput,
   validateProposalOptions,
 } from "./customerServiceProposals.ts";
+import { proposalLeadError, proposalStartDate, setCustomerServiceHolidays } from "./customerServiceScheduling.mjs";
 
-// Friday 2026-11-06, 9:00 AM in California. Options on Monday 9 and Tuesday 10 (PST).
-const now = new Date("2026-11-06T17:00:00Z");
+// Thursday 2026-11-05, 9:00 AM in California. Options on Monday 9 and Tuesday 10 (PST),
+// the first days with the 2 business days a proposal needs (plan v2 step 1.11).
+const now = new Date("2026-11-05T17:00:00Z");
 const request: RequestRow = {
   id: 20, folio: "SR-00000020", workflow_stage: "READY_TO_PROPOSE", closed_at: null,
   valtrim_items_confirmed: true, estimated_duration_minutes: 45, crew_size: 1,
@@ -119,6 +121,46 @@ Deno.test("a request problem is listed once for both options", () => {
   assertEquals(result.errors, [{
     field: "request", message: "Only an open request waiting for a proposal can get an appointment.",
   }]);
+});
+
+Deno.test("a day sooner than 2 business days cannot be offered, unless the request is due sooner (plan v2 step 1.11)", () => {
+  const send = (overrides: Partial<RequestRow>, sentAt: Date) =>
+    validateProposalOptions({
+      input: parseSendProposalInput(body()),
+      request: { ...request, ...overrides },
+      technicians,
+      days: [{ appointments: [monday], holds: [] }, { appointments: [], holds: [] }],
+      now: sentAt,
+    });
+  // Friday 9:00 AM: Monday is one business day away, Tuesday two.
+  const friday = new Date("2026-11-06T17:00:00Z");
+  const refused = send({}, friday);
+  assertEquals(refused.rpcArgs, undefined);
+  assertEquals(refused.errors, [{
+    field: "date",
+    message: "Option 1: A proposal gives the customer 2 business days to answer, so offer Tue, Nov 10 or later. " +
+      "If the customer already agreed to this day by phone, register the visit instead.",
+  }]);
+  const leadErrors = (result: ReturnType<typeof send>) =>
+    result.errors.filter((error) => error.message.includes("business days to answer"));
+  // Due on Monday: Monday stays on time, so it is short notice and allowed (Tuesday is
+  // refused only for being after the due date, as before).
+  assertEquals(leadErrors(send({ due_on: "2026-11-09" }, friday)), []);
+  // An overdue request still gets the 2 business days.
+  assertEquals(leadErrors(send({ due_on: "2026-11-04" }, friday)).length, 1);
+});
+
+Deno.test("the lead counts business days: weekends and holidays do not count", () => {
+  assertEquals(proposalStartDate({ today: "2026-11-05" }), { date: "2026-11-09", leadDate: "2026-11-09" });
+  assertEquals(proposalLeadError({ date: "2026-11-09", today: "2026-11-05" }), "");
+  setCustomerServiceHolidays([{ date: "2026-11-26", name: "Thanksgiving Day" }]);
+  try {
+    // Tuesday before Thanksgiving: Wednesday and Friday, so Friday is the first day.
+    assertEquals(proposalStartDate({ today: "2026-11-24" }).date, "2026-11-27");
+    assert(proposalLeadError({ date: "2026-11-25", today: "2026-11-24" }).includes("offer Fri, Nov 27 or later"));
+  } finally {
+    setCustomerServiceHolidays([]);
+  }
 });
 
 const emailRequest = {

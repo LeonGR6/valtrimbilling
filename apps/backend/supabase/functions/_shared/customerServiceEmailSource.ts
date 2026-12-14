@@ -9,6 +9,7 @@ import {
   PDFRadioGroup,
   PDFTextField,
 } from "pdf-lib";
+import { customerServiceTimeZone } from "./customerServiceScheduling.mjs";
 
 export interface EmailTextPart {
   id: string;
@@ -98,6 +99,30 @@ function mailbox(value: unknown): string {
   ).join(" ");
 }
 
+const sentClock = new Intl.DateTimeFormat("en-US", {
+  timeZone: customerServiceTimeZone,
+  weekday: "long",
+  month: "long",
+  day: "numeric",
+  year: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+  timeZoneName: "short",
+});
+
+// Microsoft Graph gives sentDateTime in UTC ("2026-12-08T01:30:00Z"). Read as is,
+// an email sent at 5:30 PM in California looked like the next day and its reported
+// date ended empty or one day late (M4, 7 Dec 2026). The header shows the California
+// clock instead, as Outlook does in a forwarded email.
+export function californiaSentLabel(value: string): string {
+  const instant = new Date(value);
+  if (!Number.isFinite(instant.getTime())) return value;
+  const part = Object.fromEntries(
+    sentClock.formatToParts(instant).map(({ type, value }) => [type, value]),
+  );
+  return `${part.weekday}, ${part.month} ${part.day}, ${part.year} ${part.hour}:${part.minute} ${part.dayPeriod} ${part.timeZoneName}`;
+}
+
 // 32k is a transport chunk, NOT an email-size rule. No suffix is discarded and
 // exact offsets are retained, including when a single paragraph is very long.
 export function splitEmailSourceText(
@@ -164,7 +189,7 @@ export function emailSourceTextParts(
       : "",
     typeof source.subject === "string" ? `Subject: ${source.subject}` : "",
     typeof source.sentDateTime === "string"
-      ? `Sent: ${source.sentDateTime}`
+      ? `Sent: ${californiaSentLabel(source.sentDateTime)}`
       : "",
   ].filter(Boolean).join("\n");
   // Headers are also analyzed if the body is empty. Distinct HTML/plain versions

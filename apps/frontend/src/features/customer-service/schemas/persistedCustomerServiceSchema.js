@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { normalizePhoneNumber } from '../../../utils/phoneNumbers.js'
 import { isCustomerServiceBusinessDay } from '../utils/customerServiceScheduling.js'
+import { maxServiceDurationMinutes } from '../utils/customerServicePlanning.js'
 
 const namePattern = /^[\p{L}\p{M}\s.'-]+$/u
 
@@ -106,7 +107,7 @@ export function createPersistedCustomerServiceSchema(
         .number()
         .int('Use complete minutes.')
         .min(15, 'The minimum duration is 15 minutes.')
-        .max(720, 'The maximum duration is 720 minutes.'),
+        .max(maxServiceDurationMinutes, `The maximum duration is ${maxServiceDurationMinutes} minutes.`),
       internalNotes: z.string().trim().max(2000, 'Use 2,000 characters or fewer.'),
       customerUnavailableDates: z
         .array(z.object({

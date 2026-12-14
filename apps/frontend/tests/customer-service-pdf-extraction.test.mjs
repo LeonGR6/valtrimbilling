@@ -10,9 +10,12 @@ import {
 } from '../src/features/customer-service/utils/pdfExtraction.js'
 import { buildCustomerServiceBuilderOptions } from '../src/features/customer-service/data/customerServiceJobCatalog.js'
 
+// The Builders' other names come from builder_aliases (finding 3, 8 Dec 2026).
 const registeredBuilderOptions = buildCustomerServiceBuilderOptions([
-  { id: 7, code: 'BR', name: 'Brookfield Residential', isActive: true },
-  { id: 9, code: 'TPIE', name: 'Tri Pointe Homes Inland Empire', isActive: true },
+  { id: 7, code: 'BR', name: 'Brookfield Residential', isActive: true,
+    builderAliases: [{ id: 1, alias: 'Brookfield' }] },
+  { id: 9, code: 'TPIE', name: 'Tri Pointe Homes Inland Empire', isActive: true,
+    builderAliases: [{ id: 2, alias: 'Tri Pointe Homes' }, { id: 3, alias: 'TriPointeHomes' }] },
 ], [
   {
     id: 101,
@@ -231,7 +234,7 @@ test('maps a single Valtrim work order into an editable New Request draft', () =
   extraction.contacts = [
     {
       role: 'HOMEOWNER',
-      name: 'Example Homeowner',
+      name: 'Example J. Homeowner',
       phones: [{ type: 'HOME', number: '(999) 999-9999' }],
       email: null,
     },
@@ -275,7 +278,8 @@ test('maps a single Valtrim work order into an editable New Request draft', () =
 
   assert.equal(draft.values.builderName, 'Brookfield Residential')
   assert.equal(draft.values.community, 'Magnolia Townhomes')
-  assert.equal(draft.values.contactName, 'Primary Contact')
+  // Names keep the extracted order and only lose commas and periods (2 Dec 2026).
+  assert.equal(draft.values.contactName, 'Contact Primary')
   assert.equal(draft.values.contactPhone, '(858) 382-9192')
   assert.equal(draft.values.contactEmail, 'primary@example.com')
   assert.equal(draft.values.serviceKind, 'Adjustment')
@@ -284,7 +288,7 @@ test('maps a single Valtrim work order into an editable New Request draft', () =
   assert.equal(draft.values.estimatedDurationMinutes, 30)
   assert.equal(draft.values.crewSize, 1)
   assert.equal(draft.hasAdditionalContact, true)
-  assert.equal(draft.values.additionalContacts[0].name, 'Example Homeowner')
+  assert.equal(draft.values.additionalContacts[0].name, 'Example J Homeowner')
   assert.deepEqual(draft.missingFields, ['Coordinates'])
   assert.equal(
     draft.reviewNotes.some((note) => note.includes('does not match an alias linked')),

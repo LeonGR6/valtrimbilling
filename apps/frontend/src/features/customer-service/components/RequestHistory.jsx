@@ -64,7 +64,7 @@ export default function RequestHistory({ requests, onViewRequest }) {
         </Stack>
       </Paper>
 
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" sx={{ color: 'text.secondary' }}>
         {rows.length} of {completedCount} completed or closed {completedCount === 1 ? 'request' : 'requests'} · most recent first
       </Typography>
 
@@ -96,7 +96,7 @@ export default function RequestHistory({ requests, onViewRequest }) {
                   <Pill label={outcome.label} color={outcome.closed ? 'neutral' : 'success'}
                     icon={outcome.closed ? null : <CheckCircleRoundedIcon />} />
                   {outcome.detail && (
-                    <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>{outcome.detail}</Typography>
+                    <Typography variant="caption" component="div" sx={{ color: 'text.secondary', mt: 0.5 }}>{outcome.detail}</Typography>
                   )}
                 </TableCell>
                 <TableCell sx={{ whiteSpace: 'nowrap' }}>
@@ -106,14 +106,14 @@ export default function RequestHistory({ requests, onViewRequest }) {
                       : request.closedAt ? `Closed ${formatWeekdayDate(closedDate(request))}` : 'No visit date'}
                   </Typography>
                   {request.customerWindow?.start && (
-                    <Typography variant="caption" color="text.secondary">
+                    <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                       {formatTime(request.customerWindow.start)}–{formatTime(request.customerWindow.end)} window
                     </Typography>
                   )}
                 </TableCell>
                 <TableCell>
                   <Typography variant="body2">{requestLocationLabel(request) || '—'}</Typography>
-                  {request.builderName && <Typography variant="caption" color="text.secondary">{request.builderName}</Typography>}
+                  {request.builderName && <Typography variant="caption" sx={{ color: 'text.secondary' }}>{request.builderName}</Typography>}
                 </TableCell>
                 <TableCell>{serviceWorkTypeLabel(request.workType) || '—'}</TableCell>
                 <TableCell>{(request.assignedTechnicians ?? []).map((person) => person.name).join(', ') || '—'}</TableCell>
@@ -125,7 +125,7 @@ export default function RequestHistory({ requests, onViewRequest }) {
               <TableRow>
                 <TableCell colSpan={7}>
                   <Box sx={{ py: 3, textAlign: 'center' }}>
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" sx={{ color: 'text.secondary' }}>
                       {completedCount === 0
                         ? 'No completed or closed requests yet. A request shows here once its visit is completed or it is closed.'
                         : 'No completed or closed requests match these filters.'}

@@ -4,6 +4,7 @@ import {
   type AppointmentRow,
   californiaDayRange,
   changedTravelLegs,
+  databaseErrorMessage,
   type HoldRow,
   parseCancelInput,
   parseCloseInput,
@@ -12,6 +13,7 @@ import {
   parseRegisterInput,
   type RegisterAppointmentInput,
   type RequestRow,
+  SAVED_AT_THE_SAME_TIME,
   statusForDatabaseError,
   validateRegistration,
 } from "./customerServiceAppointments.ts";
@@ -117,6 +119,22 @@ Deno.test("a held proposal option occupies its technician like an appointment", 
   assertEquals(after.rpcArgs?.p_travel, [{ fromRequestId: 11, toRequestId: 20, minutes: 30 }]);
 });
 
+Deno.test("the request's own held day never blocks it, and holding a picked day tolerates pending travel", () => {
+  // The customer of request 20 picked 08:00 for Tech One: approving that day registers it.
+  const own: HoldRow = { ...held, option_id: 32, request_id: 20, folio: "SR-00000020" };
+  const approved = validateRegistration({
+    input: input({ windowStart: "08:00", workStart: "08:00" }), request, technicians, dayAppointments: [],
+    dayHolds: [own], now,
+  });
+  assertEquals(approved.errors, []);
+  assertEquals(approved.rpcArgs?.p_expected_option_ids, [32]);
+
+  // A leg not calculated yet only warns when the customer picks the day (2 Dec 2026).
+  const pending = validateRegistration({ input: input(), request, technicians, dayAppointments: [earlier], now, holdOnly: true });
+  assert(pending.rpcArgs);
+  assert(pending.warnings.some((warning) => warning.message.startsWith("Travel time from")));
+});
+
 Deno.test("pending travel blocks registration although it only warns in a draft", () => {
   const result = validateRegistration({ input: input(), request, technicians, dayAppointments: [earlier], now });
   assert(!result.rpcArgs);
@@ -201,6 +219,11 @@ Deno.test("database errors map to planner statuses", () => {
   assertEquals(statusForDatabaseError("42501"), 403);
   assertEquals(statusForDatabaseError("23514"), 422);
   assertEquals(statusForDatabaseError("XX000"), 500);
+  // Two people saved at the same moment (finding 1): a clear message to try again, not an error 500.
+  assertEquals(statusForDatabaseError("40P01"), 409);
+  assertEquals(databaseErrorMessage({ code: "40P01", message: "deadlock detected" }), SAVED_AT_THE_SAME_TIME);
+  assertEquals(databaseErrorMessage({ code: "40001", message: "This request changed after you opened it." }),
+    "This request changed after you opened it.");
 });
 
 // Reschedule block (27 Nov 2026). The visit being moved: Tech One, Monday 10:00–10:45.

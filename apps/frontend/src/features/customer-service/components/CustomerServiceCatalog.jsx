@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useBeforeUnload, useBlocker, useLocation, useNavigate } from 'react-router-dom'
 import {
   Alert,
@@ -35,10 +35,12 @@ import ResponsiveCreateButton from '../../../components/common/ResponsiveCreateB
 import { CUSTOMER_SERVICE_ROLES, canWork, rolesOf } from '../../auth/authorization/roleAccess.js'
 import { useAuth } from '../../auth/context/useAuth.js'
 import { useJobs } from '../../jobs/context/useJobs.js'
+import { useBuilders } from '../../builders/context/useBuilders.js'
 import { useCustomerServicePrototype } from '../context/customerServicePrototypeContext.js'
 import { priorityOptions } from '../data/customerService.js'
 import {
   canEditRequestInView,
+  countWaitingOnValtrim,
   filterAndSortRequestInbox,
   findRequestForView,
   customerServiceViewFromPath,
@@ -48,6 +50,7 @@ import {
   paginateRequestInbox,
   proposalWorkspacePath,
   requestsForView,
+  waitingOnValtrimText,
 } from '../utils/requestInbox.js'
 import { buildRequestClose, canCloseRequest, requestClosedNotice } from '../utils/customerServiceVisitChanges.js'
 import {
@@ -55,11 +58,14 @@ import {
 } from '../utils/proposalDraft.js'
 import CustomerServiceCalendar from './CustomerServiceCalendar.jsx'
 import EmailInboxPanel from './EmailInboxPanel.jsx'
+import ImportedEmailHistory from './ImportedEmailHistory.jsx'
 import NewRequestPrototypeDialog from './NewRequestPrototypeDialog.jsx'
 import ProposalWorkspace from './ProposalWorkspace.jsx'
+import Pill from './Pill.jsx'
 import RequestHistory from './RequestHistory.jsx'
 import RequestInboxList from './RequestInboxList.jsx'
 import RequestViewDialog from './RequestViewDialog.jsx'
+import RequestDetailLoading from './RequestDetailLoading.jsx'
 import CloseRequestDialog from './CloseRequestDialog.jsx'
 import ServiceSummaryCards from './ServiceSummaryCards.jsx'
 import SourcePdfPreviewDialog from './SourcePdfPreviewDialog.jsx'
@@ -92,15 +98,18 @@ export default function CustomerServiceCatalog() {
   const activeView = customerServiceViewFromPath(location.pathname)
   const selectedWorkspaceId = new URLSearchParams(location.search).get('request')
   const currentUserName = profile?.name || profile?.email || user?.email || 'Signed-in user'
+  // The Outlook inbox functions only answer these roles.
+  const canReviewEmails = Boolean(profile?.id && profile.isActive && canWork(rolesOf(profile), CUSTOMER_SERVICE_ROLES))
   const {
     requests, loading, error, reloadRequests, emailAutomation, refreshEmailAutomation,
     createRequest: persistRequest, updateRequest: persistUpdate, retrySourcePdf, pendingPdfIds,
     recoverRequest: persistRecovery,
     completeRecovery,
     markRequestReady: persistApproval,
-    proposalDrafts, setProposalDrafts, technicians, scheduleError, closeRequest,
+    proposalDrafts, setProposalDrafts, technicians, scheduleError, closeRequest, loadRequestDetail,
   } = useCustomerServicePrototype()
   const { addCommunityAlias } = useJobs()
+  const { addBuilderAlias } = useBuilders()
   const draftDirty = useRef(false)
   const [pendingDraftNavigation, setPendingDraftNavigation] = useState(null)
   const reportDraftDirty = useCallback((dirty) => { draftDirty.current = dirty }, [])
@@ -142,6 +151,9 @@ export default function CustomerServiceCatalog() {
   const [notice, setNotice] = useState(null)
   // Close request (decision D2, Reschedule block): the request whose closing dialog is open.
   const [closingRequest, setClosingRequest] = useState(null)
+  // "Close as duplicate" from the possible duplicate warning opens it with the reason and the
+  // original already chosen (2 Dec 2026).
+  const [closePreset, setClosePreset] = useState(null)
   const [importPanelRevision, setImportPanelRevision] = useState(0)
   const visibleRequest = viewRequest != null
     ? findRequestForView(requests, viewRequest.id, activeView)
@@ -153,8 +165,38 @@ export default function CustomerServiceCatalog() {
   const sourceRequest = emailRequestId != null && viewRequest == null
     ? requests.find((entry) => String(entry.id) === String(pdfPreviewRequest?.id)) ?? null
     : findRequestForView(requests, pdfPreviewRequest?.id, activeView)
+  // The list is light (M8, 7 Dec 2026): a request shown, edited or opened at its source is read
+  // in full first. The edit form keeps the full copy it opened with.
+  const editingLight = requestDialog?.mode === 'edit' && requestDialog.request?.detailLoaded === false
+    ? requestDialog.request : null
+  const pendingDetail = [visibleRequest, sourceRequest, editingLight]
+    .find((entry) => entry?.detailLoaded === false) ?? null
+  const pendingDetailId = pendingDetail?.id ?? null
+  const [detailError, setDetailError] = useState(null)
+  const [detailAttempt, setDetailAttempt] = useState(0)
+  useEffect(() => {
+    if (pendingDetailId == null) return undefined
+    let active = true
+    loadRequestDetail(pendingDetailId).then((full) => {
+      if (!active) return
+      setDetailError(null)
+      setRequestDialog((dialog) => (dialog?.mode === 'edit' && dialog.request?.detailLoaded === false
+        && String(dialog.request.id) === String(full.id) ? { ...dialog, request: full } : dialog))
+    }).catch((failure) => {
+      if (active) setDetailError({ id: pendingDetailId, attempt: detailAttempt, message: failure.message })
+    })
+    return () => { active = false }
+  }, [pendingDetailId, detailAttempt, loadRequestDetail])
+  const closePendingDetail = () => {
+    setDetailError(null)
+    setViewRequest(null)
+    setEmailRequestId(null)
+    setPdfPreviewRequest(null)
+    if (editingLight) setRequestDialog(null)
+  }
 
   const reviewRequests = useMemo(() => requestsForView(requests), [requests])
+  const waitingOnValtrim = useMemo(() => countWaitingOnValtrim(requests), [requests])
   const areaOptions = useMemo(
     () => [...new Set(reviewRequests.map((request) => request.community).filter(Boolean))].sort(),
     [reviewRequests],
@@ -223,15 +265,26 @@ export default function CustomerServiceCatalog() {
       return { severity: 'warning', text: `“${communityAlias.alias}” was not remembered for ${communityAlias.jobLabel}: ${aliasError.message}` }
     }
   }
-  const noticeWithAlias = (message, alias) => ({
-    severity: alias?.severity === 'warning' ? 'warning' : 'success',
-    message: [message, alias?.text].filter(Boolean).join(' '),
+  // The Builder name the coordinator chose to remember (finding 3, 8 Dec 2026), the same way.
+  const rememberBuilderAlias = async (builderAlias) => {
+    if (!builderAlias) return null
+    try {
+      await addBuilderAlias(builderAlias)
+      return { severity: 'success', text: `Future emails that name the Builder “${builderAlias.alias}” will find ${builderAlias.builderLabel}.` }
+    } catch (aliasError) {
+      return { severity: 'warning', text: `“${builderAlias.alias}” was not remembered for ${builderAlias.builderLabel}: ${aliasError.message}` }
+    }
+  }
+  const noticeWithAlias = (message, ...aliases) => ({
+    severity: aliases.some((alias) => alias?.severity === 'warning') ? 'warning' : 'success',
+    message: [message, ...aliases.map((alias) => alias?.text)].filter(Boolean).join(' '),
   })
 
-  const createRequest = async (values, attachmentNames, submissionKey, { communityAlias = null } = {}) => {
+  const createRequest = async (values, attachmentNames, submissionKey, { communityAlias = null, builderAlias = null } = {}) => {
     const request = requestDialog?.mode === 'recover'
       ? await persistRecovery(requestDialog.emailImport, values)
       : await persistRequest(values, submissionKey)
+    const builderNote = await rememberBuilderAlias(builderAlias)
     const alias = await rememberCommunityAlias(communityAlias)
     if (requestDialog?.mode === 'recover') setImportPanelRevision((value) => value + 1)
     setSearch('')
@@ -244,7 +297,7 @@ export default function CustomerServiceCatalog() {
     setViewRequest(request)
     setNotice(noticeWithAlias(request.sourceDocument?.storage
       ? `${request.requestNumber} was saved in Supabase and its private PDF was retained.`
-      : `${request.requestNumber} was saved in Supabase.`, alias))
+      : `${request.requestNumber} was saved in Supabase.`, builderNote, alias))
   }
 
   const openImportRecovery = async (receipt) => {
@@ -260,7 +313,9 @@ export default function CustomerServiceCatalog() {
         const completed = await completeRecovery(receipt.id)
         setViewRequest(completed)
         setImportPanelRevision((value) => value + 1)
-      } else setRequestDialog({ mode: 'recover', emailImport: receipt, recoveryRequest: existing })
+      } else {
+        setRequestDialog({ mode: 'recover', emailImport: receipt, recoveryRequest: await loadRequestDetail(existing.id) })
+      }
     } else setViewRequest(existing)
   }
 
@@ -272,7 +327,7 @@ export default function CustomerServiceCatalog() {
     setViewRequest(null)
   }
 
-  const updateRequest = async (values, { communityAlias = null } = {}) => {
+  const updateRequest = async (values, { communityAlias = null, builderAlias = null } = {}) => {
     const originalRequest = requestDialog?.request
     const current = findRequestForView(requests, originalRequest?.id, activeView)
     if (!current || !canEditRequestInView(current, activeView)) {
@@ -280,6 +335,7 @@ export default function CustomerServiceCatalog() {
     }
 
     const updatedRequest = await persistUpdate(originalRequest, values)
+    const builderNote = await rememberBuilderAlias(builderAlias)
     const alias = await rememberCommunityAlias(communityAlias)
     setSearch('')
     setStageFilter('all')
@@ -291,7 +347,7 @@ export default function CustomerServiceCatalog() {
     setNotice(noticeWithAlias(['READY_TO_PROPOSE', 'NEEDS_CONTACT'].includes(originalRequest.workflowStage)
       && updatedRequest.workflowStage === 'NEEDS_REVIEW'
       ? `${updatedRequest.requestNumber} saved. Important changes require a new review.`
-      : `${updatedRequest.requestNumber} changes saved.`, alias))
+      : `${updatedRequest.requestNumber} changes saved.`, builderNote, alias))
   }
 
   const markReadyToPropose = async (request, reviewDetails) => {
@@ -349,7 +405,7 @@ export default function CustomerServiceCatalog() {
         >
           <Box>
             <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-              <Typography variant="h5" fontWeight={800} color="text.primary">
+              <Typography variant="h5" sx={{ fontWeight: 800, color: 'text.primary' }}>
                 {viewCopy[activeView].title}
               </Typography>
               <Chip size="small" label="Requests saved" color="info" variant="outlined" />
@@ -361,7 +417,7 @@ export default function CustomerServiceCatalog() {
                 setViewRequest(null)
               }} />
             </Stack>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+            <Typography variant="body2" sx={{ color: 'text.secondary', mt: 0.5 }}>
               {viewCopy[activeView].description}
             </Typography>
           </Box>
@@ -395,11 +451,20 @@ export default function CustomerServiceCatalog() {
             iconPosition="start"
             label="Requests"
           />
+          {/* The number of customers waiting for Valtrim, seen from every tab (9 Dec 2026). */}
           <Tab
             value="PROPOSALS"
             icon={<EventNoteRoundedIcon />}
             iconPosition="start"
-            label="Proposal Workspace"
+            label={waitingOnValtrim > 0 ? (
+              <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                <span>Proposal Workspace</span>
+                {/* The same tinted label as Overdue, in red, so it reads as a notice (9 Dec 2026). */}
+                <Pill dense label={waitingOnValtrim} color="error" />
+              </Stack>
+            ) : 'Proposal Workspace'}
+            title={waitingOnValtrim > 0 ? waitingOnValtrimText(waitingOnValtrim) : undefined}
+            aria-label={waitingOnValtrim > 0 ? `Proposal Workspace, ${waitingOnValtrim} waiting for Valtrim` : undefined}
           />
           <Tab
             value="CALENDAR"
@@ -425,8 +490,7 @@ export default function CustomerServiceCatalog() {
             not. Retry before planning. {scheduleError}
           </Alert>
         )}
-        {activeView === 'REQUESTS' && profile?.id && profile.isActive
-          && canWork(rolesOf(profile), CUSTOMER_SERVICE_ROLES) && (
+        {activeView === 'REQUESTS' && canReviewEmails && (
           <EmailInboxPanel key={`${profile.id}-${profile.role}-${importPanelRevision}`}
             requests={requests} automation={emailAutomation}
             onRefreshAutomation={refreshEmailAutomation} onOpenRequest={openEmailRequest}
@@ -445,7 +509,13 @@ export default function CustomerServiceCatalog() {
             Requests could not be loaded. {error}
           </Alert>
         ) : activeView === 'HISTORY' ? (
-          <RequestHistory requests={requests} onViewRequest={setViewRequest} />
+          <Stack spacing={4}>
+            <RequestHistory requests={requests} onViewRequest={setViewRequest} />
+            {canReviewEmails && (
+              <ImportedEmailHistory key={`${profile.id}-${profile.role}`} requests={requests}
+                revision={emailAutomation?.inboxCounts?.revision} onOpenRequest={openEmailRequest} />
+            )}
+          </Stack>
         ) : activeView === 'CALENDAR' ? (
           <CustomerServiceCalendar
             requests={requests}
@@ -596,19 +666,20 @@ export default function CustomerServiceCatalog() {
                 }}
               >
                 <Box>
-                  <Typography variant="subtitle1" fontWeight={800}>
+                  <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>
                     Request inbox
                   </Typography>
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                     {visibleRequests.length} of {reviewRequests.length} requests in review
                   </Typography>
                 </Box>
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                   View the full record, edit its details or open the source PDF.
                 </Typography>
               </Stack>
               <RequestInboxList
                 requests={paginatedRequests.items}
+                technicians={technicians}
                 totalCount={visibleRequests.length}
                 page={paginatedRequests.page}
                 rowsPerPage={paginatedRequests.rowsPerPage}
@@ -635,7 +706,7 @@ export default function CustomerServiceCatalog() {
         transformOrigin={{ vertical: 'top', horizontal: 'right' }}
         slotProps={{ paper: { sx: { width: 300, p: 2 } } }}
       >
-        <Typography variant="subtitle2" fontWeight={800}>More filters</Typography>
+        <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>More filters</Typography>
         <Stack spacing={1.5} sx={{ mt: 1.5 }}>
           <FormControl size="small" fullWidth>
             <Select
@@ -686,7 +757,16 @@ export default function CustomerServiceCatalog() {
         </Stack>
       </Popover>
 
-      {visibleRequest && (
+      {pendingDetail && (
+        <RequestDetailLoading
+          request={pendingDetail}
+          error={detailError?.id === pendingDetail.id && detailError.attempt === detailAttempt ? detailError.message : null}
+          onRetry={() => setDetailAttempt((value) => value + 1)}
+          onClose={closePendingDetail}
+        />
+      )}
+
+      {visibleRequest && visibleRequest.detailLoaded !== false && (
         <RequestViewDialog
           key={`${visibleRequest.id}-${visibleRequest.workflowStage}-${visibleRequest.updatedAt}`}
           request={visibleRequest}
@@ -696,7 +776,19 @@ export default function CustomerServiceCatalog() {
           onMarkReady={markReadyToPropose}
           onViewSource={setPdfPreviewRequest}
           onOpenProposal={openProposalWorkspace}
-          onCloseRequest={canCloseRequest(visibleRequest) ? setClosingRequest : undefined}
+          onCloseRequest={canCloseRequest(visibleRequest) ? (request) => {
+            setClosePreset(null)
+            setClosingRequest(request)
+          } : undefined}
+          // The other request may be in another tab, so it opens by id like an email's request.
+          onViewRequest={(other) => {
+            setViewRequest(null)
+            setEmailRequestId(other.id)
+          }}
+          onCloseAsDuplicate={(request, other) => {
+            setClosePreset({ reason: 'DUPLICATE', duplicateOfRequestId: other.id })
+            setClosingRequest(request)
+          }}
           onEdit={canEditRequestInView(visibleRequest, activeView) ? (request) => {
             setViewRequest(null)
             setEmailRequestId(null)
@@ -706,7 +798,8 @@ export default function CustomerServiceCatalog() {
       )}
 
       {closingRequest && (
-        <CloseRequestDialog request={closingRequest} requests={requests} onClose={() => setClosingRequest(null)}
+        <CloseRequestDialog request={closingRequest} requests={requests} initialChange={closePreset}
+          onClose={() => setClosingRequest(null)}
           onConfirm={async (choice) => {
             await closeRequest(buildRequestClose({ request: closingRequest, ...choice }))
             setClosingRequest(null)
@@ -716,7 +809,7 @@ export default function CustomerServiceCatalog() {
           }} />
       )}
 
-      {sourceRequest && (
+      {sourceRequest && sourceRequest.detailLoaded !== false && (
         <SourcePdfPreviewDialog
           key={sourceRequest.id}
           request={sourceRequest}
@@ -729,7 +822,8 @@ export default function CustomerServiceCatalog() {
         />
       )}
 
-      {requestDialog && ((['create', 'recover'].includes(requestDialog.mode) && activeView === 'REQUESTS') || editableRequest) && (
+      {requestDialog && ((['create', 'recover'].includes(requestDialog.mode) && activeView === 'REQUESTS') || editableRequest)
+        && editableRequest?.detailLoaded !== false && (
         <NewRequestPrototypeDialog
           key={editableRequest ? `${editableRequest.id}-${editableRequest.workflowStage}` : requestDialog.emailImport?.id ?? 'new-request'}
           request={editableRequest}

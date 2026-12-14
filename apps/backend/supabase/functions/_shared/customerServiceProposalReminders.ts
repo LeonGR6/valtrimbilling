@@ -5,15 +5,18 @@
 // for a new proposal (decision 6). These helpers pick the proposals and build the email;
 // the Edge Function customer-service-proposal-reminders claims and sends them.
 import {
+  addressedTo,
   type ConfirmationRequest,
   type CustomerEmailDelivery,
   emailsOffMessage,
 } from "./customerServiceConfirmationEmail.ts";
 import { mailingAddress, reminderEmail } from "./customerServiceEmailTemplates.mjs";
 import { serviceWorkTypeLabel } from "./customerServicePlanning.mjs";
-import { californiaClockAt, withinCustomerServiceEmailHours } from "./customerServiceScheduling.mjs";
-
-export const REMINDER_AFTER_HOURS = 24;
+import {
+  californiaClockAt,
+  customerServiceReminderAfterHours,
+  withinCustomerServiceEmailHours,
+} from "./customerServiceScheduling.mjs";
 
 export interface ReminderProposalRow {
   id: number;
@@ -36,8 +39,10 @@ export interface DueReminder {
   options: { number: number; date: string; windowStart: string }[];
 }
 
+// The delay is service_scheduling_settings.reminder_after_hours (24 today), loaded with
+// loadCustomerServiceCalendarRules before the reminders are picked (M3, 7 Dec 2026).
 export function reminderCutoff(now: Date) {
-  return new Date(now.getTime() - REMINDER_AFTER_HOURS * 3_600_000);
+  return new Date(now.getTime() - customerServiceReminderAfterHours * 3_600_000);
 }
 
 // The offered days that have not started, as the reminder lists them.
@@ -102,13 +107,13 @@ export function prepareReminder({ request, options, delivery, links = null }: {
     work: serviceWorkTypeLabel(request.work_category),
     links,
   });
-  const testMode = delivery.mode === "TEST";
+  const target = addressedTo(delivery, customerEmail, email.subject);
   return {
     send: true,
-    to: testMode ? delivery.recipient : customerEmail,
+    to: target.to,
     customerEmail,
-    testMode,
-    subject: testMode ? `[TEST for ${customerEmail}] ${email.subject}` : email.subject,
+    testMode: target.testMode,
+    subject: target.subject,
     text: email.text,
     html: email.html,
   };

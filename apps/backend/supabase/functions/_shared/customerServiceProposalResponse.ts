@@ -55,7 +55,7 @@ export interface CustomerProposalRow {
   status: string;
   sender_mailbox: string;
   accepted_option_id: number | null;
-  alternatives: { date: string; windowStart: string }[] | null;
+  alternatives: { date: string; windowStart: string; workStart?: string; technicianIds?: (number | string)[] }[] | null;
   service_proposal_options: { id: number; option_number: number; window_starts_at: string }[] | null;
   service_requests: {
     folio: string;
@@ -70,10 +70,15 @@ const fullName = (name: string | null | undefined) => String(name ?? "").replace
 
 // What the page shows. A day whose window has started can no longer be accepted; other
 // days only show while the proposal waits and only from tomorrow on, since the
-// coordinator still has to approve them.
-export function customerProposalView(row: CustomerProposalRow, now = new Date()) {
+// coordinator still has to approve them. fitting: the other days that still fit the
+// technicians' schedule (2 Dec 2026); without it, all of them.
+export function customerProposalView(row: CustomerProposalRow, now = new Date(), fitting?: Set<number>) {
   const today = californiaClockAt(now).date;
-  const options = [...(row.service_proposal_options ?? [])]
+  const all = row.service_proposal_options ?? [];
+  // Option 3 is the other day the customer picked, held for them (2 Dec 2026).
+  const pickedOption = all.find((option) => option.option_number === 3);
+  const picked = pickedOption ? californiaClockAt(new Date(pickedOption.window_starts_at)) : null;
+  const options = all.filter((option) => option.option_number !== 3)
     .sort((left, right) => left.option_number - right.option_number)
     .map((option) => {
       const window = californiaClockAt(new Date(option.window_starts_at));
@@ -86,19 +91,31 @@ export function customerProposalView(row: CustomerProposalRow, now = new Date())
         accepted: option.id === row.accepted_option_id,
       };
     });
-  const waiting = row.status === "SENT";
-  const alternatives = waiting
-    ? (row.alternatives ?? []).map((alternative, index) => ({
-      index,
-      date: alternative.date,
-      windowStart: alternative.windowStart,
-      windowLabel: windowLabel(alternative.windowStart),
-    })).filter((alternative) => alternative.date > today)
-    : [];
+  const pickedDay = picked ? { date: picked.date, windowStart: picked.time, windowLabel: windowLabel(picked.time) } : null;
+  const folio = row.service_requests?.folio ?? "";
+  // Plan v2 step 1.10 (decided 3 Dec 2026, option A): the link never expires, so once the
+  // proposal no longer waits for the customer it gives only what the page says: the answer,
+  // the day confirmed or picked, and the reference. An old or forwarded link no longer gives
+  // the customer's name, address, work or the days not chosen. The coordinator notices and
+  // the confirmation read the proposal before the answer, while it still waits.
+  if (row.status !== "SENT") {
+    return {
+      status: row.status, folio, customerName: "", address: "", work: "",
+      options: options.filter((option) => option.accepted),
+      alternatives: [],
+      picked: row.status === "COUNTER_PROPOSED" ? pickedDay : null,
+    };
+  }
+  const alternatives = (row.alternatives ?? []).map((alternative, index) => ({
+    index,
+    date: alternative.date,
+    windowStart: alternative.windowStart,
+    windowLabel: windowLabel(alternative.windowStart),
+  })).filter((alternative) => alternative.date > today && (!fitting || fitting.has(alternative.index)));
   const property = row.service_requests?.service_properties;
   return {
     status: row.status,
-    folio: row.service_requests?.folio ?? "",
+    folio,
     // The full name, as the emails greet the customer (decided 23 Nov 2026).
     customerName: fullName(row.service_requests?.homeowner_name),
     address: mailingAddress({
@@ -111,6 +128,7 @@ export function customerProposalView(row: CustomerProposalRow, now = new Date())
     work: serviceWorkTypeLabel(row.service_requests?.work_category),
     options,
     alternatives,
+    picked: pickedDay,
   };
 }
 

@@ -17,6 +17,15 @@ export type EmailConnectionIdentity = {
   mailboxId: string;
   folderId: string;
 };
+// A new email as the sync sees it, enough to link it without downloading it.
+export type EmailReplyHeader = {
+  messageId: string;
+  conversationId: string;
+  webLink: string | null;
+  subject: string | null;
+  sender: string | null;
+  receivedAt: string | null;
+};
 export type EmailConnectionState = {
   id: string;
   tenant_id: string;
@@ -38,6 +47,8 @@ export type EmailConnectionState = {
   last_error_message: string | null;
   last_error_at: string | null;
   retry_not_before?: string | null;
+  failing_message_id?: string | null;
+  failing_message_attempts?: number;
   created_at: string;
   updated_at: string;
 };
@@ -364,6 +375,37 @@ export function createCustomerServiceEmailConnectionRepository(
       ) throw new Error("Resolved message membership was not confirmed.");
       return data as string[];
     },
+    // M5 (7 Dec 2026): links a new email to the single open request of its Outlook
+    // conversation. Null means it must be imported as usual.
+    async linkReply(
+      row: EmailConnectionState,
+      reply: EmailReplyHeader,
+    ): Promise<{ requestId: number; requestFolio: string; linked: boolean } | null> {
+      const { data, error } = await admin.rpc(
+        "link_customer_service_email_reply",
+        {
+          ...reservation(row),
+          p_message_id: reply.messageId,
+          p_conversation_id: reply.conversationId,
+          p_web_link: reply.webLink,
+          p_subject: reply.subject,
+          p_sender: reply.sender,
+          p_received_at: reply.receivedAt,
+        },
+      );
+      if (error) throw error;
+      if (data === null) return null;
+      if (
+        typeof data !== "object" || !Number.isSafeInteger(data.requestId) ||
+        data.requestId <= 0 || typeof data.requestFolio !== "string" ||
+        typeof data.linked !== "boolean"
+      ) throw new Error("The email link was not confirmed.");
+      return {
+        requestId: data.requestId,
+        requestFolio: data.requestFolio,
+        linked: data.linked,
+      };
+    },
     async finish(
       row: EmailConnectionState,
       errorCode: EmailConnectionErrorCode | null = null,
@@ -374,10 +416,13 @@ export function createCustomerServiceEmailConnectionRepository(
         p_error_code: errorCode,
       }, row.id))!;
     },
+    // failingMessageId: the message whose own processing failed, so SQL can count
+    // its failures in a row. Leave it null for provider or connection errors.
     async defer(
       row: EmailConnectionState,
       errorCode: EmailConnectionErrorCode,
       retryAfterSeconds: number,
+      failingMessageId: string | null = null,
     ) {
       if (
         !Number.isInteger(retryAfterSeconds) || retryAfterSeconds < 0 ||
@@ -389,6 +434,7 @@ export function createCustomerServiceEmailConnectionRepository(
         ...reservation(row),
         p_error_code: errorCode,
         p_retry_after_seconds: retryAfterSeconds,
+        p_failing_message_id: failingMessageId,
       }, row.id))!;
     },
   };

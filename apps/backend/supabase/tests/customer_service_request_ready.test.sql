@@ -39,6 +39,14 @@ update ready_fixture set payload = jsonb_build_object(
   'source', jsonb_build_object('sourceType', 'PDF', 'emailText', 'Original email', 'extractedText', 'Original OCR',
     'extractionPayload', '{"schemaVersion":"1.0"}'::jsonb, 'reviewNotes', jsonb_build_array('Check source')));
 update ready_fixture set request_id = (valtrim.create_customer_service_request_intake(gen_random_uuid(), payload) ->> 'requestId')::bigint;
+-- Work plus 10 minutes of pickup must fit the two-hour arrival window (A1 cap).
+select throws_ok(format('select valtrim.create_customer_service_request_intake(%L::uuid, %L::jsonb)',
+  gen_random_uuid(), jsonb_set(payload, '{request,estimatedDurationMinutes}', '111')),
+  '22023', 'Estimated duration must be between 15 and 110 minutes', 'Intake explains the 110-minute cap') from ready_fixture;
+select throws_ok(format('update valtrim.service_requests set estimated_duration_minutes = 111 where id = %s', request_id),
+  '23514', null, 'No stored request can exceed 110 minutes') from ready_fixture;
+select ok(convalidated and pg_get_constraintdef(oid) like '%<= 110%', 'The 110-minute cap is validated for every existing request')
+from pg_constraint where conname = 'service_requests_estimated_duration_minutes_check' and conrelid = 'valtrim.service_requests'::regclass;
 insert into storage.objects(bucket_id, name, metadata)
 select 'customer-service-sources', format('requests/%s/source.pdf', request_id),
   jsonb_build_object('mimetype', 'application/pdf', 'size', 321) from ready_fixture;
@@ -91,7 +99,7 @@ select throws_ok(format('select pg_temp.invalid_ready(%L)',
   '22023', 'Complete Service kind, Work type and Service task before approving', field || ' is mandatory for approval')
 from unnest(array['service_kind','work_category','service_task']) fields(field);
 select throws_ok($$select pg_temp.invalid_ready('update valtrim.service_requests set estimated_duration_minutes = null where id = (select request_id from ready_fixture)')$$,
-  '22023', 'Duration must be between 15 and 720 minutes before approving', 'Missing duration is rejected');
+  '22023', 'Duration must be between 15 and 110 minutes before approving', 'Missing duration is rejected');
 select throws_ok($$select pg_temp.invalid_ready('update valtrim.service_requests set crew_size = null where id = (select request_id from ready_fixture)')$$,
   '22023', 'Crew size must be between 1 and 10 before approving', 'Missing crew is rejected');
 select throws_ok($$select pg_temp.invalid_ready('update valtrim.service_requests set reported_on = (now() at time zone ''America/Los_Angeles'')::date + 1 where id = (select request_id from ready_fixture)')$$,

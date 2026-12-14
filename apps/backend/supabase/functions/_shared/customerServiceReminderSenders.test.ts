@@ -1,0 +1,145 @@
+import { assertEquals, assertObjectMatch } from "@std/assert";
+import type { AdminClient } from "./customerServiceCoordinator.ts";
+import { sendAnswerNotice, sendVisitEmail } from "./customerServiceReminderSenders.ts";
+
+// The rows each table answers with; any filter returns them as they are. events: the RPCs
+// called and the rows inserted, in order; marked: what marking an email as being sent answers.
+function recordingAdmin(tables: Record<string, unknown>, marked = true) {
+  const events: { name: string; args: Record<string, unknown> }[] = [];
+  const read = (table: string) => {
+    const query = {
+      select: () => query,
+      eq: () => query,
+      in: () => query,
+      maybeSingle: () => Promise.resolve({ data: tables[table] ?? null, error: null }),
+      insert: (row: Record<string, unknown>) => {
+        events.push({ name: `insert ${table}`, args: row });
+        return Promise.resolve({ error: null });
+      },
+    };
+    return query;
+  };
+  const rpc = (name: string, args: Record<string, unknown>) => {
+    events.push({ name, args });
+    return Promise.resolve({ data: marked, error: null });
+  };
+  return { admin: { from: read, rpc } as unknown as AdminClient, events };
+}
+const fakeAdmin = (tables: Record<string, unknown>) => recordingAdmin(tables).admin;
+
+const live = { mode: "LIVE" } as const;
+// Mon 7 Dec 2026, 10:00 AM in California.
+const now = new Date("2026-12-07T18:00:00Z");
+const request = {
+  id: 9, folio: "CS-3049", homeowner_name: "Fit Test Customer", homeowner_email: "home@example.com",
+  work_category: "DOORS", workflow_stage: "NEEDS_CONTACT", closed_at: null,
+  service_properties: { address: "200 Test Court", city: "Lake Elsinore", state: "CA", postal_code: "92532" },
+};
+// Tue 8 Dec, 8:00–10:00 AM.
+const visit = {
+  id: 41, request_id: 9, state: "SCHEDULED", is_current: true, proposal_id: null,
+  window_starts_at: "2026-12-08T16:00:00Z", window_ends_at: "2026-12-08T18:00:00Z",
+};
+const text = { mailbox: "anelda@valtriminc.com", greeting: "Hi", message: "See you then." };
+
+Deno.test("a visit email that no longer applies is skipped, not failed (M1)", async () => {
+  const send = (kind: "CUSTOMER_CONFIRMATION" | "VISIT_MOVED" | "VISIT_CANCELLED", appointment: unknown) =>
+    sendVisitEmail(
+      fakeAdmin({ service_appointments: appointment, service_reminder_deliveries: { payload: text }, service_requests: request }),
+      kind,
+      41,
+      { delivery: live, now, mark: { kind, targetId: 41 } },
+    );
+  assertEquals(await send("CUSTOMER_CONFIRMATION", { ...visit, is_current: false }), {
+    sent: false, retryable: false, message: "The visit was moved or cancelled since.", skipped: true,
+  });
+  assertEquals((await send("VISIT_MOVED", { ...visit, state: "CANCELLED" })).sent, false);
+  assertEquals(await send("VISIT_CANCELLED", visit), {
+    sent: false, retryable: false, message: "The visit is no longer cancelled.", skipped: true,
+  });
+  assertEquals(await send("VISIT_CANCELLED", { ...visit, state: "CANCELLED", window_ends_at: "2026-12-07T17:00:00Z" }), {
+    sent: false, retryable: false, message: "The visit's arrival window already ended.", skipped: true,
+  });
+  assertEquals(await send("CUSTOMER_CONFIRMATION", null), {
+    sent: false, retryable: false, message: "The visit was not found.", skipped: true,
+  });
+});
+
+Deno.test("a visit email with emails off or no customer email is skipped; without its mailbox it fails (M1)", async () => {
+  const tables = { service_appointments: visit, service_reminder_deliveries: { payload: text }, service_requests: request };
+  const confirmation = { kind: "CUSTOMER_CONFIRMATION", targetId: 41 } as const;
+  assertEquals(await sendVisitEmail(fakeAdmin(tables), "CUSTOMER_CONFIRMATION", 41, { delivery: { mode: "OFF" }, now, mark: confirmation }), {
+    sent: false, retryable: false, skipped: true,
+    message: "Customer emails are turned off on the server, so no confirmation was sent.",
+  });
+  const noEmail = { ...tables, service_requests: { ...request, homeowner_email: "" } };
+  assertEquals((await sendVisitEmail(fakeAdmin(noEmail), "VISIT_MOVED", 41, { delivery: live, now, mark: { kind: "VISIT_MOVED", targetId: 41 } })), {
+    sent: false, retryable: false, skipped: true,
+    message: "This request has no customer email, so the customer was not emailed.",
+  });
+  const noMailbox = { ...tables, service_reminder_deliveries: { payload: null } };
+  assertEquals(await sendVisitEmail(fakeAdmin(noMailbox), "CUSTOMER_CONFIRMATION", 41, { delivery: live, now, mark: confirmation }), {
+    sent: false, retryable: false, message: "There is no mailbox to send it from.",
+  });
+});
+
+Deno.test("a picked-day notice applies while the day is held, the call notice while the call is pending (M1, M2)", async () => {
+  const proposal = { id: 81, request_id: 9, status: "COUNTER_PROPOSED", sender_mailbox: "anelda@valtriminc.com" };
+  const notice = (kind: "CUSTOMER_PICKED_DAY" | "CALL_CUSTOMER" | "PICKED_DAY_SOON" | "PICKED_DAY_STARTED", tables: Record<string, unknown>) =>
+    sendAnswerNotice(fakeAdmin({ service_proposals: proposal, service_requests: request, ...tables }), kind, 81, {
+      delivery: live,
+      now,
+      mark: { kind, targetId: 81 },
+    });
+  assertEquals(await notice("CUSTOMER_PICKED_DAY", { service_proposal_holds: null }), {
+    sent: false, retryable: false, skipped: true, message: "The day the customer picked was already approved or replaced.",
+  });
+  // The "soon" notice stops once the day starts; the "started" one is sent instead.
+  assertEquals(await notice("PICKED_DAY_SOON", { service_proposal_holds: { window_starts_at: "2026-12-07T16:00:00Z" } }), {
+    sent: false, retryable: false, skipped: true, message: "The day the customer picked already started.",
+  });
+  assertEquals(await notice("CALL_CUSTOMER", { service_reminder_deliveries: { payload: { bestTime: "After 5 PM" } } }), {
+    sent: false, retryable: false, skipped: true, message: "The request is no longer waiting for a call.",
+  });
+  const off = await sendAnswerNotice(fakeAdmin({}), "PICKED_DAY_STARTED", 81, {
+    delivery: { mode: "OFF" },
+    now,
+    mark: { kind: "PICKED_DAY_STARTED", targetId: 81 },
+  });
+  assertEquals(off, { sent: false, retryable: false, skipped: true, message: "Emails are turned off, so the coordinator was not emailed." });
+});
+
+Deno.test("an email is marked as being sent right before Microsoft 365, and its record names it (finding 2)", async () => {
+  const tables = { service_appointments: visit, service_reminder_deliveries: { payload: text }, service_requests: request };
+  const mark = { kind: "CUSTOMER_CONFIRMATION", targetId: 41 } as const;
+  const quietly = async <T>(run: () => Promise<T>) => {
+    const error = console.error;
+    console.error = () => {};
+    try {
+      return await run();
+    } finally {
+      console.error = error;
+    }
+  };
+
+  // Its claim ended: nothing is sent or recorded, and it waits for its retry.
+  const refused = recordingAdmin(tables, false);
+  assertObjectMatch(await sendVisitEmail(refused.admin, "CUSTOMER_CONFIRMATION", 41, { delivery: live, now, mark }), {
+    sent: false, retryable: true, message: "The app could not mark it as being sent.",
+  });
+  assertEquals(refused.events.map((event) => event.name), ["mark_customer_service_email_sending"]);
+
+  // Marked: it is handed to Microsoft 365 (not reachable in tests) and only then recorded, with
+  // the claimed email it belongs to.
+  const marked = recordingAdmin(tables);
+  await quietly(() => sendVisitEmail(marked.admin, "CUSTOMER_CONFIRMATION", 41, { delivery: live, now, mark }));
+  assertEquals(marked.events.map((event) => event.name), [
+    "mark_customer_service_email_sending",
+    "insert service_communications",
+  ]);
+  assertEquals(marked.events[0].args, { p_kind: "CUSTOMER_CONFIRMATION", p_target_id: 41, p_mailbox: "anelda@valtriminc.com" });
+  assertObjectMatch(marked.events[1].args, {
+    communication_type: "CUSTOMER_CONFIRMATION",
+    metadata: { sender: "anelda@valtriminc.com", delivery: { kind: "CUSTOMER_CONFIRMATION", targetId: 41 } },
+  });
+});

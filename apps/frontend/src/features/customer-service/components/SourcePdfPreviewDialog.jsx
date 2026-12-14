@@ -15,6 +15,8 @@ import {
 import { getCustomerServiceSourcePdfUrls } from '../services/customerServiceSourcePdf.js'
 import OriginalEmailSource from './OriginalEmailSource.jsx'
 import SourceFilePreview, { SessionSourceFilePreview } from './SourceFilePreview.jsx'
+import RequestSourcePdfViewer from './RequestSourcePdfViewer.jsx'
+import useRequestSourcePdfs from '../hooks/useRequestSourcePdfs.js'
 
 function ReferenceText({ children }) {
   return (
@@ -41,7 +43,13 @@ function ReferenceText({ children }) {
 
 export default function SourcePdfPreviewDialog({ request, onClose, canRetryPdf = false, onRetryPdf }) {
   const fullScreen = useMediaQuery((theme) => theme.breakpoints.down('sm'))
-  const [activeTab, setActiveTab] = useState('ORIGINAL')
+  // A request that came by email opens on its Builder PDF; the email text is one tab away
+  // (decided 1 Dec 2026). Without a stored PDF it opens on the email.
+  const [chosenTab, setChosenTab] = useState(request.emailImportId ? 'PDF' : 'ORIGINAL')
+  const emailPdfs = useRequestSourcePdfs(request.emailImportId ? request : null)
+  const showPdfTab = Boolean(request.emailImportId)
+    && (emailPdfs.loading || Boolean(emailPdfs.error) || emailPdfs.pdfs.length > 0)
+  const activeTab = chosenTab === 'PDF' && !showPdfTab ? 'ORIGINAL' : chosenTab
   const sourceDocument = request.sourceDocument
   const storedPdf = sourceDocument?.storage
   const extraction = sourceDocument?.extraction
@@ -97,17 +105,21 @@ export default function SourcePdfPreviewDialog({ request, onClose, canRetryPdf =
         )}
         <Tabs
           value={activeTab}
-          onChange={(_, value) => setActiveTab(value)}
+          onChange={(_, value) => setChosenTab(value)}
           variant="scrollable"
           scrollButtons="auto"
           aria-label="Source document and extraction"
           sx={{ mb: 2 }}
         >
+          {showPdfTab && <Tab id="source-tab-pdf" aria-controls="source-panel-pdf" value="PDF" label="PDF" />}
           <Tab id="source-tab-original" aria-controls="source-panel-original" value="ORIGINAL" label={textSource ? 'Original email' : 'Original PDF'} />
           {recoveryPdf && <Tab id="source-tab-recovery" aria-controls="source-panel-recovery" value="RECOVERY" label="Recovery PDF" />}
           <Tab id="source-tab-text" aria-controls="source-panel-text" value="TEXT" label={recoveryPdf ? 'Recovery OCR text' : textSource ? 'Analyzed text' : 'OCR text'} disabled={!extraction} />
           <Tab id="source-tab-json" aria-controls="source-panel-json" value="JSON" label={recoveryPdf ? 'Recovery JSON' : 'JSON'} disabled={!extraction} />
         </Tabs>
+        {showPdfTab && <Box role="tabpanel" id="source-panel-pdf" aria-labelledby="source-tab-pdf" hidden={activeTab !== 'PDF'}>
+          {activeTab === 'PDF' && <RequestSourcePdfViewer sources={emailPdfs} frameHeight={{ xs: '60vh', sm: '68vh' }} />}
+        </Box>}
         <Box role="tabpanel" id="source-panel-original" aria-labelledby="source-tab-original" hidden={activeTab !== 'ORIGINAL'}>
           {activeTab === 'ORIGINAL' && (textSource ? (
             <Stack spacing={2}>

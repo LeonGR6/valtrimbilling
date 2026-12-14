@@ -7,29 +7,43 @@ export const emailInboxStates = {
   REGISTERED: { label: 'Registered', color: 'success' },
 }
 
-export const emailInboxCounters = [
-  { key: 'unmatched', label: 'Emails to match', color: 'info' },
-  { key: 'importIssues', label: 'Import issues', color: 'warning' },
-  { key: 'processing', label: 'Processing', color: 'info' },
-  { key: 'registered', label: 'Registered emails', color: 'success' },
-]
+const emails = (count) => `${count} Outlook ${count === 1 ? 'email' : 'emails'}`
+
+// Requests shows the Outlook emails only while they need someone (3 Dec 2026): emails to match
+// or with an import issue, and emails still being imported. Registered ones are listed in History.
+export function emailInboxAttention(counts) {
+  if (!counts || (!counts.requiresAction && !counts.processing)) return null
+  if (!counts.requiresAction) {
+    return { severity: 'info', title: `${emails(counts.processing)} ${counts.processing === 1 ? 'is' : 'are'} being imported`,
+      detail: `${counts.processing === 1 ? 'Its request appears' : 'Their requests appear'} in the list when ready.` }
+  }
+  return { severity: 'warning', title: `${emails(counts.requiresAction)} ${counts.requiresAction === 1 ? 'needs' : 'need'} review`,
+    detail: [
+      counts.unmatched ? `${counts.unmatched} to match` : null,
+      counts.importIssues ? `${counts.importIssues} with an import issue` : null,
+      counts.processing ? `${counts.processing} being imported` : null,
+    ].filter(Boolean).join(' · ') }
+}
 
 export function emailInboxItemState(item) {
   if (item.state === 'REQUIRES_ACTION' && item.sourceKind === 'FOLDER_MESSAGE') return item.reasonCode === 'LINKED_REQUEST_REMOVED'
     ? { label: 'Request link missing', color: 'warning' } : { label: 'Unmatched email', color: 'info' }
+  // An old reply or forward the system linked to its conversation's request (1 Dec 2026).
+  if (item.state === 'REGISTERED' && item.reasonCode === 'SAME_CONVERSATION') return { label: 'Linked automatically', color: 'success' }
   return emailInboxStates[item.state]
 }
 
-export function emailInboxReviewLabel(counts) {
-  if (!counts) return 'View emails · — to review'
-  if (!counts.requiresAction) return 'View emails · no pending review'
-  return `View emails · ${[
-    counts.unmatched ? `${counts.unmatched} to match` : null,
-    counts.importIssues ? `${counts.importIssues} import ${counts.importIssues === 1 ? 'issue' : 'issues'}` : null,
-  ].filter(Boolean).join(' · ')}`
+// How a registered email got its request, for the Imported emails list in History.
+export function importedEmailLinkLabel(item) {
+  if (item.reasonCode === 'SAME_CONVERSATION') return 'Linked automatically: same conversation'
+  if (item.reasonCode === 'CONFIRMED_EXISTING_REQUEST') return 'Matched to an existing request'
+  return ''
 }
 
 export function emailInboxReason(item) {
+  if (item.state === 'REGISTERED' && item.reasonCode === 'SAME_CONVERSATION') {
+    return `Linked automatically: it is part of the same email conversation as ${item.requestFolio || 'its request'}.`
+  }
   if (item.state === 'REGISTERED') return item.reasonCode === 'CONFIRMED_EXISTING_REQUEST'
     ? 'This email has a confirmed link to an existing request.' : 'This email has a registered request.'
   if (item.state === 'PROCESSING') return item.nextAttemptAt

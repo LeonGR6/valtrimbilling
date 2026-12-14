@@ -62,7 +62,7 @@ export default function CancelVisitDialog({ request, requests, senderEmail, onCl
       slotProps={{ paper: { sx: { height: { md: 'calc(100% - 64px)' }, maxHeight: { md: 900 } } } }}>
       <DialogTitle>
         Cancel visit
-        <Typography component="span" variant="body2" color="text.secondary" sx={{ display: 'block' }}>
+        <Typography component="span" variant="body2" sx={{ color: 'text.secondary', display: 'block' }}>
           {[request.requestNumber, request.contactName].filter(Boolean).join(' · ')}
         </Typography>
       </DialogTitle>
@@ -74,7 +74,7 @@ export default function CancelVisitDialog({ request, requests, senderEmail, onCl
         <Stack spacing={3} sx={{ overflowY: { md: 'auto' }, pr: { md: 1.5 }, py: { md: 0.5 } }}>
           <Section title="Visit">
             <DayBox><DayDetails label="CANCELLED VISIT" day={visit.summary} struck /></DayBox>
-            <Typography variant="caption" color="text.secondary">Its time is released for other visits.</Typography>
+            <Typography variant="caption" sx={{ color: 'text.secondary' }}>Its time is released for other visits.</Typography>
           </Section>
 
           <Section title="Why it is cancelled">

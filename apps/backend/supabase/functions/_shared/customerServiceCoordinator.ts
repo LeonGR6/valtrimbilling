@@ -3,15 +3,11 @@
 // the customer emails they send from their own company mailbox (block B, step B4).
 import { canUseCustomerService } from "./customerServiceAccess.ts";
 import {
-  type ConfirmationInput,
-  type ConfirmationRequest,
   confirmationFailureMessage,
   customerEmailDelivery,
-  prepareConfirmation,
-  prepareVisitChange,
+  type CustomerEmailDelivery,
   sendFailureIsCertain,
   sendFailureIsTemporary,
-  type VisitChange,
 } from "./customerServiceConfirmationEmail.ts";
 import { prepareCoordinatorNotice } from "./customerServiceCoordinatorNotices.ts";
 import { PUBLIC_APP_URL_ENV } from "./customerServiceProposalLink.ts";
@@ -20,11 +16,13 @@ import {
   type AppointmentRow,
   californiaDayRange,
   changedTravelLegs,
+  databaseErrorMessage,
   type HoldRow,
   statusForDatabaseError,
   type TravelLegArg,
 } from "./customerServiceAppointments.ts";
 import { proposalDaysPassed } from "./customerServiceProposals.ts";
+import { markSending, type SendMark } from "./customerServiceReminderRetries.ts";
 import { serviceClient, userClient } from "./supabase.ts";
 
 // What the capacity check and the customer emails need from a request.
@@ -125,7 +123,7 @@ export async function closePassedProposal(admin: AdminClient, request: { id: num
   if (error) {
     const status = statusForDatabaseError(error.code);
     if (status === 500) throw error;
-    throw new RequestError(error.message, status);
+    throw new RequestError(databaseErrorMessage(error), status);
   }
   const reread = await admin.from("service_requests").select("updated_at").eq("id", request.id).single();
   if (reread.error) throw reread.error;
@@ -154,7 +152,7 @@ export async function applyCustomerEmail<T extends { homeowner_email?: string | 
   if (error) {
     const status = statusForDatabaseError(error.code);
     if (status === 500) throw error;
-    throw new RequestError(error.message, status);
+    throw new RequestError(databaseErrorMessage(error), status);
   }
   const reread = await admin.from("service_requests").select(REQUEST_COLUMNS).eq("id", input.requestId).single();
   if (reread.error) throw reread.error;
@@ -168,6 +166,7 @@ export async function applyCustomerEmail<T extends { homeowner_email?: string | 
 export async function customerEmailDeliveryFromEnv(admin: AdminClient) {
   const env = {
     testRecipient: Deno.env.get("CUSTOMER_SERVICE_TEST_RECIPIENT"),
+    testAllowed: Deno.env.get("CUSTOMER_SERVICE_TEST_ALLOWED_RECIPIENTS"),
     customerEmails: Deno.env.get("CUSTOMER_SERVICE_CUSTOMER_EMAILS"),
     publicAppUrl: Deno.env.get(PUBLIC_APP_URL_ENV),
   };
@@ -191,7 +190,11 @@ export type CustomerEmail = {
 // service_communications. It never throws: the caller decides what a failure means.
 // actor.id is who sent it; null for an automatic reminder (step B7). retryable: the
 // failure usually passes and nothing was sent (plan v2 step 1.3).
-export async function deliverCustomerEmail({ admin, actor, requestId, appointmentId = null, type, email, metadata = {} }: {
+// mark: the claimed email this attempt belongs to (finding 2, 8 Dec 2026). It is marked as being
+// sent right before Microsoft 365 is called and named in the record (metadata.delivery). When
+// the mark cannot be written (its claim ended), nothing is sent or recorded and it waits for
+// its retry.
+export async function deliverCustomerEmail({ admin, actor, requestId, appointmentId = null, type, email, metadata = {}, mark }: {
   admin: AdminClient;
   actor: { id: string | null; email: string };
   requestId: number;
@@ -199,7 +202,11 @@ export async function deliverCustomerEmail({ admin, actor, requestId, appointmen
   type: "CUSTOMER_CONFIRMATION" | "APPOINTMENT_PROPOSAL" | "REMINDER" | "COORDINATOR_NOTICE" | "VISIT_MOVED" | "VISIT_CANCELLED";
   email: CustomerEmail;
   metadata?: Record<string, unknown>;
+  mark: SendMark;
 }): Promise<{ sent: true } | { sent: false; certain: boolean; retryable: boolean; message: string }> {
+  if (!await markSending(admin, mark, actor.email)) {
+    return { sent: false, certain: true, retryable: true, message: "The app could not mark it as being sent." };
+  }
   let failure: { certain: boolean; retryable: boolean; message: string } | null = null;
   try {
     const graph = createCustomerServiceMicrosoftGraph({
@@ -239,6 +246,7 @@ export async function deliverCustomerEmail({ admin, actor, requestId, appointmen
       customerEmail: email.customerEmail,
       testMode: email.testMode,
       ...(email.attachments?.length ? { attachments: email.attachments.map((file) => file.name) } : {}),
+      delivery: { kind: mark.kind, targetId: mark.targetId },
     },
     created_by: actor.id,
   });
@@ -248,18 +256,21 @@ export async function deliverCustomerEmail({ admin, actor, requestId, appointmen
 
 // A notice to the coordinator who sent a proposal (decided 23 Nov 2026), from and to
 // their own mailbox, recorded like the customer emails. It never throws. actorId: who
-// resent it from Customer Service; null when the system sends it.
-export async function notifyCoordinator({ admin, mailbox, requestId, email, metadata = {}, actorId = null }: {
+// resent it from Customer Service; null when the system sends it. skipped: nothing was
+// tried because emails are off or there is no mailbox. mark: as for deliverCustomerEmail.
+export async function notifyCoordinator({ admin, mailbox, requestId, email, metadata = {}, actorId = null, delivery, mark }: {
   admin: AdminClient;
   mailbox: string;
   requestId: number;
   email: { subject: string; text: string; html: string };
   metadata?: Record<string, unknown>;
   actorId?: string | null;
+  delivery?: CustomerEmailDelivery;
+  mark: SendMark;
 }) {
-  const prepared = prepareCoordinatorNotice({ mailbox, email, delivery: await customerEmailDeliveryFromEnv(admin) });
+  const prepared = prepareCoordinatorNotice({ mailbox, email, delivery: delivery ?? await customerEmailDeliveryFromEnv(admin) });
   if (!prepared) {
-    return { sent: false as const, certain: true, retryable: false, message: "Emails are turned off." };
+    return { sent: false as const, certain: true, retryable: false, skipped: true, message: "Emails are turned off." };
   }
   return await deliverCustomerEmail({
     admin,
@@ -268,68 +279,6 @@ export async function notifyCoordinator({ admin, mailbox, requestId, email, meta
     type: "COORDINATOR_NOTICE",
     email: prepared,
     metadata,
+    mark,
   });
-}
-
-// The confirmation of a registered visit (path a, or an accepted proposal). The visit is
-// already saved, so a failure is reported, never thrown.
-export async function sendConfirmation({ admin, actor, input, request, appointmentId, date, windowStart }: {
-  admin: AdminClient;
-  actor: Actor;
-  input: ConfirmationInput;
-  request: ConfirmationRequest & { id: number };
-  appointmentId: number;
-  date: string;
-  windowStart: string;
-}) {
-  const prepared = prepareConfirmation({
-    input,
-    request,
-    date,
-    windowStart,
-    delivery: await customerEmailDeliveryFromEnv(admin),
-  });
-  if (!prepared.send) return { status: "NOT_SENT", message: prepared.message };
-
-  const { send: _send, ...email } = prepared;
-  const result = await deliverCustomerEmail({
-    admin,
-    actor,
-    requestId: request.id,
-    appointmentId,
-    type: "CUSTOMER_CONFIRMATION",
-    email,
-  });
-  return result.sent
-    ? { status: "SENT", to: prepared.to, testMode: prepared.testMode }
-    : { status: "FAILED", message: result.message };
-}
-
-// The customer email after the coordinator moved or cancelled a confirmed visit (Reschedule
-// block, 27 Nov 2026), from the coordinator's own mailbox. The change is already saved, so
-// a failure is reported, never thrown. appointmentId: the new visit, or the cancelled one.
-export async function sendVisitChange({ admin, actor, input, request, appointmentId, change }: {
-  admin: AdminClient;
-  actor: Actor;
-  input: ConfirmationInput;
-  request: ConfirmationRequest & { id: number };
-  appointmentId: number;
-  change: VisitChange;
-}) {
-  const prepared = prepareVisitChange({ input, request, change, delivery: await customerEmailDeliveryFromEnv(admin) });
-  if (!prepared.send) return { status: "NOT_SENT", message: prepared.message };
-
-  const { send: _send, ...email } = prepared;
-  const result = await deliverCustomerEmail({
-    admin,
-    actor,
-    requestId: request.id,
-    appointmentId,
-    type: change.kind === "MOVED" ? "VISIT_MOVED" : "VISIT_CANCELLED",
-    email,
-    metadata: { change: change.kind },
-  });
-  return result.sent
-    ? { status: "SENT", to: prepared.to, testMode: prepared.testMode }
-    : { status: "FAILED", message: result.message };
 }

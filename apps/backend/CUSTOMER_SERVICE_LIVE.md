@@ -23,7 +23,10 @@ Reschedule, 27 nov 2026): no depende de `test_mode`.
 
 Cómo se decide a quién va un correo:
 
-- Si existe `CUSTOMER_SERVICE_TEST_RECIPIENT`, el correo va a ese buzón, aunque también esté `LIVE`.
+- Si existe `CUSTOMER_SERVICE_TEST_RECIPIENT`, el correo va a ese buzón, aunque también esté `LIVE`. La
+  excepción son las direcciones de `CUSTOMER_SERVICE_TEST_ALLOWED_RECIPIENTS` (exactas, o `@dominio`): les
+  llega de verdad, con `[TEST]` en el asunto (1 dic 2026, para probar con correos del equipo). Al borrar el
+  buzón de prueba en el paso 3, esa lista deja de usarse; conviene borrarla también.
 - Si no existe, el correo va al cliente solo cuando `CUSTOMER_SERVICE_CUSTOMER_EMAILS=LIVE`.
 - Sin ninguno de los dos, no sale ningún correo.
 - **Candados (27 nov 2026):** con `LIVE`, el servidor además revisa dos cosas. Si alguna falla, no sale

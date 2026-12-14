@@ -3,9 +3,11 @@ import { setCustomerServiceHolidays } from "./customerServiceScheduling.mjs";
 import { visitCalendarFile } from "./customerServiceVisitCalendar.ts";
 import {
   dueVisitReminders,
+  nextBusinessDay,
   prepareVisitReminder,
   previousBusinessDay,
   type VisitReminderRow,
+  visitReminderSearchEnd,
 } from "./customerServiceVisitReminders.ts";
 
 // Friday 2026-11-27, 3:00 PM in California.
@@ -33,6 +35,30 @@ Deno.test("the business day before a visit skips holidays", () => {
   try {
     // A visit the Friday after Thanksgiving is reminded on Wednesday.
     assertEquals(previousBusinessDay("2026-11-27"), "2026-11-25");
+  } finally {
+    setCustomerServiceHolidays([]);
+  }
+});
+
+Deno.test("the search reaches the end of the next business day, however far (plan v2 step 1.8)", () => {
+  assertEquals(nextBusinessDay("2026-11-27"), "2026-11-30"); // Friday → Monday
+  assertEquals(nextBusinessDay("bad"), "");
+  // Friday 3:00 PM: Monday ends at midnight Pacific time.
+  assertEquals(visitReminderSearchEnd(now)?.toISOString(), "2026-12-01T08:00:00.000Z");
+  setCustomerServiceHolidays([
+    { date: "2026-12-24", name: "Christmas Eve" },
+    { date: "2026-12-25", name: "Christmas Day" },
+  ]);
+  try {
+    // Thursday and Friday closed: Wednesday 3:00 PM reminds Monday's visits.
+    const wednesday = new Date("2026-12-23T23:00:00Z");
+    assertEquals(nextBusinessDay("2026-12-23"), "2026-12-28");
+    assertEquals(visitReminderSearchEnd(wednesday)?.toISOString(), "2026-12-29T08:00:00.000Z");
+    // Monday 2:00 PM is more than four days away: the old fixed search never found it.
+    const monday = row({ window_starts_at: "2026-12-28T22:00:00Z", created_at: "2026-12-18T18:00:00Z" });
+    assert(Date.parse(monday.window_starts_at) > wednesday.getTime() + 4 * 24 * 3_600_000);
+    assert(Date.parse(monday.window_starts_at) < visitReminderSearchEnd(wednesday)!.getTime());
+    assertEquals(dueVisitReminders([monday], wednesday).map((reminder) => reminder.date), ["2026-12-28"]);
   } finally {
     setCustomerServiceHolidays([]);
   }

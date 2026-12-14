@@ -528,9 +528,9 @@ test('service task catalog defines planning duration and crew', () => {
     })),
     [
       { value: 'GENERAL_FIX', durationMinutes: 30, crewSize: 1 },
-      { value: 'EXTERIOR_DOOR_REPLACEMENT', durationMinutes: 120, crewSize: 1 },
-      { value: 'EXTERIOR_FRAME_REPLACEMENT', durationMinutes: 120, crewSize: 1 },
-      { value: 'SHUTTER_REPLACEMENT', durationMinutes: 120, crewSize: 2 },
+      { value: 'EXTERIOR_DOOR_REPLACEMENT', durationMinutes: 110, crewSize: 1 },
+      { value: 'EXTERIOR_FRAME_REPLACEMENT', durationMinutes: 110, crewSize: 1 },
+      { value: 'SHUTTER_REPLACEMENT', durationMinutes: 110, crewSize: 2 },
       { value: 'SHELVING_REPLACEMENT', durationMinutes: 60, crewSize: 1 },
     ],
   )
@@ -626,6 +626,27 @@ test('an optional second customer is normalized with their contact details', () 
     phone: '+526645550188',
     email: 'victor@example.com',
   }])
+})
+
+test('the hidden copy of the second customer cannot block a corrected customer list', () => {
+  // A Pulte import named the second customer "Craig, Nancy"; the reviewer fixes it in Customer 2.
+  const corrected = newRequestPrototypeSchema.safeParse({
+    ...validForm,
+    additionalContacts: [{ name: 'Nancy Craig', phoneCountry: 'US', phone: '3192709304', email: '' }],
+    additionalContactName: 'Craig, Nancy',
+    additionalContactEmail: 'not an email',
+  })
+  const legacy = newRequestPrototypeSchema.safeParse({
+    ...validForm,
+    additionalContactName: 'Craig, Nancy',
+    additionalContactEmail: 'nancy@example.com',
+  })
+
+  assert.equal(corrected.success, true)
+  assert.deepEqual(corrected.data.additionalContacts.map((contact) => contact.name), ['Nancy Craig'])
+  assert.equal(legacy.success, false)
+  assert.deepEqual(legacy.error.issues.map((issue) => [issue.path[0], issue.message]),
+    [['additionalContactName', 'Enter a valid customer name.']])
 })
 
 test('a second customer requires a name and either a phone or email', () => {
@@ -892,7 +913,7 @@ for (const workflowStage of ['AWAITING_CUSTOMER', 'CONFIRMED']) {
       ...newRequestPrototypeSchema.parse(validForm),
       priority: 'HIGH',
       internalNotes: '  Administrative correction  ',
-      estimatedDurationMinutes: 120,
+      estimatedDurationMinutes: 110,
       crewSize: 3,
       sourceEmailBody: 'Replacement content',
       sourceDocument: null,

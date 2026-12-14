@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import {
-  Alert, Box, Button, Checkbox, Chip, Dialog, DialogActions, DialogContent, DialogTitle, FormControl, FormControlLabel,
+  Alert, Box, Button, Checkbox, Dialog, DialogActions, DialogContent, DialogTitle, FormControl, FormControlLabel,
   InputLabel, Link, MenuItem, Paper, Radio, RadioGroup, Select, Stack, TextField, Typography,
 } from '@mui/material'
 import { useCustomerServicePrototype } from '../context/customerServicePrototypeContext.js'
@@ -19,6 +19,7 @@ import {
 import { registrationNotice } from '../utils/proposalDraft.js'
 import { serviceWorkTypeLabel } from '../utils/customerServicePlanning.js'
 import CustomerEmailEditor from './CustomerEmailEditor.jsx'
+import Pill from './Pill.jsx'
 
 // A radio whose label has a title and a caption lines up with the title.
 const choiceSx = { alignItems: 'flex-start', mb: 1, '& .MuiRadio-root': { pt: 0.25 } }
@@ -65,7 +66,7 @@ function AcceptDialog({ request, option, summary, senderEmail, onClose, onAccept
       <DialogContent>
         <Stack spacing={2}>
           <Typography variant="body2">{summary}</Typography>
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" sx={{ color: 'text.secondary' }}>
             The visit is registered: it moves to Confirmed and appears in Calendar. The other held day is released.
           </Typography>
           <FormControlLabel
@@ -107,7 +108,7 @@ function BuilderCall({ contact, onContacted }) {
   return (
     <Alert severity="warning" variant="outlined"
       action={<Button color="inherit" size="small" onClick={record} disabled={saving}>{saving ? 'Saving…' : 'Builder contacted'}</Button>}>
-      <Typography variant="body2" fontWeight={700}>No answer in {builderCallAfterHours} hours: call the Builder</Typography>
+      <Typography variant="body2" sx={{ fontWeight: 700 }}>No answer in {builderCallAfterHours} hours: call the Builder</Typography>
       <Typography variant="body2">Ask them to help reach the customer, then record the call.</Typography>
       {contact ? (
         <Typography variant="body2" sx={{ mt: 0.5 }}>
@@ -156,16 +157,16 @@ function DeclineDialog({ onClose, onDecline }) {
           <RadioGroup value={counter ? 'COUNTER' : 'REJECTED'} onChange={(event) => setCounter(event.target.value === 'COUNTER')}>
             <FormControlLabel value="COUNTER" sx={choiceSx} disabled={saving} control={<Radio />} label={(
               <Box>
-                <Typography variant="body2" fontWeight={700}>Asked for other dates</Typography>
-                <Typography variant="caption" color="text.secondary" component="div">
+                <Typography variant="body2" sx={{ fontWeight: 700 }}>Asked for other dates</Typography>
+                <Typography variant="caption" sx={{ color: 'text.secondary' }} component="div">
                   The request goes back to Ready to propose with these dates, to plan a new proposal.
                 </Typography>
               </Box>
             )} />
             <FormControlLabel value="REJECTED" sx={choiceSx} disabled={saving} control={<Radio />} label={(
               <Box>
-                <Typography variant="body2" fontWeight={700}>Declined without other dates</Typography>
-                <Typography variant="caption" color="text.secondary" component="div">
+                <Typography variant="body2" sx={{ fontWeight: 700 }}>Declined without other dates</Typography>
+                <Typography variant="caption" sx={{ color: 'text.secondary' }} component="div">
                   The request moves to Needs contact so you can call the customer.
                 </Typography>
               </Box>
@@ -289,8 +290,8 @@ export default function ProposalAnswerPanel({ request, technicians, onAnswered }
     <Paper variant="outlined" sx={{ p: { xs: 2, md: 3 } }}>
       <Stack spacing={2}>
         <Box>
-          <Typography variant="h6" fontWeight={800}>Waiting for the customer · {request.requestNumber}</Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="h6" sx={{ fontWeight: 800 }}>Waiting for the customer · {request.requestNumber}</Typography>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>
             {sentAgoLabel(proposal)} from {proposal.senderMailbox}. Record the answer from their email reply or a call.
           </Typography>
         </Box>
@@ -300,24 +301,27 @@ export default function ProposalAnswerPanel({ request, technicians, onAnswered }
             proposal or registering the visit closes this one.
           </Alert>
         )}
+        {followUp.invitation && (followUp.invitation.severity === 'warning'
+          ? <Alert severity="warning" variant="outlined">{followUp.invitation.text}</Alert>
+          : <Typography variant="body2" sx={{ color: 'text.secondary' }}>{followUp.invitation.text}</Typography>)}
         {followUp.reminder.severity === 'warning'
           ? <Alert severity="warning" variant="outlined">{followUp.reminder.text}</Alert>
-          : <Typography variant="body2" color="text.secondary">{followUp.reminder.text}</Typography>}
+          : <Typography variant="body2" sx={{ color: 'text.secondary' }}>{followUp.reminder.text}</Typography>}
         {followUp.builderCallDue && !allStarted && (
           <BuilderCall contact={followUp.builderContact} onContacted={builderContacted} />
         )}
         {followUp.builderContacted && (
-          <Typography variant="body2" color="text.secondary">{followUp.builderContacted}</Typography>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>{followUp.builderContacted}</Typography>
         )}
         <Stack spacing={1}>
           {options.map((option) => (
             <Paper key={option.optionId} variant="outlined" sx={{ p: 1.5 }}>
               <Stack direction="row" spacing={1.5} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
                 <Box sx={{ flex: '1 1 260px', minWidth: 0 }}>
-                  <Typography variant="body2" fontWeight={700}>Option {option.optionNumber}</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 700 }}>Option {option.optionNumber}</Typography>
                   <Typography variant="body2">{optionSummary(option, technicians)}</Typography>
                 </Box>
-                {option.started && <Chip size="small" color="warning" variant="outlined" label="Day started" />}
+                {option.started && <Pill dense color="warning" label="Day started" />}
                 <Button variant="outlined" size="small" disabled={option.started} onClick={() => setDialog({ kind: 'ACCEPT', option })}>
                   Customer accepted
                 </Button>
@@ -330,7 +334,7 @@ export default function ProposalAnswerPanel({ request, technicians, onAnswered }
           {/* A sent proposal is not cancelled; only while customer emails are in test mode. */}
           {testMode && <Button color="error" onClick={() => setDialog({ kind: 'CANCEL' })}>Cancel proposal</Button>}
         </Stack>
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" sx={{ color: 'text.secondary' }}>
           Each day stays held for its technicians until the customer answers or you record the answer. Accepting
           registers the visit; any other answer releases the days.
         </Typography>

@@ -76,21 +76,26 @@ export async function extractCustomerServiceEmailImport(
       "The complete email source must be AVAILABLE before analysis.",
     );
   }
-  const [builders, jobs, aliases] = await Promise.all([
+  const [builders, jobs, aliases, builderAliases] = await Promise.all([
     admin.from("builders").select("id,code,name").eq("is_active", true),
     admin.from("jobs").select(
       "id,builder_id,code,community,community_latitude,community_longitude",
     ).eq("is_active", true).eq("status", "ACTIVE"),
     admin.from("job_community_aliases").select("job_id,builder_id,alias"),
+    admin.from("builder_aliases").select("builder_id,alias"),
   ]);
-  if (builders.error || jobs.error || aliases.error) {
-    throw builders.error ?? jobs.error ?? aliases.error;
-  }
+  const failure = builders.error ?? jobs.error ?? aliases.error ??
+    builderAliases.error;
+  if (failure) throw failure;
   const catalog: IntakeCatalog = {
     builders: (builders.data ?? []).map((builder) => ({
       id: builder.id,
       code: builder.code,
       name: builder.name,
+      // Other names of the Builder (builder_aliases, finding 3, 8 Dec 2026).
+      aliases: (builderAliases.data ?? [])
+        .filter((row) => row.builder_id === builder.id)
+        .map((row) => row.alias),
     })),
     jobs: withJobCommunityAliases(
       (jobs.data ?? []).filter((job) =>

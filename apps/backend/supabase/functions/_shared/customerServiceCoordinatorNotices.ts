@@ -4,10 +4,16 @@
 // or every offered day started (both sent by customer-service-proposal-reminders, from
 // 8:00 AM to 6:00 PM California time, once each). They follow the customer emails' mode:
 // off sends nothing and test mode sends them to the test inbox.
-import type { CustomerEmailDelivery } from "./customerServiceConfirmationEmail.ts";
+import { addressedTo, type CustomerEmailDelivery } from "./customerServiceConfirmationEmail.ts";
 import type { CustomerEmail } from "./customerServiceCoordinator.ts";
 import { proposalDaysPassed } from "./customerServiceProposals.ts";
-import { withinCustomerServiceEmailHours } from "./customerServiceScheduling.mjs";
+import {
+  californiaClockAt,
+  californiaInstant,
+  customerServiceEmailHours,
+  withinCustomerServiceEmailHours,
+} from "./customerServiceScheduling.mjs";
+import { previousBusinessDay } from "./customerServiceVisitReminders.ts";
 
 export const BUILDER_CALL_AFTER_HOURS = 48;
 
@@ -18,12 +24,12 @@ export function prepareCoordinatorNotice({ mailbox, email, delivery }: {
 }): CustomerEmail | null {
   const to = mailbox.trim();
   if (!to || delivery.mode === "OFF") return null;
-  const testMode = delivery.mode === "TEST";
+  const target = addressedTo(delivery, to, email.subject);
   return {
-    to: delivery.mode === "TEST" ? delivery.recipient : to,
+    to: target.to,
     customerEmail: to,
-    testMode,
-    subject: testMode ? `[TEST for ${to}] ${email.subject}` : email.subject,
+    testMode: target.testMode,
+    subject: target.subject,
     text: email.text,
     html: email.html,
   };
@@ -54,6 +60,38 @@ export function dueCoordinatorNotices(rows: NoticeProposalRow[], now: Date) {
       if (!row.days_passed_notified_at) due.daysPassed.push(row);
     } else if (!row.builder_call_notified_at && !row.builder_contacted_at && Date.parse(row.sent_at) <= cutoff) {
       due.builderCall.push(row);
+    }
+  }
+  return due;
+}
+
+// M2 (decided 7 Dec 2026): the day the customer picked on the proposal page stays held until
+// the coordinator approves or replaces it. While it is still held, the coordinator who sent
+// the proposal is told the business day before it, from 8:00 AM (PICKED_DAY_SOON), and again
+// once its arrival window starts (PICKED_DAY_STARTED), within the email hours. A day picked
+// after that 8:00 AM gets no "soon" notice: the coordinator was just told about it.
+export interface PickedDayRow {
+  proposal_id: number;
+  window_starts_at: string;
+  responded_at: string | null;
+}
+
+export function duePickedDayNotices(rows: PickedDayRow[], now: Date) {
+  const due = { soon: [] as number[], started: [] as number[] };
+  if (!withinCustomerServiceEmailHours(now)) return due;
+  for (const row of rows) {
+    const startsAt = Date.parse(row.window_starts_at);
+    if (!Number.isFinite(startsAt)) continue;
+    if (now.getTime() >= startsAt) {
+      due.started.push(Number(row.proposal_id));
+      continue;
+    }
+    const opensAt = californiaInstant(
+      previousBusinessDay(californiaClockAt(new Date(startsAt)).date),
+      customerServiceEmailHours.startsAt,
+    );
+    if (opensAt && now.getTime() >= opensAt.getTime() && Date.parse(row.responded_at ?? "") < opensAt.getTime()) {
+      due.soon.push(Number(row.proposal_id));
     }
   }
   return due;

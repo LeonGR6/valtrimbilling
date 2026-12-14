@@ -9,6 +9,7 @@ import {
   importFacts,
   testCatalog,
 } from "./customerServiceEmailTestFixtures.ts";
+import { maxServiceDurationMinutes } from "./customerServicePlanning.mjs";
 
 const wrap = (...facts: ReturnType<typeof importFacts>[]): SourceFacts[] =>
   facts.map((structuredData, index) => ({
@@ -65,6 +66,44 @@ Deno.test("missing owner does not fall back to issuer, sender or builder represe
     sourcePage: null,
   }];
   assertEquals(merge(facts).intakePayload, null);
+});
+Deno.test("with no homeowner, the first named primary contact is the customer and the next one stays additional", () => {
+  // Their "Last, First" names lose the comma and any period and keep the order.
+  // A Pulte work order: two "Primary Contact" residents and no homeowner field.
+  const contact = (role: "HOMEOWNER" | "PRIMARY_CONTACT" | "BUILDER_CONTACT", name: string | null) => ({
+    role,
+    name,
+    email: null,
+    phones: [],
+    sourceLabel: null,
+    sourcePage: null,
+  });
+  const email = importFacts(null, null);
+  email.contacts = [contact("BUILDER_CONTACT", "Builder Representative"), contact("HOMEOWNER", null)];
+  const pdf = importFacts(null);
+  pdf.contacts = [contact("PRIMARY_CONTACT", "Craig, Paul J."), contact("PRIMARY_CONTACT", "Craig, Nancy")];
+  const result = merge(email, pdf);
+  assertEquals(result.issues, []);
+  assertEquals(
+    result.intakePayload?.contacts.map((entry) => [entry.role, entry.name]),
+    [["PRIMARY", "Craig Paul J"], ["ADDITIONAL", "Craig Nancy"]],
+  );
+  assertEquals(
+    result.warnings.includes(
+      "No homeowner is named, so the first primary contact is used as the customer; confirm it during review.",
+    ),
+    true,
+  );
+});
+Deno.test("an explicit homeowner is still the customer when a primary contact is also named", () => {
+  const facts = importFacts("Elena Rivera");
+  facts.contacts.unshift({ ...facts.contacts[0], role: "PRIMARY_CONTACT", name: "Resident Contact" });
+  const result = merge(facts);
+  assertEquals(result.intakePayload?.contacts[0].name, "Elena Rivera");
+  assertEquals(
+    result.warnings.some((warning) => warning.startsWith("No homeowner is named")),
+    false,
+  );
 });
 Deno.test("two named homeowners use the first as primary and keep the second as additional", () => {
   const result = merge(importFacts("Elena Rivera"), importFacts("Other Owner"));
@@ -343,6 +382,57 @@ Deno.test("known unique builder alias and Job take verified catalog coordinates"
   assertEquals(result.intakePayload?.property.latitude, 34.1);
   assertEquals(result.intakePayload?.property.longitude, -117.2);
 });
+Deno.test("a Pulte work order that says only \"Pulte\" links its community Job", () => {
+  const facts = importFacts();
+  facts.property.builderName = "Pulte";
+  facts.property.communityName = "Pickwick Lane";
+  const catalog = {
+    builders: [...testCatalog.builders, {
+      id: 2,
+      code: "PUL",
+      name: "Pulte Homes",
+      aliases: ["Pulte"],
+    }],
+    jobs: [...testCatalog.jobs, {
+      id: 20,
+      builderId: 2,
+      code: "PUL-PWL",
+      community: "Pickwick Lane",
+      latitude: 34.2,
+      longitude: -118.3,
+    }],
+  };
+  const result = buildEmailImportIntake(wrap(facts), catalog, "2026-10-22");
+  assertEquals(result.intakePayload?.property.jobId, 20);
+  assertEquals(result.intakePayload?.property.latitude, 34.2);
+});
+Deno.test("a Builder name is recognized only when it is saved for that Builder", () => {
+  const facts = importFacts();
+  facts.property.builderName = "KB Homes";
+  facts.property.communityName = "Arroyo";
+  const unsaved = {
+    ...testCatalog,
+    builders: [{ id: 1, code: "KBH", name: "KB Home" }],
+  };
+  assertEquals(
+    buildEmailImportIntake(wrap(facts), unsaved, "2026-10-22").intakePayload
+      ?.property.jobId,
+    null,
+  );
+  const twice = {
+    ...testCatalog,
+    builders: [...testCatalog.builders, {
+      id: 2,
+      code: "KBX",
+      name: "KB Homes",
+    }],
+  };
+  assertEquals(
+    buildEmailImportIntake(wrap(facts), twice, "2026-10-22").intakePayload
+      ?.property.jobId,
+    null,
+  );
+});
 Deno.test("ambiguous or invalid catalog location is not filled with zero coordinates", () => {
   const facts = importFacts();
   facts.property.communityName = "Arroyo";
@@ -567,13 +657,13 @@ Deno.test("different tasks in the same request remain pending rather than taking
   assertEquals(result.intakePayload?.request.estimatedDurationMinutes, null);
   assertEquals(result.intakePayload?.request.crewSize, null);
 });
-Deno.test("shutter replacement uses the approved 120 minute and two-person reference", () => {
+Deno.test("shutter replacement uses the capped duration and two-person reference", () => {
   const facts = importFacts();
   facts.serviceItems[0].suggestedServiceTask = "SHUTTER_REPLACEMENT";
   facts.serviceItems[0].suggestedServiceKind = "Replacement";
   assertEquals(
     merge(facts).intakePayload?.request.estimatedDurationMinutes,
-    120,
+    maxServiceDurationMinutes,
   );
   assertEquals(merge(facts).intakePayload?.request.crewSize, 2);
 });

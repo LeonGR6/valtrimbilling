@@ -14,6 +14,9 @@ import { toCustomerServiceIntakeEditPayload } from '../src/features/customer-ser
 import { createCustomerServiceIntakeRepository } from '../src/features/customer-service/services/customerServiceIntakeRepository.js'
 import { createCustomerServiceRequestStore } from '../src/features/customer-service/context/customerServiceRequestStore.js'
 
+// The list (light since M8) and one request read in full both answer from the same fixture.
+const requestReads = ['read_customer_service_request_intakes', 'list_customer_service_requests']
+
 const importId = '00000000-0000-4000-8000-000000000002'
 
 function importedRecord() {
@@ -188,7 +191,7 @@ test('a partial human update uses the existing versioned RPC and a fresh reload 
   const record = importedRecord()
   let lastCall
   const repository = createCustomerServiceIntakeRepository({ getClient: async () => ({ rpc: async (name, params) => {
-    if (name === 'read_customer_service_request_intakes') return { data: [record] }
+    if (requestReads.includes(name)) return { data: [record] }
     lastCall = { name, params }
     assert.equal(params.p_payload.property.jobId, null)
     assert.equal(params.p_payload.source, undefined)
@@ -211,4 +214,24 @@ test('a partial human update uses the existing versioned RPC and a fresh reload 
   assert.equal(current.reportedAt, null)
   assert.equal(current.workflowStage, 'NEEDS_REVIEW')
   assert.deepEqual(current.sourceEmail, original.sourceEmail)
+})
+
+test('the files the import skipped are listed in the email and warned about in the review (M7)', () => {
+  const record = importedRecord()
+  record.emailImport.source_payload.skippedAttachments = [
+    { name: 'logo.gif', reason: 'not a PDF, JPG or PNG' },
+    { name: 'banner.gif', reason: 'not a PDF, JPG or PNG' },
+    { name: '', reason: 'ignored' },
+    'not an object',
+  ]
+  const request = toCustomerServiceIntakeRecord(record)
+  assert.deepEqual(request.sourceEmail.skippedAttachments, [
+    { name: 'logo.gif', reason: 'not a PDF, JPG or PNG' },
+    { name: 'banner.gif', reason: 'not a PDF, JPG or PNG' },
+  ])
+  assert.ok(buildRequestReviewSummary(request).warnings.includes(
+    '2 files were skipped: logo.gif, banner.gif. Open the original email in Outlook to see them.'))
+  const clean = toCustomerServiceIntakeRecord(importedRecord())
+  assert.deepEqual(clean.sourceEmail.skippedAttachments, [])
+  assert.deepEqual(clean.aiReviewWarnings, [])
 })

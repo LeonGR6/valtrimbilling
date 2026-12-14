@@ -9,7 +9,7 @@ export default function CustomerEmailEditor({ to, senderEmail, text, problems, p
   const problemFor = (field) => problems.find((problem) => problem.includes(field))
   return (
     <Stack spacing={2}>
-      <Typography variant="caption" color="text.secondary">
+      <Typography variant="caption" sx={{ color: 'text.secondary' }}>
         {to ? `To ${to} · from` : 'From'} your mailbox {senderEmail}. The days, windows, address and work come from the
         request.
       </Typography>

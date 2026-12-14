@@ -5,7 +5,7 @@ import {
   buildAppointmentRegistration, buildProposalSend, normalizeCustomerEmail, proposalSentNotice,
 } from '../src/features/customer-service/utils/proposalDraft.js'
 import {
-  bestTimeToCall, buildProposalAcceptance, buildProposalDecline, cancelNotice, counterProposalLabel, counterProposalProblems,
+  bestTimeToCall, buildProposalAcceptance, customerAnswerLine, buildProposalDecline, cancelNotice, counterProposalLabel, counterProposalProblems,
   customerChosenSlot, declineNotice,
   formatCaliforniaDateTime, hoursSinceSent, latestProposalAnswer, proposalFollowUp, proposalListFlag, proposalOptionsStatus,
   sentAgoLabel,
@@ -74,7 +74,7 @@ test('the last answer shows while the request is planned again', () => {
   }
   assert.equal(counterProposalLabel(counter.latestProposal), 'Tue, Dec 1, Wed, Dec 2 · morning')
   assert.deepEqual(latestProposalAnswer(counter, 'READY_TO_PROPOSE'), {
-    severity: 'info', title: 'The customer asked for other dates', detail: 'Tue, Dec 1, Wed, Dec 2 · morning', note: 'After 9',
+    severity: 'success', color: 'answered', title: 'The customer asked for other dates', detail: 'Tue, Dec 1, Wed, Dec 2 · morning', note: 'After 9',
   })
   assert.equal(latestProposalAnswer(counter, 'AWAITING_CUSTOMER'), null)
   assert.equal(latestProposalAnswer({ latestProposal: { status: 'REJECTED', customerNote: '' } }, 'NEEDS_CONTACT').severity, 'warning')
@@ -183,6 +183,30 @@ test('each waiting proposal gets its last reminder attempt and its Builder conta
   const [bare] = applyAppointmentsToRequests([{ id: 20 }], [], [], [], [proposalRow()])
   assert.equal(bare.latestProposal.reminder, null)
   assert.equal(bare.latestProposal.builderContact, null)
+  assert.equal(bare.latestProposal.invitation, null)
+})
+
+test('an invitation that did not go out yet shows first, with its retry (plan v2 step 1.4)', () => {
+  const sent = { sentAt: '2026-11-19T15:00:00Z' }
+  const [retrying] = applyAppointmentsToRequests([{ id: 20 }], [], [], [holdRow()], [proposalRow()], {
+    reminderDeliveries: [
+      { kind: 'PROPOSAL_INVITATION', target_id: 30, status: 'RETRY', next_attempt_at: '2026-11-19T15:15:00Z', last_error: 'Busy.' },
+    ],
+  })
+  // The invitation row is not the reminder's.
+  assert.equal(retrying.latestProposal.reminder, null)
+  assert.deepEqual(retrying.latestProposal.invitation, { status: 'RETRY', retryAt: '2026-11-19T15:15:00Z', message: 'Busy.' })
+  assert.deepEqual(proposalFollowUp({ ...sent, invitation: retrying.latestProposal.invitation }, new Date('2026-11-19T15:05:00Z')).invitation, {
+    severity: 'warning',
+    text: 'The invitation has not gone out yet: Busy. It is tried again Thu, Nov 19, 7:15 AM, and the days stay held.',
+  })
+  assert.equal(proposalFollowUp({ ...sent, invitation: { status: 'CLAIMED', retryAt: null, message: '' } }).invitation.severity, 'info')
+  // Once it is sent, nothing is shown.
+  const [done] = applyAppointmentsToRequests([{ id: 20 }], [], [], [holdRow()], [proposalRow()], {
+    reminderDeliveries: [{ kind: 'PROPOSAL_INVITATION', target_id: 30, status: 'SENT', next_attempt_at: null, last_error: null }],
+  })
+  assert.equal(done.latestProposal.invitation, null)
+  assert.equal(proposalFollowUp({ ...sent, invitation: null }).invitation, null)
 })
 
 test('the screen shows when the reminder goes out, how it went and when to call the Builder', () => {
@@ -271,7 +295,16 @@ test('the list labels a proposal only when the coordinator must act', () => {
       alternatives: [{ date: '2026-11-27', windowStart: '12:00', workStart: '12:00', technicianIds: [5] }],
     },
   }
-  assert.deepEqual(proposalListFlag(picked, 'READY_TO_PROPOSE', now), { label: 'Customer picked a day', color: 'info' })
+  // A customer who answered shows Customer answered and a plain line with the day, not a
+  // second label (1 Dec 2026).
+  assert.equal(proposalListFlag(picked, 'READY_TO_PROPOSE', now), null)
+  assert.equal(customerAnswerLine(picked, [{ id: '5', name: 'Hilario Najera' }]),
+    'Picked Fri, Nov 27 · 12:00 PM–2:00 PM · Hilario Najera')
+  assert.equal(customerAnswerLine(picked), 'Picked Fri, Nov 27 · 12:00 PM–2:00 PM')
+  const asked = { latestProposal: { status: 'COUNTER_PROPOSED', counterDates: ['2026-11-27', '2026-11-30'], counterDayPart: 'MORNING' } }
+  assert.equal(proposalListFlag(asked, 'READY_TO_PROPOSE', now), null)
+  assert.equal(customerAnswerLine(asked), 'Asked for Fri, Nov 27, Mon, Nov 30 · morning')
+  assert.equal(customerAnswerLine({ latestProposal: { status: 'SENT' } }), '')
   const note = 'From the proposal page: none of the days work for the customer. Call them to find another time. ' +
     'Best time to call: after 5 p.m.. Phone: (951) 555-0101.'
   assert.equal(bestTimeToCall(note), 'after 5 p.m.')

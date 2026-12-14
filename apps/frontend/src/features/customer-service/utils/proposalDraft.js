@@ -7,11 +7,13 @@ import { assignedPrototypeTechnicianIds, prototypeTechnicians } from '../data/pr
 import {
   checkVisitCapacity, checkVisitDate, customerServicePickupMinutes,
   customerServiceWorkday, isCustomerServiceBusinessDay, minutesToTime as timeFromMinutes, parseServiceDate as validDate,
-  timeToMinutes as minutes, travelLegKey, visitDelayMargins,
+  proposalLeadBusinessDays, proposalStartDate, timeToMinutes as minutes, travelLegKey, visitDelayMargins,
 } from './customerServiceScheduling.js'
 
+// Read on use: the workday comes from service_scheduling_settings once the schedule loads.
 export const prototypePlanningHours = {
-  workdayStartsAt: customerServiceWorkday.startsAt, workdayEndsAt: customerServiceWorkday.endsAt,
+  get workdayStartsAt() { return customerServiceWorkday.startsAt },
+  get workdayEndsAt() { return customerServiceWorkday.endsAt },
 }
 // Each visit keeps the technician busy for 10 minutes after the work to collect tools.
 export const prototypePickupMinutes = customerServicePickupMinutes
@@ -76,7 +78,8 @@ export function getPrototypeTechnicianAgenda(requests, technicianIds, date, tech
   const ids = new Set(technicianIds)
   const nameOf = (id) => technicians.find((person) => String(person.id) === id)?.name ?? 'Unknown technician'
   return requests.flatMap((request) => {
-    // A sent proposal holds each offered day for its technicians until the customer answers.
+    // A sent proposal holds each offered day for its technicians until the customer answers;
+    // the day a customer picked is held until the coordinator approves or replaces it.
     if (request.proposalHolds?.length) {
       return request.proposalHolds.filter((hold) => hold.date === date).flatMap((hold) => hold.technicianIds
         .filter((id) => ids.has(id))
@@ -87,6 +90,7 @@ export function getPrototypeTechnicianAgenda(requests, technicianIds, date, tech
           start: hold.start, end: timeFromMinutes(minutes(hold.end) + hold.pickupMinutes),
           windowUncertain: false, timingUncertain: false, blocksAvailability: true,
           issue: request.issue || request.description || '', proposalOption: hold.optionNumber,
+          pickedByCustomer: hold.pickedByCustomer,
         })))
     }
     const stage = effectiveRequestWorkflowStage(request)
@@ -238,8 +242,11 @@ export function validatePrototypeProposalDraft({ requestId, values, requests, te
   errors.push(...dateCheck.errors)
   warnings.push(...dateCheck.warnings)
 
-  // The same capacity rules the server applies before registering an appointment.
+  // The same capacity rules the server applies before registering an appointment. The
+  // request's own held day never blocks it: approving the day its customer picked registers
+  // that same day (2 Dec 2026).
   const agenda = getPrototypeTechnicianAgenda(requests, uniqueIds, values.date, technicians)
+    .filter((entry) => String(entry.requestId) !== String(requestId))
   const capacity = checkVisitCapacity({
     visit: {
       requestId, label: request?.requestNumber ?? 'This visit', windowStart: values.windowStart,
@@ -379,21 +386,10 @@ export function createPrototypeProposalDraft({ requestId, values, requests, tech
 
 // Business days searched when the request is already overdue (no on-time day left).
 export const proposalSuggestionSearchBusinessDays = 10
-// Suggestions start this many business days after today (decision of 17 Nov 2026): the
-// customer needs time to answer the proposal. Planning on Monday suggests Wednesday on.
-export const proposalSuggestionLeadBusinessDays = 2
-
-// First day a suggestion may use. A request due before the usual lead starts on its due
-// date, so it stays on time; those slots are short notice (date before leadDate).
-export function suggestionStartDate({ today, dueOn = null, leadBusinessDays = proposalSuggestionLeadBusinessDays }) {
-  const cursor = new Date(`${today}T12:00:00Z`)
-  for (let added = 0; added < leadBusinessDays;) {
-    cursor.setUTCDate(cursor.getUTCDate() + 1)
-    if (isCustomerServiceBusinessDay(cursor.toISOString().slice(0, 10))) added += 1
-  }
-  const leadDate = cursor.toISOString().slice(0, 10)
-  return { date: validDate(dueOn) && dueOn >= today && dueOn < leadDate ? dueOn : leadDate, leadDate }
-}
+// Suggestions start where a proposal may start (decision of 17 Nov 2026): the customer needs
+// time to answer. The rule is shared with the server, which refuses a sooner day (step 1.11).
+export const proposalSuggestionLeadBusinessDays = proposalLeadBusinessDays
+export const suggestionStartDate = proposalStartDate
 // Suggested start times are tried every 5 minutes (decision P3, 12 Nov 2026): a quarter-hour
 // grid wasted room, for example arriving at 9:03 meant starting at 9:15 instead of 9:05.
 export const proposalSuggestionStepMinutes = 5

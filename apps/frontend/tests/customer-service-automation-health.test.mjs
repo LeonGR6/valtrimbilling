@@ -1,18 +1,20 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  automationRunLines,
   automationTasks,
   emailHistoryText,
   failedEmailLabel,
   failedEmailsOfRequest,
   failedEmailText,
-  isTrackedReminder,
   lateAutomationTasks,
   lateTaskImpact,
   lateTaskText,
+  holidayListStatus,
+  microsoftKeyStatus,
+  microsoftKeyText,
   systemStatus,
   toEmailHistory,
-  toFailedEmails,
   toFailedReminders,
 } from '../src/features/customer-service/utils/automationHealth.js'
 import { loadAutomationHealth } from '../src/features/customer-service/services/customerServiceAutomationHealth.js'
@@ -41,7 +43,8 @@ test('each task is late only after its margin without a good run (P1)', () => {
     run('TRAVEL_CHECK', { last_success_at: minutesAgo(26 * 60 + 1) }),
   ]), ['APPOINTMENT_TRANSITIONS', 'EMAIL_PHOTOS', 'PROPOSAL_REMINDERS', 'VISIT_REMINDERS', 'TRAVEL_CHECK'])
   assert.deepEqual(Object.keys(automationTasks).sort(),
-    ['APPOINTMENT_TRANSITIONS', 'EMAIL_PHOTOS', 'PROPOSAL_REMINDERS', 'TRAVEL_CHECK', 'VISIT_REMINDERS'])
+    ['APPOINTMENT_TRANSITIONS', 'EMAIL_IMPORTS', 'EMAIL_PHOTOS', 'EMAIL_SYNC', 'FILE_CLEANUP', 'PROPOSAL_REMINDERS',
+      'TRAVEL_CHECK', 'VISIT_REMINDERS'])
 })
 
 test('a task that never ran counts from when its monitoring started', () => {
@@ -74,7 +77,7 @@ test('the last error shows only when it came after the last good run', () => {
 test('the header status: ADMIN sees everything, SCHEDULING only the failed emails (30 Nov 2026)', () => {
   const lateRun = run('VISIT_REMINDERS', { last_success_at: minutesAgo(60) })
   const goodRun = run('EMAIL_PHOTOS', { last_success_at: minutesAgo(1) })
-  const emails = toFailedEmails([{ id: 9, request_id: 3404, communication_type: 'REMINDER', kind: 'VISIT', occurred_at: minutesAgo(5) }])
+  const emails = toFailedReminders([{ id: 9, request_id: 3404, kind: 'VISIT_REMINDER', failed_at: minutesAgo(5) }])
 
   const ok = systemStatus({ role: 'ADMIN', runs: [goodRun] }, now)
   assert.deepEqual([ok.visible, ok.severity, ok.label, ok.issues], [true, 'success', 'All systems OK', 0])
@@ -103,16 +106,15 @@ test('failed emails say what they were', () => {
   assert.equal(failedEmailLabel('CUSTOMER_CONFIRMATION', null), 'Confirmation to the customer')
   assert.equal(failedEmailLabel('SOMETHING_NEW', null), 'Email')
 
-  const emails = toFailedEmails([
-    { id: 9, request_id: 3404, communication_type: 'REMINDER', kind: 'VISIT', occurred_at: '2026-11-30T23:00:00Z',
-      error_message: 'Microsoft 365 rejected the email. Check the customer\'s email address.' },
-    { id: 8, request_id: 2022, communication_type: 'CUSTOMER_CONFIRMATION', kind: null, occurred_at: '2026-11-29T18:30:00Z',
-      error_message: null },
+  const emails = toFailedReminders([
+    { id: 9, request_id: 3404, kind: 'VISIT_REMINDER', failed_at: '2026-11-30T23:00:00Z',
+      last_error: 'Microsoft 365 rejected the email. Check the customer\'s email address.' },
+    { id: 8, request_id: 2022, kind: 'CUSTOMER_CONFIRMATION', failed_at: '2026-11-29T18:30:00Z', last_error: null },
   ])
   assert.equal(failedEmailText(emails[0], 'CS-3404'), 'CS-3404: Visit reminder failed Mon, Nov 30, 3:00 PM. '
     + 'Microsoft 365 rejected the email. Check the customer\'s email address.')
   assert.equal(failedEmailText(emails[1]), 'Confirmation to the customer failed Sun, Nov 29, 10:30 AM.')
-  assert.deepEqual(failedEmailsOfRequest(emails, '3404').map((email) => email.id), ['email-9'])
+  assert.deepEqual(failedEmailsOfRequest(emails, '3404').map((email) => email.id), ['reminder-9'])
   assert.deepEqual(failedEmailsOfRequest(emails, 1), [])
 })
 
@@ -127,11 +129,28 @@ test('reminders that failed for good can be resent; their earlier attempts are n
   })
   assert.equal(toFailedReminders([{ id: 42, kind: 'BUILDER_CALL', request_id: 1 }])[0].label,
     'Call-the-Builder notice to the coordinator')
-  assert.equal(isTrackedReminder('REMINDER', 'VISIT'), true)
-  assert.equal(isTrackedReminder('COORDINATOR_NOTICE', 'DAYS_PASSED'), true)
-  // The confirmation and the notices sent right away by the customer page have no retries.
-  assert.equal(isTrackedReminder('CUSTOMER_CONFIRMATION', null), false)
-  assert.equal(isTrackedReminder('COORDINATOR_NOTICE', 'CALL_ME'), false)
+  // M1 and M2 (7 Dec 2026): the emails sent when someone acts and the picked-day notices too.
+  assert.deepEqual(toFailedReminders([
+    { id: 50, kind: 'CUSTOMER_CONFIRMATION' }, { id: 51, kind: 'VISIT_MOVED' }, { id: 52, kind: 'VISIT_CANCELLED' },
+    { id: 53, kind: 'CUSTOMER_PICKED_DAY' }, { id: 54, kind: 'CALL_CUSTOMER' }, { id: 55, kind: 'PICKED_DAY_SOON' },
+    { id: 56, kind: 'PICKED_DAY_STARTED' },
+  ]).map((email) => [email.label, email.deliveryId]), [
+    ['Confirmation to the customer', 50],
+    ['Visit moved email', 51],
+    ['Visit cancelled email', 52],
+    ['Customer-picked day notice to the coordinator', 53],
+    ['Call-the-customer notice to the coordinator', 54],
+    ['Picked day not approved notice to the coordinator', 55],
+    ['Picked day started notice to the coordinator', 56],
+  ])
+  assert.equal(failedEmailLabel('COORDINATOR_NOTICE', 'PICKED_DAY_SOON'), 'Picked day not approved notice to the coordinator')
+  // A failed invitation closed its proposal (plan v2 step 1.4): no Resend, send a new one.
+  const [invitation] = toFailedReminders([{
+    id: 43, kind: 'PROPOSAL_INVITATION', request_id: 3390, failed_at: '2026-12-01T18:00:00Z', last_error: 'Rejected.',
+  }])
+  assert.equal(invitation.deliveryId, null)
+  assert.equal(invitation.label, 'Proposal invitation')
+  assert.equal(invitation.message, 'Rejected. The proposal was cancelled and its days released: send a new one.')
 })
 
 test('the request shows its emails, read-only, newest first as read', () => {
@@ -151,7 +170,7 @@ test('the request shows its emails, read-only, newest first as read', () => {
   assert.deepEqual(history.map((email) => email.byCoordinator), [false, false, true])
 })
 
-test('the monitor reads the runs and only the automatic emails that failed in the last 7 days', async () => {
+test('the monitor reads the runs and the emails that failed for good in the last 7 days', async () => {
   const calls = []
   const query = (table, data, error = null) => {
     const chain = {
@@ -167,32 +186,153 @@ test('the monitor reads the runs and only the automatic emails that failed in th
   }
   const tables = {
     service_automation_runs: [run('EMAIL_PHOTOS', { last_success_at: minutesAgo(1) })],
-    service_communications: [
-      // A reminder's attempt: its final result comes from service_reminder_deliveries.
-      { id: 9, request_id: 3404, communication_type: 'REMINDER', kind: 'VISIT', occurred_at: minutesAgo(5), error_message: 'x' },
-      { id: 8, request_id: 3404, communication_type: 'CUSTOMER_CONFIRMATION', kind: null, occurred_at: minutesAgo(30), error_message: 'y' },
-    ],
     service_reminder_deliveries: [
       { id: 41, kind: 'VISIT_REMINDER', request_id: 3404, failed_at: minutesAgo(10), last_error: 'z' },
+      { id: 40, kind: 'CUSTOMER_CONFIRMATION', request_id: 3404, failed_at: minutesAgo(30), last_error: 'y' },
     ],
   }
   const client = { from: (table) => query(table, tables[table]) }
   const health = await loadAutomationHealth(client, now)
+  // The chip judges the runs at this time, so a tab hidden for a while shows no false alarm.
+  assert.equal(health.checkedAt, now.toISOString())
   assert.equal(health.runs.length, 1)
   assert.deepEqual(health.failedEmails.map((email) => [email.id, email.label, email.deliveryId ?? null]), [
     ['reminder-41', 'Visit reminder', 41],
-    ['email-8', 'Confirmation to the customer', null],
+    ['reminder-40', 'Confirmation to the customer', 40],
   ])
-  const emailCalls = calls.filter(([table]) => table === 'service_communications').map(([, ...rest]) => rest)
+  const emailCalls = calls.filter(([table]) => table === 'service_reminder_deliveries').map(([, ...rest]) => rest)
   assert.deepEqual(emailCalls.slice(1), [
     ['eq', 'status', 'FAILED'],
-    ['is', 'created_by', null],
-    ['gte', 'occurred_at', '2026-11-24T00:00:00.000Z'],
-    ['order', 'occurred_at', { ascending: false }],
+    ['gte', 'failed_at', '2026-11-24T00:00:00.000Z'],
+    ['order', 'failed_at', { ascending: false }],
     ['limit', 50],
   ])
-  assert.equal(emailCalls[0][1].includes('text'), false)
+  // Every email keeps its own record: service_communications is not read every minute.
+  assert.equal(calls.some(([table]) => table === 'service_communications'), false)
 
   const failing = { from: (table) => query(table, null, new Error('denied')) }
   await assert.rejects(loadAutomationHealth(failing, now), /denied/)
+})
+
+test('ADMIN is warned when less than a year of holidays is left (plan v2 step 1.8)', () => {
+  const holidays = [{ date: '2028-12-25', name: 'Christmas Day' }, { date: '2027-01-01', name: "New Year's Day" }]
+  assert.deepEqual(holidayListStatus(holidays, now), { lastDate: '2028-12-25', endsSoon: false })
+  const ok = systemStatus({ role: 'ADMIN', runs: [], holidays }, now)
+  assert.deepEqual([ok.severity, ok.issues, ok.holidayList.lastDate], ['success', 0, '2028-12-25'])
+
+  const late = new Date('2028-01-10T00:00:00Z')
+  assert.equal(holidayListStatus(holidays, late).endsSoon, true)
+  const admin = systemStatus({ role: 'ADMIN', runs: [], holidays }, late)
+  assert.deepEqual([admin.severity, admin.label], ['warning', '1 issue'])
+
+  // Not for SCHEDULING (only ADMIN edits the list), and an empty list (also a failed read) is not judged.
+  const scheduling = systemStatus({ role: 'SCHEDULING', runs: [], holidays }, late)
+  assert.deepEqual([scheduling.visible, scheduling.issues, scheduling.holidayList], [false, 0, null])
+  assert.equal(holidayListStatus([], late), null)
+  assert.equal(systemStatus({ role: 'ADMIN', runs: [], holidays: [] }, late).severity, 'success')
+})
+
+test('ADMIN is warned 30 days before the Microsoft 365 key expires (plan v2 step 1.7)', () => {
+  // Today in California: Thu, Dec 3 2026 (late evening, already Dec 4 in UTC).
+  const today = new Date('2026-12-04T06:00:00Z')
+  const key = '2027-01-21'
+  assert.deepEqual(microsoftKeyStatus(key, today), { state: 'OK', expiresOn: key, daysLeft: 49 })
+  const ok = systemStatus({ role: 'ADMIN', runs: [], microsoftKeyExpiresOn: key }, today)
+  assert.deepEqual([ok.severity, ok.issues], ['success', 0])
+  assert.equal(microsoftKeyText(ok.microsoftKey), 'The Microsoft 365 key expires on Jan 21, 2027.')
+
+  // From Dec 22 (30 days before) it is a warning, and the expiry day itself still is.
+  const warned = new Date('2026-12-22T18:00:00Z')
+  assert.deepEqual(microsoftKeyStatus(key, warned), { state: 'ENDS_SOON', expiresOn: key, daysLeft: 30 })
+  assert.equal(microsoftKeyStatus(key, new Date('2026-12-21T18:00:00Z')).state, 'OK')
+  const admin = systemStatus({ role: 'ADMIN', runs: [], microsoftKeyExpiresOn: key }, warned)
+  assert.deepEqual([admin.severity, admin.label], ['warning', '1 issue'])
+  assert.equal(microsoftKeyText(admin.microsoftKey), 'The Microsoft 365 key expires on Jan 21, 2027 (in 30 days). Before then, '
+    + 'create a new one in Azure, update MS365_CLIENT_SECRET in Supabase and record the new expiry date in '
+    + 'service_scheduling_settings: when it expires, emails stop importing and sending.')
+  const lastDay = microsoftKeyStatus(key, new Date('2027-01-21T18:00:00Z'))
+  assert.deepEqual([lastDay.state, lastDay.daysLeft], ['ENDS_SOON', 0])
+  assert.match(microsoftKeyText(lastDay), /\(today\)/)
+  assert.match(microsoftKeyText(microsoftKeyStatus(key, new Date('2027-01-20T18:00:00Z'))), /\(tomorrow\)/)
+
+  // The day after, it is an error: emails already stopped.
+  const expired = systemStatus({ role: 'ADMIN', runs: [], microsoftKeyExpiresOn: key }, new Date('2027-01-22T18:00:00Z'))
+  assert.deepEqual([expired.severity, expired.issues, expired.microsoftKey.state], ['error', 1, 'EXPIRED'])
+  assert.match(microsoftKeyText(expired.microsoftKey), /^The Microsoft 365 key expired on Jan 21, 2027: emails are not being imported or sent\./)
+
+  // Not recorded (or not readable): shown to ADMIN, not counted as an issue. SCHEDULING never sees it.
+  const missing = systemStatus({ role: 'ADMIN', runs: [] }, warned)
+  assert.deepEqual([missing.severity, missing.issues, missing.microsoftKey.state], ['success', 0, 'NOT_RECORDED'])
+  assert.match(microsoftKeyText(missing.microsoftKey), /expiry date is not recorded/)
+  const scheduling = systemStatus({ role: 'SCHEDULING', runs: [], microsoftKeyExpiresOn: key }, new Date('2027-01-22T18:00:00Z'))
+  assert.deepEqual([scheduling.visible, scheduling.issues, scheduling.microsoftKey], [false, 0, null])
+})
+
+test('the Outlook sync is late after 15 minutes; the email import only when its last run failed (M6)', () => {
+  const lateJobs = (runs, options) => lateAutomationTasks(runs, now, options).map((task) => task.job)
+  assert.deepEqual(lateJobs([run('EMAIL_SYNC', { last_success_at: minutesAgo(15) })]), [])
+  assert.deepEqual(lateJobs([run('EMAIL_SYNC', { last_success_at: minutesAgo(16) })]), ['EMAIL_SYNC'])
+  // A quiet inbox: the import has not run for days, and that is fine.
+  assert.deepEqual(lateJobs([run('EMAIL_IMPORTS', { last_success_at: minutesAgo(3 * 24 * 60) })]), [])
+  assert.deepEqual(lateJobs([run('EMAIL_IMPORTS')]), [])
+  const failed = run('EMAIL_IMPORTS', {
+    last_success_at: minutesAgo(30), last_failure_at: minutesAgo(5),
+    last_error: 'An email import failed (WORKER_ERROR): 23514: new row violates check constraint',
+  })
+  const [late] = lateAutomationTasks([failed], now)
+  assert.equal(lateTaskImpact(late), 'Email import: new Builder emails are not being turned into requests.')
+  assert.equal(lateTaskText(late), 'Email import: last good run Mon, Nov 30, 3:30 PM; it runs when an email is waiting. '
+    + 'Last error (Mon, Nov 30, 3:55 PM): An email import failed (WORKER_ERROR): 23514: new row violates check constraint')
+  // A later good import clears it.
+  assert.deepEqual(lateJobs([{ ...failed, last_success_at: minutesAgo(1) }]), [])
+  // While the automatic Outlook import is paused, its tasks are not judged; the others are.
+  assert.deepEqual(lateJobs([
+    run('EMAIL_SYNC', { last_success_at: minutesAgo(60) }), failed,
+    run('VISIT_REMINDERS', { last_success_at: minutesAgo(60) }),
+  ], { emailPaused: true }), ['VISIT_REMINDERS'])
+  assert.deepEqual(systemStatus({ role: 'ADMIN', runs: [failed], emailPaused: true }, now).late, [])
+  assert.equal(systemStatus({ role: 'ADMIN', runs: [failed] }, now).late.length, 1)
+})
+
+test('the details list the last good run of every task, in the panel order (M6)', () => {
+  assert.deepEqual(automationRunLines([
+    run('EMAIL_SYNC', { last_success_at: '2026-12-07T17:15:00Z' }),
+    run('APPOINTMENT_TRANSITIONS', { last_success_at: '2026-12-07T17:16:00Z' }),
+    run('EMAIL_IMPORTS'),
+    run('OLD_TASK', { last_success_at: '2026-12-07T17:16:00Z' }),
+  ]), [
+    { job: 'APPOINTMENT_TRANSITIONS', text: 'Working / Completed updates: last good run Mon, Dec 7, 9:16 AM.' },
+    { job: 'EMAIL_SYNC', text: 'Outlook sync: last good run Mon, Dec 7, 9:15 AM.' },
+    { job: 'EMAIL_IMPORTS', text: 'Email import: no good run recorded yet.' },
+  ])
+})
+
+test('the file cleanup says what its last night removed (finding 4)', () => {
+  const lines = (result) => automationRunLines([
+    run('FILE_CLEANUP', { last_success_at: '2026-12-08T11:00:30Z', last_result: result }),
+  ]).map((line) => line.text)
+  assert.deepEqual(lines({ status: 'CLEANED', removed: 80, notRemoved: 0, more: false }), [
+    'File cleanup: last good run Tue, Dec 8, 3:00 AM. It removed 80 files without an owner.',
+  ])
+  assert.deepEqual(lines({ status: 'CLEANED', removed: 1, notRemoved: 2, more: true }), [
+    'File cleanup: last good run Tue, Dec 8, 3:00 AM. It removed 1 file without an owner. '
+    + '2 files could not be removed and will be tried again. More remain for the next night.',
+  ])
+  assert.deepEqual(lines({ status: 'NOTHING_TO_REMOVE', removed: 0, notRemoved: 0 }), [
+    'File cleanup: last good run Tue, Dec 8, 3:00 AM. There were no files without an owner.',
+  ])
+  // A run that never happened only says so.
+  assert.deepEqual(automationRunLines([run('FILE_CLEANUP')]).map((line) => line.text), [
+    'File cleanup: no good run recorded yet.',
+  ])
+})
+
+test('a file cleanup without a good run for more than a day shows as late (finding 4)', () => {
+  // 25 hours after the night's run: still within the 26-hour margin.
+  const now = new Date('2026-12-09T12:00:00Z')
+  const late = (lastGoodRun) => lateAutomationTasks([
+    run('FILE_CLEANUP', { last_success_at: lastGoodRun }),
+  ], now).map((task) => task.job)
+  assert.deepEqual(late('2026-12-08T11:00:30Z'), [])
+  assert.deepEqual(late('2026-12-07T11:00:30Z'), ['FILE_CLEANUP'])
 })

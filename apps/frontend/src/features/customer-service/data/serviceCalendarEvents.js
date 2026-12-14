@@ -50,12 +50,14 @@ export const serviceAppointmentStatusLabels = Object.fromEntries(
   serviceAppointmentStatusOptions.map(({ value, label }) => [value, label]),
 )
 
+// Year was removed on 2 Dec 2026: its chips could not be read. Package 3 of the calendar
+// review (Day as a route per technician) waits until after launch, to be decided with the
+// technicians' route (D3).
 export const serviceCalendarViewOptions = [
   { value: 'dayGridMonth', label: 'Month' },
   { value: 'timeGridWeek', label: 'Week' },
   { value: 'timeGridDay', label: 'Day' },
   { value: 'listWeek', label: 'List' },
-  { value: 'multiMonthYear', label: 'Year' },
 ]
 
 // The same windows the server validates against.
@@ -105,15 +107,11 @@ export function resolveServiceCustomerWindow(start, end) {
 
 export function getServiceCalendarEventDisplayMode(viewType) {
   if (viewType === 'listWeek') return 'list'
-  if (viewType === 'multiMonthYear') return 'year'
   if (viewType === 'dayGridMonth') return 'compact'
   return 'timed'
 }
 
 export function getServiceCalendarViewDescription(viewType) {
-  if (viewType === 'multiMonthYear') {
-    return 'Annual overview · Select a visit to open its request'
-  }
   if (viewType === 'dayGridMonth') {
     return 'Monthly grid · Select a day number to open its daily schedule'
   }
@@ -131,7 +129,7 @@ export function getServiceCalendarViewDescription(viewType) {
 export const serviceCalendarInitialView = 'timeGridWeek'
 
 const periodUnits = {
-  dayGridMonth: 'month', timeGridWeek: 'week', listWeek: 'week', timeGridDay: 'day', multiMonthYear: 'year',
+  dayGridMonth: 'month', timeGridWeek: 'week', listWeek: 'week', timeGridDay: 'day',
 }
 
 // The summary line above the calendar (package 2, 30 Nov 2026), from the events shown with
@@ -153,7 +151,7 @@ export function summarizeServicePeriod(events, { start, end }) {
 }
 
 // e.g. "This week: 4 visits · 1 completed · 1 awaiting customer". The period is "This week"
-// (month, year) or "Today" while it contains today; otherwise the calendar's own title.
+// (or month) or "Today" while it contains today; otherwise the calendar's own title.
 export function servicePeriodSummaryText(summary, { viewType, title, start, end, today }) {
   const unit = periodUnits[viewType] ?? 'period'
   const current = today >= start && today < end
@@ -283,6 +281,7 @@ export function proposedServiceCalendarEvent(request, visit, status = 'PROPOSED'
       assignedTechnicians: technicianIds.map((id, index) => ({ id, name: visit.technicianNames?.[index] ?? '' })),
       proposalOption: visit.optionNumber ?? null,
       proposalOptions: visit.optionCount ?? null,
+      pickedByCustomer: Boolean(visit.pickedByCustomer),
       homeowner: request.contactName,
       community: request.community,
       lotNumber: request.lotNumber,
@@ -301,7 +300,9 @@ export function proposedServiceCalendarEvent(request, visit, status = 'PROPOSED'
 // The days a sent proposal holds, shown in Calendar as tentative so the coordinator sees
 // that the day may be taken if the customer accepts (decided 24 Nov 2026). They come from
 // service_proposal_holds, which lists only proposals still waiting: when the customer
-// answers or the proposal closes, they leave Calendar. technicians: [{ id, name }]
+// answers or the proposal closes, they leave Calendar. The other day a customer picked stays
+// as "picked by the customer" until the coordinator approves or replaces it (2 Dec 2026).
+// technicians: [{ id, name }]
 export function createHeldServiceCalendarEvents(requests, technicians = []) {
   const nameOf = (id) => technicians.find((person) => String(person.id) === String(id))?.name ?? 'Unknown technician'
   return requests.flatMap((request) => {
@@ -309,7 +310,7 @@ export function createHeldServiceCalendarEvents(requests, technicians = []) {
     return holds.map((hold) => proposedServiceCalendarEvent(request, {
       date: hold.date, windowStart: hold.windowStart, start: hold.start, end: hold.end,
       technicianIds: hold.technicianIds, technicianNames: (hold.technicianIds ?? []).map(nameOf),
-      optionNumber: hold.optionNumber, optionCount: holds.length,
+      optionNumber: hold.optionNumber, optionCount: holds.length, pickedByCustomer: hold.pickedByCustomer,
     }, 'AWAITING_CUSTOMER')).filter(Boolean)
   })
 }

@@ -39,6 +39,23 @@ function OutlookLink({ webLink }) {
     size="small" variant="outlined" startIcon={<OpenInNewRoundedIcon />} sx={{ alignSelf: 'flex-start' }}>Open in Outlook</Button>
 }
 
+// M7: the files the import left out, e.g. "logo.gif: not a PDF, JPG or PNG".
+function SkippedAttachments({ files }) {
+  if (!files?.length) return null
+  return (
+    <Alert severity="warning">
+      {files.length} {files.length === 1 ? 'file was' : 'files were'} skipped and not analyzed. Open the original email in Outlook to see {files.length === 1 ? 'it' : 'them'}.
+      <Box component="ul" sx={{ my: 0.5, pl: 2.5 }}>
+        {files.map((file, index) => (
+          <Typography component="li" variant="body2" key={`${file.name}-${index}`} sx={{ overflowWrap: 'anywhere' }}>
+            {file.name}: {file.reason}
+          </Typography>
+        ))}
+      </Box>
+    </Alert>
+  )
+}
+
 function ImportedAttachments({ importId, originalNames, webLink }) {
   const [attempt, setAttempt] = useState(0)
   const [files, setFiles] = useState(null)
@@ -57,7 +74,7 @@ function ImportedAttachments({ importId, originalNames, webLink }) {
 
   return (
     <Stack spacing={1.5}>
-      <Typography variant="subtitle2" fontWeight={800}>Email attachments & extraction</Typography>
+      <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>Email attachments & extraction</Typography>
       <OutlookLink webLink={files?.webLink || webLink} />
       {error ? <Alert severity="error" action={<Button color="inherit" onClick={reload}>Retry loading</Button>}>{error}</Alert>
         : !files ? <Typography role="status" variant="body2">Loading original attachments…</Typography>
@@ -66,7 +83,7 @@ function ImportedAttachments({ importId, originalNames, webLink }) {
               ? 'The original source was rejected.' : 'The complete original source is not yet available.'}
               {' '}A recovery PDF, when present, is a separate source.
               {originalNames.length > 0 && ` Original filenames: ${originalNames.join(', ')}.`}</Alert>}
-            {files.attachments.length === 0 ? <Typography variant="body2" color="text.secondary">{files.available && originalNames.length === 0
+            {files.attachments.length === 0 ? <Typography variant="body2" sx={{ color: 'text.secondary' }}>{files.available && originalNames.length === 0
               ? 'This email has no registered attachments.'
               : 'No attachment details are available. Any original filenames are metadata only.'}</Typography>
               : <>
@@ -90,7 +107,7 @@ function ImportedAttachments({ importId, originalNames, webLink }) {
                   <ImportAttachmentAnalysis attachment={selected} />
                   {canOpenImportSource(selected) && <SourceFilePreview key={selected.fileId} loadUrls={loadUrls} />}
                 </Stack>
-                  : <Typography variant="body2" color="text.secondary">Select an attachment to review its extraction and any stored original file.</Typography>}
+                  : <Typography variant="body2" sx={{ color: 'text.secondary' }}>Select an attachment to review its extraction and any stored original file.</Typography>}
               </>}
           </>}
     </Stack>
@@ -112,16 +129,17 @@ export default function OriginalEmailSource({ request }) {
           ['Subject', email.subject || 'No subject'],
           ['Sent', emailDate(email.sentAt)], ['Received', emailDate(email.receivedAt)],
         ].map(([label, value]) => <Box key={label} sx={{ display: 'contents' }}>
-          <Typography component="dt" variant="body2" fontWeight={700}>{label}</Typography>
+          <Typography component="dt" variant="body2" sx={{ fontWeight: 700 }}>{label}</Typography>
           <Typography component="dd" variant="body2" sx={{ m: 0, overflowWrap: 'anywhere' }}>{value}</Typography>
         </Box>)}
       </Box>
-      <Typography variant="caption" color="text.secondary">Dates are shown in California time.</Typography>
+      <Typography variant="caption" sx={{ color: 'text.secondary' }}>Dates are shown in California time.</Typography>
       {!request.emailImportId && <OutlookLink webLink={webLink} />}
       {email.bodyFormat === 'HTML' && <Alert severity="info">The retained HTML email is displayed as plain text. Scripts, links and remote images are not loaded.</Alert>}
       {readableBody ? <Box component="pre" sx={{ m: 0, p: 2, maxHeight: '55vh', overflow: 'auto', whiteSpace: 'pre-wrap',
         overflowWrap: 'anywhere', fontSize: '0.875rem', fontFamily: 'inherit', border: 1, borderColor: 'divider', borderRadius: 1 }}>{readableBody}</Box>
         : <Alert severity="warning">The original email body is not available. No substitute content has been generated.</Alert>}
+      <SkippedAttachments files={email.skippedAttachments} />
       {request.emailImportId && <ImportedAttachments key={request.emailImportId} importId={request.emailImportId}
         originalNames={email.attachmentNames ?? []} webLink={webLink} />}
     </Stack>

@@ -35,8 +35,11 @@ export function parseConfirmationInput(value: unknown): ConfirmationInput | null
 // Locks before going live (plan v2, points 0.2 and 0.3, 27 Nov 2026): live emails also
 // need an https public address customers can open, and test_mode off in the database,
 // so the two switches cannot disagree. Otherwise nothing is sent and reason says why.
+// While testing, the addresses of CUSTOMER_SERVICE_TEST_ALLOWED_RECIPIENTS (exact, or "@domain"
+// for a whole domain) get their emails for real, marked "[TEST]" (decided 1 Dec 2026, to test
+// with the team's own mailboxes); any other address still goes to the test inbox.
 export type CustomerEmailDelivery =
-  | { mode: "TEST"; recipient: string }
+  | { mode: "TEST"; recipient: string; allowed?: string[] }
   | { mode: "LIVE" }
   | { mode: "OFF"; reason?: string };
 
@@ -61,12 +64,31 @@ export function livePublicUrlProblem(publicAppUrl: string | undefined): string |
 export const LIVE_WITH_TEST_MODE =
   "Customer emails are blocked: test mode is still on in the database. Turn off service_scheduling_settings.test_mode before going live.";
 
+// "Ana@Example.com, @valtriminc.com" → ["ana@example.com", "@valtriminc.com"]
+export function parseAllowedRecipients(value: string | undefined): string[] {
+  return (value ?? "").split(/[,;\s]+/).map((entry) => entry.trim().toLowerCase()).filter((entry) => entry.includes("@"));
+}
+
+// Where one email goes and how its subject is marked.
+export function addressedTo(
+  delivery: Extract<CustomerEmailDelivery, { mode: "TEST" | "LIVE" }>,
+  address: string,
+  subject: string,
+): { to: string; testMode: boolean; subject: string } {
+  if (delivery.mode === "LIVE") return { to: address, testMode: false, subject };
+  const email = address.trim().toLowerCase();
+  const allowed = (delivery.allowed ?? []).some((entry) => entry.startsWith("@") ? email.endsWith(entry) : email === entry);
+  return allowed
+    ? { to: address, testMode: false, subject: `[TEST] ${subject}` }
+    : { to: delivery.recipient, testMode: true, subject: `[TEST for ${address}] ${subject}` };
+}
+
 // testMode: service_scheduling_settings.test_mode; only read when emails are set to LIVE.
 export function customerEmailDelivery(
-  env: { testRecipient?: string; customerEmails?: string; publicAppUrl?: string; testMode?: boolean },
+  env: { testRecipient?: string; testAllowed?: string; customerEmails?: string; publicAppUrl?: string; testMode?: boolean },
 ): CustomerEmailDelivery {
   const testRecipient = env.testRecipient?.trim();
-  if (testRecipient) return { mode: "TEST", recipient: testRecipient };
+  if (testRecipient) return { mode: "TEST", recipient: testRecipient, allowed: parseAllowedRecipients(env.testAllowed) };
   if (env.customerEmails?.trim() !== "LIVE") return { mode: "OFF" };
   const problem = livePublicUrlProblem(env.publicAppUrl) ?? (env.testMode === false ? null : LIVE_WITH_TEST_MODE);
   return problem ? { mode: "OFF", reason: problem } : { mode: "LIVE" };
@@ -124,13 +146,13 @@ function addressed(
   email: { subject: string; text: string; html: string },
   attachments: EmailAttachment[],
 ): PreparedConfirmation {
-  const testMode = delivery.mode === "TEST";
+  const target = addressedTo(delivery, customerEmail, email.subject);
   return {
     send: true,
-    to: delivery.mode === "TEST" ? delivery.recipient : customerEmail,
+    to: target.to,
     customerEmail,
-    testMode,
-    subject: testMode ? `[TEST for ${customerEmail}] ${email.subject}` : email.subject,
+    testMode: target.testMode,
+    subject: target.subject,
     text: email.text,
     html: email.html,
     attachments,

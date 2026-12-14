@@ -4,6 +4,7 @@ import type {
   CustomerServicePdfServiceItem,
 } from "./customerServicePdfExtractionSchema.ts";
 import { suggestRequestPlanning } from "./customerServicePlanning.mjs";
+import { californiaClockAt } from "./customerServiceScheduling.mjs";
 
 export interface SourceFacts {
   sourceId: string;
@@ -77,20 +78,6 @@ export interface ImportedIntakePayload {
   items: Array<{ itemNumber: number; description: string }>;
 }
 
-// Same configured Builder aliases as the existing intake, not fuzzy matching.
-const aliasesByCode: Record<string, string[]> = {
-  BR: ["Brookfield", "Brookfield Residential"],
-  CV: ["City Ventures"],
-  KBH: ["KB", "KB Home", "KB Homes"],
-  MH: ["Melia", "Melia Homes"],
-  TOC: ["Olson Homes", "The Olson Company"],
-  TPIE: [
-    "Tri Pointe",
-    "Tri Pointe Homes",
-    "Tri Pointe Homes Inland Empire",
-    "TriPointeHomes",
-  ],
-};
 const normalized = (value: string) =>
   value.trim().replace(/\s+/g, " ").toLowerCase();
 const alias = (value: string) =>
@@ -144,15 +131,7 @@ export function emptyEmailImportFacts(): CustomerServicePdfExtraction {
 }
 
 export function californiaToday(): string {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone: "America/Los_Angeles",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(new Date());
-  const part = (type: string) =>
-    parts.find((value) => value.type === type)?.value;
-  return `${part("year")}-${part("month")}-${part("day")}`;
+  return californiaClockAt().date;
 }
 
 function calendarDate(value: string | null, today: string): string | null {
@@ -460,7 +439,18 @@ export function buildEmailImportIntake(
   ).filter((contact): contact is CustomerServicePdfContact =>
     contact !== undefined
   );
-  const homeowner = orderedHomeowners[0] ?? null;
+  // Some builders name the resident only as "Primary Contact" (Pulte work
+  // orders). With no explicit homeowner, the first named primary contact is the
+  // customer; the request still waits in Needs review (decided 30 Nov 2026).
+  const primaryContact = orderedHomeowners.length ? null : data.contacts.find(
+    (contact) => contact.role === "PRIMARY_CONTACT" && contact.name,
+  ) ?? null;
+  const homeowner = orderedHomeowners[0] ?? primaryContact;
+  if (primaryContact) {
+    warnings.push(
+      "No homeowner is named, so the first primary contact is used as the customer; confirm it during review.",
+    );
+  }
   if (homeowners.length > 1) {
     warnings.push(
       "Several homeowners were found. The first one identified in the email is used as the primary contact; all are kept in the extraction for review.",
@@ -509,11 +499,14 @@ export function buildEmailImportIntake(
         "The phone number is ambiguous or requires an explicit +1/+52 prefix; no country is assumed.",
       );
     }
+    // A name is written as extracted, only without commas or periods (decided 2 Dec 2026):
+    // Pulte's "Craig, Paul J." is "Craig Paul J", never reordered. The extraction keeps the
+    // original.
+    const name = contact.name?.replace(/\s*,\s*/g, " ").replace(/\./g, "").replace(/\s+/g, " ")
+      .trim() || null;
     return {
       role,
-      name: contact.name && [...contact.name].length <= 100
-        ? contact.name
-        : null,
+      name: name && [...name].length <= 100 ? name : null,
       email,
       phone,
     };
@@ -523,7 +516,9 @@ export function buildEmailImportIntake(
     : [];
   const additional = [
     ...orderedHomeowners.filter((contact) => contact !== homeowner),
-    ...data.contacts.filter((contact) => contact.role === "PRIMARY_CONTACT"),
+    ...data.contacts.filter((contact) =>
+      contact.role === "PRIMARY_CONTACT" && contact !== homeowner
+    ),
   ];
   for (const candidate of additional.slice(0, 2)) {
     const contact = contactPayload(candidate, "ADDITIONAL");
@@ -567,8 +562,8 @@ export function buildEmailImportIntake(
     [
       builder.name,
       builder.code,
+      // Other names saved in builder_aliases (finding 3, 8 Dec 2026), not fuzzy matching.
       ...(builder.aliases ?? []),
-      ...(aliasesByCode[builder.code] ?? []),
     ]
       .some((name) =>
         alias(name) === alias(builderValue ?? data.document.issuerName ?? "")

@@ -5,6 +5,7 @@ import {
   processCustomerServiceEmailImport,
 } from "../_shared/customerServiceEmailWorker.ts";
 import { withCustomerServiceEmailScheduledDispatch } from "../_shared/customerServiceEmailScheduledDispatch.ts";
+import { emailImportRunOutcome, recordEmailRun } from "../_shared/customerServiceAutomationRuns.ts";
 
 const secret = Deno.env.get("CUSTOMER_SERVICE_EMAIL_WORKER_SECRET") ?? "";
 const handler = createCustomerServiceEmailWorkerHandler({
@@ -22,16 +23,19 @@ const handler = createCustomerServiceEmailWorkerHandler({
       () => performance.now(),
       15_000,
     );
-    return processCustomerServiceEmailImport(serviceClient(databaseFetch), {
-      importId,
-      apiKey: Deno.env.get("API_KEY_MISTRAL_IA"),
-      fetcher: emailWorkerFetch(now + 90_000),
-      graphCredentials: {
-        tenantId: Deno.env.get("MS365_TENANT_ID") ?? "",
-        clientId: Deno.env.get("MS365_CLIENT_ID") ?? "",
-        clientSecret: Deno.env.get("MS365_CLIENT_SECRET") ?? "",
-      },
-    });
+    const admin = serviceClient(databaseFetch);
+    // M6: each import records how it ended, for the System status panel.
+    return recordEmailRun(admin, "EMAIL_IMPORTS", () =>
+      processCustomerServiceEmailImport(admin, {
+        importId,
+        apiKey: Deno.env.get("API_KEY_MISTRAL_IA"),
+        fetcher: emailWorkerFetch(now + 90_000),
+        graphCredentials: {
+          tenantId: Deno.env.get("MS365_TENANT_ID") ?? "",
+          clientId: Deno.env.get("MS365_CLIENT_ID") ?? "",
+          clientSecret: Deno.env.get("MS365_CLIENT_SECRET") ?? "",
+        },
+      }), emailImportRunOutcome);
   },
 });
 Deno.serve(withCustomerServiceEmailScheduledDispatch({ kind: "WORKER",secret,handler,

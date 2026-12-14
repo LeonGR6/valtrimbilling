@@ -1,6 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createCustomerServiceEmailAutomationMonitor, emailAutomationDispatchErrors, emailAutomationMessage } from '../src/features/customer-service/services/customerServiceEmailAutomation.js'
+import {
+  createCustomerServiceEmailAutomationMonitor, emailAutomationDispatchErrors, emailAutomationMessage,
+  emailSyncCursorExpired, resetEmailSyncCursor,
+} from '../src/features/customer-service/services/customerServiceEmailAutomation.js'
 
 function fixture() {
   let revision = '1:a'
@@ -97,7 +100,18 @@ test('Connection status distinguishes pause/stalls/technical failures while emai
   assert.equal(emailAutomationMessage({ ...active, lastTickAt: '2026-10-30T11:50:00Z' }, now).severity, 'warning')
   assert.equal(emailAutomationMessage({ ...active, dispatches: [{ errorCode: 'HTTP_TIMEOUT' }] }, now).severity, 'warning')
   assert.equal(emailAutomationMessage({ ...active, missingCount: 2 }, now).severity, 'success')
-  assert.match(emailAutomationMessage({ ...active, problemCount: 1 }, now).text, /individual email results/)
+  assert.match(emailAutomationMessage({ ...active, problemCount: 1 }, now).text, /imported ones in History/)
+})
+
+test('A rejected Microsoft 365 key says that emails stop and how to renew it (plan v2 step 1.7)', () => {
+  const now = Date.parse('2026-10-30T12:00:00Z')
+  const active = { configured: true, enabled: true, lastTickAt: '2026-10-30T11:59:30Z' }
+  for (const failed of [{ connectionError: 'AUTH_FAILED' }, { errorCode: 'AUTH_FAILED' }, { scan: { errorCode: 'AUTH_FAILED' } }]) {
+    const message = emailAutomationMessage({ ...active, ...failed }, now)
+    assert.equal(message.severity, 'warning')
+    assert.match(message.text, /rejected Valtrim's key: emails are not being imported or sent\..*MS365_CLIENT_SECRET/)
+  }
+  assert.match(emailAutomationMessage({ ...active, connectionError: 'GRAPH_UNAVAILABLE' }, now).text, /could not be confirmed/)
 })
 
 test('A successful manual retry stops presenting the old worker business failure as active', () => {
@@ -135,4 +149,30 @@ test('An unknown problem count cannot hide worker technical failures', () => {
     assert.deepEqual(emailAutomationDispatchErrors({ problemCount, dispatches: [dispatch] }), [dispatch])
   }
   assert.deepEqual(emailAutomationDispatchErrors(null), [])
+})
+
+test('An expired sync cursor says the mailbox stopped and that nothing is read twice', () => {
+  const now = Date.parse('2026-12-04T12:00:00Z')
+  const active = { configured: true, enabled: true, lastTickAt: '2026-12-04T11:59:30Z' }
+  const expired = { ...active, connectionError: 'CURSOR_EXPIRED' }
+  const message = emailAutomationMessage(expired, now)
+  assert.equal(message.severity, 'warning')
+  assert.match(message.text, /expired the sync cursor/)
+  assert.match(message.text, /not read twice/)
+  assert.equal(emailSyncCursorExpired(expired), true)
+  // A healthy mailbox and any other failure keep their own message and offer no restart.
+  assert.equal(emailSyncCursorExpired(active), false)
+  assert.equal(emailSyncCursorExpired({ ...active, connectionError: 'GRAPH_UNAVAILABLE' }), false)
+  assert.equal(emailSyncCursorExpired(undefined), false)
+  // A rejected key is the worse problem: it stops sending too, so it stays first.
+  assert.match(emailAutomationMessage({ ...expired, errorCode: 'AUTH_FAILED' }, now).text, /rejected Valtrim's key/)
+})
+
+test('Restarting the cursor surfaces the database refusal instead of reporting success', async () => {
+  const calls = []
+  const ok = { rpc: async (name) => { calls.push(name); return { data: { revision: 9 }, error: null } } }
+  assert.deepEqual(await resetEmailSyncCursor(ok), { revision: 9 })
+  assert.deepEqual(calls, ['reset_customer_service_email_cursor'])
+  const refused = { rpc: async () => ({ data: null, error: new Error('not expired') }) }
+  await assert.rejects(() => resetEmailSyncCursor(refused), /not expired/)
 })

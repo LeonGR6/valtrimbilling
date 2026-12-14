@@ -11,8 +11,11 @@ import VisitChangeReasonFields from './VisitChangeReasonFields.jsx'
 // and stays in History with the reason. The customer is not emailed. A proposal still
 // waiting for the customer is closed by the system and its days are released.
 // onConfirm({ reason, note, duplicateOfRequestId }) rejects with the error to show.
-export default function CloseRequestDialog({ request, requests, onClose, onConfirm }) {
-  const [change, setChange] = useState({ reason: 'NOT_VALTRIM_WORK', note: '', duplicateOfRequestId: null })
+// initialChange: the reason and original already chosen ("Close as duplicate", 2 Dec 2026).
+export default function CloseRequestDialog({ request, requests, initialChange = null, onClose, onConfirm }) {
+  const [change, setChange] = useState({
+    reason: 'NOT_VALTRIM_WORK', note: '', duplicateOfRequestId: null, ...initialChange,
+  })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const problem = visitChangeProblem({
@@ -35,13 +38,13 @@ export default function CloseRequestDialog({ request, requests, onClose, onConfi
     <Dialog open onClose={() => !saving && onClose()} fullWidth maxWidth="sm">
       <DialogTitle>
         Close request
-        <Typography component="span" variant="body2" color="text.secondary" sx={{ display: 'block' }}>
+        <Typography component="span" variant="body2" sx={{ color: 'text.secondary', display: 'block' }}>
           {[request.requestNumber, request.contactName].filter(Boolean).join(' · ')}
         </Typography>
       </DialogTitle>
       <DialogContent dividers>
         <Stack spacing={2.5}>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>
             The request leaves Requests and Proposal Workspace and stays in History with the reason. The customer is
             not emailed.
           </Typography>

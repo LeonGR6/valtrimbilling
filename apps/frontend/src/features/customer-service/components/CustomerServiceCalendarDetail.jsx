@@ -41,10 +41,10 @@ function Field({ icon, label, children }) {
     <Stack direction="row" spacing={1.5} sx={{ alignItems: 'flex-start' }}>
       <Box sx={{ color: 'text.secondary', display: 'flex', mt: 0.25 }}>{icon}</Box>
       <Box sx={{ minWidth: 0 }}>
-        <Typography variant="caption" color="text.secondary" display="block">
+        <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
           {label}
         </Typography>
-        <Typography variant="body2" fontWeight={600} sx={{ mt: 0.25 }}>
+        <Typography variant="body2" sx={{ fontWeight: 600, mt: 0.25 }}>
           {children || '—'}
         </Typography>
       </Box>
@@ -128,8 +128,8 @@ export default function CustomerServiceCalendarDetail({
       <Box className="service-detail-panel">
         <Box className="service-detail-panel__header">
           <Box>
-            <Typography variant="overline" color="text.secondary">Production activity</Typography>
-            <Typography variant="h6" fontWeight={750}>Job #{props.jobCode}</Typography>
+            <Typography variant="overline" sx={{ color: 'text.secondary' }}>Production activity</Typography>
+            <Typography variant="h6" sx={{ fontWeight: 750 }}>Job #{props.jobCode}</Typography>
           </Box>
           <IconButton onClick={onClose} aria-label="Close production details">
             <CloseRoundedIcon />
@@ -145,7 +145,7 @@ export default function CustomerServiceCalendarDetail({
           <Field icon={<EventAvailableRoundedIcon fontSize="small" />} label="Scheduled date">
             {dateFormatter.format(new Date(`${event.start}T12:00:00`))}
           </Field>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>
             Production activities are read-only from Customer Service. Open the main Calendar to edit this group.
           </Typography>
         </Stack>
@@ -157,8 +157,8 @@ export default function CustomerServiceCalendarDetail({
     <Box className="service-detail-panel">
       <Box className="service-detail-panel__header">
         <Box>
-          <Typography variant="overline" color="text.secondary">Service request</Typography>
-          <Typography variant="h6" fontWeight={750}>{props.requestNumber}</Typography>
+          <Typography variant="overline" sx={{ color: 'text.secondary' }}>Service request</Typography>
+          <Typography variant="h6" sx={{ fontWeight: 750 }}>{props.requestNumber}</Typography>
         </Box>
         <IconButton onClick={onClose} aria-label="Close service details">
           <CloseRoundedIcon />

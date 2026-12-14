@@ -1,5 +1,5 @@
 import { createCustomerServiceEmailImportRepository, safeEmailWebLink } from './customerServiceEmailImportRepository.js'
-import { emailImportProblemTitle } from '../utils/emailImportProblems.js'
+import { emailImportProblemCause, emailImportProblemTitle } from '../utils/emailImportProblems.js'
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const states = new Set(['PROCESSING', 'REQUIRES_ACTION', 'REGISTERED'])
@@ -23,6 +23,7 @@ export function toEmailInboxItem(row) {
     sender: typeof sender === 'string' ? text(sender) : [text(sender?.name), text(sender?.address)].filter(Boolean).join(' · '),
     webLink: safeEmailWebLink(row.webLink), reasonCode: text(row.reasonCode),
     errorMessage: row.errorMessage ? emailImportProblemTitle(row.reasonCode) : '',
+    errorCause: emailImportProblemCause(row.errorMessage),
     createdAt: date(row.createdAt), updatedAt: row.updatedAt, receivedAt: date(row.receivedAt), lastAttemptAt: date(row.lastAttemptAt),
     requestId: row.requestId ?? null, requestFolio: text(row.requestFolio), requestWorkflowStage: text(row.requestWorkflowStage),
     previousRequestFolio: text(row.previousRequestFolio), confirmedAt: date(row.confirmedAt),
@@ -67,17 +68,29 @@ export function createCustomerServiceEmailInboxRepository({ getClient }) {
   function identity(item) {
     if (!uuid.test(item?.id) || !kinds.has(item?.sourceKind)) throw new Error('The selected email is invalid.')
   }
+  async function list({ state = null, limit = 10, offset = 0 } = {}) {
+    if ((state !== null && !states.has(state)) || !Number.isSafeInteger(limit) || limit < 1 || limit > 100
+      || !Number.isSafeInteger(offset) || offset < 0) throw new Error('The email query is invalid.')
+    const data = await rpc('list_customer_service_email_inbox', { p_state: state, p_limit: limit, p_offset: offset })
+    if (!Array.isArray(data) || data.length > limit) throw new Error('The email list could not be read.')
+    const rows = data.map(toEmailInboxItem)
+    if (rows.some((row) => state && row.state !== state)
+      || new Set(rows.map((row) => `${row.sourceKind}:${row.id}`)).size !== rows.length) throw new Error('The email list changed. Refresh the view.')
+    return rows
+  }
   return {
     async count() { return toEmailInboxCounts(await rpc('count_customer_service_email_inbox', {})) },
-    async list({ state = null, limit = 10, offset = 0 } = {}) {
-      if ((state !== null && !states.has(state)) || !Number.isSafeInteger(limit) || limit < 1 || limit > 100
-        || !Number.isSafeInteger(offset) || offset < 0) throw new Error('The email query is invalid.')
-      const data = await rpc('list_customer_service_email_inbox', { p_state: state, p_limit: limit, p_offset: offset })
-      if (!Array.isArray(data) || data.length > limit) throw new Error('The email list could not be read.')
-      const rows = data.map(toEmailInboxItem)
-      if (rows.some((row) => state && row.state !== state)
-        || new Set(rows.map((row) => `${row.sourceKind}:${row.id}`)).size !== rows.length) throw new Error('The email list changed. Refresh the view.')
-      return rows
+    list,
+    // Every email in one state, 100 per call, so a list filtered on screen sees all of them
+    // (History → Imported emails, 3 Dec 2026). An email that moves between calls is kept once.
+    async listAll({ state = null, max = 2000 } = {}) {
+      const rows = new Map()
+      for (let offset = 0; offset < max; offset += 100) {
+        const page = await list({ state, limit: 100, offset })
+        for (const row of page) rows.set(`${row.sourceKind}:${row.id}`, row)
+        if (page.length < 100) break
+      }
+      return [...rows.values()]
     },
     async read(item) {
       identity(item)

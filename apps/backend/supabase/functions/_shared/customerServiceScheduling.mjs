@@ -6,9 +6,16 @@
 // visit in each technician's day need travel checks (previous→new and new→next).
 // A missing travel estimate is unknown, never zero.
 
+// Fixed on purpose (M3, 7 Dec 2026): Valtrim works only in California, and the
+// database only accepts this zone in service_scheduling_settings.time_zone.
 export const customerServiceTimeZone = 'America/Los_Angeles'
 export const customerServicePickupMinutes = 10
+// The workday and the proposal reminder delay come from service_scheduling_settings
+// (M3, 7 Dec 2026). The browser and each Edge Function load them with
+// setCustomerServiceSettings before planning; until then these defaults apply, the
+// same values the table holds.
 export const customerServiceWorkday = { startsAt: '07:00', endsAt: '15:30' }
+export let customerServiceReminderAfterHours = 24
 export const customerServiceWindows = [
   { start: '08:00', end: '10:00', label: '8:00 AM–10:00 AM', exceptional: false },
   { start: '10:00', end: '12:00', label: '10:00 AM–12:00 PM', exceptional: false },
@@ -24,6 +31,19 @@ export function timeToMinutes(time) {
 export function minutesToTime(value) {
   if (!Number.isInteger(value) || value < 0 || value >= 1440) return ''
   return `${String(Math.floor(value / 60)).padStart(2, '0')}:${String(value % 60).padStart(2, '0')}`
+}
+
+// The table row as Postgres returns it ("07:00:00"). A missing or invalid value keeps
+// the one in use, so a bad row never leaves the planner without a workday.
+/** @param {{ workday_starts_at?: unknown, workday_ends_at?: unknown, reminder_after_hours?: unknown } | null | undefined} row */
+export function setCustomerServiceSettings(row) {
+  const startsAt = String(row?.workday_starts_at ?? '').slice(0, 5)
+  const endsAt = String(row?.workday_ends_at ?? '').slice(0, 5)
+  const start = timeToMinutes(startsAt)
+  const end = timeToMinutes(endsAt)
+  if (start !== null && end !== null && end > start) Object.assign(customerServiceWorkday, { startsAt, endsAt })
+  const hours = Number(row?.reminder_after_hours)
+  if (Number.isInteger(hours) && hours >= 1 && hours <= 168) customerServiceReminderAfterHours = hours
 }
 
 // A real YYYY-MM-DD calendar day, or null. Noon keeps the day stable in any time zone.
@@ -143,6 +163,34 @@ export function customerServiceHolidayName(date) {
 export function isCustomerServiceBusinessDay(date) {
   const day = parseServiceDate(date)
   return Boolean(day) && ![0, 6].includes(day.getUTCDay()) && !holidayNames.has(date)
+}
+
+// A proposal gives the customer this many business days to answer before its first day
+// (decision of 17 Nov 2026). Planning on Monday offers Wednesday on.
+export const proposalLeadBusinessDays = 2
+
+// First day a proposal may offer. A request due before the usual lead starts on its due
+// date, so it stays on time; those days are short notice (date before leadDate) and the
+// coordinator calls the customer. today, dueOn: YYYY-MM-DD in California.
+/** @param {{ today: string, dueOn?: string | null, leadBusinessDays?: number }} input */
+export function proposalStartDate({ today, dueOn = null, leadBusinessDays = proposalLeadBusinessDays }) {
+  const cursor = new Date(`${today}T12:00:00Z`)
+  for (let added = 0; added < leadBusinessDays;) {
+    cursor.setUTCDate(cursor.getUTCDate() + 1)
+    if (isCustomerServiceBusinessDay(cursor.toISOString().slice(0, 10))) added += 1
+  }
+  const leadDate = cursor.toISOString().slice(0, 10)
+  return { date: parseServiceDate(dueOn) && dueOn >= today && dueOn < leadDate ? dueOn : leadDate, leadDate }
+}
+
+// Plan v2 step 1.11 (3 Dec 2026): a day sooner than that cannot be offered by email, in the
+// planner or on the server. Registering a visit the customer accepted by phone has no lead.
+/** @param {{ date: string, today: string, dueOn?: string | null }} input */
+export function proposalLeadError({ date, today, dueOn = null }) {
+  const start = proposalStartDate({ today, dueOn })
+  if (!parseServiceDate(date) || date >= start.date) return ''
+  return `A proposal gives the customer ${proposalLeadBusinessDays} business days to answer, so offer ${
+    formatServiceDate(start.date)} or later. If the customer already agreed to this day by phone, register the visit instead.`
 }
 
 // Date rules for a visit: real business day, not a holiday, not in the past, not blocked

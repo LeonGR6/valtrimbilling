@@ -1,6 +1,9 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 select no_plan();
+-- Cancelling a sent proposal is a test-mode tool; the project may be LIVE (pre-production since
+-- 1 Dec 2026), so it is turned on inside this rolled-back transaction.
+update valtrim.service_scheduling_settings set test_mode = true where id = 1;
 
 -- Structure: proposals replace the old confirmation tokens.
 select has_table('valtrim', 'service_proposals', 'Sent proposals are stored');
@@ -16,7 +19,7 @@ select ok(not has_table_privilege('authenticated', 'valtrim.service_proposals', 
 select ok(not has_table_privilege('authenticated', 'valtrim.service_proposals', 'update'), 'Browsers cannot update proposals');
 select ok(not has_table_privilege('authenticated', 'valtrim.service_proposal_options', 'insert'), 'Browsers cannot insert options');
 select ok(not has_function_privilege('authenticated',
-  'valtrim.send_customer_service_proposal(uuid,bigint,timestamptz,bigint[],bigint[],text,jsonb,jsonb)', 'execute'),
+  'valtrim.send_customer_service_proposal(uuid,bigint,timestamptz,bigint[],bigint[],text,jsonb,jsonb,jsonb)', 'execute'),
   'Browsers cannot bypass the Edge Function validation when sending');
 select ok(not has_function_privilege('authenticated', 'valtrim.accept_customer_service_proposal(uuid,bigint,bigint)', 'execute'),
   'Browsers cannot accept directly');

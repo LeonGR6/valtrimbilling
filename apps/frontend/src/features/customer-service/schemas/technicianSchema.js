@@ -33,7 +33,7 @@ export const schedulingSettingsSchema = z.object({
   workdayStartsAt: timeSchema,
   workdayEndsAt: timeSchema,
   timeZone: z.string().trim().min(1, 'Enter the scheduling time zone.').max(80),
-  defaultDurationMinutes: z.coerce.number().int().min(15).max(720),
+  defaultDurationMinutes: z.coerce.number().int().min(15).max(120),
   distanceGreenMaxMiles: z.coerce.number().positive().max(999),
   distanceYellowMaxMiles: z.coerce.number().positive().max(999),
   distanceOrangeMaxMiles: z.coerce.number().positive().max(999),

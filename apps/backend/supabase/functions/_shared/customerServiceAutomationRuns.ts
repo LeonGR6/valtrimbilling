@@ -6,13 +6,18 @@
 // when a task goes longer than its margin without a good run (part M3).
 import type { AdminClient } from "./customerServiceCoordinator.ts";
 import { MicrosoftGraphSendError, MicrosoftGraphSyncError } from "./customerServiceMicrosoftGraph.ts";
+import type { EmailSyncResult } from "./customerServiceEmailSync.ts";
 
 export type AutomationJob =
   | "APPOINTMENT_TRANSITIONS"
   | "EMAIL_PHOTOS"
   | "PROPOSAL_REMINDERS"
   | "VISIT_REMINDERS"
-  | "TRAVEL_CHECK";
+  | "TRAVEL_CHECK"
+  | "EMAIL_SYNC"
+  | "EMAIL_IMPORTS"
+  // Finding 4 (8 Dec 2026): the nightly cleanup of files without an owner.
+  | "FILE_CLEANUP";
 export type AutomationResult = Record<string, unknown>;
 export type AutomationOutcome = { result: AutomationResult } | { error: unknown };
 type RunsClient = Pick<AdminClient, "from">;
@@ -57,6 +62,69 @@ export async function recordAutomationRun(admin: RunsClient, job: AutomationJob,
   } catch (error) {
     console.error("The automation run could not be recorded.", job, error);
   }
+}
+
+// M6 (7 Dec 2026): the Outlook sync (every minute) and the email import (when an email is
+// waiting) record their runs too. Their answers do not change: recordEmailRun only writes
+// how each run ended. outcome gives null for a run that says nothing about the task's
+// health (another run held the mailbox, or a temporary failure that is tried again).
+export async function recordEmailRun<T>(
+  admin: RunsClient,
+  job: "EMAIL_SYNC" | "EMAIL_IMPORTS",
+  run: () => Promise<T>,
+  outcome: (result: T) => AutomationOutcome | null,
+): Promise<T> {
+  let result: T;
+  try {
+    result = await run();
+  } catch (error) {
+    await recordAutomationRun(admin, job, { error });
+    throw error;
+  }
+  const ended = outcome(result);
+  if (ended) await recordAutomationRun(admin, job, ended);
+  return result;
+}
+
+// A sync that Microsoft refused or that could not confirm its progress is an error; a sync
+// with nothing new is a good run.
+export function emailSyncRunOutcome(result: EmailSyncResult): AutomationOutcome | null {
+  if (result.status === "LEASE_LOST") return null;
+  if (result.status === "FAILED" || result.status === "NEEDS_RECONCILIATION") {
+    return {
+      error: result.errorCode
+        ? `Microsoft 365 answered ${result.errorCode}.`
+        : "The Outlook sync failed.",
+    };
+  }
+  if (result.status === "UNCONFIRMED") {
+    return { error: "The Outlook sync could not confirm that its progress was saved." };
+  }
+  return {
+    result: {
+      status: result.status,
+      retained: result.retained,
+      replayed: result.replayed,
+      removed: result.removed,
+      ...(result.linkedReplies ? { linkedReplies: result.linkedReplies } : {}),
+      ...(result.setAside ? { setAside: result.setAside } : {}),
+    },
+  };
+}
+
+// An import that ended in WORKER_ERROR or ran out of retries is an error of the task, with
+// the cause the worker kept. An email that needs review for its content (a PDF that could
+// not be read, missing facts) is a good run: the task did its job.
+export function emailImportRunOutcome(result: unknown): AutomationOutcome | null {
+  const value = (result ?? {}) as Record<string, unknown>;
+  const status = String(value.status ?? "");
+  const code = typeof value.errorCode === "string" ? value.errorCode : null;
+  if (status === "LEASE_LOST" || code === "WORKER_TEMPORARY_FAILURE") return null;
+  if (code === "WORKER_ERROR" || code === "WORKER_RETRIES_EXHAUSTED") {
+    const cause = typeof value.cause === "string" && value.cause ? `: ${value.cause}` : ".";
+    return { error: `An email import failed (${code})${cause}` };
+  }
+  return { result: { status, ...(code ? { errorCode: code } : {}) } };
 }
 
 // Runs one scheduled task, records how it ended and gives the function its answer.

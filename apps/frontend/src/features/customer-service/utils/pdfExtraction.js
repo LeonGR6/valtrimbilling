@@ -109,12 +109,10 @@ function uniqueText(values) {
   return [...new Set(values.map(text).filter(Boolean))]
 }
 
+// A name is written as extracted, only without commas or periods (decided 2 Dec 2026), the
+// same as the email import: "Craig, Paul J." is "Craig Paul J", never reordered.
 function contactName(value) {
-  const original = text(value)
-  const lastNameFirst = original.match(/^([^,]+),\s*(.+)$/u)
-  return lastNameFirst
-    ? `${lastNameFirst[2].trim()} ${lastNameFirst[1].trim()}`
-    : original
+  return text(value).replace(/\s*,\s*/gu, ' ').replace(/\./gu, '').replace(/\s+/gu, ' ').trim()
 }
 
 function actionableSourceWarnings(warnings, { builderInferredFromIssuer }) {

@@ -12,10 +12,12 @@ import {
   createCustomerServiceEmailSyncHandler,
   type EmailSyncReceipt,
   type EmailSyncResult,
+  MAX_MESSAGE_FAILURES,
   syncCustomerServiceEmailPage,
 } from "./customerServiceEmailSync.ts";
 import {
   createCustomerServiceMicrosoftGraph,
+  graphEmailSource,
   type GraphDeltaPage,
   type GraphMessage,
   MicrosoftGraphSyncError,
@@ -83,15 +85,21 @@ function fixture(overrides: Partial<EmailConnectionState> = {}) {
   const receipts = new Map<string, EmailSyncReceipt>();
   const baselineIds = new Set<string>();
   const resolvedIds = new Set<string>();
+  // Conversation -> its single open request, as link_customer_service_email_reply decides.
+  const openThreads = new Map<string, number>();
+  const linkedReplies = new Map<string, unknown>();
   const pages: GraphDeltaPage[] = [];
   const passedImports: string[][] = [];
   const seenCursors: (EmailSyncCursor | null)[] = [];
   const retainedSources: Record<string, unknown>[] = [];
+  const failedMessages: (string | null)[] = [];
   let messageFailure: ((id: string) => void) | undefined;
   let checkpointFailure: unknown;
   let finishFailure: unknown;
   let deferFailure: unknown;
   let files: EmailImportAttachment[] = [];
+  let listedSkipped: { name: string; reason: string }[] = [];
+  let downloadSkipped: { name: string; reason: string }[] = [];
   const ports = {
     connections: {
       read: () => Promise.resolve({ ...row }),
@@ -149,6 +157,19 @@ function fixture(overrides: Partial<EmailConnectionState> = {}) {
         Promise.resolve(ids.filter((id) => baselineIds.has(id))),
       resolvedMatches: (_claimed: EmailConnectionState, ids: string[]) =>
         Promise.resolve(ids.filter((id) => resolvedIds.has(id))),
+      linkReply: (
+        _claimed: EmailConnectionState,
+        reply: { messageId: string; conversationId: string },
+      ): Promise<
+        { requestId: number; requestFolio: string; linked: boolean } | null
+      > => {
+        events.push(`link:${reply.messageId}`);
+        const requestId = openThreads.get(reply.conversationId);
+        if (requestId === undefined) return Promise.resolve(null);
+        const linked = linkedReplies.has(reply.messageId);
+        linkedReplies.set(reply.messageId, reply);
+        return Promise.resolve({ requestId, requestFolio: `CS-${requestId}`, linked: !linked });
+      },
       finish: () => {
         events.push("finish");
         row = { ...row, sync_token: null };
@@ -159,14 +180,25 @@ function fixture(overrides: Partial<EmailConnectionState> = {}) {
         _claimed: EmailConnectionState,
         code: EmailConnectionState["last_error_code"],
         delay: number,
+        failingMessageId: string | null = null,
       ) => {
         events.push(`defer:${code}:${delay}`);
+        failedMessages.push(failingMessageId);
         if (deferFailure) throw deferFailure;
+        // Same counting as defer_customer_service_email_sync in SQL.
         row = {
           ...row,
           sync_token: null,
           last_error_code: code,
           retry_not_before: delay ? new Date(delay * 1000).toISOString() : null,
+          ...(failingMessageId
+            ? {
+              failing_message_id: failingMessageId,
+              failing_message_attempts: row.failing_message_id === failingMessageId
+                ? (row.failing_message_attempts ?? 0) + 1
+                : 1,
+            }
+            : {}),
         };
         return Promise.resolve({ ...row });
       },
@@ -186,10 +218,16 @@ function fixture(overrides: Partial<EmailConnectionState> = {}) {
       },
       attachments: () => {
         events.push("attachments");
-        return Promise.resolve([]);
+        return Promise.resolve({ files: [], skipped: [...listedSkipped] });
       },
-      files: (_target: unknown, id: string, metadata: unknown[]) => {
+      files: (
+        _target: unknown,
+        id: string,
+        metadata: unknown[],
+        skipped?: { name: string; reason: string }[],
+      ) => {
         events.push(`files:${id}:${metadata.length}`);
+        skipped?.push(...downloadSkipped);
         return Promise.resolve(files);
       },
     },
@@ -262,11 +300,14 @@ function fixture(overrides: Partial<EmailConnectionState> = {}) {
   return {
     events,
     resolvedIds,
+    openThreads,
+    linkedReplies,
     receipts,
     pages,
     passedImports,
     seenCursors,
     retainedSources,
+    failedMessages,
     ports,
     read: () => row,
     failMessage: (fn: typeof messageFailure) => {
@@ -283,6 +324,13 @@ function fixture(overrides: Partial<EmailConnectionState> = {}) {
     },
     setFiles: (value: EmailImportAttachment[]) => {
       files = value;
+    },
+    setSkipped: (
+      listed: { name: string; reason: string }[],
+      downloaded: { name: string; reason: string }[] = [],
+    ) => {
+      listedSkipped = listed;
+      downloadSkipped = downloaded;
     },
     run: () =>
       syncCustomerServiceEmailPage(
@@ -311,6 +359,56 @@ Deno.test("human-confirmed messages are skipped even after removal/reentry, whil
   assertEquals(f.receipts.has("Different"), true);
   assertEquals(f.events.includes("message:Related"), false);
   assertEquals(f.passedImports, [[idFor(1)]]);
+});
+
+Deno.test("a new reply of a single open request is linked to it without registering, downloading or analyzing it (M5)", async () => {
+  const f = fixture({ initialized_at: "2026-10-27T12:00:01Z" });
+  f.openThreads.set("open-thread", 42);
+  const reply: GraphMessage = {
+    ...message("Reply"),
+    conversationId: "open-thread",
+    subject: "Re: Owner request",
+    from: { emailAddress: { name: "Anelda", address: "anelda@example.com" } },
+    receivedDateTime: "2026-12-07T18:00:00Z",
+  };
+  f.pages.push({ messages: [reply, message("Other")], cursor: delta });
+  const result = await f.run();
+  assertEquals(result.status, "ROUND_COMPLETE");
+  assertEquals(result.linkedReplies, 1);
+  assertEquals(result.retained, 1);
+  assertEquals(f.receipts.has("Reply"), false);
+  assertEquals(f.receipts.has("Other"), true);
+  assertEquals(f.events.filter((event) => event.endsWith(":Reply")), ["link:Reply"]);
+  assertEquals(f.linkedReplies.get("Reply"), {
+    messageId: "Reply",
+    conversationId: "open-thread",
+    webLink: "https://outlook.office.com/mail/original",
+    subject: "Re: Owner request",
+    sender: "Anelda · anelda@example.com",
+    receivedAt: "2026-12-07T18:00:00Z",
+  });
+  // The same reply again (a re-delivered delta) is only skipped.
+  f.pages.push({ messages: [reply], cursor: delta });
+  const again = await f.run();
+  assertEquals([again.linkedReplies, again.resolvedSkipped], [undefined, 1]);
+  assertEquals(f.receipts.has("Reply"), false);
+});
+
+Deno.test("an email without a conversation is imported without asking for a link (M5)", async () => {
+  const f = fixture({ initialized_at: "2026-10-27T12:00:01Z" });
+  const { conversationId: _, ...withoutThread } = message("Lonely");
+  f.pages.push({ messages: [withoutThread as GraphMessage], cursor: delta });
+  assertEquals((await f.run()).retained, 1);
+  assertEquals(f.events.includes("link:Lonely"), false);
+});
+
+Deno.test("a failed link check retains the cursor without registering the email (M5)", async () => {
+  const f = fixture({ initialized_at: "2026-10-27T12:00:01Z" });
+  f.ports.connections.linkReply = () => Promise.reject(new Error("database unavailable"));
+  f.pages.push({ messages: [message("Related")], cursor: delta });
+  assertEquals((await f.run()).status, "FAILED");
+  assertEquals(f.receipts.size, 0);
+  assertEquals(f.read().cursor_url, null);
 });
 
 Deno.test("a deleted resolution target no longer excludes that message from the next delta", async () => {
@@ -488,6 +586,29 @@ Deno.test("Unreadable/missing message bodies use manual recovery without invente
   assertEquals(f.receipts.get("M")!.requestId, null);
 });
 
+Deno.test("Files that cannot be imported are listed in the email instead of rejecting it (M7)", async () => {
+  const f = fixture();
+  f.pages.push({ messages: [message("M")], cursor: delta });
+  f.setFiles([{
+    id: "PDF",
+    file: new File(["%PDF-1.7"], "order.pdf", { type: "application/pdf" }),
+  }]);
+  f.setSkipped(
+    [{ name: "logo.gif", reason: "not a PDF, JPG or PNG" }],
+    [{ name: "scan.pdf", reason: "larger than 10 MB" }],
+  );
+  assertEquals((await f.run()).status, "ROUND_COMPLETE");
+  assertEquals(f.retainedSources[0].skippedAttachments, [
+    { name: "logo.gif", reason: "not a PDF, JPG or PNG" },
+    { name: "scan.pdf", reason: "larger than 10 MB" },
+  ]);
+  assert(!f.events.some((event) => event.startsWith("reject:")));
+  const clean = fixture();
+  clean.pages.push({ messages: [message("M")], cursor: delta });
+  await clean.run();
+  assertEquals("skippedAttachments" in clean.retainedSources[0], false);
+});
+
 Deno.test("A valid image or PDF is delivered with the source, a bad signature uploads nothing", async () => {
   const valid = fixture();
   valid.pages.push({ messages: [message("M")], cursor: delta });
@@ -643,6 +764,91 @@ Deno.test("Already linked requests and durable source problems are never reproce
   assertEquals(f.receipts.get("M1")!.requestId, 596);
 });
 
+// The database rejects this one email's data the same way on every try, e.g. a
+// check constraint (22P05 would be a NUL, now dropped before saving).
+const poison = Object.assign(new Error("private database detail"), { code: "23514" });
+
+Deno.test("One email that keeps failing is set aside after a few tries and the folder moves on", async () => {
+  const f = fixture({ initialized_at: "2026-10-27T12:00:01Z" });
+  const retain = f.ports.sources.retain;
+  f.ports.sources.retain = (id, source, files) =>
+    id === idFor(1) ? Promise.reject(poison) : retain(id, source, files);
+  const page = { messages: [message("Poison"), message("Next")], cursor: delta };
+  for (let attempt = 1; attempt < MAX_MESSAGE_FAILURES; attempt++) {
+    f.pages.push(page);
+    const failed = await f.run();
+    assertEquals(failed.status, "FAILED");
+    assertEquals(failed.errorCode, "SYNC_ERROR");
+    assertEquals(f.read().failing_message_id, "Poison");
+    assertEquals(f.read().failing_message_attempts, attempt);
+    assertEquals(f.read().cursor_url, null);
+  }
+  f.pages.push(page);
+  const result = await f.run();
+  assertEquals(result.status, "ROUND_COMPLETE");
+  assertEquals(result.setAside, 1);
+  assertEquals(result.retained, 2);
+  assert(f.events.includes("reject:SOURCE_METADATA"));
+  assertEquals(f.receipts.get("Poison")!.status, "NEEDS_ATTENTION");
+  assertEquals(f.receipts.get("Next")!.sourceStatus, "AVAILABLE");
+  assertEquals(f.passedImports, [[idFor(1), idFor(2)]]);
+  assertEquals(f.read().cursor_url, delta.url);
+});
+
+Deno.test("An email that cannot even get a receipt is skipped on its last try, for the folder scan to list", async () => {
+  const f = fixture({
+    initialized_at: "2026-10-27T12:00:01Z",
+    failing_message_id: "Poison",
+    failing_message_attempts: MAX_MESSAGE_FAILURES - 1,
+  });
+  const register = f.ports.sources.register;
+  f.ports.sources.register = (target, value) =>
+    value.id === "Poison" ? Promise.reject(poison) : register(target, value);
+  f.pages.push({ messages: [message("Poison"), message("Next")], cursor: delta });
+  const result = await f.run();
+  assertEquals(result.status, "ROUND_COMPLETE");
+  assertEquals(result.setAside, 1);
+  assertEquals(f.receipts.has("Poison"), false);
+  assertEquals(f.passedImports, [[idFor(1)]]);
+});
+
+Deno.test("Provider throttling never counts against an email, and a failure of another email starts a new count", async () => {
+  const f = fixture({
+    initialized_at: "2026-10-27T12:00:01Z",
+    failing_message_id: "Poison",
+    failing_message_attempts: MAX_MESSAGE_FAILURES - 1,
+  });
+  f.failMessage((id) => {
+    if (id === "Poison") throw new MicrosoftGraphSyncError("GRAPH_THROTTLED", 60);
+  });
+  f.pages.push({ messages: [message("Poison")], cursor: delta });
+  assertEquals((await f.run()).status, "FAILED");
+  assertEquals(f.failedMessages, [null]);
+  assertEquals(f.receipts.get("Poison")!.status, "PENDING");
+  assertEquals(f.read().failing_message_attempts, MAX_MESSAGE_FAILURES - 1);
+
+  f.read().retry_not_before = null;
+  f.failMessage(undefined);
+  f.ports.sources.retain = () => Promise.reject(poison);
+  f.pages.push({ messages: [message("Other")], cursor: delta });
+  assertEquals((await f.run()).status, "FAILED");
+  assertEquals(f.read().failing_message_id, "Other");
+  assertEquals(f.read().failing_message_attempts, 1);
+});
+
+Deno.test("A NUL character in the subject, sender or body is dropped instead of failing every save", () => {
+  const source = graphEmailSource({
+    ...message("M"),
+    subject: "Door\u0000 repair",
+    from: { emailAddress: { name: "Builder\u0000", address: "builder@example.com" } },
+    body: { contentType: "text", content: "Owner:\u0000 Test" },
+  });
+  assertEquals(source.subject, "Door repair");
+  assertEquals(source.from, { emailAddress: { name: "Builder", address: "builder@example.com" } });
+  assertEquals(source.body, { contentType: "text", content: "Owner: Test" });
+  assertEquals(graphEmailSource({ ...message("M"), subject: "\u0000Late" }, false).subject, "Late");
+});
+
 Deno.test("Disabled, throttled or expired connections do not call Graph or acquire a lease", async () => {
   for (
     const overrides of [{ enabled: false }, {
@@ -796,18 +1002,25 @@ for (const scenario of ["valid", "body-only", "truncated", "bad-signature"]) {
     assertEquals(result.status, "ROUND_COMPLETE");
     assertEquals(f.receipts.get("M")!.requestId, null);
     assertEquals(f.passedImports, [[idFor(1)]]);
-    if (["truncated", "bad-signature"].includes(scenario)) {
+    if (scenario === "truncated") {
+      // A broken transfer still sends the whole email to review.
       assertEquals(f.receipts.get("M")!.sourceStatus, "REJECTED");
       assertEquals(f.receipts.get("M")!.status, "NEEDS_ATTENTION");
       assertEquals(f.retainedSources.length, 0);
       assert(!f.events.some((event) => event.startsWith("retain:")));
-      assert(
-        f.events.includes(
-          scenario === "truncated"
-            ? "reject:ATTACHMENT_SIZE"
-            : "reject:ATTACHMENT_SIGNATURE",
-        ),
+      assert(f.events.includes("reject:ATTACHMENT_SIZE"));
+      return;
+    }
+    if (scenario === "bad-signature") {
+      // M7: the image whose content is not a PNG is left out and listed; the PDF is kept.
+      assertEquals(
+        receivedFiles.map((file) => [file.id, file.file.size, file.isInline]),
+        [["PDF", 8, false]],
       );
+      assertEquals(f.retainedSources[0].skippedAttachments, [
+        { name: "inline.png", reason: "its content does not match its format" },
+      ]);
+      assertEquals(f.receipts.get("M")!.sourceStatus, "AVAILABLE");
       return;
     }
     assertEquals(

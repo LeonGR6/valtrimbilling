@@ -5,8 +5,9 @@ select no_plan();
 -- Monitoring, part M1 (27 Nov 2026): one row per scheduled Customer Service task.
 select has_table('valtrim', 'service_automation_runs', 'Scheduled tasks record their runs');
 select is((select array_agg(job order by job) from valtrim.service_automation_runs),
-  array['APPOINTMENT_TRANSITIONS', 'EMAIL_PHOTOS', 'PROPOSAL_REMINDERS', 'TRAVEL_CHECK', 'VISIT_REMINDERS'],
-  'Every scheduled task has its row');
+  array['APPOINTMENT_TRANSITIONS', 'EMAIL_IMPORTS', 'EMAIL_PHOTOS', 'EMAIL_SYNC', 'PROPOSAL_REMINDERS', 'TRAVEL_CHECK',
+    'VISIT_REMINDERS'],
+  'Every scheduled task has its row (the Outlook sync and the email import since M6, 7 Dec 2026)');
 select ok(not has_table_privilege('authenticated', 'valtrim.service_automation_runs', 'insert'), 'Browsers cannot record a run');
 select ok(not has_table_privilege('authenticated', 'valtrim.service_automation_runs', 'update'), 'Browsers cannot change a run');
 select ok(has_table_privilege('service_role', 'valtrim.service_automation_runs', 'update'), 'The Edge Functions record runs');
@@ -41,7 +42,7 @@ select is((select count(*) from valtrim.service_automation_runs), 0::bigint, 'Fi
 reset role;
 select set_config('request.jwt.claim.sub', admin_id::text, true) from runs_fixture;
 set local role authenticated;
-select is((select count(*) from valtrim.service_automation_runs), 5::bigint, 'Customer Service sees every task');
+select is((select count(*) from valtrim.service_automation_runs), 7::bigint, 'Customer Service sees every task');
 select throws_ok($$update valtrim.service_automation_runs set last_result = '{}' where job = 'EMAIL_PHOTOS'$$,
   '42501', null, 'Customer Service cannot change a run');
 reset role;

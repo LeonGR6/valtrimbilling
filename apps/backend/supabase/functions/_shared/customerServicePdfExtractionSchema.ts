@@ -1,6 +1,7 @@
 import customerServicePdfExtractionJsonSchema from "./customerServicePdfExtraction.schema.json" with {
   type: "json",
 };
+import { californiaClockAt } from "./customerServiceScheduling.mjs";
 
 export const CUSTOMER_SERVICE_PDF_EXTRACTION_SCHEMA_VERSION = "1.0" as const;
 
@@ -313,6 +314,16 @@ function documentDate(value: unknown, path: string, warnings: string[]): string 
   const text = typeof value === "string" ? value.trim() : "";
   if (typeof value === "string" && !text) return null;
   let day: string | null = null;
+  // A time with its zone ("2026-12-08T01:30:00Z") is an instant: its day is the
+  // California day, not the UTC one (M4, 7 Dec 2026). A time without a zone is
+  // already the clock the document shows, so its written day stands.
+  const zoned = /^((\d{4})-(\d{2})-(\d{2}))[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)\s*(Z|[+-]\d{2}:?\d{2})$/iu
+    .exec(text);
+  if (zoned && calendarDay(Number(zoned[2]), Number(zoned[3]), Number(zoned[4]))) {
+    const zone = zoned[6].toUpperCase() === "Z" ? "Z" : zoned[6].replace(/^([+-]\d{2}):?(\d{2})$/u, "$1:$2");
+    const instant = new Date(`${zoned[1]}T${zoned[5]}${zone}`);
+    if (Number.isFinite(instant.getTime())) return californiaClockAt(instant).date;
+  }
   const iso = /^(\d{4})-(\d{2})-(\d{2})(?:[T ].*)?$/u.exec(text);
   const us = /^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/u.exec(text);
   const named = /(?:^|[\s,])([A-Za-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})(?:\D|$)/u.exec(text);

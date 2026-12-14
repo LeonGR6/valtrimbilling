@@ -10,6 +10,9 @@ import {
   buildRequestReviewSummary,
   canEditRequestInView,
   isNewRequest,
+  isCustomerAnswered,
+  countWaitingOnValtrim,
+  defaultProposalQueue,
   defaultProposalStage,
   filterAndSortRequestInbox,
   findRequestForView,
@@ -17,16 +20,20 @@ import {
   customerServiceViewPaths,
   inboxFilterOptions,
   inboxPageSizeOptions,
+  isRequestAtRisk,
   isRequestOverdue,
   markRequestReadyToPropose,
   paginateRequestInbox,
   proposalFilterOptions,
+  proposalQueueOf,
   proposalWorkspacePath,
   requestLocationLabel,
   requestPropertyLabel,
   requestsForView,
   summarizeRequestInbox,
+  waitingOnValtrimText,
 } from '../src/features/customer-service/utils/requestInbox.js'
+import { setCustomerServiceHolidays } from '../src/features/customer-service/utils/customerServiceScheduling.js'
 
 const requests = customerServiceMockDatabase.requests
 
@@ -122,7 +129,8 @@ test('Requests exposes exactly two stages and All never exposes later workflow p
 test('proposal queue includes ready, awaiting and contact requests without changing their stages', () => {
   const before = structuredClone(requests)
   const queue = filterAndSortRequestInbox(requests, { view: 'PROPOSALS' })
-  assert.deepEqual(proposalFilterOptions.map(({ value }) => value), ['all', 'READY_TO_PROPOSE', 'AWAITING_CUSTOMER', 'NEEDS_CONTACT'])
+  assert.deepEqual(proposalFilterOptions.map(({ value }) => value),
+    ['all', 'READY_TO_PROPOSE', 'AWAITING_CUSTOMER', 'CUSTOMER_ANSWERED', 'NEEDS_CONTACT'])
   assert.deepEqual(queue.map(({ workflowStage }) => workflowStage), ['NEEDS_CONTACT', 'NEEDS_CONTACT', 'READY_TO_PROPOSE', 'AWAITING_CUSTOMER'])
   const ready = requests.find((request) => request.workflowStage === 'READY_TO_PROPOSE')
   assert.equal(requestsForView(requests).find((request) => request.id === ready.id), ready)
@@ -385,4 +393,108 @@ test('New requests go first in Action required, the latest on top; other sorts k
   const order = (sortBy) => filterAndSortRequestInbox(inbox, { sortBy, now }).map((entry) => entry.requestNumber)
   assert.deepEqual(order('ACTION_REQUIRED'), ['CS-3404', 'CS-3402', 'CS-3401', 'CS-3403'])
   assert.deepEqual(order('DUE_DATE'), ['CS-3401', 'CS-3403', 'CS-3402', 'CS-3404'])
+})
+
+test('a customer who answered waits apart in Customer answered and goes first there (1 and 9 Dec 2026)', () => {
+  const now = new Date('2026-12-01T19:00:00Z')
+  const request = (requestNumber, workflowStage, dueOn, latestProposal = null) => ({
+    id: requestNumber, requestNumber, workflowStage, dueOn, reportedAt: dueOn, createdAt: '2026-11-20T17:00:00Z',
+    ...(latestProposal && { latestProposal }),
+  })
+  const inbox = [
+    request('CS-2497', 'READY_TO_PROPOSE', '2026-12-02'),
+    // Picked another day on the proposal page.
+    request('CS-4390', 'READY_TO_PROPOSE', '2026-12-07', { status: 'COUNTER_PROPOSED', counterDates: ['2026-12-04'] }),
+    // Anelda already sent a new proposal: no longer waiting on Valtrim.
+    request('CS-4482', 'AWAITING_CUSTOMER', '2026-12-09', { status: 'SENT' }),
+    request('CS-3572', 'NEEDS_REVIEW', '2026-12-03'),
+  ]
+  const answered = inbox[1]
+  assert.equal(isCustomerAnswered(answered), true)
+  assert.equal(proposalQueueOf(answered), 'CUSTOMER_ANSWERED')
+  // Its stage does not change: it is still Ready to propose for the planner and the server.
+  assert.equal(answered.workflowStage, 'READY_TO_PROPOSE')
+  assert.equal(proposalQueueOf(inbox[0]), 'READY_TO_PROPOSE')
+  assert.equal(proposalQueueOf(inbox[2]), 'AWAITING_CUSTOMER')
+  const list = (stage) => filterAndSortRequestInbox(inbox, { view: 'PROPOSALS', stage, now }).map((entry) => entry.requestNumber)
+  assert.deepEqual(list('READY_TO_PROPOSE'), ['CS-2497'])
+  assert.deepEqual(list('CUSTOMER_ANSWERED'), ['CS-4390'])
+  // In all of Proposal Workspace it goes first, in Action required.
+  assert.equal(list('all')[0], 'CS-4390')
+  // Requests leaves it out (9 Dec 2026): it waits in Proposal Workspace, like Awaiting customer.
+  assert.deepEqual(filterAndSortRequestInbox(inbox, { stage: 'READY_TO_PROPOSE', now }).map((entry) => entry.requestNumber),
+    ['CS-2497'])
+  // CS-2497 is due the next business day, so it is at risk and goes before the review (plan v2 step 3.2).
+  assert.deepEqual(filterAndSortRequestInbox(inbox, { now }).map((entry) => entry.requestNumber), ['CS-2497', 'CS-3572'])
+  assert.equal(findRequestForView(inbox, 'CS-4390', 'REQUESTS'), null)
+  assert.strictEqual(findRequestForView(inbox, 'CS-4390', 'PROPOSALS'), answered)
+  // The Requests cards count only what that list shows: Ready to propose 1, not 2.
+  assert.deepEqual(summarizeRequestInbox(requestsForView(inbox)), { needsReview: 1, readyToPropose: 1 })
+})
+
+test('the Proposal Workspace tab counts the customers waiting for Valtrim and opens on them (9 Dec 2026)', () => {
+  const request = (requestNumber, workflowStage, latestProposal = null, closedAt = null) => ({
+    id: requestNumber, requestNumber, workflowStage, closedAt, ...(latestProposal && { latestProposal }),
+  })
+  const answered = request('CS-4390', 'READY_TO_PROPOSE', { status: 'COUNTER_PROPOSED', counterDates: ['2026-12-04'] })
+  const call = request('CS-4482', 'NEEDS_CONTACT', { status: 'REJECTED' })
+  const others = [
+    request('CS-2022', 'READY_TO_PROPOSE'),
+    // Waiting for the customer, not for Valtrim.
+    request('CS-4483', 'AWAITING_CUSTOMER', { status: 'SENT' }),
+    request('CS-3572', 'NEEDS_REVIEW'),
+    // Closed without a visit: nobody waits.
+    request('CS-4484', 'NEEDS_CONTACT', { status: 'REJECTED' }, '2026-12-05T18:00:00Z'),
+  ]
+  assert.equal(countWaitingOnValtrim([answered, call, ...others]), 2)
+  assert.equal(countWaitingOnValtrim(others), 0)
+  // It opens on the most urgent list that has a request: Customer answered, then Needs contact.
+  assert.equal(defaultProposalQueue([call, answered, ...others]), 'CUSTOMER_ANSWERED')
+  assert.equal(defaultProposalQueue([call, ...others]), 'NEEDS_CONTACT')
+  assert.equal(defaultProposalQueue(others), defaultProposalStage)
+  assert.equal(waitingOnValtrimText(1), '1 customer waits for Valtrim: confirm the day they picked or call them.')
+  assert.equal(waitingOnValtrimText(2), '2 customers wait for Valtrim: confirm the day they picked or call them.')
+})
+
+test('a request to review or propose due today or the next business day is at risk and goes up (plan v2 step 3.2)', () => {
+  const request = (requestNumber, workflowStage, dueOn) => ({
+    id: requestNumber, requestNumber, workflowStage, dueOn, reportedAt: dueOn, createdAt: '2026-11-20T17:00:00Z',
+  })
+  // Thursday, Dec 3 2026: the next business day is Friday, Dec 4.
+  const thursday = '2026-12-03'
+  assert.equal(isRequestAtRisk(request('CS-1', 'NEEDS_REVIEW', '2026-12-03'), thursday), true) // due today
+  assert.equal(isRequestAtRisk(request('CS-2', 'READY_TO_PROPOSE', '2026-12-04'), thursday), true) // due tomorrow
+  assert.equal(isRequestAtRisk(request('CS-3', 'NEEDS_REVIEW', '2026-12-07'), thursday), false) // Monday: two business days
+  assert.equal(isRequestAtRisk(request('CS-4', 'NEEDS_REVIEW', '2026-12-02'), thursday), false) // overdue instead
+  assert.equal(isRequestOverdue(request('CS-4', 'NEEDS_REVIEW', '2026-12-02'), thursday), true)
+  // Other stages are not at risk: a proposal is out or the visit is set.
+  for (const stage of ['NEEDS_CONTACT', 'AWAITING_CUSTOMER', 'CONFIRMED', 'COMPLETED']) {
+    assert.equal(isRequestAtRisk(request('CS-5', stage, '2026-12-03'), thursday), false)
+  }
+  assert.equal(isRequestAtRisk({ ...request('CS-6', 'NEEDS_REVIEW', '2026-12-03'), closedAt: '2026-12-02T18:00:00Z' }, thursday), false)
+  assert.equal(isRequestAtRisk(request('CS-7', 'NEEDS_REVIEW', null), thursday), false)
+
+  // On Friday, a request due Monday is one business day away: at risk.
+  assert.equal(isRequestAtRisk(request('CS-8', 'NEEDS_REVIEW', '2026-12-07'), '2026-12-04'), true)
+  // Holidays are skipped: on Wed, Nov 25 the next business day is Fri, Nov 27 (Thanksgiving between).
+  setCustomerServiceHolidays([{ date: '2026-11-26', name: 'Thanksgiving Day' }])
+  try {
+    assert.equal(isRequestAtRisk(request('CS-9', 'NEEDS_REVIEW', '2026-11-27'), '2026-11-25'), true)
+  } finally {
+    setCustomerServiceHolidays([])
+  }
+
+  // Action required: overdue and at-risk reviews and proposals go first, earliest due first.
+  const now = new Date('2026-12-03T18:00:00Z') // Thu 10 AM in California
+  const inbox = [
+    request('CS-3173', 'NEEDS_REVIEW', '2026-12-10'),
+    request('CS-4390', 'READY_TO_PROPOSE', '2026-12-04'),
+    request('CS-3572', 'NEEDS_REVIEW', '2026-12-03'),
+    request('CS-2022', 'READY_TO_PROPOSE', '2026-12-01'),
+  ]
+  assert.deepEqual(filterAndSortRequestInbox(inbox, { now }).map((entry) => entry.requestNumber),
+    ['CS-2022', 'CS-3572', 'CS-4390', 'CS-3173'])
+  // The other sorts do not change.
+  assert.deepEqual(filterAndSortRequestInbox(inbox, { now, sortBy: 'DUE_DATE' }).map((entry) => entry.requestNumber),
+    ['CS-2022', 'CS-3572', 'CS-4390', 'CS-3173'])
 })

@@ -3,7 +3,6 @@ import FullCalendar from '@fullcalendar/react'
 import dayGridPlugin from '@fullcalendar/daygrid'
 import interactionPlugin from '@fullcalendar/interaction'
 import listPlugin from '@fullcalendar/list'
-import multiMonthPlugin from '@fullcalendar/multimonth'
 import timeGridPlugin from '@fullcalendar/timegrid'
 import {
   Box,
@@ -71,12 +70,6 @@ const serviceCalendarViews = {
   listWeek: {
     listDayFormat: { weekday: 'long', month: 'short', day: 'numeric' },
     listDaySideFormat: false,
-  },
-  multiMonthYear: {
-    dayHeaderFormat: { weekday: 'narrow' },
-    dayMaxEvents: 2,
-    multiMonthMaxColumns: 3,
-    multiMonthMinWidth: 270,
   },
 }
 
@@ -282,7 +275,7 @@ export default function CustomerServiceCalendar({ requests, settings, onViewRequ
               </ButtonGroup>
             </Stack>
 
-            <Typography variant="h6" fontWeight={750} className="calendar-period__title">
+            <Typography variant="h6" sx={{ fontWeight: 750 }} className="calendar-period__title">
               {viewTitle}
             </Typography>
 
@@ -332,7 +325,7 @@ export default function CustomerServiceCalendar({ requests, settings, onViewRequ
           <Box className={`calendar-canvas service-calendar-canvas service-calendar-canvas--${viewType}`}>
             <FullCalendar
               ref={calendarRef}
-              plugins={[dayGridPlugin, interactionPlugin, listPlugin, multiMonthPlugin, timeGridPlugin]}
+              plugins={[dayGridPlugin, interactionPlugin, listPlugin, timeGridPlugin]}
               initialView={serviceCalendarInitialView}
               initialDate={getCustomerServiceClock().date}
               now={() => {
@@ -353,6 +346,9 @@ export default function CustomerServiceCalendar({ requests, settings, onViewRequ
               slotLabelInterval="01:00:00"
               scrollTime={settings.workdayStartsAt}
               nowIndicator
+              // Visits at the same hour (two technicians) sit side by side instead of one
+              // covering the other (2 Dec 2026).
+              slotEventOverlap={false}
               displayEventTime={false}
               navLinks
               navLinkDayClick={openDayView}

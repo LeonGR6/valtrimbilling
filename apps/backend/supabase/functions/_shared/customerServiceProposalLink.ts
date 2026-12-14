@@ -56,6 +56,17 @@ export async function verifyProposalToken(token: string, secret: string) {
   return constantTimeEqual(supplied, await signature(normalized, secret)) ? normalized : null;
 }
 
+// Plan v2 step 1.10 (3 Dec 2026): changing the secret must not break the links customers
+// already have. While it changes, the old secret goes in this optional setting: links signed
+// with it keep opening their proposal, and every new link is signed with the current one.
+// It is removed once the proposals sent with it are closed (about two weeks).
+export const PROPOSAL_LINK_PREVIOUS_SECRET_ENV = "CUSTOMER_SERVICE_PROPOSAL_LINK_SECRET_PREVIOUS";
+
+export async function verifyProposalTokenWithPrevious(token: string, secret: string, previous = "") {
+  return await verifyProposalToken(token, secret) ??
+    (new TextEncoder().encode(previous).length >= 32 ? await verifyProposalToken(token, previous) : null);
+}
+
 // The configured link settings, or null when the links are off (no secret or no
 // address): the emails then keep asking the customer to reply.
 export function proposalLinkSettings(env: { secret?: string; publicAppUrl?: string }) {

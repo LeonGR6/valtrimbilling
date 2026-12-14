@@ -32,10 +32,11 @@ const emptyDuplicateSignals = { importRows: [], notDuplicatePairs: [] }
 // Supabase. Proposal drafts stay in memory: they are never stored.
 export default function CustomerServicePrototypeProvider({ children }) {
   const { profile } = useAuth()
+  const rolesKey = profile?.roles?.join(',')
   const store = useMemo(() => createCustomerServiceRequestStore(customerServiceIntakeRepository),
     // Each signed-in actor gets a separate collection, including session PDF files.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [profile?.id, profile?.role, profile?.customerServiceAccess])
+    [profile?.id, profile?.role, rolesKey, profile?.customerServiceAccess])
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot)
   const [proposalDrafts, setProposalDrafts] = useState({})
   const [schedule, setSchedule] = useState(emptySchedule)

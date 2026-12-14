@@ -31,3 +31,14 @@ Deno.test("only an explicit true is stored, and only for Scheduling", () => {
   }
   assertEquals(personalCustomerServiceAccess("ADMIN", true), false);
 });
+
+Deno.test("CUSTOMER_SERVICE as an extra role (Also works as) works Customer Service, never while inactive", () => {
+  const withExtra = (role: string, extra_roles: string[] | null, is_active = true) => ({
+    role, customer_service_access: false, is_active, extra_roles,
+  });
+  assertEquals(canUseCustomerService(withExtra("SCHEDULING", ["CUSTOMER_SERVICE"])), true);
+  assertEquals(canUseCustomerService(withExtra("ACCOUNTING", ["CHANGE_ORDERS", "CUSTOMER_SERVICE"])), true);
+  assertEquals(canUseCustomerService(withExtra("SCHEDULING", ["CHANGE_ORDERS"])), false);
+  assertEquals(canUseCustomerService(withExtra("SCHEDULING", null)), false);
+  assertEquals(canUseCustomerService(withExtra("SCHEDULING", ["CUSTOMER_SERVICE"], false)), false);
+});

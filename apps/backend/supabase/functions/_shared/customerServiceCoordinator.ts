@@ -86,7 +86,7 @@ export async function authorizeCoordinator(req: Request, deniedMessage: string):
 
   const { data: profile, error } = await caller
     .from("app_users")
-    .select("name, email, role, is_active, customer_service_access")
+    .select("name, email, role, is_active, customer_service_access, extra_roles")
     .eq("id", user.id)
     .maybeSingle();
   if (error) throw error;

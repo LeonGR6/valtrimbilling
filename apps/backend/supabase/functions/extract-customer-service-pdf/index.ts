@@ -57,7 +57,7 @@ Deno.serve(async (req) => {
 
     const { data: profile, error: profileError } = await caller
       .from("app_users")
-      .select("role, is_active, customer_service_access")
+      .select("role, is_active, customer_service_access, extra_roles")
       .eq("id", user.id)
       .maybeSingle();
 

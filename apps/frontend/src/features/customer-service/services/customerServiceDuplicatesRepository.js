@@ -3,7 +3,7 @@ import { toDuplicateImportRows } from '../utils/possibleDuplicates.js'
 
 // Possible duplicate warning (2 Dec 2026). Each imported request's email conversation and the
 // order numbers its email analysis read, and the pairs a coordinator marked "Not a duplicate".
-// Only ADMIN and SCHEDULING read them (RLS).
+// Only whoever works Customer Service reads them (RLS).
 export async function loadDuplicateSignals() {
   const client = await requireSupabase()
   const [imports, pairs] = await Promise.all([

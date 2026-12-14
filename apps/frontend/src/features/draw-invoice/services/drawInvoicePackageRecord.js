@@ -1,19 +1,10 @@
 import { compareOptionCodes } from '../../../utils/optionOrder.js'
 import { submissionMethodOptions } from '../../builder-draw-schedules/data/builderDrawSchedules.js'
 
-// A Package is a Draft until it is submitted, then it waits for payment.
-export const DRAW_PACKAGE_STATUSES = [
-  'DRAFT',
-  'AWAITING_PAYMENT',
-  'PAID_CLOSED',
-]
+// The status vocabulary lives in utils/packageStatus.js; kept here for the callers that read it from the record.
+import { DRAW_PACKAGE_STATUSES, DRAW_PACKAGE_STATUS_LABELS } from '../utils/packageStatus.js'
 
-export const DRAW_PACKAGE_STATUS_LABELS = {
-  DRAFT: 'Draft',
-  AWAITING_PAYMENT: 'Awaiting payment',
-  PAID_CLOSED: 'Paid / Closed',
-  CANCELLED: 'Cancelled',
-}
+export { DRAW_PACKAGE_STATUSES, DRAW_PACKAGE_STATUS_LABELS }
 
 // Every Package is a Draw Package unless it is one of these.
 const PACKAGE_TYPES_OTHER_THAN_DRAW = ['RETENTION_RELEASE', 'PRICE_ADJUSTMENT', 'OPTIONS', 'CHANGE_ORDER']

@@ -48,18 +48,13 @@ import ChangeOrderLinesTable from './ChangeOrderLinesTable.jsx'
 import ChangeOrderPackageButton from './ChangeOrderPackageButton.jsx'
 import ChangeOrderPackageWarnings from './ChangeOrderPackageWarnings.jsx'
 import ChangeOrderStatusChip from './ChangeOrderStatusChip.jsx'
+import { drawPackageStatusLabel } from '../../draw-invoice/utils/packageStatus.js'
 
 const money = { fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }
 const COLUMNS = 9
 // The color of each step of the Package of an Extra / CO (the words say it too).
 const STAGE_COLORS = { CREATED: 'warning.main', INVOICED: 'info.main', GENERATED: 'success.main' }
 
-const WORKFLOW_LABELS = {
-  DRAFT: 'Draft',
-  READY_TO_SUBMIT: 'Ready to submit',
-  AWAITING_PAYMENT: 'Awaiting payment',
-  PAID_CLOSED: 'Paid / Closed',
-}
 
 /**
  * The "Change Orders" tab of Draw & Invoice: every approved (or cancelled) Extra / CO, with the Package that
@@ -276,7 +271,7 @@ export default function BillableChangeOrdersCatalog({ onOpenDocuments = null }) 
                                 </Link>
                               ) : order.invoicePackageNumber}
                               <Typography variant="caption" color="text.secondary" component="span">
-                                {' · '}{WORKFLOW_LABELS[order.invoiceWorkflowStatus] ?? order.invoiceWorkflowStatus}
+                                {' · '}{drawPackageStatusLabel(order.invoiceWorkflowStatus)}
                               </Typography>
                               {stage && (
                                 <Typography variant="caption" component="div" sx={{ color: STAGE_COLORS[stage.stage], fontWeight: 700 }}>

@@ -54,12 +54,7 @@ import { isMultiPhasePackage } from '../../utils/packagePhaseScope.js'
 import { quickbooksTableStatusView } from '../../services/quickbooksRecord.js'
 import { PackageEnvironmentLabel, PackageStatusChip } from '../shared/PackageUi.jsx'
 
-// A thin bar on the row's left edge, so the status reads at a glance.
-const statusAccentPalettes = {
-  DRAFT: 'warning',
-  AWAITING_PAYMENT: 'info',
-  PAID_CLOSED: 'success',
-}
+import { drawPackageStatusPalette } from '../../utils/packageStatus.js'
 
 const quickbooksToneColors = {
   success: 'success.main',
@@ -316,7 +311,7 @@ export default function PackageTable({
                     cursor: 'pointer',
                     '& > td:first-of-type': {
                       boxShadow: (theme) => `inset 3px 0 0 ${
-                        theme.palette[statusAccentPalettes[record.status]]?.main ?? 'transparent'
+                        theme.palette[drawPackageStatusPalette(record.status)]?.main ?? 'transparent'
                       }`,
                     },
                   }}

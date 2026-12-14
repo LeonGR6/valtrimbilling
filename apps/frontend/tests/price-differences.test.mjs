@@ -114,7 +114,7 @@ test('amounts show their sign, so a credit reads as a credit', () => {
 
 test('the Package status reads as people say it', () => {
   assert.equal(workflowStatusLabel('AWAITING_PAYMENT'), 'Awaiting payment')
-  assert.equal(workflowStatusLabel('PAID_CLOSED'), 'Paid')
+  assert.equal(workflowStatusLabel('PAID_CLOSED'), 'Paid / Closed')
   assert.equal(workflowStatusLabel('DRAFT'), 'Draft')
   assert.equal(workflowStatusLabel(null), 'Package')
 })

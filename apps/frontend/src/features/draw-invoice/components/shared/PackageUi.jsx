@@ -16,6 +16,7 @@ import {
 } from '../../services/drawInvoicePackageRecord.js'
 import { quickbooksPackageEnvironmentView } from '../../services/quickbooksRecord.js'
 import { readinessLabel } from '../../utils/drawInvoiceFormatters.js'
+import { drawPackageStatusLabel, drawPackageStatusPalette } from '../../utils/packageStatus.js'
 
 export function ReadinessChip({ worksheet }) {
   return (
@@ -37,23 +38,14 @@ export function ReadinessChip({ worksheet }) {
 }
 
 export function PackageStatusChip({ status }) {
-  const color =
-    status === 'CANCELLED'
-      ? 'default'
-      : status === 'PAID_CLOSED'
-        ? 'success'
-        : status === 'AWAITING_PAYMENT'
-          ? 'info'
-          : status === 'DRAFT'
-            ? 'warning'
-            : 'primary'
+  const color = status === 'CANCELLED' ? 'default' : drawPackageStatusPalette(status) ?? 'primary'
 
   return (
     <Chip
       size="small"
       color={color}
       variant={status === 'DRAFT' ? 'outlined' : 'filled'}
-      label={DRAW_PACKAGE_STATUS_LABELS[status] ?? status}
+      label={drawPackageStatusLabel(status)}
       sx={{ fontWeight: 750 }}
     />
   )

@@ -22,15 +22,12 @@ import {
   Typography,
   Divider,
   Chip,
-  Collapse,
   IconButton,
   Tooltip,
 } from '@mui/material'
 //Icons
 import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded'
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded'
-import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown'
-import KeyboardArrowUpIcon from '@mui/icons-material/KeyboardArrowUp'
 import HomeRoundedIcon from '@mui/icons-material/HomeRounded'
 import CalendarMonthRoundedIcon from '@mui/icons-material/CalendarMonthRounded'
 import FolderRoundedIcon from '@mui/icons-material/FolderRounded'
@@ -38,15 +35,9 @@ import TableChartRoundedIcon from '@mui/icons-material/TableChartRounded'
 import DonutSmallRoundedIcon from '@mui/icons-material/DonutSmallRounded'
 import ContactPhoneRoundedIcon from '@mui/icons-material/ContactPhoneRounded'
 import PeopleAltRoundedIcon from '@mui/icons-material/PeopleAltRounded'
-import ApartmentRoundedIcon from '@mui/icons-material/ApartmentRounded'
-import HomeWorkRoundedIcon from '@mui/icons-material/HomeWorkRounded'
-import DomainRoundedIcon from '@mui/icons-material/DomainRounded'
 import ManageAccountsRoundedIcon from '@mui/icons-material/ManageAccountsRounded'
-import SettingsRoundedIcon from '@mui/icons-material/SettingsRounded'
 import BallotIcon from '@mui/icons-material/Ballot';
-import DescriptionIcon from '@mui/icons-material/Description';
 import SellIcon from '@mui/icons-material/Sell';
-import BarChartIcon from '@mui/icons-material/BarChart'
 import SupportAgentIcon from '@mui/icons-material/SupportAgent';
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded'
 import SyncAltIcon from '@mui/icons-material/SyncAlt'
@@ -60,7 +51,7 @@ import { navigationRoutes } from '../../../routes/navigation.jsx'
 import ColorModeToggle from '../../common/ColorModeToggle'
 import { useAuth } from '../../../features/auth/context/useAuth.js'
 import { isRoleAllowed, rolesOf, startPageOf } from '../../../features/auth/authorization/roleAccess.js'
-import { HYPHEN_REQUESTS_ENABLED, MANUAL_SIGN_OUT_STORAGE_KEY } from '../../../config/appConfig.js'
+import { MANUAL_SIGN_OUT_STORAGE_KEY } from '../../../config/appConfig.js'
 import { useSidebarBadges } from './useSidebarBadges.js'
 import { hasAvailableItem as hasAvailableSectionItem, sectionsForRole } from './sidebarSections.js'
 
@@ -72,91 +63,70 @@ const routeAccessByPath = new Map(
   navigationRoutes.map(({ path, allowedRoles }) => [path, allowedRoles]),
 )
 
-const homeItem = { label: 'Home', path: '/', icon: HomeRoundedIcon }
+const routeLabelByPath = new Map(navigationRoutes.map(({ path, label }) => [path, label]))
 
+const homeItem = { label: routeLabelByPath.get('/'), path: '/', icon: HomeRoundedIcon }
+
+// The menu by workflow. Each item takes its label from navigationRoutes, so the
+// menu and the mobile top bar always name a page the same way. Only built pages
+// are listed: a module joins the menu when its route exists.
 const navigationSections = [
   {
     label: 'ASSISTANT',
-    items: [
-      { label: 'Ask Valtrim', path: '/assistant', icon: AutoAwesomeRoundedIcon },
-    ],
+    items: [{ path: '/assistant', icon: AutoAwesomeRoundedIcon }],
   },
   {
     label: 'OPERATION',
     items: [
-      { label: 'Jobs', path: '/jobs', icon: FolderRoundedIcon },
-      { label: 'Sequence Sheets', path: '/sequence-sheets', icon: TableChartRoundedIcon },
-      { label: 'Calendar', path: '/calendar', icon: CalendarMonthRoundedIcon },
-      { label: 'Hyphen Orders', path: '/hyphen-orders', icon: MoveToInboxRoundedIcon },
+      { path: '/jobs', icon: FolderRoundedIcon },
+      { path: '/sequence-sheets', icon: TableChartRoundedIcon },
+      { path: '/calendar', icon: CalendarMonthRoundedIcon },
+      { path: '/hyphen-orders', icon: MoveToInboxRoundedIcon },
     ],
   },
   {
     label: 'BILLING',
     items: [
-      { label: 'Draw & Invoice Packages', path: '/draw-invoice', icon: BallotIcon },
-      // { label: 'Release - Builder Portal', icon: DescriptionIcon },
-      { label: 'Extra / Change Orders', path: '/change-orders', icon:  SyncAltIcon },
+      { path: '/draw-invoice', icon: BallotIcon },
+      { path: '/change-orders', icon: SyncAltIcon },
     ],
   },
   {
     label: 'PRICING',
     items: [
-      { label: 'Proposals', icon: DescriptionIcon },
-      { label: 'Plan Pricing - Pricing Options', path: '/pricing', icon: SellIcon },
-      {
-        label: 'Builder Setup',
-        path: '/builder-draw-schedules',
-        icon: DonutSmallRoundedIcon,
-      },
-    ]
+      { path: '/pricing', icon: SellIcon },
+      { path: '/builder-draw-schedules', icon: DonutSmallRoundedIcon },
+    ],
   },
   {
     label: 'CUSTOMER SERVICE',
-    items: [
-      { label: 'Customer Service', path: '/customer-service', icon: SupportAgentIcon }
-    ]
-  },
-  {
-    label: 'REPORTING',
-    items: [
-      { label: 'Reports', icon: BarChartIcon },
-    ]
+    items: [{ path: '/customer-service', icon: SupportAgentIcon }],
   },
   {
     label: 'CATALOGS',
     items: [
-      { label: 'Company Contacts', path: '/people', icon: PeopleAltRoundedIcon },
-      { label: 'Builder Contacts', path: '/builder-contacts', icon: ContactPhoneRoundedIcon },
-      {
-        label: 'Builder Types',
-        icon: ApartmentRoundedIcon,
-        children: [
-          { label: 'Single Family', icon: HomeWorkRoundedIcon },
-          { label: 'Multi Family', icon: DomainRoundedIcon },
-        ],
-      },
+      { path: '/people', icon: PeopleAltRoundedIcon },
+      { path: '/builder-contacts', icon: ContactPhoneRoundedIcon },
     ],
   },
   {
     label: 'ADMINISTRATION',
     items: [
-      { label: 'Users & Roles', path: '/users', icon: ManageAccountsRoundedIcon, end: true },
-      { label: 'Activity History', path: '/history', icon: HistoryRoundedIcon, end: true },
-      ...(HYPHEN_REQUESTS_ENABLED
-        ? [{ label: 'Hyphen Requests', path: '/hyphen-requests', icon: MoveToInboxRoundedIcon, end: true }]
-        : []),
-      { label: 'Configuration', icon: SettingsRoundedIcon },
+      { path: '/users', icon: ManageAccountsRoundedIcon, end: true },
+      { path: '/history', icon: HistoryRoundedIcon, end: true },
+      // Listed only while HYPHEN_REQUESTS_ENABLED adds its route.
+      { path: '/hyphen-requests', icon: MoveToInboxRoundedIcon, end: true },
     ],
   },
-]
+].map((section) => ({
+  ...section,
+  // A route switched off (Extra / Change Orders) leaves the menu with it.
+  items: section.items
+    .filter(({ path }) => availablePaths.has(path))
+    .map((item) => ({ ...item, label: routeLabelByPath.get(item.path) })),
+}))
 
 function NavigationItem({ label, path, icon: Icon, nested = false, onNavigate, collapsed, badge, end }) {
-  const isAvailable = Boolean(path && availablePaths.has(path))
-
-  // A grey icon with no label explains nothing, so unbuilt screens step out of
-  // the rail entirely and come back when it expands.
-  if (collapsed && !isAvailable) return null
-
   return (
     <Tooltip
       title={collapsed ? [label, badge?.label].filter(Boolean).join(' · ') : (badge?.label ?? '')}
@@ -164,10 +134,10 @@ function NavigationItem({ label, path, icon: Icon, nested = false, onNavigate, c
     >
       <ListItem disablePadding sx={{ mb: 0.25 }}>
       <ListItemButton
-        {...(isAvailable
-          ? { component: NavLink, to: path, end: end ?? path === '/', onClick: onNavigate }
-          : { component: 'div' })}
-        disabled={!isAvailable}
+        component={NavLink}
+        to={path}
+        end={end ?? path === '/'}
+        onClick={onNavigate}
         sx={{
           minHeight: 40,
           pl: collapsed ? 0 : nested ? 4.5 : 2,
@@ -181,7 +151,6 @@ function NavigationItem({ label, path, icon: Icon, nested = false, onNavigate, c
             '& .MuiListItemIcon-root': { color: 'primary.main' },
             '& .MuiListItemText-primary': { fontWeight: 600 },
           },
-          '&.Mui-disabled': { opacity: 0.55 },
         }}
       >
         <ListItemIcon
@@ -210,65 +179,9 @@ function NavigationItem({ label, path, icon: Icon, nested = false, onNavigate, c
             sx={{ height: 20, '& .MuiChip-label': { px: 0.75, fontSize: 11, fontWeight: 700 } }}
           />
         )}
-        {!collapsed && !isAvailable && (
-          <Chip
-            label="Soon"
-            size="small"
-            variant="outlined"
-            sx={{ height: 20, '& .MuiChip-label': { px: 0.75, fontSize: 10 } }}
-          />
-        )}
         </ListItemButton>
       </ListItem>
     </Tooltip>
-  )
-}
-
-function ExpandableNavigationItem({ label, icon: Icon, children, onNavigate }) {
-  const [open, setOpen] = useState(false)
-  const submenuId = `${label.toLowerCase().replaceAll(' ', '-')}-submenu`
-
-  return (
-    <Box component="li" sx={{ listStyle: 'none', mb: 0.25 }}>
-      <ListItemButton
-        onClick={() => setOpen((current) => !current)}
-        aria-expanded={open}
-        aria-controls={submenuId}
-        sx={{
-          minHeight: 40,
-          borderRadius: 2,
-          color: 'text.secondary',
-          '&:hover': { bgcolor: 'sidebar.hover' },
-          ...(open && {
-            bgcolor: 'sidebar.hover',
-            color: 'text.primary',
-            '& .MuiListItemIcon-root': { color: 'primary.main' },
-            '& .MuiListItemText-primary': { fontWeight: 600 },
-          }),
-        }}
-      >
-        <ListItemIcon sx={{ minWidth: 36, color: 'inherit' }}>
-          <Icon fontSize="small" />
-        </ListItemIcon>
-        <ListItemText
-          primary={label}
-          sx={{ '& .MuiListItemText-primary': { fontSize: 14 } }}
-        />
-        {open ? (
-          <KeyboardArrowUpIcon fontSize="small" />
-        ) : (
-          <KeyboardArrowDownIcon fontSize="small" />
-        )}
-      </ListItemButton>
-
-      <Collapse in={open} timeout="auto" unmountOnExit>
-        <List id={submenuId} disablePadding>
-          {children.map((item) => (
-            <NavigationItem key={item.label} {...item} nested onNavigate={onNavigate} />
-          ))}
-        </List>
-      </Collapse>
-    </Box>
   )
 }
 
@@ -421,7 +334,7 @@ function SidebarContent({ onNavigate, collapsed = false, onToggleCollapsed, badg
         )}
       </Box>
 
-      {/* Navigation is organized by workflow; future modules stay visible but disabled. */}
+      {/* Navigation is organized by workflow; only built pages are listed. */}
       <Box
         component="nav"
         aria-label="Main navigation"
@@ -436,7 +349,7 @@ function SidebarContent({ onNavigate, collapsed = false, onToggleCollapsed, badg
         )}
 
         {visibleSections
-          .filter((section) => !collapsed || hasAvailableItem(section))
+          .filter(hasAvailableItem)
           .map((section) => (
             <Box component="li" key={section.label} sx={{ listStyle: 'none', mt: 1.5 }}>
               {collapsed ? (
@@ -456,22 +369,14 @@ function SidebarContent({ onNavigate, collapsed = false, onToggleCollapsed, badg
                   ? { 'aria-label': section.label }
                   : { 'aria-labelledby': sectionHeadingId(section.label) })}
               >
-                {section.items
-                  .map((item) => (
-                  item.children ? (
-                    // Submenus cannot open inside a 72px rail, so they wait.
-                    collapsed ? null : (
-                      <ExpandableNavigationItem key={item.label} {...item} onNavigate={onNavigate} />
-                    )
-                  ) : (
-                    <NavigationItem
-                      key={item.label}
-                      {...item}
-                      onNavigate={onNavigate}
-                      collapsed={collapsed}
-                      badge={badges[item.path]}
-                    />
-                  )
+                {section.items.map((item) => (
+                  <NavigationItem
+                    key={item.path}
+                    {...item}
+                    onNavigate={onNavigate}
+                    collapsed={collapsed}
+                    badge={badges[item.path]}
+                  />
                 ))}
               </List>
             </Box>

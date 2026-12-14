@@ -1,4 +1,5 @@
 import { RELEASE_TYPES, getReleaseVariable } from './releaseTemplateRecord.js'
+import { drawPackageStatusLabel } from '../../draw-invoice/utils/packageStatus.js'
 
 // Generating a Release for a Package: which values go where, and the names of
 // the files and paths involved. Pure; the network lives in the repository.
@@ -43,11 +44,6 @@ export const PACKAGE_RELEASE_VARIABLES = [
   // Conditional Final form: the unpaid earlier invoices added up.
   'disputed_claims_amount',
 ]
-
-const WORKFLOW_LABELS = {
-  DRAFT: 'Draft',
-  AWAITING_PAYMENT: 'Awaiting payment',
-}
 
 function toNumberOrNull(value) {
   if (value === null || value === undefined || value === '') return null
@@ -250,7 +246,7 @@ export function buildFinalReleaseNote({ scope, closing = [], jobCode = '' }) {
 /** Short description of an unpaid earlier Package for the list. */
 export function describePendingPackage(pending) {
   return {
-    workflowLabel: WORKFLOW_LABELS[pending.workflowStatus] ?? pending.workflowStatus,
+    workflowLabel: drawPackageStatusLabel(pending.workflowStatus),
     // Part of the invoice was paid: what is still owed is less than its net amount.
     partlyPaid: pending.balanceSource === 'quickbooks'
       && pending.balanceAmount !== null

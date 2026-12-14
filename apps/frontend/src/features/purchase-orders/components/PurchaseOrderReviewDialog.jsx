@@ -40,6 +40,7 @@ import {
 } from '../services/purchaseOrderRecord.js'
 import ComparisonSummary from './review/ComparisonSummary.jsx'
 import WorkOrderSection from './review/WorkOrderSection.jsx'
+import { canWork } from '../../auth/authorization/roleAccess.js'
 
 const PurchaseOrderImportDialog = lazy(() => import('./PurchaseOrderImportDialog.jsx'))
 const PurchaseOrderPriceDialog = lazy(() => import('./PurchaseOrderPriceDialog.jsx'))
@@ -151,7 +152,7 @@ export default function PurchaseOrderReviewDialog({
   const { profile } = useAuth()
   // On a phone the review takes the whole screen: its columns need the width.
   const phone = useMediaQuery((theme) => theme.breakpoints.down('sm'))
-  const canImport = canManage && IMPORT_ROLES.includes(profile?.role)
+  const canImport = canManage && canWork(profile?.roles, IMPORT_ROLES)
   // The lines being offered for import (null = dialog closed) and which start selected.
   const [importTarget, setImportTarget] = useState(null)
   const [importing, setImporting] = useState(false)

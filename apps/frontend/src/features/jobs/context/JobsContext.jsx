@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { canWork, rolesOf } from '../../auth/authorization/roleAccess.js'
 import { useAuth } from '../../auth/context/useAuth.js'
 import { useBuilders } from '../../builders/context/useBuilders.js'
 import {
@@ -40,6 +39,7 @@ import {
 } from '../../sequence-sheets/services/sequenceSheetsRepository.js'
 import { sortOptionsByCode } from '../../../utils/optionOrder.js'
 import { JobsContext } from './jobsContext.js'
+import { PLANNING_ROLES, canWork, rolesOf } from '../../auth/authorization/roleAccess.js'
 
 function sortJobs(jobs) {
   return [...jobs].sort((left, right) => left.code.localeCompare(right.code))
@@ -71,7 +71,7 @@ export function JobsProvider({ children }) {
   const [jobRecords, setJobRecords] = useState([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
-  const canManageJobs = ['ADMIN', 'PROJECT_MANAGEMENT'].includes(profile?.role)
+  const canManageJobs = canWork(rolesOf(profile), PLANNING_ROLES)
   // Customer Service coordinators save the other names of a community (26 Nov 2026).
   const canManageCommunityAliases = canWork(rolesOf(profile), ['ADMIN', 'CUSTOMER_SERVICE', 'PROJECT_MANAGEMENT'])
   const buildersById = useMemo(

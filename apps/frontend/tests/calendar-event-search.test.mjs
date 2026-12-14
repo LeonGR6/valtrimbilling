@@ -22,7 +22,7 @@ const event = (id, start, props = {}) => ({
     lotNumbers: [1, 2, 3, 4, 5, 6, 7, 8, 9],
     activityType: 'EXT',
     variant: 'base',
-    foreman: 'Hilario Najera',
+    foreman: 'Robin Avery',
     superintendent: 'Edward Escareno',
     ...props,
   },
@@ -53,7 +53,7 @@ test('events can be found by job, phase, building, lot, person and date', () => 
   assert.deepEqual(ids('#1319 p1 b2'), ['a', 'b'])
   assert.deepEqual(ids('building 14'), ['c'])
   assert.deepEqual(ids('lot 21'), ['c'])
-  assert.deepEqual(ids('hilario'), ['a', 'c', 'b'])
+  assert.deepEqual(ids('robin'), ['a', 'c', 'b'])
   assert.deepEqual(ids('may 12'), ['a', 'c'])
   assert.deepEqual(ids('2026-06-09'), ['b'])
   assert.deepEqual(ids('tuesday june 9'), ['b'])

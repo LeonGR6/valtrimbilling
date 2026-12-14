@@ -56,9 +56,10 @@ import { priceChangeIssue, priceChangeRows, priceChangeTotals } from '../../util
 import { usePendingPriceDifferences } from '../../hooks/usePendingPriceDifferences.js'
 import JobNotesPanel from './JobNotesPanel.jsx'
 import PackageChargesPreview from '../../../change-orders/components/PackageChargesPreview.jsx'
+import PackageLotChangeOrdersNotice from '../../../change-orders/components/PackageLotChangeOrdersNotice.jsx'
 import { stagePackageChangeOrderSelection } from '../../../change-orders/services/changeOrderRepository.js'
-import { usePackageCharges } from '../../../change-orders/hooks/useChangeOrderData.js'
-import { chosenCandidatePayload, packageLotIds } from '../../../change-orders/utils/packageCharges.js'
+import { usePackageCharges, usePackageLotChangeOrders } from '../../../change-orders/hooks/useChangeOrderData.js'
+import { chargeTicked, chosenCandidatePayload, packageLotIds } from '../../../change-orders/utils/packageCharges.js'
 import PackageSplitNotice from './PackageSplitNotice.jsx'
 import {
   buildDrawWorksheet,
@@ -96,7 +97,7 @@ import {
   sortPhasesForPicking,
 } from '../../utils/packagePhaseScope.js'
 import { useAuth } from '../../../auth/context/useAuth.js'
-import { DRAW_INVOICE_ROLES, canOpenPage } from '../../../auth/authorization/roleAccess.js'
+import { DRAW_INVOICE_ROLES, canOpenPage, canWork } from '../../../auth/authorization/roleAccess.js'
 import { usePurchaseOrderBacking } from '../../../purchase-orders/hooks/usePurchaseOrders.js'
 import { usePreliminaryNoticeGate } from '../../hooks/usePreliminaryNoticeGate.js'
 import DrawSelectionGrid from './DrawSelectionGrid.jsx'
@@ -728,10 +729,14 @@ export default function CreateDrawDialog({
   })
   const split = createdPackages.length > 1 ? { packages: createdPackages } : null
   // The Lots these Packages bill that a Plan with an approved Specific Plan Types Extra / CO charges; all
-  // charged unless the person unticks them.
-  const chargeCandidates = usePackageCharges(job?.id, packageLotIds(createdPackages))
+  // charged unless the person unticks them, except a Lot another Extra / CO already charges for the same
+  // amount, which starts unticked.
+  const billedLotIds = packageLotIds(createdPackages)
+  const chargeCandidates = usePackageCharges(job?.id, billedLotIds)
+  // The approved Extras / COs saved before the Sequence Sheet had a Lot this Package bills ("Lot 99"): only told.
+  const lotChangeOrders = usePackageLotChangeOrders(job?.id, billedLotIds)
   const chosenChargeIds = new Set(chargeCandidates.rows
-    .filter((row) => chargeDecisions.get(row.lotId) !== false)
+    .filter((row) => chargeTicked(row, chargeDecisions.get(row.lotId)))
     .map((row) => row.lotId))
   const changeCharges = (next) => setChargeDecisions((current) => {
     const decisions = new Map(current)
@@ -949,14 +954,14 @@ export default function CreateDrawDialog({
             ))}
           </TextField>
 
-          {job && canUseJobNotes(profile?.role) && (
+          {job && canUseJobNotes(profile?.roles) && (
             <JobNotesPanel key={job.id} job={job} packages={packages} />
           )}
 
           {job && noticeGate.status === 'missing' && (
             <Alert
               severity="warning"
-              action={NOTICE_ROLES.includes(profile?.role) && (
+              action={canWork(profile?.roles, NOTICE_ROLES) && (
                 <Button
                   color="inherit"
                   size="small"
@@ -1328,7 +1333,7 @@ export default function CreateDrawDialog({
             summary.unpricedOptionCount > 0 ? (
               <Alert
                 severity="warning"
-                action={job && canOpenPage(profile?.role, 'planning') ? (
+                action={job && canOpenPage(profile?.roles, 'planning') ? (
                   <Button
                     component={RouterLink}
                     to={jobPlanPricingPath(getJobBuilderId(job), job.id)}
@@ -1483,6 +1488,10 @@ export default function CreateDrawDialog({
                 />
               </CardContent>
             </Card>
+          )}
+
+          {hasScope && (
+            <PackageLotChangeOrdersNotice rows={lotChangeOrders.rows} error={lotChangeOrders.error} />
           )}
 
           {hasScope && (

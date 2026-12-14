@@ -78,7 +78,7 @@ export default function SequenceSheets() {
     deactivateSequenceSheetPhase,
   } = useJobs()
   // Sequence Sheets belong to Scheduling, not to whoever manages the Jobs.
-  const canManageSequenceSheets = canWork(profile?.role, SCHEDULING_ROLES)
+  const canManageSequenceSheets = canWork(profile?.roles, SCHEDULING_ROLES)
   const { jobBillingSetupVersions } = useBuilderDrawSchedules()
   const { canManageProductionActivities } = useProductionActivities()
   const calendarCoverage = usePhaseCalendarCoverage()

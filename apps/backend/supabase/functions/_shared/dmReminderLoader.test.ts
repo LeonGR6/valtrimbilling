@@ -80,7 +80,7 @@ const tables = (): Record<string, Row[]> => ({
   ],
   builders: [{ id: 1, name: "KB Home" }],
   people: [
-    { id: 7, name: "Hilario", email: "Hilario@valtriminc.com" },
+    { id: 7, name: "Robin", email: "Robin@valtriminc.com" },
     { id: 8, name: "Pat", email: "" },
   ],
   dm_reminder_emails: [],
@@ -117,8 +117,8 @@ Deno.test("it addresses the Job's Supervisor and Project Manager and says who ha
 
   assertEquals(event.supervisor, {
     role: "Supervisor",
-    name: "Hilario",
-    email: "hilario@valtriminc.com",
+    name: "Robin",
+    email: "robin@valtriminc.com",
   });
   assertEquals(event.projectManager, null);
   assertEquals(event.missingRoles, ["Project Manager"]);
@@ -144,4 +144,23 @@ Deno.test("naming one DM loads only that one, and a day with none is empty", asy
   assertEquals((await loadDmReminders(fakeClient(tables()), DATE, "19")).length, 1);
   assertEquals(await loadDmReminders(fakeClient(tables()), DATE, "999"), []);
   assertEquals(await loadDmReminders(fakeClient({}), DATE), []);
+});
+
+Deno.test("it is sent by the Job's Scheduling contact, while that person is active and has an email", async () => {
+  const withScheduling = () => {
+    const data = tables();
+    data.jobs[0].scheduling_id = 9;
+    data.people.push({ id: 9, name: "Dana Ortiz", email: "Dana@example.com", is_active: true });
+    return data;
+  };
+  const [event] = await loadDmReminders(fakeClient(withScheduling()), DATE);
+  assertEquals(event.sender, { role: "Scheduling", name: "Dana Ortiz", email: "dana@example.com" });
+
+  const inactive = withScheduling();
+  inactive.people.find((person) => person.id === 9)!.is_active = false;
+  const [withoutSender] = await loadDmReminders(fakeClient(inactive), DATE);
+  assertEquals(withoutSender.sender, null);
+
+  const [noScheduling] = await loadDmReminders(fakeClient(tables()), DATE);
+  assertEquals(noScheduling.sender, null);
 });

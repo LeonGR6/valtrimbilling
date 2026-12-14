@@ -1,12 +1,15 @@
 import {
+  AssistantPage,
   CalendarPage,
   ChangeOrdersPage,
   NewChangeOrderPage,
+  ChangeOrdersFromPoPage,
   ChangeOrderDetailPage,
   EditChangeOrderPage,
   BuilderDrawSchedulesPage,
   FinancialsPage,
   HomePage,
+  HyphenOrdersPage,
   InvoicePage,
   JobsPage,
   DrawAndInvoicePage,
@@ -19,7 +22,7 @@ import {
   ActivityHistoryPage,
   HyphenRequestsPage,
 } from './lazyPages.jsx'
-import { ADMIN_ROLES, PAGE_ROLES } from '../features/auth/authorization/roleAccess.js'
+import { ADMIN_ROLES, ASSISTANT_ROLES, PAGE_ROLES } from '../features/auth/authorization/roleAccess.js'
 import StartPageGate from '../features/auth/context/StartPageGate.jsx'
 import { CHANGE_ORDERS_ENABLED, HYPHEN_REQUESTS_ENABLED } from '../config/appConfig.js'
 
@@ -48,6 +51,8 @@ const changeOrdersRoute = {
 
 const changeOrdersContextualRoutes = [
   { path: '/change-orders/new', element: <NewChangeOrderPage />, allowedRoles: changeOrdersPage },
+  // The builder's PO first: its Job is worked out and a Draft is created for every order in it.
+  { path: '/change-orders/from-po', element: <ChangeOrdersFromPoPage />, allowedRoles: changeOrdersPage },
   // Draw & Invoice opens an Extra / CO from its Change Orders tab to see it and invoice it, and changes nothing
   // else of it. Scheduling works Extras / COs like Project Management (and opens one from a CO event of the Calendar).
   {
@@ -72,6 +77,13 @@ export const navigationRoutes = [
     label: 'Home',
     icon: 'home',
     element: <StartPageGate><HomePage /></StartPageGate>,
+  },
+  {
+    path: '/assistant',
+    label: 'Ask Valtrim',
+    icon: 'assistant',
+    element: <AssistantPage />,
+    allowedRoles: ASSISTANT_ROLES,
   },
   {
     path: '/calendar',
@@ -125,6 +137,14 @@ export const navigationRoutes = [
     label: 'Users',
     icon: 'users',
     element: <UsersPage />,
+    allowedRoles: ADMIN_ROLES,
+  },
+  // Hyphen SupplyPro orders. Admins only: the database lets nobody else read them (private.can_read_spconnect).
+  {
+    path: '/hyphen-orders',
+    label: 'Hyphen Orders',
+    icon: 'hyphen-orders',
+    element: <HyphenOrdersPage />,
     allowedRoles: ADMIN_ROLES,
   },
   {

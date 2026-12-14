@@ -29,7 +29,7 @@ import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined'
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
 import { useCurrentDate } from '../../../../hooks/useCurrentDate.js'
 import { usePersistentState, isStoredString } from '../../../../hooks/usePersistentState.js'
-import { RECEIVABLES_ROLES, isRoleAllowed } from '../../../auth/authorization/roleAccess.js'
+import { DRAW_INVOICE_ROLES, RECEIVABLES_ROLES, canWork, isRoleAllowed } from '../../../auth/authorization/roleAccess.js'
 import { useAuth } from '../../../auth/context/useAuth.js'
 import { getJobBuilderId } from '../../../jobs/utils/jobRoutes.js'
 import { useJobDocuments } from '../../hooks/useJobDocuments.js'
@@ -66,6 +66,9 @@ import CatalogSection from './CatalogSection.jsx'
 import MissedCutoffsPanel from './MissedCutoffsPanel.jsx'
 import PackageSuggestionsPanel from './PackageSuggestionsPanel.jsx'
 import RetentionSuggestionsPanel from './RetentionSuggestionsPanel.jsx'
+import ChangeOrderSuggestionsPanel from './ChangeOrderSuggestionsPanel.jsx'
+import { useChangeOrderSuggestionData } from '../../../change-orders/hooks/useChangeOrderData.js'
+import { buildChangeOrderSuggestions } from '../../../change-orders/utils/changeOrderSuggestions.js'
 import PackageTable from './PackageTable.jsx'
 import QuickbooksConnectButton from './QuickbooksConnectButton.jsx'
 import QuickbooksConnectionsDialog from './QuickbooksConnectionsDialog.jsx'
@@ -220,7 +223,7 @@ export default function PackageCatalog({
 }) {
   const { profile } = useAuth()
   // The Draw & Invoice role works with Packages and Documents; A/R is not for it.
-  const canSeeReceivables = isRoleAllowed(profile?.role, RECEIVABLES_ROLES)
+  const canSeeReceivables = isRoleAllowed(profile?.roles, RECEIVABLES_ROLES)
   const [storedCatalogTab, setCatalogTab] = usePersistentState(
     'draw-invoice:section',
     'packages',
@@ -287,6 +290,19 @@ export default function PackageCatalog({
       asOfDate,
     }),
     [asOfDate, jobBillingSetupVersions, jobs, packages, schedules],
+  )
+  // The approved Extras / COs whose Calendar events fall by the Builder cutoff, like the Package Suggestions.
+  const changeOrderData = useChangeOrderSuggestionData(CHANGE_ORDERS_ENABLED)
+  const changeOrderSuggestions = useMemo(
+    () => buildChangeOrderSuggestions({
+      orders: changeOrderData.orders,
+      lineDates: changeOrderData.lineDates,
+      jobs,
+      schedules,
+      jobBillingSetupVersions,
+      asOfDate,
+    }),
+    [asOfDate, changeOrderData.lineDates, changeOrderData.orders, jobBillingSetupVersions, jobs, schedules],
   )
   const contexts = useMemo(
     () => packages.map((record) => getPackageContext(
@@ -385,6 +401,11 @@ export default function PackageCatalog({
     true,
     (value) => typeof value === 'boolean',
   )
+  const [changeOrdersOpen, setChangeOrdersOpen] = usePersistentState(
+    'draw-invoice:packages:change-orders-open',
+    true,
+    (value) => typeof value === 'boolean',
+  )
   const [listOpen, setListOpen] = usePersistentState(
     'draw-invoice:packages:list-open',
     true,
@@ -412,12 +433,14 @@ export default function PackageCatalog({
     missed: missedCutoffSuggestions.length > 0 && missedOpen,
     suggestions: showSuggestions,
     retention: retentionSuggestions.length > 0 && retentionOpen,
+    changeOrders: CHANGE_ORDERS_ENABLED && changeOrdersOpen,
     list: listOpen,
   }
   const setSectionOpen = {
     missed: setMissedOpen,
     suggestions: setSuggestionsOpen,
     retention: setRetentionOpen,
+    changeOrders: setChangeOrdersOpen,
     list: setListOpen,
   }
   const isOnlyOpenSection = (key) => sectionOpen[key]
@@ -426,7 +449,7 @@ export default function PackageCatalog({
     // A link to the suggestions would keep them open whatever is chosen here.
     if (linkedToSuggestions) navigate({ hash: '' }, { replace: true })
     if (isOnlyOpenSection(key)) {
-      const previous = layoutBeforeFocus ?? { missed: true, suggestions: true, retention: true, list: true }
+      const previous = layoutBeforeFocus ?? { missed: true, suggestions: true, retention: true, changeOrders: true, list: true }
       for (const [section, setOpen] of Object.entries(setSectionOpen)) setOpen(previous[section])
       setLayoutBeforeFocus(null)
       return
@@ -434,7 +457,7 @@ export default function PackageCatalog({
     // Moving the focus from one section to another keeps the layout from before the first one.
     const alreadyFocused = Object.keys(sectionOpen).some(isOnlyOpenSection)
     if (!alreadyFocused || layoutBeforeFocus == null) {
-      setLayoutBeforeFocus({ ...sectionOpen, missed: missedOpen, retention: retentionOpen })
+      setLayoutBeforeFocus({ ...sectionOpen, missed: missedOpen, retention: retentionOpen, changeOrders: changeOrdersOpen })
     }
     for (const [section, setOpen] of Object.entries(setSectionOpen)) setOpen(section === key)
   }
@@ -568,7 +591,7 @@ export default function PackageCatalog({
       ) : catalogTab === 'ar' ? (
         <ReceivablesCatalog jobs={jobs} />
       ) : catalogTab === 'co' ? (
-        <BillableChangeOrdersCatalog />
+        <BillableChangeOrdersCatalog onOpenDocuments={() => setCatalogTab('documents')} />
       ) : (
         <Stack spacing={1.5} sx={{ p: { xs: 2, md: 3 } }}>
           {error && (
@@ -618,6 +641,23 @@ export default function PackageCatalog({
             onFocus={() => focusSection('retention')}
             onReview={onReviewRetention}
           />
+          {CHANGE_ORDERS_ENABLED && (
+            <ChangeOrderSuggestionsPanel
+              suggestions={changeOrderSuggestions.suggestions}
+              waiting={changeOrderSuggestions.waiting}
+              loading={changeOrderData.loading}
+              error={changeOrderData.error}
+              onRetry={changeOrderData.reload}
+              onChanged={changeOrderData.refresh}
+              readiness={changeOrderData.readiness}
+              onOpenDocuments={() => setCatalogTab('documents')}
+              canGenerate={canWork(profile?.roles, DRAW_INVOICE_ROLES)}
+              open={changeOrdersOpen}
+              onToggle={() => setChangeOrdersOpen((current) => !current)}
+              focused={isOnlyOpenSection('changeOrders')}
+              onFocus={() => focusSection('changeOrders')}
+            />
+          )}
           <CatalogSection
             id="package-list"
             icon={<ReceiptLongRoundedIcon />}

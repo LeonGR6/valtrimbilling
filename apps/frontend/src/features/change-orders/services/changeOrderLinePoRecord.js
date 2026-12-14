@@ -28,6 +28,12 @@ export const LINE_PO_COLUMNS = [
   'amount_matches',
   'match_level',
   'is_best',
+  // Where the amount of the Lot comes from: PER_LOT (the PO prints a price per Lot), LINE (a line or order of that Lot
+  // alone) or SHARED (one amount printed for several Lots, divided here); and what the PO line prints.
+  'lot_amount_source',
+  'po_line_amount',
+  'po_line_lot_count',
+  'lots_printed',
 ].join(', ')
 
 /** How sure a match is, surest first. */
@@ -64,6 +70,10 @@ export function toLinePo(row) {
     description: row.po_line_description ?? '',
     lotAmount: money(row.lot_amount),
     lotNetAmount: money(row.lot_net_amount),
+    lotAmountSource: ['PER_LOT', 'LINE', 'SHARED'].includes(row.lot_amount_source) ? row.lot_amount_source : null,
+    poLineAmount: money(row.po_line_amount),
+    poLineLotCount: Number(row.po_line_lot_count ?? 0),
+    lotsPrinted: row.lots_printed === null || row.lots_printed === undefined ? null : Number(row.lots_printed),
     numberMatches: Boolean(row.number_matches),
     amountMatches: row.amount_matches ?? null,
     level: MATCH_LEVELS[row.match_level] ? row.match_level : 'LOT',
@@ -157,15 +167,34 @@ export function changeOrdersByPo(matches = []) {
   return byPo
 }
 
-/** "Lot 17 · $1,689.60 on the PO" with what agrees, for the card of a match. */
+/**
+ * What the card of a match says, only as the PDF prints it: the price per Lot when the PO prints one ("20 lots x
+ * $495.00"), the amount of a line of that Lot alone, or, when the PO prints one amount for several Lots, that amount
+ * for the line (no price per Lot is made up). `amountLabel` names the amount shown; `facts` say what agrees.
+ */
 export function describeMatch(match, formatCurrency) {
-  const amount = match.lotAmount === null ? null : formatCurrency(match.lotAmount)
-  const net = match.lotNetAmount === null ? null : formatCurrency(match.lotNetAmount)
+  const shared = match.lotAmountSource === 'SHARED'
+  const amount = shared
+    ? (match.poLineAmount === null ? null : formatCurrency(match.poLineAmount))
+    : (match.lotAmount === null ? null : formatCurrency(match.lotAmount))
+  const amountLabel = shared
+    ? `Line on the PO (${match.poLineLotCount} Lots)`
+    : match.lotAmountSource === 'PER_LOT' ? 'Price per Lot on the PO' : 'Amount on the PO'
+  // The net of a shared line would be worked out too: it is left out.
+  const net = shared || match.lotNetAmount === null ? null : formatCurrency(match.lotNetAmount)
   const facts = []
   if (match.numberMatches) facts.push('The PO number is the PO / CO # of this Extra / CO.')
-  if (match.amountMatches === 'GROSS') facts.push('The amount of the Lot is the same.')
+  if (match.lotAmountSource === 'PER_LOT' && match.lotsPrinted) {
+    const all = match.poLineAmount === null ? '' : `, ${formatCurrency(match.poLineAmount)} in all`
+    facts.push(`The PO prints ${match.lotsPrinted} lots x ${formatCurrency(match.lotAmount)}${all}.`)
+  }
+  if (shared) {
+    facts.push('The PO prints one amount for these Lots and no price per Lot.')
+    if (match.amountMatches === 'GROSS') facts.push('The amount of the Lot is that amount shared evenly.')
+    else if (match.amountMatches === 'NET') facts.push('The amount of the Lot is that amount shared evenly, net of OCIP.')
+  } else if (match.amountMatches === 'GROSS') facts.push('The amount of the Lot is the same.')
   else if (match.amountMatches === 'NET') facts.push('The amount of the Lot is the same once OCIP is taken out.')
   else if (match.lotAmount !== null) facts.push('The amount of the Lot is not the same.')
   if (!match.lotChecked && match.lotText) facts.push('The Lot was not found printed in the PDF.')
-  return { amount, net, facts }
+  return { amount, amountLabel, net, facts }
 }

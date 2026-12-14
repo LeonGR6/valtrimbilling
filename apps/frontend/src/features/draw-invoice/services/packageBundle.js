@@ -48,13 +48,15 @@ export function hasGeneratedPackage({ releases = [], schedules = [] } = {}) {
  * generated more than once the newest one is the Package's. The PDF the person downloaded is never
  * saved as a whole, so this is how it is put together again.
  * `releases` and `schedules` are the lists of the Package's saved documents (`completedAt`);
- * `purchaseOrders` are the Job's Purchase Orders behind the options (`file`), already in order.
+ * `purchaseOrders` are the Job's Purchase Orders behind the options (`file`), already in order. The Package of an
+ * Extra / CO (`releaseFirst`) starts with its Release, then the invoice; its purchaseOrders are its builder POs.
  */
 export function pickStoredBundleDocuments({
   hasInvoice = false,
   releases = [],
   schedules = [],
   purchaseOrders = [],
+  releaseFirst = false,
 } = {}) {
   const newest = (documents) => [...documents].sort(
     (left, right) => String(right.completedAt ?? '').localeCompare(String(left.completedAt ?? '')),
@@ -62,13 +64,14 @@ export function pickStoredBundleDocuments({
 
   const release = newest(releases)
   const schedule = newest(schedules)
+  const invoicePart = hasInvoice && { key: 'invoice', label: 'Invoice' }
+  const releasePart = release && { key: 'release', label: 'Release', file: release.file }
   return [
-    hasInvoice && { key: 'invoice', label: 'Invoice' },
-    release && { key: 'release', label: 'Release', file: release.file },
+    ...(releaseFirst ? [releasePart, invoicePart] : [invoicePart, releasePart]),
     schedule && { key: 'schedule', label: 'Payment Schedule', file: schedule.file },
     ...purchaseOrders
       .filter((order) => order.file)
-      .map((order) => ({ key: 'purchase-order', label: 'Purchase Order', file: order.file })),
+      .map((order) => ({ key: 'purchase-order', label: 'Purchase Order', file: order.file, order })),
   ].filter(Boolean)
 }
 

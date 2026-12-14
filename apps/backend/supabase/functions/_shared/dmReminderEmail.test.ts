@@ -32,7 +32,7 @@ const event = (overrides: Partial<DmReminderEvent> = {}): DmReminderEvent => ({
     },
     { lotNumber: "10", planCode: "2A", reverse: false, options: [] },
   ],
-  supervisor: { role: "Supervisor", name: "Hilario", email: "hilario@valtriminc.com" },
+  supervisor: { role: "Supervisor", name: "Robin", email: "robin@valtriminc.com" },
   projectManager: { role: "Project Manager", name: "Pat", email: "pat@valtriminc.com" },
   missingRoles: [],
   sentAt: null,
@@ -67,7 +67,7 @@ Deno.test("the subject names the day, the Job, the Phase and the lots", () => {
 Deno.test("the draft is addressed to the Supervisor and the Project Manager that have an email", () => {
   assertEquals(
     buildDmReminderDraft(event()).recipients.map(({ email }) => email),
-    ["hilario@valtriminc.com", "pat@valtriminc.com"],
+    ["robin@valtriminc.com", "pat@valtriminc.com"],
   );
   assertEquals(
     buildDmReminderDraft(event({ projectManager: null })).recipients.map(({ role }) => role),

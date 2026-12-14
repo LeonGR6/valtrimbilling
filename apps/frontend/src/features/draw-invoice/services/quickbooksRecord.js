@@ -1,4 +1,4 @@
-import { DRAW_INVOICE_ROLES } from '../../auth/authorization/roleAccess.js'
+import { DRAW_INVOICE_ROLES, hasAnyRole } from '../../auth/authorization/roleAccess.js'
 
 // QuickBooks "sandbox" is called Test everywhere a person reads it.
 const ENVIRONMENT_LABELS = {
@@ -28,7 +28,7 @@ export function pickQuickbooksConnection(connections, environment) {
 const MODE_ROLES = ['ADMIN', 'DRAW_INVOICE']
 
 export function canSwitchQuickbooksMode(role) {
-  return MODE_ROLES.includes(role)
+  return hasAnyRole(role, MODE_ROLES)
 }
 
 export function toQuickbooksConnection(row) {
@@ -229,7 +229,7 @@ export function isInvoicedThroughQuickbooks(record) {
 const INVOICE_ROLES = DRAW_INVOICE_ROLES
 
 export function canCreateQuickbooksInvoice(record, role) {
-  return INVOICE_ROLES.includes(role)
+  return hasAnyRole(role, INVOICE_ROLES)
     && record != null
     && isInvoicedThroughQuickbooks(record)
     && record.status !== 'CANCELLED'
@@ -591,7 +591,7 @@ export function quickbooksTableStatusView(record) {
 }
 
 export function canManageQuickbooksCustomers(role) {
-  return INVOICE_ROLES.includes(role)
+  return hasAnyRole(role, INVOICE_ROLES)
 }
 
 export function toQuickbooksCustomerLink(row) {
@@ -634,7 +634,7 @@ export function quickbooksCustomerRows(builders, links, environment) {
  * Package already submitted); this only hides the action when it cannot apply.
  */
 export function canVoidQuickbooksInvoice(record, role) {
-  return INVOICE_ROLES.includes(role)
+  return hasAnyRole(role, INVOICE_ROLES)
     && record != null
     && isInvoicedThroughQuickbooks(record)
     && record.quickbooksStatus === 'CREATED'
@@ -671,7 +671,7 @@ export function isQuickbooksTestPackage(record) {
  * a Production invoice); this only hides the action when it cannot apply.
  */
 export function canResetQuickbooksTestInvoice(record, role) {
-  return INVOICE_ROLES.includes(role)
+  return hasAnyRole(role, INVOICE_ROLES)
     && record != null
     && isInvoicedThroughQuickbooks(record)
     && isQuickbooksTestPackage(record)
@@ -689,7 +689,7 @@ export function canResetQuickbooksTestInvoice(record, role) {
  * only hides the action when it cannot apply.
  */
 export function canStartNewQuickbooksInvoice(record, role) {
-  return INVOICE_ROLES.includes(role)
+  return hasAnyRole(role, INVOICE_ROLES)
     && record != null
     && isInvoicedThroughQuickbooks(record)
     && record.quickbooksStatus === 'VOIDED'

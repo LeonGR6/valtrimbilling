@@ -44,8 +44,8 @@ test('the dialog starts from the draft the server built', () => {
     draft: {
       subject: 'DM Fri, Oct 23, 2026 · Job #1319',
       recipients: [
-        { role: 'Supervisor', name: 'Hilario', email: ' Hilario@valtriminc.com ' },
-        { role: 'Project Manager', name: 'Hilario', email: 'hilario@valtriminc.com' },
+        { role: 'Supervisor', name: 'Robin', email: ' Robin@valtriminc.com ' },
+        { role: 'Project Manager', name: 'Robin', email: 'robin@valtriminc.com' },
         { role: 'Project Manager', name: 'Pat', email: '' },
       ],
     },
@@ -54,7 +54,7 @@ test('the dialog starts from the draft the server built', () => {
 
   assert.equal(draft.subject, 'DM Fri, Oct 23, 2026 · Job #1319')
   assert.deepEqual(draft.recipients, [
-    { email: 'hilario@valtriminc.com', role: 'Supervisor', name: 'Hilario' },
+    { email: 'robin@valtriminc.com', role: 'Supervisor', name: 'Robin' },
   ])
   assert.deepEqual(draft.missingRoles, ['Project Manager'])
   assert.deepEqual(dmDraftFromPreview(null).recipients, [])
@@ -69,4 +69,15 @@ test('missing contacts and sent emails read as sentences', () => {
     describeDmEmailSent({ recipients: ['a@x.com', 'b@x.com'] }),
     'Email sent to a@x.com, b@x.com.',
   )
+})
+
+test('the DM reminder says who it comes from: the Scheduling contact, or the general sender', async () => {
+  const { dmEmailSenderText, describeDmEmailSent: describe } = await import('../src/features/calendar/services/dmReminderRecord.js')
+  assert.equal(
+    dmEmailSenderText({ sender: { name: 'Dana Ortiz', email: 'dana@example.com' } }),
+    'Dana Ortiz <dana@example.com>, the Scheduling contact of the Job',
+  )
+  assert.equal(dmEmailSenderText({ sender: null }), 'The general ValTrim sender: the Job has no Scheduling contact with an email.')
+  assert.equal(describe({ recipients: ['a@x.com'], sentFrom: 'dana@example.com' }), 'Email sent to a@x.com, from dana@example.com.')
+  assert.equal(describe({ recipients: ['a@x.com'], alreadySent: true }), 'Email sent to a@x.com. It had already gone out with this request.')
 })

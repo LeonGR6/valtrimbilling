@@ -22,8 +22,8 @@ export default function JobModuleNavigation({ active, builderId, jobId, showBack
   if (builderId == null || jobId == null) return null
 
   // Each role sees the pages of the Job it can open, and the way back only if it can open the list.
-  const modules = jobModulesForRole(profile?.role)
-  const backAllowed = showBack && canOpenBuilderJobs(profile?.role)
+  const modules = jobModulesForRole(profile?.roles)
+  const backAllowed = showBack && canOpenBuilderJobs(profile?.roles)
 
   return (
     <Box

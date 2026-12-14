@@ -55,3 +55,55 @@ export function invoiceProblem(order) {
   if (order.totalAmount <= 0) return 'Its total is a credit or zero: QuickBooks takes it as a Credit Memo, not an invoice.'
   return ''
 }
+
+/**
+ * Where the Package of an Extra / CO stands, for the Package column: NOT_INVOICED (no Package yet), CREATED (its
+ * Package is made, not in QuickBooks yet), INVOICED (its invoice is in QuickBooks, the Package PDF not generated yet)
+ * or GENERATED (the PDF was generated: its Release is saved on the Package). `{ stage, label, detail }`; null for a
+ * cancelled one that was never invoiced.
+ */
+export function changeOrderPackageStage(order, { formatDate = (value) => String(value ?? '') } = {}) {
+  if (!order.invoicePackageId) {
+    return order.status === 'CANCELLED' ? null : { stage: 'NOT_INVOICED', label: 'Not invoiced', detail: '' }
+  }
+  if (order.packageRelease) {
+    const kind = /final/iu.test(order.packageRelease.label) ? 'Final' : 'Progress'
+    const when = order.packageRelease.completedAt ? formatDate(String(order.packageRelease.completedAt).slice(0, 10)) : ''
+    return { stage: 'GENERATED', label: 'PDF generated', detail: [kind, when].filter(Boolean).join(' · ') }
+  }
+  if (order.invoiceQuickbooksStatus === 'CREATED') {
+    return { stage: 'INVOICED', label: 'Invoice created', detail: 'PDF not generated' }
+  }
+  return { stage: 'CREATED', label: 'Package created', detail: 'Not in QuickBooks yet' }
+}
+
+const RELEASE_TYPES = new Set([
+  'ConditionalWaiverAndReleaseOnProgressPayment',
+  'ConditionalWaiverAndReleaseOnFinalPayment',
+])
+
+/**
+ * What the Package PDF of an Extra / CO would miss, told before its dialog opens: `[{ key, label, detail }]`.
+ * `readiness` as `listChangeOrderPackageReadiness` gives it for that Extra / CO: `releaseTypes` (the confirmed
+ * Release templates of its Job) and `hasPo` (a PO PDF matched to one of its lines). Nothing while it is unknown.
+ * 'release' blocks the PDF (its Release cannot be made); 'po' only means the PDF goes out without a PO.
+ */
+export function changeOrderPackageWarnings(readiness) {
+  if (!readiness) return []
+  const warnings = []
+  if (!(readiness.releaseTypes ?? []).some((type) => RELEASE_TYPES.has(type))) {
+    warnings.push({
+      key: 'release',
+      label: 'No Release template',
+      detail: 'Its Job has no confirmed Conditional Progress or Final Release template, so the Package PDF cannot be generated. Add it in Documents.',
+    })
+  }
+  if (!readiness.hasPo) {
+    warnings.push({
+      key: 'po',
+      label: 'No PO',
+      detail: 'No PO PDF is matched to its lines: the Package PDF would go out with the Release and the invoice only.',
+    })
+  }
+  return warnings
+}

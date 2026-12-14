@@ -34,7 +34,25 @@ export function toPackageChargeRow(row) {
     planName: row.plan_name ?? '',
     scope: row.scope_of_work ?? '',
     amount: Number(row.amount ?? 0),
+    // Another Extra / CO that already charges this Lot for the same amount (the one a builder's PO made,
+    // say): charging it here would charge it twice, so it starts unticked.
+    chargedBy: row.charged_change_order_id === null || row.charged_change_order_id === undefined
+      ? null
+      : {
+        id: row.charged_change_order_id,
+        number: row.charged_change_order_number ?? '',
+        poCoNumber: row.charged_po_co_number ?? '',
+      },
   }
+}
+
+/**
+ * Whether a Lot of the preview is charged when the person has not ticked or unticked it: yes, unless another
+ * Extra / CO already charges it for the same amount. `decision` is what the person chose (true, false or
+ * undefined).
+ */
+export function chargeTicked(row, decision) {
+  return decision === undefined ? !row.chargedBy : decision
 }
 
 /**

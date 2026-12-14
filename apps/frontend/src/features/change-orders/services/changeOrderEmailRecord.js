@@ -50,3 +50,40 @@ export function describeEmailHistory(records, formatWhen) {
     : ''
   return `Scheduling was emailed on ${formatWhen(last.sentAt)}: ${last.recipients.join(', ')}${again}`
 }
+
+// The email that announces an approval --------------------------------------------------------------------
+
+/** Only an approved Extra / CO is announced as approved (the Edge Function says the same). */
+export const canAnnounceApproval = (status) => status === 'APPROVED'
+
+/** What the screen says once it is out: "Email sent to a@x.com, b@x.com from victor@x.com." */
+export function describeApprovalEmailSent(result) {
+  const recipients = result?.recipients ?? []
+  const from = result?.sentFrom ? ` from ${result.sentFrom}` : ''
+  return `Email sent to ${recipients.join(', ')}${from}.`
+}
+
+/** A row of `change_order_approval_emails`. */
+export function toApprovalEmailRecord(row) {
+  return {
+    id: row.id,
+    lineCount: Number(row.line_count ?? 0),
+    recipients: row.recipients ?? [],
+    subject: row.subject ?? '',
+    sentFrom: row.sent_from ?? '',
+    sentAt: row.sent_at,
+  }
+}
+
+/**
+ * How the last approval email reads on the Extra / CO: "Emailed on {date} to a@x.com, b@x.com", with
+ * "(1 earlier email)" when it went out more than once. `formatWhen` writes the date. '' when none was sent.
+ */
+export function describeApprovalEmailHistory(records, formatWhen) {
+  if (!records || records.length === 0) return ''
+  const [last] = records
+  const again = records.length > 1
+    ? ` (${records.length - 1} earlier ${records.length === 2 ? 'email' : 'emails'})`
+    : ''
+  return `Emailed on ${formatWhen(last.sentAt)} to ${last.recipients.join(', ')}${again}`
+}

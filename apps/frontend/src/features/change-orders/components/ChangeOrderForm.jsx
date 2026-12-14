@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { Alert, Box, Stack } from '@mui/material'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { Alert, Box, Button, Dialog, Stack, useMediaQuery } from '@mui/material'
+import PictureAsPdfOutlinedIcon from '@mui/icons-material/PictureAsPdfOutlined'
 
 import { formatCurrency } from '../../draw-invoice/utils/drawInvoiceFormatters.js'
 import { CatalogPageHeader } from '../../../components/common/CatalogPage'
 import { useAuth } from '../../auth/context/useAuth.js'
 import { useBuilders } from '../../builders/context/useBuilders.js'
-import { emptyChangeOrder } from '../data/changeOrders.js'
+import { useJobs } from '../../jobs/context/useJobs.js'
+import { CHARGES_IN_ONE_STEP, emptyChangeOrder } from '../data/changeOrders.js'
 import { eventBreakdown, formSteps } from '../utils/changeOrderSummary.js'
 import ChangeOrderSummaryCard from './ChangeOrderSummaryCard.jsx'
 import { useChangeOrderCoverage } from '../hooks/useChangeOrderCoverage.js'
@@ -22,9 +24,18 @@ import {
 import { createChangeOrder, updateChangeOrder } from '../services/changeOrderRepository.js'
 import { shouldOfferSchedulingEmail } from '../services/changeOrderEmailRecord.js'
 import { useLotCalendarEvents, useNextChangeOrderNumber } from '../hooks/useChangeOrderData.js'
+import { useFormPoDocuments } from '../hooks/useChangeOrderPoDocuments.js'
+import { useScrollBoxHeight } from '../hooks/useScrollBoxHeight.js'
+import { usePersistentState } from '../../../hooks/usePersistentState.js'
+import { poFileSignedUrl } from '../services/changeOrderPoFileRepository.js'
+import ChangeOrderPoViewer from './ChangeOrderPoViewer.jsx'
 import {
+  OWN_EVENT,
   evaluateLots,
+  evaluatePlaces,
+  groupLotsByRecord,
   linkedEvents,
+  linkedPlaces,
   lotEventChooser,
   needsCalendar,
   planEventOf,
@@ -32,6 +43,8 @@ import {
   summarizeEvaluations,
 } from '../utils/calendarEvents.js'
 import ChangeOrderBasicsCard from './ChangeOrderBasicsCard.jsx'
+import ChangeOrderPoPrefill from './ChangeOrderPoPrefill.jsx'
+import ChangeOrderPlanScopeNotice from './ChangeOrderPlanScopeNotice.jsx'
 import ChangeOrderCoverageCard from './ChangeOrderCoverageCard.jsx'
 import ChangeOrderEventCard from './ChangeOrderEventCard.jsx'
 import ChangeOrderLinesCard from './ChangeOrderLinesCard.jsx'
@@ -40,6 +53,10 @@ import ChangeOrderSaveBar from './ChangeOrderSaveBar.jsx'
 import SchedulingEmailDialog from './SchedulingEmailDialog.jsx'
 import ChangeOrderStatusChip from './ChangeOrderStatusChip.jsx'
 import RecentChangeOrdersCard from './RecentChangeOrdersCard.jsx'
+
+// Whether the builder's PO is shown beside the form: as the person left it, or by itself on a very wide screen.
+// The page of an Extra / CO keeps the same choice.
+const VIEWER_CHOICES = ['auto', 'open', 'closed']
 
 // The button saves the Extra / CO with the status chosen in the first card.
 const SAVE_LABELS = {
@@ -60,10 +77,13 @@ export default function ChangeOrderForm({
   initialValues = emptyChangeOrder,
 }) {
   const navigate = useNavigate()
+  // A Draft just created from the builder's PO opens here with what to look at: { fileName, notes }.
+  const fromPo = useLocation().state?.fromPo ?? null
+  const [fromPoShown, setFromPoShown] = useState(true)
   const { profile } = useAuth()
   const editing = mode === 'edit'
-  const canEdit = canEditChangeOrders(profile?.role)
-  const canApprove = canApproveChangeOrders(profile?.role)
+  const canEdit = canEditChangeOrders(profile?.roles)
+  const canApprove = canApproveChangeOrders(profile?.roles)
   const detailPath = `/change-orders/${changeOrderId}`
 
   const [values, setValues] = useState(initialValues)
@@ -76,7 +96,62 @@ export default function ChangeOrderForm({
   )
   const { job, rows, summary: coverage, lines, places, amounts } = useChangeOrderCoverage(values)
   const { builders } = useBuilders()
+  const { jobs } = useJobs()
+  // Opened from a PDF of the Documents tab: /change-orders/new?job=12&poFile=<id>&poOrder=<id>.
+  const [searchParams] = useSearchParams()
+  const startJobId = editing ? '' : (searchParams.get('job') ?? '')
+  const startFileId = editing ? '' : (searchParams.get('poFile') ?? '')
+  const startOrderId = editing ? '' : (searchParams.get('poOrder') ?? '')
   const builderName = builders.find((builder) => String(builder.id) === String(values.builderId))?.name ?? ''
+
+  // The builder's PO beside the form, to compare what was filled with what it prints: the order the form was
+  // filled from, and the orders of the Job with its PO / CO #. On a wide screen it is a pane that stays in sight;
+  // on a narrow one it covers the page while it is open.
+  const [poOrderId, setPoOrderId] = useState(startOrderId)
+  const handleOrderApplied = useCallback((order) => setPoOrderId(String(order.id)), [])
+  const { documents: poDocuments } = useFormPoDocuments(job?.id ?? '', values.poCoNumber, poOrderId)
+  const wide = useMediaQuery((theme) => theme.breakpoints.up('lg'))
+  const roomy = useMediaQuery((theme) => theme.breakpoints.up('xl'))
+  const [viewerChoice, setViewerChoice] = usePersistentState(
+    'change-orders:po-viewer',
+    'auto',
+    (value) => VIEWER_CHOICES.includes(value),
+  )
+  const [activeDocument, setActiveDocument] = useState(null)
+  const [sheetOpen, setSheetOpen] = useState(false)
+  const [openingId, setOpeningId] = useState(null)
+  const paneOpen = wide && poDocuments.length > 0
+    && (viewerChoice === 'open' || (viewerChoice === 'auto' && roomy))
+  const viewerOpen = wide ? paneOpen : sheetOpen && poDocuments.length > 0
+  const pageRef = useRef(null)
+  const scrollBoxHeight = useScrollBoxHeight(pageRef, paneOpen)
+  const showViewer = () => (wide ? setViewerChoice('open') : setSheetOpen(true))
+  const hideViewer = () => (wide ? setViewerChoice('closed') : setSheetOpen(false))
+  const openPdfTab = async (file) => {
+    // The tab is opened before the wait, so the browser does not block it as a pop-up.
+    const preview = window.open('', '_blank')
+    if (preview) preview.opener = null
+    setOpeningId(file.id)
+    try {
+      const url = await poFileSignedUrl(file)
+      if (preview) preview.location.href = url
+      else window.location.assign(url)
+    } catch {
+      preview?.close()
+    } finally {
+      setOpeningId(null)
+    }
+  }
+  const viewer = viewerOpen ? (
+    <ChangeOrderPoViewer
+      documents={poDocuments}
+      activeKey={activeDocument}
+      onSelect={setActiveDocument}
+      onOpenTab={openPdfTab}
+      openingId={openingId}
+      onClose={hideViewer}
+    />
+  ) : null
   const byPlan = values.coverageMode === 'plans'
 
   // The Calendar event each Lot is charged with: its own, its Plan's, or the one for every Lot. The
@@ -87,8 +162,10 @@ export default function ChangeOrderForm({
     [values],
   )
   const choosingEvent = needsCalendar(rows, eventOf)
+  // Read as soon as there are Lots: each Phase / Building shows when its EXT, DM and HW are. Lines without a
+  // Lot are not on the Calendar, so they do not need it.
   const { events, loading: eventsLoading, error: eventsError } = useLotCalendarEvents(
-    choosingEvent && job ? job.id : '',
+    job && rows.length > 0 ? job.id : '',
   )
   const evaluations = useMemo(
     () => evaluateLots(rows, { eventOf, events, savedLinks: values.savedLinks }),
@@ -96,6 +173,9 @@ export default function ChangeOrderForm({
   )
   const eventSummary = useMemo(() => summarizeEvaluations(evaluations), [evaluations])
   const links = useMemo(() => linkedEvents(evaluations), [evaluations])
+  // A line without a Lot keeps EXT, DM or HW (which event of the Lot it names it goes with), or has its own.
+  const placeEvaluations = useMemo(() => evaluatePlaces(places), [places])
+  const placeLinks = useMemo(() => linkedPlaces(placeEvaluations), [placeEvaluations])
   // The Plans chosen with Specific Plan Types, with the event each follows.
   const eventPlans = useMemo(() => {
     if (!byPlan) return []
@@ -141,8 +221,8 @@ export default function ChangeOrderForm({
   const whereDone = Boolean(job) && hasLines
   const eventDone = whereDone && !calendarProblem
   const chargedDone = whereDone && !problemFields.has('lines')
-  const steps = formSteps({ requestDone, whereDone, eventDone, chargedDone, attempted })
-  const breakdown = useMemo(() => eventBreakdown(evaluations), [evaluations])
+  const steps = formSteps({ requestDone, whereDone, eventDone, chargedDone, attempted, oneStep: CHARGES_IN_ONE_STEP })
+  const breakdown = useMemo(() => eventBreakdown(evaluations, placeEvaluations), [evaluations, placeEvaluations])
 
   useEffect(() => {
     if (failedSaves === 0) return
@@ -154,6 +234,16 @@ export default function ChangeOrderForm({
     setSaveError('')
     if ('internalNumber' in changes) setNumberEdited(true)
     setValues((current) => ({ ...current, ...changes }))
+  }
+
+  // The Job the Documents tab opened the form with is chosen once, as soon as the Jobs are loaded.
+  const startJob = startJobId ? jobs.find((item) => String(item.id) === startJobId) : null
+  const [startJobUsed, setStartJobUsed] = useState(false)
+  if (startJob && !startJobUsed) {
+    setStartJobUsed(true)
+    if (!values.jobId) {
+      setValues({ ...values, jobId: startJob.id, builderId: startJob.builderId, community: startJob.community })
+    }
   }
 
   // A Plan: its Lots follow it, so the ones that had their own event let it go.
@@ -177,6 +267,21 @@ export default function ChangeOrderForm({
     })
   }
 
+  // A Phase / Building whose EXT, DM and HW all passed has nothing to be charged with: its Lots go to
+  // Own CO event once, when it shows up; the person can still change them after. A tie already saved stays.
+  const [autoOwnRecords, setAutoOwnRecords] = useState(() => new Set())
+  if (!eventsLoading && !eventsError && events.length > 0) {
+    const passed = groupLotsByRecord(evaluations, events)
+      .filter((group) => group.allPassed && !autoOwnRecords.has(group.key))
+    if (passed.length > 0) {
+      setAutoOwnRecords(new Set([...autoOwnRecords, ...passed.map((group) => group.key)]))
+      const lotIds = passed.flatMap((group) => group.items
+        .filter((item) => item.event !== OWN_EVENT && !item.kept)
+        .map((item) => item.row.lotId))
+      if (lotIds.length > 0) chooseLotEvents(lotIds, OWN_EVENT)
+    }
+  }
+
   const handleSave = async () => {
     setAttempted(true)
     if (allProblems.length > 0) {
@@ -189,14 +294,21 @@ export default function ChangeOrderForm({
     try {
       let savedId = changeOrderId
       if (editing) {
-        await updateChangeOrder(toUpdateChangeOrderRpc(changeOrderId, values, { lines, places, links }))
+        await updateChangeOrder(toUpdateChangeOrderRpc(changeOrderId, values, { lines, places, links, placeLinks }))
       } else {
         savedId = await createChangeOrder(
-          toCreateChangeOrderRpc(values, { lines, places, links, status: values.status }),
+          toCreateChangeOrderRpc(values, { lines, places, links, placeLinks, status: values.status }),
         )
       }
 
       const path = `/change-orders/${savedId}`
+      // Created already approved: its page asks what follows an approval (the email to the Job Coordinator
+      // and Scheduling, the events of its own), which takes the place of the question below.
+      if (!editing && values.status === 'APPROVED') {
+        navigate(path, { state: { approved: true } })
+        return
+      }
+      // Lines without a Lot are not on the Calendar: only the Lots tied to an event are worth telling Scheduling.
       const offer = shouldOfferSchedulingEmail({
         status: values.status,
         links,
@@ -218,8 +330,21 @@ export default function ChangeOrderForm({
 
   return (
     <Box
+      ref={pageRef}
       sx={{
         minHeight: '100%',
+        bgcolor: 'background.default',
+        ...(paneOpen && {
+          display: 'grid',
+          gridTemplateColumns: 'minmax(0, 1fr) clamp(420px, 42%, 900px)',
+          alignItems: 'start',
+        }),
+      }}
+    >
+    <Box
+      sx={{
+        minHeight: '100%',
+        minWidth: 0,
         display: 'flex',
         flexDirection: 'column',
         bgcolor: 'background.default',
@@ -239,6 +364,17 @@ export default function ChangeOrderForm({
         title={editing ? `Edit ${number}` : 'New Extra / Change Order'}
         titleAdornment={<ChangeOrderStatusChip status={values.status} />}
         subtitle={editing ? undefined : 'Extra work a builder asks for, priced lot by lot.'}
+        actions={poDocuments.length > 0 && (
+          <Button
+            variant={viewerOpen ? 'contained' : 'outlined'}
+            disableElevation
+            startIcon={<PictureAsPdfOutlinedIcon />}
+            onClick={() => (viewerOpen ? hideViewer() : showViewer())}
+            aria-pressed={viewerOpen}
+          >
+            {viewerOpen ? 'Hide PO' : 'View PO'}
+          </Button>
+        )}
       />
 
       <Box
@@ -248,7 +384,8 @@ export default function ChangeOrderForm({
           display: 'grid',
           gap: 3,
           alignItems: 'start',
-          gridTemplateColumns: editing
+          // Next to the PO there is no room for the summary beside the form: it goes under it.
+          gridTemplateColumns: editing || paneOpen
             ? 'minmax(0, 1fr)'
             : { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1fr) 300px' },
         }}
@@ -256,6 +393,17 @@ export default function ChangeOrderForm({
         <Stack spacing={3} sx={{ minWidth: 0 }}>
           {!canEdit && (
             <Alert severity="info">{noPermission}</Alert>
+          )}
+          {editing && fromPo && fromPoShown && (
+            <Alert severity="success" onClose={() => setFromPoShown(false)}>
+              This Draft was filled from {fromPo.fileName || "the builder's PO"} and saved. Review it, choose the
+              Calendar event of its lines and save your changes; the PDF is in Documents.
+              {fromPo.notes?.length > 0 && (
+                <Box component="ul" aria-label="To look at" sx={{ m: 0, mt: 0.5, pl: 2.5 }}>
+                  {fromPo.notes.map((note) => <li key={note}>{note}</li>)}
+                </Box>
+              )}
+            </Alert>
           )}
           {saveError && <Alert severity="error">{saveError}</Alert>}
           {problems.length > 0 && (
@@ -274,7 +422,7 @@ export default function ChangeOrderForm({
             step={1}
             title="Request"
             detail={builderName && job ? `#${job.code}` : undefined}
-            hint="The Builder, the Job and who asked for it."
+            hint="The Job and who asked for it, or fill it from the builder's PO."
             done={requestDone}
             attention={attempted && !requestDone}
           >
@@ -286,6 +434,18 @@ export default function ChangeOrderForm({
               numberPlaceholder={suggestedNumber}
               statusLocked={editing}
             />
+            {!editing && canEdit && (
+              <Box sx={{ mt: 2.5 }}>
+                <ChangeOrderPoPrefill
+                  key={job?.id ?? 'no-job'}
+                  job={job}
+                  onApply={handleChange}
+                  onOrderApplied={handleOrderApplied}
+                  startFileId={startFileId}
+                  startOrderId={startOrderId}
+                />
+              </Box>
+            )}
           </ChangeOrderFormSection>
 
           <ChangeOrderFormSection
@@ -298,43 +458,83 @@ export default function ChangeOrderForm({
             attention={attempted && !whereDone}
           >
             <ChangeOrderCoverageCard values={values} onChange={handleChange} />
-          </ChangeOrderFormSection>
-
-          <ChangeOrderFormSection
-            id="co-step-event"
-            step={3}
-            title="Calendar event"
-            hint="For every Lot, by Plan or Lot by Lot: an event already on the Calendar, or one of its own."
-            done={eventDone}
-            attention={attempted && Boolean(calendarProblem)}
-          >
-            <ChangeOrderEventCard
-              plans={eventPlans}
-              evaluations={evaluations}
-              summary={eventSummary}
-              hasJob={Boolean(job)}
-              loading={eventsLoading}
-              error={eventsError}
-              onPlan={choosePlanEvent}
-              onLots={chooseLotEvents}
+            <ChangeOrderPlanScopeNotice
+              values={values}
+              job={job}
+              lines={lines}
+              places={places}
+              changeOrderId={editing ? changeOrderId : null}
+              onChange={handleChange}
             />
           </ChangeOrderFormSection>
 
-          <ChangeOrderFormSection
-            id="co-step-charged"
-            step={4}
-            title="What is charged"
-            detail={amounts.total === null ? undefined : formatCurrency(amounts.total)}
-            hint="The Scope of Work and the Amount of each line."
-            done={chargedDone}
-            attention={attempted && !chargedDone}
-          >
-            <ChangeOrderLinesCard values={values} onChange={handleChange} />
-          </ChangeOrderFormSection>
+          {CHARGES_IN_ONE_STEP ? (
+            <ChangeOrderFormSection
+              id="co-step-charged"
+              step={3}
+              title="Event and charge"
+              detail={amounts.total === null ? undefined : formatCurrency(amounts.total)}
+              hint="For each Lot and each other line: the Calendar event it goes with, its Scope of Work and its Amount."
+              done={eventDone && chargedDone}
+              attention={attempted && (!chargedDone || Boolean(calendarProblem))}
+            >
+              <ChangeOrderLinesCard
+                values={values}
+                onChange={handleChange}
+                showPastLots={!editing}
+                calendar={{
+                  plans: eventPlans,
+                  evaluations,
+                  events,
+                  summary: eventSummary,
+                  loading: eventsLoading,
+                  error: eventsError,
+                  onPlan: choosePlanEvent,
+                  onLots: chooseLotEvents,
+                  placeEvaluations,
+                }}
+              />
+            </ChangeOrderFormSection>
+          ) : (
+            <>
+            <ChangeOrderFormSection
+              id="co-step-event"
+              step={3}
+              title="Calendar event"
+              hint="For every Lot, by Plan or Lot by Lot: an event already on the Calendar, or one of its own."
+              done={eventDone}
+              attention={attempted && Boolean(calendarProblem)}
+            >
+              <ChangeOrderEventCard
+                plans={eventPlans}
+                evaluations={evaluations}
+                events={events}
+                summary={eventSummary}
+                hasJob={Boolean(job)}
+                loading={eventsLoading}
+                error={eventsError}
+                onPlan={choosePlanEvent}
+                onLots={chooseLotEvents}
+              />
+            </ChangeOrderFormSection>
+
+            <ChangeOrderFormSection
+              id="co-step-charged"
+              step={4}
+              title="What is charged"
+              detail={amounts.total === null ? undefined : formatCurrency(amounts.total)}
+              hint="The Scope of Work and the Amount of each line."
+              done={chargedDone}
+              attention={attempted && !chargedDone}
+            >
+              <ChangeOrderLinesCard values={values} onChange={handleChange} showPastLots={!editing} />
+            </ChangeOrderFormSection>
+            </>
+          )}
         </Stack>
 
         {!editing && (
-          <Stack spacing={3} sx={{ position: { lg: 'sticky' }, top: { lg: 24 }, minWidth: 0 }}>
+          <Stack spacing={3} sx={{ position: { lg: paneOpen ? 'static' : 'sticky' }, top: { lg: 24 }, minWidth: 0 }}>
             <ChangeOrderSummaryCard
               builderName={builderName}
               job={job}
@@ -369,6 +569,26 @@ export default function ChangeOrderForm({
           onSent={(notice) => navigate(emailOffer.path, { state: { notice } })}
         />
       )}
+    </Box>
+
+      {paneOpen && (
+        <Box
+          sx={{
+            position: 'sticky',
+            top: 0,
+            // The height of the box that scrolls the page; until it is measured, the window less its frame.
+            height: scrollBoxHeight ?? 'calc(100dvh - 18px)',
+            borderLeft: 1,
+            borderColor: 'divider',
+            minWidth: 0,
+          }}
+        >
+          {viewer}
+        </Box>
+      )}
+      <Dialog fullScreen open={!wide && viewerOpen} onClose={hideViewer} aria-label="Builder's PO">
+        {!wide && viewer}
+      </Dialog>
     </Box>
   )
 }

@@ -51,6 +51,7 @@ import SupportAgentIcon from '@mui/icons-material/SupportAgent';
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded'
 import SyncAltIcon from '@mui/icons-material/SyncAlt'
 import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded'
+import AutoAwesomeRoundedIcon from '@mui/icons-material/AutoAwesomeRounded'
 import MoveToInboxRoundedIcon from '@mui/icons-material/MoveToInboxRounded'
 
 import valtrimLogoDark from '../../../assets/icons/Valtrim-White-Transparent.png'
@@ -75,11 +76,18 @@ const homeItem = { label: 'Home', path: '/', icon: HomeRoundedIcon }
 
 const navigationSections = [
   {
+    label: 'ASSISTANT',
+    items: [
+      { label: 'Ask Valtrim', path: '/assistant', icon: AutoAwesomeRoundedIcon },
+    ],
+  },
+  {
     label: 'OPERATION',
     items: [
       { label: 'Jobs', path: '/jobs', icon: FolderRoundedIcon },
       { label: 'Sequence Sheets', path: '/sequence-sheets', icon: TableChartRoundedIcon },
       { label: 'Calendar', path: '/calendar', icon: CalendarMonthRoundedIcon },
+      { label: 'Hyphen Orders', path: '/hyphen-orders', icon: MoveToInboxRoundedIcon },
     ],
   },
   {
@@ -335,7 +343,7 @@ function SidebarContent({ onNavigate, collapsed = false, onToggleCollapsed, badg
     availablePaths,
   }), [profile])
   // A role that starts on a page of its own has no Home to go back to.
-  const hasHome = startPageOf(profile?.role) === homeItem.path
+  const hasHome = startPageOf(profile?.roles) === homeItem.path
   const [signOutDialogOpen, setSignOutDialogOpen] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
   const [signOutError, setSignOutError] = useState(null)
@@ -576,7 +584,7 @@ export default function Sidebar({ mobileOpen = false, onMobileClose }) {
 
   const { profile } = useAuth()
   const badges = useSidebarBadges({
-    canSeePackages: isRoleAllowed(profile?.role, routeAccessByPath.get('/draw-invoice')),
+    canSeePackages: isRoleAllowed(profile?.roles, routeAccessByPath.get('/draw-invoice')),
   })
   const railWidth = collapsed ? RAIL_WIDTH : DRAWER_WIDTH
 

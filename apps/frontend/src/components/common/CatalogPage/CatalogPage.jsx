@@ -45,6 +45,8 @@ export function CatalogPageHeader({
   meta,
   actions,
   borderless = false,
+  // The actions go under the title at every width: for a page that shares the screen with a side pane.
+  stacked = false,
 }) {
   return (
     <Box
@@ -93,9 +95,9 @@ export function CatalogPageHeader({
       )}
 
       <Stack
-        direction={{ xs: 'column', sm: 'row' }}
+        direction={stacked ? 'column' : { xs: 'column', sm: 'row' }}
         spacing={2}
-        sx={{ alignItems: { sm: 'flex-start' }, justifyContent: 'space-between' }}
+        sx={{ alignItems: stacked ? undefined : { sm: 'flex-start' }, justifyContent: 'space-between' }}
       >
         <Box sx={{ minWidth: 0 }}>
           <Stack

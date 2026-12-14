@@ -2,78 +2,14 @@ import {
   Alert,
   Box,
   Chip,
-  FormControl,
-  MenuItem,
-  Select,
   Skeleton,
   Stack,
   Typography,
 } from '@mui/material'
 
-import { getDateOwnerLabel } from '../../calendar/data/calendarEvents.js'
-import {
-  EVENT_CHOICES,
-  EVENT_STATUS,
-  businessDaysLeftText,
-  eventChoiceLabel,
-  formatEventDate,
-  groupLotsByRecord,
-  isCalendarEvent,
-} from '../utils/calendarEvents.js'
-
-// What each status says, in words (the color only helps).
-const STATUS_CHIPS = {
-  [EVENT_STATUS.AVAILABLE]: { label: 'Charged with it', color: 'success' },
-  [EVENT_STATUS.TOO_CLOSE]: { label: 'Too close', color: 'warning' },
-  [EVENT_STATUS.PASSED]: { label: 'Already passed', color: 'error' },
-  [EVENT_STATUS.NOT_SCHEDULED]: { label: 'Not scheduled', color: 'default' },
-  [EVENT_STATUS.OWN]: { label: 'Own CO event', color: 'info' },
-}
-
-/** What the Calendar says about the event chosen for one Lot. */
-function eventLine(item) {
-  const type = eventChoiceLabel(item.event)
-  const date = formatEventDate(item.date)
-  const owner = item.owner ? `${getDateOwnerLabel(item.owner, true)} date` : ''
-
-  switch (item.status) {
-    case EVENT_STATUS.OWN:
-      return 'Will need an event of its own, scheduled once the Extra / CO is approved.'
-    case EVENT_STATUS.AVAILABLE:
-      return [`${type} on ${date}`, owner].filter(Boolean).join(' · ')
-    case EVENT_STATUS.TOO_CLOSE:
-      return `${type} on ${date} · ${businessDaysLeftText(item.businessDays)} · needs an event of its own`
-    case EVENT_STATUS.PASSED:
-      return `${type} was on ${date} · needs an event of its own`
-    default:
-      return item.date
-        ? `${type} on ${date}`
-        : `${type} is not on the Calendar · needs an event of its own`
-  }
-}
-
-function EventSelect({ value, onChange, label, disabled, mixed = false }) {
-  return (
-    <FormControl size="small" sx={{ minWidth: 150 }} disabled={disabled}>
-      <Select
-        value={value}
-        displayEmpty
-        onChange={(event) => onChange(event.target.value)}
-        SelectDisplayProps={{ 'aria-label': label }}
-        renderValue={(selected) => (selected ? eventChoiceLabel(selected) : (mixed ? 'Mixed' : ''))}
-      >
-        {EVENT_CHOICES.map((choice) => (
-          <MenuItem key={choice.value} value={choice.value}>
-            <Box>
-              <Typography variant="body2" fontWeight={600}>{choice.label}</Typography>
-              <Typography variant="caption" color="text.secondary">{choice.description}</Typography>
-            </Box>
-          </MenuItem>
-        ))}
-      </Select>
-    </FormControl>
-  )
-}
+import { groupLotsByRecord, isCalendarEvent } from '../utils/calendarEvents.js'
+import { STATUS_CHIPS, eventLine } from '../utils/eventText.js'
+import { EventSelect, RecordDates } from './ChangeOrderEventParts.jsx'
 
 function LotRow({ item, onChange }) {
   const chip = item.kept ? { label: 'Kept', color: 'info' } : STATUS_CHIPS[item.status]
@@ -123,11 +59,13 @@ function LotRow({ item, onChange }) {
  * Plan with Specific Plan Types, and one for each Lot; each Lot shows what the Calendar says about its event.
  *
  * `plans` the Plans chosen (Specific Plan Types only) with the
- * event each follows; `evaluations` one per Lot (see `evaluateLots`). `onPlan(planId, event)` and `onLots(lotIds, event)` change them.
+ * event each follows; `evaluations` one per Lot (see `evaluateLots`); `events` what the Calendar read for the
+ * Job, for the dates of each Phase / Building. `onPlan(planId, event)` and `onLots(lotIds, event)` change them.
  */
 export default function ChangeOrderEventCard({
   plans = [],
   evaluations,
+  events = [],
   summary,
   hasJob,
   loading,
@@ -137,7 +75,7 @@ export default function ChangeOrderEventCard({
 }) {
   const hasLots = evaluations.length > 0
   const usesCalendar = evaluations.some((item) => isCalendarEvent(item.event))
-  const groups = groupLotsByRecord(evaluations)
+  const groups = groupLotsByRecord(evaluations, events)
 
   return (
     <Box>
@@ -223,7 +161,10 @@ export default function ChangeOrderEventCard({
                     gap: 1,
                   }}
                 >
-                  <Typography variant="subtitle2">{group.label}</Typography>
+                  <Box sx={{ minWidth: 0 }}>
+                    <Typography variant="subtitle2">{group.label}</Typography>
+                    {!loading && !error && <RecordDates dates={group.dates} allPassed={group.allPassed} />}
+                  </Box>
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
                     <Typography variant="caption" color="text.secondary">All {group.items.length} lots</Typography>
                     <EventSelect

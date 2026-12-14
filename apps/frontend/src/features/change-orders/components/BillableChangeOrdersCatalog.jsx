@@ -31,23 +31,29 @@ import { catalogTableSx } from '../../../components/common/CatalogPage'
 import { usePersistentState } from '../../../hooks/usePersistentState.js'
 import { useAuth } from '../../auth/context/useAuth.js'
 import { DRAW_INVOICE_ROLES, canWork } from '../../auth/authorization/roleAccess.js'
-import { formatCurrency } from '../../draw-invoice/utils/drawInvoiceFormatters.js'
+import { formatCurrency, formatDate } from '../../draw-invoice/utils/drawInvoiceFormatters.js'
 import { useJobs } from '../../jobs/context/useJobs.js'
 import { jobDrawInvoicePath } from '../../jobs/utils/jobRoutes.js'
 import { useBillableChangeOrders } from '../hooks/useChangeOrderData.js'
 import {
   BILLABLE_TABS,
   billableTabs,
+  changeOrderPackageStage,
   filterBillableOrders,
   invoiceProblem,
   invoiceStateOf,
   summarizeToInvoice,
 } from '../utils/packageOrders.js'
 import ChangeOrderLinesTable from './ChangeOrderLinesTable.jsx'
+import ChangeOrderPackageButton from './ChangeOrderPackageButton.jsx'
+import ChangeOrderPackageWarnings from './ChangeOrderPackageWarnings.jsx'
 import ChangeOrderStatusChip from './ChangeOrderStatusChip.jsx'
 
 const money = { fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }
 const COLUMNS = 9
+// The color of each step of the Package of an Extra / CO (the words say it too).
+const STAGE_COLORS = { CREATED: 'warning.main', INVOICED: 'info.main', GENERATED: 'success.main' }
+
 const WORKFLOW_LABELS = {
   DRAFT: 'Draft',
   READY_TO_SUBMIT: 'Ready to submit',
@@ -60,13 +66,15 @@ const WORKFLOW_LABELS = {
  * invoices it. A row opens the Extra / CO; "Create invoice" opens it with its invoice preview, where the
  * invoice is created and sent to QuickBooks. Those made from a Package (a Lot of a Plan with an approved
  * Extra / CO billed later) say where they came from. The arrow shows the lines without leaving the list.
+ * "Generate package" opens the Generate Package dialog right here, and the Package column warns about what its PDF
+ * would miss (no Release template, no PO).
  */
-export default function BillableChangeOrdersCatalog() {
-  const { orders, loading, error, reload } = useBillableChangeOrders()
+export default function BillableChangeOrdersCatalog({ onOpenDocuments = null }) {
+  const { orders, loading, error, reload, refresh } = useBillableChangeOrders()
   const { profile } = useAuth()
   const { jobs } = useJobs()
   const navigate = useNavigate()
-  const canInvoice = canWork(profile?.role, DRAW_INVOICE_ROLES)
+  const canInvoice = canWork(profile?.roles, DRAW_INVOICE_ROLES)
   const [search, setSearch] = useState('')
   const [tab, setTab] = usePersistentState(
     'draw-invoice:change-orders:tab',
@@ -98,7 +106,8 @@ export default function BillableChangeOrdersCatalog() {
     <Stack spacing={1.5} sx={{ p: { xs: 2, md: 3 } }}>
       <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 820 }}>
         Every approved Extra / CO is invoiced on a Package of its own, sent to QuickBooks like any other Package,
-        one line for each piece of work. Those marked "From package" were made by a Package that billed a Lot of
+        one line for each piece of work. Its Package PDF is the Release (Progress or Final), the invoice and the
+        builder's PO. Those marked "From package" were made by a Package that billed a Lot of
         a Plan with an approved Extra / CO.
       </Typography>
 
@@ -167,7 +176,7 @@ export default function BillableChangeOrdersCatalog() {
                   <TableCell align="right">Lines</TableCell>
                   <TableCell align="right">Total</TableCell>
                   <TableCell>Status</TableCell>
-                  <TableCell>Invoice</TableCell>
+                  <TableCell>Package</TableCell>
                   <TableCell align="right">Action</TableCell>
                 </TableRow>
               </TableHead>
@@ -190,6 +199,10 @@ export default function BillableChangeOrdersCatalog() {
                   const invoicePath = order.invoicePackageId
                     ? packagePath(order, order.invoicePackageId, order.invoicePackagePhaseId)
                     : ''
+                  const stage = changeOrderPackageStage(order, { formatDate })
+                  // Its Package PDF not generated yet: made right here (an approved one gets its Package on the click).
+                  const canGenerate = canInvoice && order.status !== 'CANCELLED' && stage && stage.stage !== 'GENERATED'
+                    && (Boolean(order.invoicePackageId) || !problem)
 
                   return (
                     <Fragment key={order.id}>
@@ -262,17 +275,43 @@ export default function BillableChangeOrdersCatalog() {
                                   {order.invoicePackageNumber}
                                 </Link>
                               ) : order.invoicePackageNumber}
-                              <Typography variant="caption" color="text.secondary" component="div">
-                                {WORKFLOW_LABELS[order.invoiceWorkflowStatus] ?? order.invoiceWorkflowStatus}
+                              <Typography variant="caption" color="text.secondary" component="span">
+                                {' · '}{WORKFLOW_LABELS[order.invoiceWorkflowStatus] ?? order.invoiceWorkflowStatus}
                               </Typography>
+                              {stage && (
+                                <Typography variant="caption" component="div" sx={{ color: STAGE_COLORS[stage.stage], fontWeight: 700 }}>
+                                  {stage.label}
+                                  {stage.detail && (
+                                    <Typography variant="caption" color="text.secondary" component="span" fontWeight={400}>
+                                      {' · '}{stage.detail}
+                                    </Typography>
+                                  )}
+                                </Typography>
+                              )}
                             </>
                           ) : (
                             <Typography variant="body2" color="text.secondary">
                               {invoiceStateOf(order) === 'CANCELLED' ? '—' : 'Not invoiced'}
                             </Typography>
                           )}
+                          {canGenerate && (
+                            <ChangeOrderPackageWarnings
+                              readiness={order.packageReadiness}
+                              onOpenDocuments={onOpenDocuments ? (event) => {
+                                event.stopPropagation()
+                                onOpenDocuments()
+                              } : null}
+                              sx={{ mt: 0.5 }}
+                            />
+                          )}
                         </TableCell>
                         <TableCell align="right">
+                          {canGenerate && (
+                            // The dialog is inside the row in React's tree: its clicks must not open the Extra / CO.
+                            <Box component="span" onClick={(event) => event.stopPropagation()} sx={{ display: 'inline-flex', mr: 1 }}>
+                              <ChangeOrderPackageButton order={order} onChanged={refresh} size="small" />
+                            </Box>
+                          )}
                           {canInvoice && invoiceStateOf(order) === 'TO_INVOICE' && (
                             <Tooltip title={problem}>
                               {/* A disabled button gives no hover: the span carries the reason. */}

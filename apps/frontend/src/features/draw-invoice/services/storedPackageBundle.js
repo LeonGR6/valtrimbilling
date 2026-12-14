@@ -2,6 +2,7 @@ import { downloadStoredPdf, listPackageReleases } from '../../release-templates/
 import { listPackagePaymentSchedules } from '../../payment-schedules/services/packageScheduleRepository.js'
 import { downloadQuickbooksInvoicePdf } from './quickbooksRepository.js'
 import { mergePdfs, pickStoredBundleDocuments } from './packageBundle.js'
+import { changeOrderPoBytes } from '../../change-orders/services/changeOrderPackagePos.js'
 
 // A generated Package is downloaded as one PDF, but only its documents are saved on the Package:
 // the QuickBooks invoice, the Release and the Payment Schedule. This puts them together again, in
@@ -21,17 +22,24 @@ export async function listStoredPackageDocuments(packageId) {
  * its options (`purchaseOrders`, from loadPackagePurchaseOrders).
  * @returns {Promise<{ bytes: Uint8Array, pageCount: number, parts: Array<{ key: string, label: string }> }>}
  */
-export async function buildStoredPackageBundle(packageId, { releases, schedules }, { purchaseOrders = [] } = {}) {
+export async function buildStoredPackageBundle(
+  packageId,
+  { releases, schedules },
+  { purchaseOrders = [], releaseFirst = false } = {},
+) {
   const invoice = await downloadQuickbooksInvoicePdf(packageId)
   const parts = pickStoredBundleDocuments({
     hasInvoice: Boolean(invoice),
     releases,
     schedules,
     purchaseOrders,
+    releaseFirst,
   })
 
   const pdfs = await Promise.all(parts.map(async (part) => {
     if (part.key === 'invoice') return invoice.bytes
+    // A builder PO of an Extra / CO: only the pages of its order.
+    if (part.order?.poId != null) return changeOrderPoBytes(part.order)
     const file = await downloadStoredPdf(part.file)
     return new Uint8Array(await file.arrayBuffer())
   }))

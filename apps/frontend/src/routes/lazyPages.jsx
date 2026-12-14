@@ -1,8 +1,11 @@
 import { lazy } from 'react'
 
+export const AssistantPage = lazy(() => import('../pages/Assistant'))
+export const HyphenOrdersPage = lazy(() => import('../pages/HyphenOrders'))
 export const CalendarPage = lazy(() => import('../pages/Calendar'))
 export const ChangeOrdersPage = lazy(() => import('../pages/ChangeOrders'))
 export const NewChangeOrderPage = lazy(() => import('../pages/ChangeOrders/NewChangeOrder.jsx'))
+export const ChangeOrdersFromPoPage = lazy(() => import('../pages/ChangeOrders/ChangeOrdersFromPo.jsx'))
 export const EditChangeOrderPage = lazy(() => import('../pages/ChangeOrders/EditChangeOrder.jsx'))
 export const ChangeOrderDetailPage = lazy(() => import('../pages/ChangeOrders/ChangeOrderDetail.jsx'))
 export const BuilderDrawSchedulesPage = lazy(() => import('../pages/BuilderDrawSchedules'))

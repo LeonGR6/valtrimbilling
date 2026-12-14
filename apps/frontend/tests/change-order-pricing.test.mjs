@@ -274,3 +274,14 @@ test('leaving an amount field settles every own amount into cents and drops the 
   // Without a default nothing is equal to it
   assert.deepEqual(settleLineAmounts({ 1: { amount: '9' } }, ''), { 1: { amount: '9.00' } })
 })
+
+test('a price reads with thousands commas, and what is not a plain amount stays as it is', async () => {
+  const { withThousands } = await import('../src/features/change-orders/utils/pricing.js')
+  assert.equal(withThousands('12345.67'), '12,345.67')
+  assert.equal(withThousands('1689.60'), '1,689.60')
+  assert.equal(withThousands('999'), '999')
+  assert.equal(withThousands('1234567.'), '1,234,567.')
+  assert.equal(withThousands('-2500.5'), '-2,500.5')
+  assert.equal(withThousands(''), '')
+  assert.equal(withThousands('abc'), 'abc')
+})

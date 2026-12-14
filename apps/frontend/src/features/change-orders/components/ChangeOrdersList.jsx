@@ -4,6 +4,7 @@ import {
   Alert,
   Box,
   Button,
+  Chip,
   IconButton,
   InputAdornment,
   Link,
@@ -15,7 +16,6 @@ import {
   TableCell,
   TableContainer,
   TableHead,
-  TablePagination,
   TableRow,
   Tabs,
   TextField,
@@ -23,9 +23,11 @@ import {
 } from '@mui/material'
 import ClearRoundedIcon from '@mui/icons-material/ClearRounded'
 import FolderOpenRoundedIcon from '@mui/icons-material/FolderOpenRounded'
+import PendingActionsRoundedIcon from '@mui/icons-material/PendingActionsRounded'
 import PostAddRoundedIcon from '@mui/icons-material/PostAddRounded'
 import ReceiptLongOutlinedIcon from '@mui/icons-material/ReceiptLongOutlined'
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
+import UploadFileRoundedIcon from '@mui/icons-material/UploadFileRounded'
 
 import {
   CatalogEmptyState,
@@ -41,6 +43,7 @@ import { usePersistentState } from '../../../hooks/usePersistentState.js'
 import { formatCurrency, formatDate } from '../../draw-invoice/utils/drawInvoiceFormatters.js'
 import { useAuth } from '../../auth/context/useAuth.js'
 import { useChangeOrders } from '../hooks/useChangeOrderData.js'
+import { usePoImport } from '../hooks/usePoImport.js'
 import { useChangeOrderMoves } from '../hooks/useChangeOrderMoves.jsx'
 import {
   canEditChangeOrders,
@@ -50,9 +53,13 @@ import {
   filterChangeOrders,
   summarizeChangeOrders,
 } from '../services/changeOrderRecord.js'
+import ChangeOrderApprovalSteps from './ChangeOrderApprovalSteps.jsx'
 import ChangeOrderDocumentsCatalog from './ChangeOrderDocumentsCatalog.jsx'
 import ChangeOrderRowActions from './ChangeOrderRowActions.jsx'
 import ChangeOrderStatusChip from './ChangeOrderStatusChip.jsx'
+import PendingPoOrders from './PendingPoOrders.jsx'
+import { usePoImportCards } from '../hooks/usePoImportCards.jsx'
+import { pendingPoItems } from '../utils/poImport.js'
 
 /**
  * Every Extra / Change Order, newest first; a row opens its detail. The last column has what can be done
@@ -62,55 +69,63 @@ import ChangeOrderStatusChip from './ChangeOrderStatusChip.jsx'
 export default function ChangeOrdersList() {
   const navigate = useNavigate()
   const { profile } = useAuth()
-  const canEdit = canEditChangeOrders(profile?.role)
+  const canEdit = canEditChangeOrders(profile?.roles)
   const { orders, loading, error, reload, refresh } = useChangeOrders()
   // What went wrong with a move made from the menu, and what was done once it worked.
   const [actionError, setActionError] = useState('')
   const [notice, setNotice] = useState('')
+  // The Extra / CO just approved from its row: the email to the team and its events are asked right here.
+  const [approvedId, setApprovedId] = useState(null)
   const { startMove, dialog } = useChangeOrderMoves({
     onChanged: async (order, move) => {
       await refresh()
       if (move) setNotice(changeOrderMoveNotice(order.number, move.to))
+      if (move?.to === 'APPROVED') setApprovedId(order.id)
     },
     onError: setActionError,
   })
   const columns = canEdit ? 9 : 8
-  // The list of Extras / COs, or their documents grouped by Job.
-  const [section, setSection] = usePersistentState(
+  // The list of Extras / COs, the ones still to create from a builder's PO, or their documents grouped by Job.
+  const [savedSection, setSection] = usePersistentState(
     'change-orders:section',
     'orders',
-    (value) => value === 'orders' || value === 'documents',
+    (value) => ['orders', 'pending', 'documents'].includes(value),
   )
+  const section = savedSection === 'pending' && !canEdit ? 'orders' : savedSection
+  // The builder POs uploaded whose Extras / COs are not created yet (waiting for their Job, or orders to review),
+  // for the roles that create them. What is created there shows up in the list right away.
+  const poImport = usePoImport({ enabled: canEdit, days: 365 })
+  const pending = useMemo(() => pendingPoItems(poImport.items), [poImport.items])
+  const { card: poCard, dialog: poDialog } = usePoImportCards(poImport, { onChanged: () => refresh() })
 
   const [status, setStatus] = useState('ALL')
   const [search, setSearch] = useState('')
-  const [page, setPage] = useState(0)
-  const [rowsPerPage, setRowsPerPage] = useState(25)
 
   const tabs = useMemo(() => changeOrderStatusTabs(orders), [orders])
   const totals = useMemo(() => summarizeChangeOrders(orders), [orders])
+  // Every Extra / CO that matches is listed: no pages.
   const filtered = useMemo(
     () => filterChangeOrders(orders, { status, search }),
     [orders, status, search],
   )
-  // Deleting the last Extra / CO of the last page leaves that page empty: show the one before.
-  const currentPage = Math.min(page, Math.max(0, Math.ceil(filtered.length / rowsPerPage) - 1))
-  const visible = filtered.slice(currentPage * rowsPerPage, (currentPage + 1) * rowsPerPage)
 
-  const changeStatus = (next) => {
-    setStatus(next)
-    setPage(0)
-  }
-  const changeSearch = (next) => {
-    setSearch(next)
-    setPage(0)
-  }
-
+  // The builder's PO comes first: it fills the Extra / CO. Filling one by hand stays next to it.
   const createAction = canEdit && (
-    <ResponsiveCreateButton
-      label="New Extra / Change Order"
-      onClick={() => navigate('/change-orders/new')}
-    />
+    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ width: { xs: '100%', sm: 'auto' } }}>
+      <ResponsiveCreateButton
+        label="Upload PO"
+        mobileLabel="Upload PO"
+        startIcon={<UploadFileRoundedIcon />}
+        onClick={() => navigate('/change-orders/from-po')}
+      />
+      <ResponsiveCreateButton
+        label="New by hand"
+        mobileLabel="New by hand"
+        variant="outlined"
+        aria-label="New Extra / Change Order by hand"
+        onClick={() => navigate('/change-orders/new')}
+      />
+    </Stack>
   )
 
   return (
@@ -138,12 +153,35 @@ export default function ChangeOrdersList() {
           sx={{ minHeight: 40, '& .MuiTab-root': { minHeight: 40, py: 0 } }}
         >
           <Tab value="orders" icon={<PostAddRoundedIcon />} iconPosition="start" label="Extras / COs" />
+          {canEdit && (
+            <Tab
+              value="pending"
+              icon={<PendingActionsRoundedIcon />}
+              iconPosition="start"
+              label={(
+                <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                  <span>To create</span>
+                  {pending.length > 0 && <Chip size="small" color="warning" label={pending.length} sx={{ height: 20, fontWeight: 700 }} />}
+                </Stack>
+              )}
+            />
+          )}
           <Tab value="documents" icon={<FolderOpenRoundedIcon />} iconPosition="start" label="Documents" />
         </Tabs>
       </Box>
 
       {section === 'documents' ? (
         <ChangeOrderDocumentsCatalog orders={orders} loading={loading} />
+      ) : section === 'pending' ? (
+        <Box sx={{ p: { xs: 2.5, md: 4 } }}>
+          <PendingPoOrders
+            items={pending}
+            card={poCard}
+            loading={poImport.loading}
+            error={poImport.error}
+            onRetry={poImport.reload}
+          />
+        </Box>
       ) : (
       <Box sx={{ p: { xs: 2.5, md: 4 } }}>
         <Box
@@ -168,14 +206,14 @@ export default function ChangeOrdersList() {
               <StatusTabs
                 label="Filter Extras / Change Orders by status"
                 value={status}
-                onChange={changeStatus}
+                onChange={setStatus}
                 options={tabs}
               />
             </Box>
             <Box sx={{ p: 1.25 }}>
               <TextField
                 value={search}
-                onChange={(event) => changeSearch(event.target.value)}
+                onChange={(event) => setSearch(event.target.value)}
                 size="small"
                 placeholder="Search number, PO / CO #, builder, job or who requested"
                 sx={{ width: { xs: '100%', lg: 460 } }}
@@ -193,7 +231,7 @@ export default function ChangeOrdersList() {
                           size="small"
                           edge="end"
                           aria-label="Clear search"
-                          onClick={() => changeSearch('')}
+                          onClick={() => setSearch('')}
                         >
                           <ClearRoundedIcon fontSize="small" />
                         </IconButton>
@@ -243,7 +281,7 @@ export default function ChangeOrdersList() {
               </TableHead>
               <TableBody>
                 {loading && <CatalogSkeletonRows columns={columns} />}
-                {!loading && visible.map((order) => (
+                {!loading && filtered.map((order) => (
                   <TableRow
                     key={order.id}
                     hover
@@ -307,7 +345,7 @@ export default function ChangeOrdersList() {
                     {canEdit && (
                       // The menu is not part of the row's link: its clicks must not open the page.
                       <TableCell align="right" onClick={(event) => event.stopPropagation()}>
-                        <ChangeOrderRowActions order={order} role={profile?.role} onMove={startMove} />
+                        <ChangeOrderRowActions order={order} role={profile?.roles} onMove={startMove} />
                       </TableCell>
                     )}
                   </TableRow>
@@ -319,7 +357,7 @@ export default function ChangeOrdersList() {
                         <CatalogEmptyState
                           icon={<ReceiptLongOutlinedIcon color="disabled" sx={{ fontSize: 36 }} />}
                           title="No Extras / Change Orders yet"
-                          description="Extra work asked by a builder shows up here once it is created."
+                          description="Upload the builder's PO and its Extra / CO is filled in for you, or fill one by hand."
                           action={createAction || undefined}
                         />
                       ) : (
@@ -331,7 +369,7 @@ export default function ChangeOrdersList() {
                               size="small"
                               onClick={() => {
                                 setStatus('ALL')
-                                changeSearch('')
+                                setSearch('')
                               }}
                             >
                               Clear filters
@@ -345,28 +383,25 @@ export default function ChangeOrdersList() {
               </TableBody>
             </Table>
           </TableContainer>
-
-          <TablePagination
-            component="div"
-            count={filtered.length}
-            page={currentPage}
-            onPageChange={(_, nextPage) => setPage(nextPage)}
-            rowsPerPage={rowsPerPage}
-            onRowsPerPageChange={(event) => {
-              setRowsPerPage(Number(event.target.value))
-              setPage(0)
-            }}
-            rowsPerPageOptions={[10, 25, 50]}
-            labelRowsPerPage="Rows"
-          />
         </Box>
       </Box>
       )}
 
       {dialog}
+      {poDialog}
+      {approvedId && (
+        <ChangeOrderApprovalSteps
+          key={approvedId}
+          changeOrderId={approvedId}
+          onFinished={(said) => {
+            setApprovedId(null)
+            if (said.length > 0) setNotice(said.join(' '))
+          }}
+        />
+      )}
       <Snackbar
         open={Boolean(notice)}
-        autoHideDuration={4000}
+        autoHideDuration={notice.length > 80 ? 8000 : 4000}
         onClose={(_, reason) => reason !== 'clickaway' && setNotice('')}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
       >

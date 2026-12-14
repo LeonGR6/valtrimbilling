@@ -45,8 +45,10 @@ export const emptyChangeOrder = {
   // { [planId]: { scope, amount } }. They are what the Lots of that Plan follow, and, once the Extra / CO
   // is approved, what a Lot of that Plan billed later by a Package is charged with.
   planRules: {},
-  // Lines that are not on a Lot (Sales Office, restroom): [{ id, location, scope, amount }].
-  // They always have a Scope and Amount of their own.
+  // Lines that are not on a Lot (Sales Office, restroom, a Lot the Sequence Sheet does not have yet):
+  // [{ id, location, scope, amount, event? }]. They always have a Scope and Amount of their own.
+  // `event` is the event the line goes with ('EXT', 'DM', 'HW': of the Lot it names, once the Sequence Sheet has
+  // it; it is not on the Calendar); no `event` (or OWN_EVENT) means an event of its own.
   placeLines: [],
   // The Calendar event the lots are charged with ('EXT', 'DM', 'HW') or OWN_EVENT: `chargeEvent` for every
   // Lot, `eventByLot` for a Lot that has its own ({ [lotId]: 'DM' }); with Specific Plan Types a Plan can
@@ -60,4 +62,11 @@ export const emptyChangeOrder = {
   lotIds: new Set(),
   recordIds: new Set(),
   planIds: new Set(),
+  // With Specific Plan Types: Lots of those Plans on the Sequence Sheet that this Extra / CO does not charge,
+  // now or later (they are not on the builder's PO). Lot ids.
+  planExcludedLotIds: new Set(),
 }
+
+// The Calendar event and what is charged in one step of the form (each Lot's event next to its Scope and
+// Amount). false brings back the two steps apart, as they were before.
+export const CHARGES_IN_ONE_STEP = true

@@ -2,7 +2,7 @@
 // Package and of a Job, a note is added and never edited or removed, so each thread reads as a record of who
 // said what and when.
 
-import { PLANNING_ROLES } from '../../auth/authorization/roleAccess.js'
+import { PLANNING_ROLES, hasAnyRole } from '../../auth/authorization/roleAccess.js'
 import { noteAuthor, noteProblem, sortNotes } from '../../draw-invoice/utils/noteThread.js'
 
 export const PLAN_OPTION_NOTE_MAX_LENGTH = 1000
@@ -16,7 +16,7 @@ export const NOTE_KINDS = {
 export const PLAN_OPTION_NOTE_ROLES = PLANNING_ROLES
 
 export function canAddPlanOptionNotes(role) {
-  return PLAN_OPTION_NOTE_ROLES.includes(role)
+  return hasAnyRole(role, PLAN_OPTION_NOTE_ROLES)
 }
 
 export function toPlanOptionNote(row) {

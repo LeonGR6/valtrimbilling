@@ -15,7 +15,11 @@ import {
   needsCalendar,
   planEventOf,
   setLotEvents,
+  evaluatePlaces,
+  linkedPlaces,
+  placeLotNumber,
 } from '../src/features/change-orders/utils/calendarEvents.js'
+import { placeEventLine } from '../src/features/change-orders/utils/eventText.js'
 
 // Indigo 1295, Phase 2: three buildings, each with its own date for the event.
 const row = (lotId, lot, recordId, building) => ({
@@ -201,4 +205,76 @@ test('lots are listed one by one by Phase / Building, with the event they all sh
     ['Phase 2, Building 2', 2, ''],
     ['Phase 2, Building 3', 1, 'DM'],
   ])
+})
+
+test('a Phase shows when its EXT, DM and HW are, and whether the three passed', async () => {
+  const { recordEventDates } = await import('../src/features/change-orders/utils/calendarEvents.js')
+  const ev = (lotId, type, date, status) => ({ lotId, type, date, status, owner: '', businessDays: 0 })
+  const split = recordEventDates(['1', '2'], [
+    ev('1', 'EXT', '2026-09-22', 'PASSED'), ev('2', 'EXT', '2026-09-29', 'PASSED'),
+    ev('1', 'DM', '2026-10-03', 'PASSED'), ev('2', 'DM', '2026-10-03', 'AVAILABLE'),
+  ])
+  assert.deepEqual(split.dates, [
+    { type: 'EXT', from: '2026-09-22', to: '2026-09-29', passed: true },
+    { type: 'DM', from: '2026-10-03', to: '2026-10-03', passed: false },
+    { type: 'HW', from: '', to: '', passed: false },
+  ])
+  assert.equal(split.allPassed, false)
+
+  const all = recordEventDates(['1'], [
+    ev('1', 'EXT', '2026-09-22', 'PASSED'), ev('1', 'DM', '2026-10-03', 'PASSED'), ev('1', 'HW', '2026-11-03', 'PASSED'),
+  ])
+  assert.equal(all.allPassed, true)
+  // A Lot of the Phase without the event is not "passed".
+  assert.equal(recordEventDates(['1', '2'], [
+    ev('1', 'EXT', '2026-09-22', 'PASSED'), ev('1', 'DM', '2026-10-03', 'PASSED'), ev('1', 'HW', '2026-11-03', 'PASSED'),
+  ]).allPassed, false)
+})
+
+// Lines without a Lot ---------------------------------------------------------------------------------------
+
+const placeLine = (id, extra = {}) => ({ id, location: `Place ${id}`, scope: 'x', amount: '1', ...extra })
+
+test('the Lot a line without a Lot names is read the way the database matches it', () => {
+  assert.equal(placeLotNumber('Lot 99'), '99')
+  assert.equal(placeLotNumber('  lot #099 '), '99')
+  assert.equal(placeLotNumber('LOT12.1'), '12.1')
+  assert.equal(placeLotNumber('Lot 0'), '0')
+  assert.equal(placeLotNumber('Sales Office'), '')
+  assert.equal(placeLotNumber('Lot A'), '')
+  assert.equal(placeLotNumber(), '')
+})
+
+test('a line without a Lot keeps EXT, DM or HW without a Phase, or needs an event of its own', () => {
+  const evaluations = evaluatePlaces([
+    placeLine(1),
+    placeLine(2, { event: OWN_EVENT }),
+    placeLine(3, { event: 'DM', location: 'Lot 99' }),
+    placeLine(4, { event: 'EXT', location: 'Sales Office' }),
+    // A Phase an older line was saved with is not looked at any more.
+    placeLine(5, { event: 'HW', phaseId: '10', location: 'lot #045' }),
+  ])
+
+  assert.deepEqual(evaluations.map((item) => [item.place.id, item.event, item.status, item.lotNumber, item.linked]), [
+    [1, OWN_EVENT, 'OWN', '', false],
+    [2, OWN_EVENT, 'OWN', '', false],
+    [3, 'DM', 'SAVED', '99', true],
+    [4, 'EXT', 'SAVED', '', true],
+    [5, 'HW', 'SAVED', '45', true],
+  ])
+  assert.deepEqual(linkedPlaces(evaluations), { 3: { event: 'DM' }, 4: { event: 'EXT' }, 5: { event: 'HW' } })
+  assert.equal(evaluatePlaces().length, 0)
+  assert.deepEqual(linkedPlaces(), {})
+})
+
+test('what the screen says about the event of a line without a Lot', () => {
+  const [own, lot, place] = evaluatePlaces([
+    placeLine(1),
+    placeLine(2, { event: 'EXT', location: 'Lot 099' }),
+    placeLine(3, { event: 'HW', location: 'Sales Office' }),
+  ])
+
+  assert.equal(placeEventLine(own), 'Its own event, scheduled once approved')
+  assert.equal(placeEventLine(lot), 'Goes with the EXT of Lot 99. Create Package will say so when it bills Lot 99.')
+  assert.equal(placeEventLine(place), 'Saved with HW. It is not put on the Calendar.')
 })

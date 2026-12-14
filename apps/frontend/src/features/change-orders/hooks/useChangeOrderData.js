@@ -5,14 +5,17 @@ import {
   getNextChangeOrderNumber,
   listChangeOrders,
   listChangeOrderLines,
+  listChangeOrderSuggestionData,
   listLotCalendarEvents,
   listBillableChangeOrders,
   listCalendarChangeOrderEvents,
   listChangeOrderEvents,
   listPackageCharges,
+  listPackageLotChangeOrders,
   listRecentChangeOrders,
+  listUnscheduledChangeOrders,
 } from '../services/changeOrderRepository.js'
-import { listSchedulingEmails } from '../services/changeOrderEmailRepository.js'
+import { listApprovalEmails, listSchedulingEmails } from '../services/changeOrderEmailRepository.js'
 
 /**
  * Reads something when the screen opens: `{ data, loading, error, reload, refresh }`. `load` must keep the
@@ -53,6 +56,19 @@ function useLoaded(load) {
 export function useBillableChangeOrders() {
   const { data, ...rest } = useLoaded(listBillableChangeOrders)
   return { orders: data ?? [], ...rest }
+}
+
+/**
+ * The approved Extras / COs not invoiced yet with the date of each line, for the suggestions of Draw & Invoice:
+ * `{ orders, lineDates, loading, error, reload }`. Nothing is read while `enabled` is false.
+ */
+export function useChangeOrderSuggestionData(enabled = true) {
+  const load = useCallback(
+    () => (enabled ? listChangeOrderSuggestionData() : Promise.resolve({ orders: [], lineDates: {}, readiness: {} })),
+    [enabled],
+  )
+  const { data, ...rest } = useLoaded(load)
+  return { orders: data?.orders ?? [], lineDates: data?.lineDates ?? {}, readiness: data?.readiness ?? {}, ...rest }
 }
 
 /** The lines of one Extra / CO, read when `changeOrderId` is given: `{ lines, loading, error }`. */
@@ -108,6 +124,19 @@ export function useSchedulingEmails(changeOrderId, enabled = true) {
   return { emails: data ?? NO_EMAILS, ...rest }
 }
 
+/**
+ * The approval emails already sent about an Extra / CO, newest first: `{ emails, loading, error, refresh }`.
+ * A convenience too: a failure (the record does not exist yet) only leaves the list empty.
+ */
+export function useApprovalEmails(changeOrderId, enabled = true) {
+  const load = useCallback(
+    () => (enabled ? listApprovalEmails(changeOrderId).catch(() => []) : Promise.resolve([])),
+    [changeOrderId, enabled],
+  )
+  const { data, ...rest } = useLoaded(load)
+  return { emails: data ?? NO_EMAILS, ...rest }
+}
+
 const NO_EMAILS = []
 const NO_EVENTS = []
 
@@ -147,11 +176,11 @@ export function useLotCalendarEvents(jobId) {
 const NO_CHARGES = []
 
 /**
- * What a Package of the Job billing `lotIds` would charge to the "Specific Plan Types" Extras / COs:
- * `{ rows, loading, error }`. It is read again when the Lots change; what was shown stays until the new
- * answer arrives, and an answer for Lots no longer chosen is dropped.
+ * Something read for the Lots a Package of the Job bills (`read(jobId, lotIds)`): `{ rows, loading, error }`. It
+ * is read again when the Lots change; what was shown stays until the new answer arrives, and an answer for Lots
+ * no longer chosen is dropped.
  */
-export function usePackageCharges(jobId, lotIds) {
+function usePackageLotsRead(read, jobId, lotIds) {
   const key = jobId && lotIds.length > 0 ? `${jobId}:${lotIds.join(',')}` : ''
   const [state, setState] = useState({ key: '', rows: NO_CHARGES, error: '' })
 
@@ -160,7 +189,7 @@ export function usePackageCharges(jobId, lotIds) {
     let cancelled = false
     const [job, list] = key.split(':')
 
-    listPackageCharges(job, list.split(','))
+    read(job, list.split(','))
       .then((rows) => {
         if (!cancelled) setState({ key, rows, error: '' })
       })
@@ -171,10 +200,23 @@ export function usePackageCharges(jobId, lotIds) {
     return () => {
       cancelled = true
     }
-  }, [key])
+  }, [read, key])
 
   if (!key) return { rows: NO_CHARGES, loading: false, error: '' }
   return { rows: state.rows, loading: state.key !== key, error: state.key === key ? state.error : '' }
+}
+
+/** What a Package of the Job billing `lotIds` would charge to the "Specific Plan Types" Extras / COs. */
+export function usePackageCharges(jobId, lotIds) {
+  return usePackageLotsRead(listPackageCharges, jobId, lotIds)
+}
+
+/**
+ * The lines of approved Extras / COs that name one of the Lots a Package of the Job bills ("Lot 99", saved before
+ * the Sequence Sheet had it): `{ rows, loading, error }`, rows as `toPackageLotChangeOrderRow`.
+ */
+export function usePackageLotChangeOrders(jobId, lotIds) {
+  return usePackageLotsRead(listPackageLotChangeOrders, jobId, lotIds)
 }
 
 /** The events of their own of one Extra / CO: `{ events, loading, error, refresh }`. */
@@ -196,3 +238,18 @@ export function useCalendarChangeOrderEvents(enabled = true) {
   const { data, ...rest } = useLoaded(load)
   return { events: data ?? [], ...rest }
 }
+
+/**
+ * The approved Extras / COs with lines still waiting for an event of their own, for the Calendar:
+ * `{ orders, loading, error, reload, refresh }`. Nothing is read when `enabled` is false.
+ */
+export function useUnscheduledChangeOrders(enabled = true) {
+  const load = useCallback(
+    () => (enabled ? listUnscheduledChangeOrders() : Promise.resolve([])),
+    [enabled],
+  )
+  const { data, ...rest } = useLoaded(load)
+  return { orders: data ?? NO_ORDERS, ...rest }
+}
+
+const NO_ORDERS = []

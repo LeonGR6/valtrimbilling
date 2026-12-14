@@ -65,7 +65,7 @@ export default function DrawInvoiceCatalog() {
     cancelDrawInvoicePackage,
   } = useDrawInvoicePackages()
   const { profile } = useAuth()
-  const canCheckPayments = canWork(profile?.role, DRAW_INVOICE_ROLES)
+  const canCheckPayments = canWork(profile?.roles, DRAW_INVOICE_ROLES)
   useEffect(() => {
     if (!canCheckPayments || !paymentCheckDue()) return
     recordPaymentCheck()

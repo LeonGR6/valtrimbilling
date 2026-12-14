@@ -1,10 +1,12 @@
 import { useMemo } from 'react'
+import { Link as RouterLink } from 'react-router-dom'
 import {
   Alert,
   Box,
   Card,
   CardContent,
   Checkbox,
+  Link,
   Stack,
   Table,
   TableBody,
@@ -32,6 +34,7 @@ export default function PackageChargesPreview({ rows, error = '', chosen, onChan
   const { groups } = useMemo(() => groupPackageCharges(rows), [rows])
   const chosenRows = rows.filter((row) => chosen.has(row.lotId))
   const chosenCents = chosenRows.reduce((sum, row) => sum + Math.round(row.amount * 100), 0)
+  const alreadyCharged = rows.filter((row) => row.chargedBy).length
 
   if (error) {
     return <Alert severity="warning">{error}</Alert>
@@ -64,6 +67,13 @@ export default function PackageChargesPreview({ rows, error = '', chosen, onChan
           These Lots have a Plan with an approved Extra / CO. The ones ticked are charged with this Package: it makes
           an Extra / CO of its own for them, listed in the Change Orders tab, and its totals do not change.
         </Typography>
+        {alreadyCharged > 0 && (
+          <Alert severity="info" sx={{ mt: 1.5 }}>
+            {alreadyCharged === 1 ? 'One Lot is' : `${alreadyCharged} Lots are`} already charged for the same amount on
+            another Extra / CO (a builder&apos;s PO, typically), so {alreadyCharged === 1 ? 'it starts' : 'they start'} unticked:
+            ticking {alreadyCharged === 1 ? 'it' : 'them'} would charge {alreadyCharged === 1 ? 'it' : 'them'} twice.
+          </Alert>
+        )}
 
         <Stack spacing={2} sx={{ mt: 1.5 }}>
           {groups.map((group) => {
@@ -99,7 +109,7 @@ export default function PackageChargesPreview({ rows, error = '', chosen, onChan
                         </TableCell>
                         <TableCell sx={{ width: 180 }}>Lot</TableCell>
                         <TableCell sx={{ width: 110 }}>Plan</TableCell>
-                                                <TableCell>Scope of Work</TableCell>
+                        <TableCell>Scope of Work</TableCell>
                         <TableCell align="right" sx={{ width: 110 }}>Amount</TableCell>
                       </TableRow>
                     </TableHead>
@@ -121,6 +131,15 @@ export default function PackageChargesPreview({ rows, error = '', chosen, onChan
                             <Typography variant="caption" color="text.secondary" component="div">
                               {formatPhaseBuilding(row.phase, row.building)}
                             </Typography>
+                            {row.chargedBy && (
+                              <Typography variant="caption" color="warning.dark" fontWeight={650} component="div">
+                                Already charged on{' '}
+                                <Link component={RouterLink} to={`/change-orders/${row.chargedBy.id}`} target="_blank" underline="always" color="inherit">
+                                  {row.chargedBy.number || 'an Extra / CO'}
+                                </Link>
+                                {row.chargedBy.poCoNumber ? ` · PO / CO # ${row.chargedBy.poCoNumber}` : ''}
+                              </Typography>
+                            )}
                           </TableCell>
                           <TableCell>
                             <Typography variant="body2">Plan {row.plan}</Typography>

@@ -11,3 +11,18 @@ export function jobsOfBuilder(jobs, builderId) {
 export function jobChoiceLabel(job) {
   return job.community ? `#${job.code} · ${job.community}` : `#${job.code}`
 }
+
+/** How a Job reads in the one list of the form: "#1247 · Olson Homes · Rancho Madrina". */
+export function jobFullLabel(job) {
+  return [`#${job.code}`, job.builder, job.community].filter(Boolean).join(' · ')
+}
+
+/**
+ * Every Job an Extra / CO can be for, of any Builder, by number: the active ones, plus the one already
+ * chosen even if it is no longer active (an Extra / CO being edited keeps its Job).
+ */
+export function jobsToChoose(jobs, selectedId = '') {
+  return jobs
+    .filter((job) => job.isActive !== false || String(job.id) === String(selectedId))
+    .sort((left, right) => String(left.code).localeCompare(String(right.code), 'en', { numeric: true }))
+}

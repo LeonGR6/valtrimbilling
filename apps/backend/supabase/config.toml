@@ -418,6 +418,12 @@ verify_jwt = true
 [functions.google-calendar-oauth-callback]
 verify_jwt = false
 
+# Hyphen SPConnect posts Orders here with no Valtrim session. The gate is the
+# X-API-Key header (SPCONNECT_UAT_API_KEY / SPCONNECT_PROD_API_KEY secrets),
+# checked by the function before anything is read or stored.
+[functions.spconnect-orders]
+verify_jwt = false
+
 # A signed-in administrator initiates the QuickBooks OAuth connection. Intuit then
 # returns through the callback without a Supabase JWT; its one-time, expiring
 # state is the trust boundary before the callback performs any privileged write.
@@ -595,7 +601,8 @@ verify_jwt = true
 
 # Emails Purchasing and the Job Coordinator the options a Purchase Order added to the
 # Sequence Sheet. Previews and sends as the signed-in Admin or Project Management user;
-# it reuses the Sequence Sheet email's Resend secrets.
+# it leaves from the company mailbox through Microsoft 365 (the MS365 secrets and
+# PURCHASE_ORDER_OPTIONS_MAILBOX, or PACKAGE_SUBMISSION_MAILBOX when that one is not set).
 [functions.purchase-order-options-email]
 verify_jwt = true
 
@@ -618,12 +625,25 @@ verify_jwt = true
 
 # Tells a Job's Scheduling contact which lots of an Extra / Change Order are charged with an event
 # already on the Calendar (EXT, DM or HW). Previews and sends as the signed-in Admin or Project
-# Management user; it reuses the Sequence Sheet email's Resend secrets.
+# Management user; it leaves from the company mailbox through Microsoft 365 (the MS365 secrets and
+# CHANGE_ORDER_EVENT_MAILBOX, or PACKAGE_SUBMISSION_MAILBOX when that one is not set).
 [functions.change-order-event-email]
 verify_jwt = true
 # Scheduled metadata inventory; authenticates with the existing sync secret.
 [functions.customer-service-email-reconcile]
 verify_jwt = false
+
+# Tells the Job Coordinator and Scheduling of a Job that an Extra / Change Order was approved, with its
+# Lots and Scope of Work (no amounts). Previews and sends as the signed-in Admin, Project Management or
+# Scheduling user; it leaves from the company mailbox through Microsoft 365 (the MS365 secrets and
+# CHANGE_ORDER_APPROVED_MAILBOX, or PACKAGE_SUBMISSION_MAILBOX when that one is not set).
+[functions.change-order-approved-email]
+verify_jwt = true
+
+# The Valtrim Billing Assistant: Gemini (GEMINI_API_KEY) answers questions by running read-only SELECT queries
+# with the caller's own permissions (valtrim.assistant_query). Admins only, decided by the database.
+[functions.billing-assistant]
+verify_jwt = true
 
 [analytics]
 enabled = true

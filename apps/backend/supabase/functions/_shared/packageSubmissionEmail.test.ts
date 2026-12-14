@@ -5,7 +5,6 @@ import {
   MAX_ATTACHMENT_BYTES,
   parseRecipients,
   renderPackageSubmissionEmail,
-  sendPackageSubmissionWithResend,
 } from "./packageSubmissionEmail.ts";
 
 const context = {
@@ -47,26 +46,6 @@ Deno.test("the attachment must be a named PDF of a sane size", () => {
   assertThrows(() => decodePdfAttachment(btoa("not a pdf at all"), "x.pdf"));
   assertThrows(() => decodePdfAttachment("", "x.pdf"));
   assertEquals(MAX_ATTACHMENT_BYTES, 15 * 1024 * 1024);
-});
-
-Deno.test("the PDF goes to Resend as an attachment with an idempotency key", async () => {
-  let sent: { headers: HeadersInit | undefined; body: Record<string, unknown> } | null = null;
-  const id = await sendPackageSubmissionWithResend({
-    apiKey: "key",
-    from: "billing@example.com",
-    replyTo: "reply@example.com",
-    idempotencyKey: "package-4-abc",
-    recipients: ["ap@builder.com"],
-    rendered: renderPackageSubmissionEmail(context),
-    attachment: { fileName: "DP-00000004.pdf", base64: pdfBase64 },
-  }, (_url, init) => {
-    sent = { headers: init?.headers, body: JSON.parse(String(init?.body)) };
-    return Promise.resolve(new Response(JSON.stringify({ id: "msg_1" }), { status: 200 }));
-  });
-
-  assertEquals(id, "msg_1");
-  assertEquals((sent!.body.attachments as { filename: string }[])[0].filename, "DP-00000004.pdf");
-  assertEquals(sent!.body.to, ["ap@builder.com"]);
 });
 
 Deno.test("recipients are cleaned, limited and checked", () => {

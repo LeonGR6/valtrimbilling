@@ -18,6 +18,7 @@ import { decideAnalysis, type AnalysisStatus } from '../_shared/releaseAnalysisS
 import { mistralTiebreak } from '../_shared/releaseLlm.ts'
 import { OcrError, ocrWithMistral } from '../_shared/releaseOcr.ts'
 import { ReleasePdfError } from '../_shared/releasePdf.ts'
+import { hasAnyRole, ROLE_COLUMNS } from '../_shared/appRoles.ts'
 import { serviceClient, userClient } from '../_shared/supabase.ts'
 
 const ALLOWED_ROLES = ['ADMIN', 'ACCOUNTING', 'DRAW_INVOICE']
@@ -66,11 +67,11 @@ async function authorizeUser(req: Request) {
 
   const { data: profile, error: profileError } = await caller
     .from('app_users')
-    .select('role, is_active')
+    .select(`${ROLE_COLUMNS}, is_active`)
     .eq('id', user.id)
     .maybeSingle()
   if (profileError) throw profileError
-  if (!profile?.is_active || !ALLOWED_ROLES.includes(profile.role)) {
+  if (!profile?.is_active || !hasAnyRole(profile, ALLOWED_ROLES)) {
     return { kind: 'forbidden' as const }
   }
 

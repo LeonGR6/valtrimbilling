@@ -19,7 +19,7 @@ import {
 export function useChangeOrderCoverage(values) {
   const { jobs } = useJobs()
   const {
-    builderId, jobId, coverageMode, lotIds, recordIds, planIds,
+    builderId, jobId, coverageMode, lotIds, recordIds, planIds, planExcludedLotIds,
     defaultScope, defaultAmount, lineOverrides, placeLines, planRules,
   } = values
 
@@ -27,8 +27,10 @@ export function useChangeOrderCoverage(values) {
   const job = jobOptions.find((item) => String(item.id) === String(jobId)) ?? null
 
   const rows = useMemo(
-    () => (job ? coveredLots(job, { mode: coverageMode, lotIds, recordIds, planIds }) : []),
-    [job, coverageMode, lotIds, recordIds, planIds],
+    () => (job
+      ? coveredLots(job, { mode: coverageMode, lotIds, recordIds, planIds, excludedLotIds: planExcludedLotIds })
+      : []),
+    [job, coverageMode, lotIds, recordIds, planIds, planExcludedLotIds],
   )
   const summary = useMemo(() => summarizeCoverage(rows), [rows])
   // With Specific Plan Types each Lot follows the Scope and Amount of its Plan.

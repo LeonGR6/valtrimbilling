@@ -49,6 +49,7 @@ test('a row of the preview is read with text instead of null and the Amount as a
     planName: 'Plan Two',
     scope: 'Wider door',
     amount: 250.5,
+    chargedBy: null,
   })
 })
 

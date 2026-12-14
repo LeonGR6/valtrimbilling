@@ -47,8 +47,9 @@ import ResponsiveCreateButton from '../../../components/common/ResponsiveCreateB
 import { useAuth } from '../../auth/context/useAuth.js'
 import { formatPhoneNumber } from '../../../utils/phoneNumbers.js'
 import {
-  isScopedRole,
   canHaveCustomerServiceAccess,
+  extraRolesFor,
+  hasScopedRole,
   userRoleLabels,
   userRoleOptions,
   userStatusOptions,
@@ -178,7 +179,10 @@ export default function UsersCatalog() {
           .join(' ')
           .toLowerCase()
           .includes(query)
-      const matchesRole = roleFilter === 'all' || user.role === roleFilter
+      // A role filter finds the users who work as that role, as their main role or as an extra one.
+      const matchesRole = roleFilter === 'all'
+        || user.role === roleFilter
+        || extraRolesFor(user.role, user.extraRoles).includes(roleFilter)
       const matchesStatus = statusFilter === 'all'
         || user.accountStatus === statusFilter
 
@@ -530,14 +534,24 @@ export default function UsersCatalog() {
                       )}
                     </TableCell>
                     <TableCell sx={{ maxWidth: 340 }}>
-                      <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
+                      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5 }}>
                         <Chip
                           label={userRoleLabels[user.role]}
                           size="small"
                           variant="outlined"
                           color={user.role === 'ADMIN' ? 'primary' : 'default'}
                         />
-                        {canHaveCustomerServiceAccess(user.role) && user.customerServiceAccess && (
+                        {extraRolesFor(user.role, user.extraRoles).map((role) => (
+                          <Chip
+                            key={role}
+                            label={`+ ${userRoleLabels[role]}`}
+                            size="small"
+                            title={`Also works as ${userRoleLabels[role]}`}
+                            sx={{ bgcolor: 'action.selected' }}
+                          />
+                        ))}
+                        {canHaveCustomerServiceAccess(user.role) && user.customerServiceAccess
+                          && !extraRolesFor(user.role, user.extraRoles).includes('CUSTOMER_SERVICE') && (
                           <Chip
                             label="+ Customer Service"
                             size="small"
@@ -545,7 +559,7 @@ export default function UsersCatalog() {
                             color="info"
                           />
                         )}
-                      </Stack>
+                      </Box>
                       <Typography
                         variant="caption"
                         color="text.secondary"
@@ -553,7 +567,7 @@ export default function UsersCatalog() {
                         noWrap
                         sx={{ mt: 0.5 }}
                       >
-                        {isScopedRole(user.role) && !user.allProjects
+                        {hasScopedRole(user.role, user.extraRoles) && !user.allProjects
                           ? user.projectAccess
                               .map((project) => projectLabels[project] ?? project)
                               .join(', ')

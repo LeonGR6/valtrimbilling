@@ -14,7 +14,8 @@
 // comes preloaded and can be removed or joined by anyone else. Nothing is sent until "send".
 // Each send is recorded, so the Extra / CO can say when Scheduling was told.
 //
-// Sending uses Resend, like the Sequence Sheet email, and reuses its sender secrets.
+// It leaves from the company Microsoft 365 mailbox, like the Package emails (companyMailbox.ts;
+// CHANGE_ORDER_EVENT_MAILBOX can name another one), so replies go there too.
 
 import { handlePreflight, json } from "../_shared/cors.ts";
 import {
@@ -27,7 +28,8 @@ import {
   requiredPositiveId,
   subjectOverride,
 } from "../_shared/optionsEmailRequestParsing.ts";
-import { sendSequenceSheetWithResend } from "../_shared/sequenceSheetEmail.ts";
+import { companyMailbox, sendFromCompanyMailbox } from "../_shared/companyMailbox.ts";
+import { hasAnyRole, ROLE_COLUMNS } from "../_shared/appRoles.ts";
 import { serviceClient, userClient } from "../_shared/supabase.ts";
 
 type Action = "preview" | "send";
@@ -38,14 +40,6 @@ interface RequestBody {
   recipientEmails?: string[];
   subject?: string;
   requestId?: string;
-}
-
-function firstEnv(names: string[]) {
-  for (const name of names) {
-    const value = Deno.env.get(name)?.trim();
-    if (value) return value;
-  }
-  throw new Error(`Missing Edge Function secret: ${names.join(" or ")}.`);
 }
 
 function safeError(error: unknown) {
@@ -84,13 +78,13 @@ async function authorizeUser(req: Request) {
 
   const { data: profile, error: profileError } = await caller
     .from("app_users")
-    .select("name, role, is_active")
+    .select(`name, ${ROLE_COLUMNS}, is_active`)
     .eq("id", user.id)
     .maybeSingle();
   if (profileError) throw profileError;
   if (
     !profile?.is_active ||
-    !["ADMIN", "PROJECT_MANAGEMENT", "SCHEDULING"].includes(profile.role)
+    !hasAnyRole(profile, ["ADMIN", "PROJECT_MANAGEMENT", "SCHEDULING", "CHANGE_ORDERS"])
   ) {
     return null;
   }
@@ -128,6 +122,7 @@ Deno.serve(async (req: Request) => {
         requiredPositiveId(body.changeOrderId, "Extra / Change Order"),
       );
     const rendered = renderChangeOrderEmail(snapshot);
+    const mailbox = companyMailbox("CHANGE_ORDER_EVENT_MAILBOX");
 
     if (action === "preview") {
       return json({
@@ -135,32 +130,44 @@ Deno.serve(async (req: Request) => {
         snapshot,
         rendered,
         draft: buildChangeOrderEmailDraft(snapshot),
+        sentFrom: mailbox,
       });
     }
 
     // --- send ---
     const recipients = recipientEmails(body.recipientEmails);
     const subject = subjectOverride(body.subject, rendered.subject);
-    const providerMessageId = await sendSequenceSheetWithResend({
-      apiKey: firstEnv(["RESEND_API_KEY"]),
-      from: firstEnv([
-        "CHANGE_ORDER_FROM_EMAIL",
-        "SEQUENCE_SHEET_FROM_EMAIL",
-        "FOLLOW_UP_FROM_EMAIL",
-      ]),
-      replyTo: firstEnv([
-        "CHANGE_ORDER_REPLY_TO",
-        "SEQUENCE_SHEET_REPLY_TO",
-        "FOLLOW_UP_REPLY_TO",
-      ]),
-      idempotencyKey: [
-        "change-order-event",
-        changeOrderId,
-        requestId(body.requestId),
-        await fingerprint([recipients.join(","), subject]),
-      ].join("-"),
-      recipients,
-      rendered: { ...rendered, subject },
+    const reference = [
+      "change-order-event",
+      changeOrderId,
+      requestId(body.requestId),
+      await fingerprint([recipients.join(","), subject]),
+    ].join("-");
+
+    // Microsoft has no idempotency key: the same request sent again (a retry) is not emailed twice.
+    const { data: earlier, error: earlierError } = await serviceClient()
+      .from("change_order_event_emails")
+      .select("sent_at")
+      .eq("provider_message_id", `microsoft:${reference}`)
+      .maybeSingle();
+    if (earlierError) throw earlierError;
+    if (earlier) {
+      return json({
+        sent: true,
+        alreadySent: true,
+        sentAt: earlier.sent_at,
+        sentFrom: mailbox,
+        recipients,
+        rendered: { ...rendered, subject },
+      });
+    }
+
+    const providerMessageId = await sendFromCompanyMailbox({
+      mailbox,
+      to: recipients,
+      subject,
+      html: rendered.html,
+      reference,
     });
 
     // The email is out. Recording it is what lets the Extra / CO say when Scheduling was told; a
@@ -186,6 +193,7 @@ Deno.serve(async (req: Request) => {
       sent: true,
       sentAt,
       providerMessageId,
+      sentFrom: mailbox,
       recipients,
       rendered: { ...rendered, subject },
     });

@@ -1,5 +1,6 @@
 // Loads the DMs of one day with what their email says: the Job, its Phase, the lots of that DM
-// with their Plan and options, and the Job's Supervisor and Project Manager. It reads with the
+// with their Plan and options, the Job's Supervisor and Project Manager, and its Scheduling contact (who
+// sends it). It reads with the
 // signed-in user's own permissions (RLS applies: `caller` is a user client, never the service
 // role), so a user sees only what they could already see in the app.
 //
@@ -113,7 +114,7 @@ export async function loadDmReminders(
   const [jobsResult, phasesResult, lotsResult, lotOptionsResult] = await Promise
     .all([
       caller.from("jobs").select(
-        "id, code, builder_id, community, supervisor_id, project_manager_id, is_active",
+        "id, code, builder_id, community, supervisor_id, project_manager_id, scheduling_id, is_active",
       ).in("id", jobIds),
       caller.from("phases").select("id, code, building").in("id", phaseIds),
       caller.from("lots").select(
@@ -132,13 +133,13 @@ export async function loadDmReminders(
   const planIds = unique([...lots.values()].map((row) => row.plan_id));
   const builderIds = unique([...jobs.values()].map((row) => row.builder_id));
   const peopleIds = unique(
-    [...jobs.values()].flatMap((row) => [row.supervisor_id, row.project_manager_id]),
+    [...jobs.values()].flatMap((row) => [row.supervisor_id, row.project_manager_id, row.scheduling_id]),
   );
 
   const [buildersResult, peopleResult, plansResult, optionsResult] = await Promise
     .all([
       caller.from("builders").select("id, name").in("id", builderIds),
-      caller.from("people").select("id, name, email").in("id", peopleIds),
+      caller.from("people").select("id, name, email, is_active").in("id", peopleIds),
       caller.from("plans").select("id, code").in("id", planIds),
       caller.from("plan_options").select("id, code, name, description")
         .in("id", optionIds),
@@ -210,6 +211,9 @@ export async function loadDmReminders(
       "Project Manager",
       people.get(String(job.project_manager_id)),
     );
+    // The email leaves from the mailbox of the Job's Scheduling contact, while that person is active.
+    const schedulingPerson = people.get(String(job.scheduling_id));
+    const sender = schedulingPerson?.is_active === false ? null : contact("Scheduling", schedulingPerson);
 
     events.push({
       scheduleId: String(schedule.id),
@@ -224,6 +228,7 @@ export async function loadDmReminders(
       lots: eventLots,
       supervisor,
       projectManager,
+      sender,
       missingRoles: [
         ...(supervisor ? [] : ["Supervisor"]),
         ...(projectManager ? [] : ["Project Manager"]),

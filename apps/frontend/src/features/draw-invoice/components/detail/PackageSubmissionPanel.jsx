@@ -113,7 +113,7 @@ function RecipientsField({ recipients, onChange, disabled, problem }) {
 
 function EmailSubmission({ destination, bundle, packageRecord, job, submissions, onSent }) {
   const { profile } = useAuth()
-  const canOpenBuilderSetup = canOpenPage(profile?.role, 'billing')
+  const canOpenBuilderSetup = canOpenPage(profile?.roles, 'billing')
   const context = {
     packageNumber: packageRecord.packageNumber,
     invoiceNumber: displayInvoiceNumber(packageRecord),
@@ -333,7 +333,7 @@ function MailSubmission({ destination, bundle, packageRecord, onSent }) {
         <Typography fontWeight={700} sx={{ whiteSpace: 'pre-line' }}>
           {destination || 'No mailing address in the Builder setup'}
         </Typography>
-        {!destination && canOpenPage(profile?.role, 'billing') && (
+        {!destination && canOpenPage(profile?.roles, 'billing') && (
           <Button component={RouterLink} to="/builder-draw-schedules" size="small" sx={{ mt: 0.5 }}>
             Open Builder setup
           </Button>

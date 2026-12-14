@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useAuth } from '../../auth/context/useAuth.js'
 import { refreshAllQuickbooksPayments } from '../services/quickbooksRepository.js'
 import { listOpenReceivables } from '../services/receivablesRepository.js'
+import { BILLING_ROLES, canWork } from '../../auth/authorization/roleAccess.js'
 
 const NO_RECORDS = []
 
@@ -21,7 +22,7 @@ export function useReceivables({ enabled = true } = {}) {
   })
   const [checking, setChecking] = useState(false)
   const [checkError, setCheckError] = useState(null)
-  const canCheckPayments = ['ADMIN', 'ACCOUNTING'].includes(profile?.role)
+  const canCheckPayments = canWork(profile?.roles, BILLING_ROLES)
   const key = `${profile?.id}:${reloads}`
   const active = enabled && Boolean(profile?.id)
 

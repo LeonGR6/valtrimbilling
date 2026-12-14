@@ -18,7 +18,7 @@ export function PeopleProvider({ children }) {
   const [people, setPeople] = useState([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
-  const canManageContacts = canWork(profile?.role, ADMIN_ROLES)
+  const canManageContacts = canWork(profile?.roles, ADMIN_ROLES)
 
   const refreshPeople = useCallback(async () => {
     if (!profile?.id) {

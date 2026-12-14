@@ -1,8 +1,10 @@
 import { requireSupabase } from '../../../services/api.js'
 import { listAllRows } from '../../../services/pagedQuery.js'
 import { toLotEvent } from '../utils/calendarEvents.js'
+import { changeOrderLineDates } from '../utils/changeOrderSuggestions.js'
 import { toPackageChargeRow } from '../utils/packageCharges.js'
-import { toChangeOrderEvent } from './changeOrderEventRecord.js'
+import { toPackageLotChangeOrderRow } from '../utils/packageLotChangeOrders.js'
+import { toChangeOrderEvent, toUnscheduledChangeOrder } from './changeOrderEventRecord.js'
 import {
   changeOrderErrorMessage,
   toChangeOrderDates,
@@ -11,6 +13,7 @@ import {
   toChangeOrderLine,
   toChangeOrderPlanRule,
   toChangeOrderSummary,
+  toReopenPreview,
 } from './changeOrderRecord.js'
 
 const OVERVIEW_COLUMNS = [
@@ -51,12 +54,20 @@ const LINE_COLUMNS = [
   'lot_number',
   'plan_code',
   'plan_name',
+  // A line without a Lot: the Plan of the Job the builder's PO gives the Lot it names.
+  'plan_id',
   'location',
+  // A Lot line that was "Lot 45" until the Sequence Sheet had that Lot: what it said, and when it was linked.
+  'linked_from_location',
+  'linked_at',
   'scope_of_work',
   'amount',
   'po_number',
   'billing_event',
   'billing_event_date',
+  // A line without a Lot charged with an event: the Phase / Building whose event it is.
+  'billing_phase_id',
+  'billing_phase:phases!change_order_lines_billing_phase_id_fkey(code, building)',
 ].join(', ')
 
 const HISTORY_COLUMNS = 'id, previous_status, new_status, note, changed_at'
@@ -205,6 +216,17 @@ export async function setChangeOrderPoCoNumber(payload) {
 }
 
 /** Moves an Extra / CO to another status; cancelling needs the reason as `note` in the payload. */
+/** What moving an approved Extra / CO back to Draft would change, and what stops it (Admin and Extra / Change Orders only). */
+export async function getChangeOrderReopenPreview(changeOrderId) {
+  const client = await requireSupabase()
+  const { data, error } = await client.rpc('change_order_reopen_preview', { p_change_order_id: Number(changeOrderId) })
+
+  if (error) {
+    throw new Error(changeOrderErrorMessage(error, 'What moving it back to Draft changes could not be read.'), { cause: error })
+  }
+  return toReopenPreview(data)
+}
+
 export async function setChangeOrderStatus(payload) {
   const client = await requireSupabase()
   const { error } = await client.rpc('set_change_order_status', payload)
@@ -256,6 +278,22 @@ export async function listPackageCharges(jobId, lotIds) {
 }
 
 /**
+ * The lines of the approved Extras / COs of the Job that name one of `lotIds` ("Lot 99") because they were saved
+ * before the Sequence Sheet had that Lot, with their amount and the event they go with. Nothing is written.
+ */
+export async function listPackageLotChangeOrders(jobId, lotIds) {
+  if (!jobId || lotIds.length === 0) return []
+  const client = await requireSupabase()
+  const { data, error } = await client.rpc('package_lot_change_orders', {
+    p_job_id: Number(jobId),
+    p_lot_ids: lotIds.map(Number),
+  })
+
+  if (error) throw new Error('The approved Extras / Change Orders of these Lots could not be read.', { cause: error })
+  return (data ?? []).map(toPackageLotChangeOrderRow)
+}
+
+/**
  * Saves the Lots ticked on Create Package (`lots` from `chosenCandidatePayload`; empty = none) for the Package
  * about to be created: it charges exactly those.
  */
@@ -289,20 +327,150 @@ export async function listBillableChangeOrders() {
     orders.flatMap((order) => [order.sourcePackageId, order.invoicePackageId]).filter((id) => id != null),
   )]
   const phaseOf = new Map()
+  const quickbooksOf = new Map()
   for (let start = 0; start < packageIds.length; start += 200) {
     const { data, error } = await client
       .from('draw_packages')
-      .select('id, phase_id')
+      .select('id, phase_id, quickbooks_status')
       .in('id', packageIds.slice(start, start + 200))
     if (error) fail(error)
-    for (const row of data ?? []) phaseOf.set(row.id, row.phase_id)
+    for (const row of data ?? []) {
+      phaseOf.set(row.id, row.phase_id)
+      quickbooksOf.set(row.id, row.quickbooks_status ?? '')
+    }
   }
+
+  // The Release saved on each invoice Package: what generating its Package PDF leaves behind (the newest one).
+  const invoicePackageIds = [...new Set(orders.map((order) => order.invoicePackageId).filter((id) => id != null))]
+  const releaseOf = new Map()
+  for (let start = 0; start < invoicePackageIds.length; start += 200) {
+    const { data, error } = await client
+      .from('package_documents')
+      .select('package_id, label, completed_at')
+      .eq('document_type', 'RELEASE')
+      .in('package_id', invoicePackageIds.slice(start, start + 200))
+    if (error) fail(error)
+    for (const row of data ?? []) {
+      const current = releaseOf.get(row.package_id)
+      if (!current || String(row.completed_at ?? '') > String(current.completedAt ?? '')) {
+        releaseOf.set(row.package_id, { label: row.label ?? '', completedAt: row.completed_at ?? null })
+      }
+    }
+  }
+
+  // Only the ones whose Package PDF is still to make are warned about.
+  const readiness = await listChangeOrderPackageReadiness(
+    orders.filter((order) => order.status === 'APPROVED' && !releaseOf.has(order.invoicePackageId)),
+  )
 
   return orders.map((order) => ({
     ...order,
+    packageReadiness: readiness[String(order.id)] ?? null,
     sourcePackagePhaseId: phaseOf.get(order.sourcePackageId) ?? null,
     invoicePackagePhaseId: phaseOf.get(order.invoicePackageId) ?? null,
+    invoiceQuickbooksStatus: quickbooksOf.get(order.invoicePackageId) ?? '',
+    packageRelease: releaseOf.get(order.invoicePackageId) ?? null,
   }))
+}
+
+/**
+ * What Draw & Invoice needs to suggest the Packages of the Extras / COs: the approved ones not invoiced yet
+ * (`orders`, as `toChangeOrderSummary` reads them) and the date of each of their lines (`lineDates`, as
+ * `changeOrderLineDates` gives them).
+ */
+export async function listChangeOrderSuggestionData() {
+  const client = await requireSupabase()
+  const rows = await listAllRows(
+    () => client
+      .from('change_order_overview')
+      .select(OVERVIEW_COLUMNS)
+      .eq('status', 'APPROVED')
+      .is('invoice_package_id', null)
+      .order('id', { ascending: true }),
+    fail,
+  )
+  const orders = rows.map(toChangeOrderSummary)
+  const ids = orders.map((order) => order.id)
+  const lines = []
+  const events = []
+  const eventLots = []
+  for (let start = 0; start < ids.length; start += 200) {
+    const chunk = ids.slice(start, start + 200)
+    const [lineRows, eventRows, linkRows] = await Promise.all([
+      listAllRows(
+        () => client
+          .from('change_order_lines')
+          .select('id, change_order_id, billing_event, billing_event_date')
+          .in('change_order_id', chunk)
+          .order('id', { ascending: true }),
+        fail,
+      ),
+      listAllRows(
+        () => client
+          .from('change_order_events')
+          .select('id, scheduled_date')
+          .in('change_order_id', chunk)
+          .order('id', { ascending: true }),
+        fail,
+      ),
+      listAllRows(
+        () => client
+          .from('change_order_event_lots')
+          .select('event_id, line_id')
+          .in('change_order_id', chunk)
+          .order('line_id', { ascending: true }),
+        fail,
+      ),
+    ])
+    lines.push(...lineRows)
+    events.push(...eventRows)
+    eventLots.push(...linkRows)
+  }
+  const readiness = await listChangeOrderPackageReadiness(orders)
+  return { orders, lineDates: changeOrderLineDates({ lines, events, eventLots }), readiness }
+}
+
+/**
+ * What the Package PDF of each Extra / CO would have, to warn before its dialog opens:
+ * `{ [changeOrderId]: { releaseTypes, hasPo } }`, the confirmed Release templates of its Job and whether a PO PDF
+ * is matched to one of its lines. `orders` need `id` and `jobId`.
+ */
+export async function listChangeOrderPackageReadiness(orders = []) {
+  const client = await requireSupabase()
+  const ids = [...new Set(orders.map((order) => Number(order.id)))]
+  const jobIds = [...new Set(orders.map((order) => Number(order.jobId)).filter(Boolean))]
+  const typesOf = new Map()
+  const withPo = new Set()
+
+  for (let start = 0; start < jobIds.length; start += 200) {
+    const { data, error } = await client
+      .from('release_templates')
+      .select('job_id, release_type')
+      .eq('status', 'confirmed')
+      .in('job_id', jobIds.slice(start, start + 200))
+    if (error) fail(error)
+    for (const row of data ?? []) {
+      if (!typesOf.has(row.job_id)) typesOf.set(row.job_id, [])
+      if (row.release_type) typesOf.get(row.job_id).push(row.release_type)
+    }
+  }
+  for (let start = 0; start < ids.length; start += 200) {
+    const rows = await listAllRows(
+      () => client
+        .from('change_order_line_po_matches')
+        .select('change_order_id')
+        .eq('is_best', true)
+        .in('change_order_id', ids.slice(start, start + 200))
+        .order('change_order_id', { ascending: true }),
+      fail,
+    )
+    for (const row of rows) withPo.add(Number(row.change_order_id))
+  }
+
+  return Object.fromEntries(orders.map((order) => [String(order.id), {
+    releaseTypes: typesOf.get(Number(order.jobId)) ?? [],
+    hasPo: withPo.has(Number(order.id)),
+  }]))
 }
 
 /** Creates the Package that invoices an approved Extra / CO and returns its id. */
@@ -314,6 +482,23 @@ export async function createChangeOrderPackage(changeOrderId) {
     throw new Error(changeOrderErrorMessage(error, 'The invoice Package could not be created.'), { cause: error })
   }
   return Number(data)
+}
+
+/**
+ * Undoes the Package just made for an Extra / CO when its Generate Package dialog was closed with nothing done:
+ * it is cancelled (VOIDED) like a Draft Package, and the Extra / CO is free to be invoiced again. Returns false,
+ * without an error, when the database keeps it because something was done on it (its QuickBooks invoice, a
+ * generated Release, a submission): then it stays as it is.
+ */
+export async function undoUnusedChangeOrderPackage(packageId) {
+  const client = await requireSupabase()
+  const { error } = await client.rpc('cancel_draw_invoice_package', {
+    p_package_id: Number(packageId),
+    p_reason: 'Generate package closed with nothing generated',
+  })
+  if (!error) return true
+  if (error.code === '23514') return false
+  throw new Error(changeOrderErrorMessage(error, 'The unused Package could not be undone.'), { cause: error })
 }
 
 /** The lines of one Extra / CO, in the order saved. */
@@ -407,7 +592,7 @@ export async function listCalendarChangeOrderEvents() {
 
 function failEventWrite(error, fallback) {
   if (error?.code === '42501') {
-    throw new Error('Only an Admin, Project Management or Scheduling can schedule Extra / CO events.', { cause: error })
+    throw new Error('Only an Admin, Project Management, Scheduling or Extra / Change Orders can schedule Extra / CO events.', { cause: error })
   }
   throw new Error(changeOrderErrorMessage(error, fallback), { cause: error })
 }
@@ -418,6 +603,33 @@ export async function createChangeOrderEvent(payload) {
   const { data, error } = await client.rpc('create_change_order_event', payload)
   if (error) failEventWrite(error, 'The event could not be created.')
   return data
+}
+
+/** Creates several events of their own in one go (all or none); returns their ids, in the order given. */
+export async function createChangeOrderEvents(payload) {
+  const client = await requireSupabase()
+  const { data, error } = await client.rpc('create_change_order_events', payload)
+  if (error) failEventWrite(error, 'The events could not be created.')
+  return data ?? []
+}
+
+/** The approved Extras / COs with lines that still wait for an event of their own, oldest approval first. */
+export async function listUnscheduledChangeOrders() {
+  const client = await requireSupabase()
+  const rows = await listAllRows(
+    () => client
+      .from('change_order_unscheduled')
+      .select('change_order_id, change_order_number, po_co_number, approved_at, job_id, job_code, community, builder_id, builder_name, lines')
+      .order('approved_at', { ascending: true })
+      .order('change_order_id', { ascending: true }),
+    (error) => {
+      throw new Error(
+        changeOrderErrorMessage(error, 'The Extras / COs waiting for an event could not be loaded.'),
+        { cause: error },
+      )
+    },
+  )
+  return rows.map(toUnscheduledChangeOrder)
 }
 
 /** Changes the date and the note of an event. */
@@ -437,7 +649,7 @@ export async function setChangeOrderEventConfirmed(eventId, confirmed) {
   if (error) failEventWrite(error, 'Whether the event is confirmed could not be saved.')
 }
 
-/** Removes an event: its Lots need one again. */
+/** Removes an event: its Lots and lines need one again. */
 export async function deleteChangeOrderEvent(eventId) {
   const client = await requireSupabase()
   const { error } = await client.rpc('delete_change_order_event', { p_event_id: Number(eventId) })

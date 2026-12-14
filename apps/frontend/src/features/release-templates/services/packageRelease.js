@@ -10,6 +10,28 @@ export const PACKAGE_DOCUMENT_BUCKET = 'package-documents'
 export const CONDITIONAL_PROGRESS_TYPE = 'ConditionalWaiverAndReleaseOnProgressPayment'
 export const CONDITIONAL_FINAL_TYPE = 'ConditionalWaiverAndReleaseOnFinalPayment'
 
+// The Release of an Extra / CO Package is chosen by the person when it is generated.
+export const CHANGE_ORDER_RELEASE = { PROGRESS: 'PROGRESS', FINAL: 'FINAL' }
+
+/**
+ * The Release an Extra / CO Package starts with: the one already generated for it (a Final stays Final), else Progress.
+ * `releases` as `listPackageReleases` gives them, `label` being the Release type's label.
+ */
+export function startingChangeOrderRelease(releases = [], labelOf = (type) => type) {
+  const finalLabel = labelOf(CONDITIONAL_FINAL_TYPE)
+  return releases.some((release) => release.label === finalLabel)
+    ? CHANGE_ORDER_RELEASE.FINAL
+    : CHANGE_ORDER_RELEASE.PROGRESS
+}
+
+/** The line under the signature of the Conditional Final Release of an Extra / CO Package. */
+export function buildChangeOrderFinalNote({ changeOrderNumber = '', poCoNumber = '' } = {}) {
+  const number = String(changeOrderNumber ?? '').trim()
+  const po = String(poCoNumber ?? '').trim()
+  const what = number ? `Extra / Change Order ${number}` : 'this Extra / Change Order'
+  return `Final release for ${what}${po ? ` (PO / CO # ${po})` : ''}`
+}
+
 // Variables a Package fills by itself: its own cut-off date and net amount, and
 // the dates and amounts of the earlier Packages of its Job that are not paid.
 export const PACKAGE_RELEASE_VARIABLES = [
@@ -164,8 +186,22 @@ export function toPackageReleaseValues(row) {
  * `isFinal` is true for the Conditional Final Release; `closing` names the
  * scopes this Package finishes (e.g. "Phase 5").
  */
-export function chooseRelease(values, templates) {
+export function chooseRelease(values, templates, { changeOrderReleaseType = CHANGE_ORDER_RELEASE.PROGRESS } = {}) {
   const { finalRelease } = values
+  // The Package of an Extra / CO: the person says whether it is a Progress or a Final Release.
+  if (values.packageType === 'CHANGE_ORDER') {
+    const isFinal = changeOrderReleaseType === CHANGE_ORDER_RELEASE.FINAL
+    const releaseType = isFinal ? CONDITIONAL_FINAL_TYPE : CONDITIONAL_PROGRESS_TYPE
+    const template = templates.find((candidate) => candidate.releaseType === releaseType) ?? null
+    return {
+      state: template ? 'ready' : 'missing_template',
+      releaseType,
+      template,
+      isFinal,
+      changeOrder: true,
+      closing: [],
+    }
+  }
   const forRetention = finalRelease.reason === 'RETENTION_RELEASE'
     || values.packageType === 'RETENTION_RELEASE'
   if (forRetention && !finalRelease.applicable) {

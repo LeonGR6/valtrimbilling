@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { Link as RouterLink, useNavigate, useParams } from 'react-router-dom'
+import { Link as RouterLink, useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
   Alert,
   Backdrop,
@@ -103,6 +103,9 @@ import PackageCorrectionHistory from './PackageCorrectionHistory.jsx'
 import PackageNotes from './PackageNotes.jsx'
 import PackagePriceAdjustmentTable from './PackagePriceAdjustmentTable.jsx'
 import PackagePriceDifferenceNotice from './PackagePriceDifferenceNotice.jsx'
+import PackageLotChangeOrdersNotice from '../../../change-orders/components/PackageLotChangeOrdersNotice.jsx'
+import { usePackageLotChangeOrders } from '../../../change-orders/hooks/useChangeOrderData.js'
+import { savedPackageLotIds } from '../../../change-orders/utils/packageLotChangeOrders.js'
 import PackageHeaderActions from './PackageHeaderActions.jsx'
 import {
   DrawWorksheetTable,
@@ -123,6 +126,7 @@ const RELEASE_ROLES = DRAW_INVOICE_ROLES
 
 export default function DrawPackageDetail() {
   const navigate = useNavigate()
+  const location = useLocation()
   const { builderId, jobId, phaseId, packageId } = useParams()
   // Whether the Job's Purchase Orders back the options of this Package (information only).
   const purchaseOrderBacking = usePurchaseOrderBacking(jobId ?? null)
@@ -161,7 +165,13 @@ export default function DrawPackageDetail() {
   } = useDrawInvoicePackages()
   const [createDialogOpen, setCreateDialogOpen] = useState(false)
   const [correctionDialog, setCorrectionDialog] = useState(null)
-  const [packageDialogOpen, setPackageDialogOpen] = useState(false)
+  // Opened with "Generate package" (from an Extra / CO), the page starts with the Package dialog open.
+  const [packageDialogOpen, setPackageDialogOpen] = useState(Boolean(location.state?.openGenerate))
+  const arrivedToGenerate = Boolean(location.state?.openGenerate)
+  useEffect(() => {
+    // Once: going back or reloading does not open it again.
+    if (arrivedToGenerate) navigate('.', { replace: true, state: null })
+  }, [arrivedToGenerate, navigate])
   const [quickbooksDialogOpen, setQuickbooksDialogOpen] = useState(false)
   const [createNotice, setCreateNotice] = useState(null)
   const { profile } = useAuth()
@@ -175,12 +185,14 @@ export default function DrawPackageDetail() {
   const [paymentError, setPaymentError] = useState(null)
   const quickbooksSync = useQuickbooksInvoiceSync(focusedPackageRecord, paymentRefresh)
   const finalReleaseSplit = usePackageFinalReleaseSplit(focusedPackageRecord)
+  // The approved Extras / COs saved before the Sequence Sheet had a Lot this Package bills ("Lot 99"): only told.
+  const lotChangeOrders = usePackageLotChangeOrders(jobId, savedPackageLotIds(focusedPackageRecord))
 
   // Asks QuickBooks how the invoice stands (open, overdue, paid...). A Package
   // that is paid there becomes Paid / Closed here. The roles that work in Draw
   // & Invoice only: the same people who send the invoice.
   const checkedPackageId = focusedPackageRecord?.id ?? null
-  const canCheckPayment = canWork(profile?.role, DRAW_INVOICE_ROLES)
+  const canCheckPayment = canWork(profile?.roles, DRAW_INVOICE_ROLES)
     && focusedPackageRecord?.quickbooksStatus === 'CREATED'
   const checkPayment = useCallback(async ({ silent = false } = {}) => {
     if (checkedPackageId == null) return
@@ -367,7 +379,7 @@ export default function DrawPackageDetail() {
     && canChangeInvoiceDifference(focusedPackage)
   const canDeleteFocusedPackage = canManageDrawInvoicePackages
     && canDeleteDraftPackage(focusedPackage)
-  const canSendToQuickbooks = canCreateQuickbooksInvoice(focusedPackage, profile?.role)
+  const canSendToQuickbooks = canCreateQuickbooksInvoice(focusedPackage, profile?.roles)
   const quickbooksView = quickbooksPackageStatusView({
     record: focusedPackage,
     sync: quickbooksSync,
@@ -563,7 +575,7 @@ export default function DrawPackageDetail() {
               )}
               lockedReason={editLockedReason}
               hasPackage={Boolean(focusedPackage)}
-              canGenerate={RELEASE_ROLES.includes(profile?.role)}
+              canGenerate={canWork(profile?.roles, RELEASE_ROLES)}
               canEdit={canCorrectFocusedPackage || canEditInvoicedFocusedPackage}
               canMoveCells={canCorrectFocusedPackage}
               canDelete={canDeleteFocusedPackage}
@@ -652,6 +664,7 @@ export default function DrawPackageDetail() {
             jobId={focusedJob?.id}
           />
         )}
+        <PackageLotChangeOrdersNotice rows={lotChangeOrders.rows} error={lotChangeOrders.error} />
         <PackageSingleInvoiceNotice split={savedInvoiceSplit} />
         <PackageFinalReleaseNotice split={finalReleaseSplitShown} />
         <QuickbooksPackageNotice
@@ -659,7 +672,7 @@ export default function DrawPackageDetail() {
           sync={quickbooksSync}
           href={quickbooksView?.href}
           canSend={canSendToQuickbooks}
-          role={profile?.role}
+          role={profile?.roles}
           onSend={() => setQuickbooksDialogOpen(true)}
           onChanged={() => {
             setPaymentRefresh((value) => value + 1)
@@ -669,7 +682,7 @@ export default function DrawPackageDetail() {
         {phases.length === 0 ? (
           <Alert
             severity="info"
-            action={canOpenPage(profile?.role, 'scheduling') ? (
+            action={canOpenPage(profile?.roles, 'scheduling') ? (
               <Button component={RouterLink} to={jobSequenceSheetPath(focusedBuilderId, focusedJob.id)} color="inherit">
                 Open Sequence Sheet
               </Button>
@@ -874,7 +887,7 @@ export default function DrawPackageDetail() {
             {focusedPackage?.id != null && (
               <PackageNotes
                 package={focusedPackage}
-                canAdd={canAddPackageNotes(profile?.role)}
+                canAdd={canAddPackageNotes(profile?.roles)}
                 onAdd={(body) => addDrawPackageNote(focusedPackage.id, body)}
               />
             )}
@@ -915,7 +928,7 @@ export default function DrawPackageDetail() {
             {!hasNoDrawCells && !worksheet.hasSchedule && (
               <Alert
                 severity="warning"
-                action={canOpenPage(profile?.role, 'billing')
+                action={canOpenPage(profile?.roles, 'billing')
                   ? <Button component={RouterLink} to="/builder-draw-schedules" color="inherit">Configure schedule</Button>
                   : undefined}
               >
@@ -925,7 +938,7 @@ export default function DrawPackageDetail() {
             {!hasNoDrawCells && (worksheet.missingPlanCount > 0 || worksheet.unpricedLotCount > 0) && (
               <Alert
                 severity="warning"
-                action={canOpenPage(profile?.role, 'planning')
+                action={canOpenPage(profile?.roles, 'planning')
                   ? <Button component={RouterLink} to={jobPlanPricingPath(focusedBuilderId, focusedJob.id)} color="inherit">Open pricing</Button>
                   : undefined}
               >

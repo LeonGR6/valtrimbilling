@@ -17,6 +17,15 @@ export function sanitizePriceInput(text) {
   return `${sign}${whole}.${rest.join('').slice(0, 2)}`
 }
 
+/** An amount as typed, with thousands commas to read it: "12345.67" -> "12,345.67". Text that is not a
+ * plain amount stays as it is. */
+export function withThousands(text) {
+  const match = /^(-?)(\d+)(\.\d*)?$/u.exec(String(text ?? ''))
+  if (!match) return String(text ?? '')
+  const [, sign, whole, decimals = ''] = match
+  return `${sign}${whole.replace(/\B(?=(\d{3})+(?!\d))/gu, ',')}${decimals}`
+}
+
 /** What was typed as an amount, in cents ("185.5" becomes "185.50"); empty or unreadable text stays as it is. */
 export function settlePriceText(text) {
   const value = parseAmount(text)

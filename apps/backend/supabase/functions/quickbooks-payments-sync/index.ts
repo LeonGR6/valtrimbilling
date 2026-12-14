@@ -1,4 +1,5 @@
 import { handlePreflight, json } from '../_shared/cors.ts'
+import { cronSecretMatches } from '../_shared/cronSecret.ts'
 import {
   getQuickbooksInvoice,
   QuickbooksApiError,
@@ -32,10 +33,9 @@ import { serviceClient } from '../_shared/supabase.ts'
 
 const MAX_PACKAGES_PER_RUN = 200
 
+// Compared in constant time, like the other scheduler secrets (see cronSecret.ts).
 function isScheduler(req: Request) {
-  const secret = Deno.env.get('QUICKBOOKS_SYNC_CRON_SECRET')?.trim()
-  const sent = req.headers.get('x-cron-secret')?.trim()
-  return Boolean(secret) && secret === sent
+  return cronSecretMatches(Deno.env.get('QUICKBOOKS_SYNC_CRON_SECRET'), req.headers.get('x-cron-secret'))
 }
 
 function errorResponse(error: unknown) {
@@ -52,7 +52,7 @@ Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'Use POST.' }, 405)
 
   try {
-    if (!isScheduler(req)) {
+    if (!(await isScheduler(req))) {
       const access = await requireInvoiceUser(req, 'refresh QuickBooks payments')
       if (access.user == null) return access.response
     }

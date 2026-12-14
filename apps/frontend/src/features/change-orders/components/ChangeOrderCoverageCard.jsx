@@ -16,6 +16,7 @@ import {
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
 
 import { coverageModes } from '../data/changeOrders.js'
+import { plansOfLines, toPlanCoverage } from '../utils/planScope.js'
 import { useChangeOrderCoverage } from '../hooks/useChangeOrderCoverage.js'
 import { buildCoverageTree, filterCoverageTree } from '../utils/coverage.js'
 import CoverageTree from './CoverageTree.jsx'
@@ -39,7 +40,7 @@ function buildPlanNodes(job) {
 export default function ChangeOrderCoverageCard({ values, onChange }) {
   const [search, setSearch] = useState('')
   const mode = values.coverageMode
-  const { job, summary } = useChangeOrderCoverage(values)
+  const { job, summary, lines, places } = useChangeOrderCoverage(values)
 
   const treeNodes = useMemo(() => {
     if (!job) return []
@@ -54,7 +55,17 @@ export default function ChangeOrderCoverageCard({ values, onChange }) {
 
   const handleModeChange = (event) => {
     setSearch('')
-    onChange({ coverageMode: event.target.value })
+    const next = event.target.value
+    // Specific Plan Types, with no Plan chosen yet: the Plans of the lines it has now (the Lots ticked and the Lots
+    // of the PO not on the Sequence Sheet yet) are chosen, each with the Scope and Amount most of them have.
+    if (next === 'plans' && (values.planIds?.size ?? 0) === 0) {
+      const plans = plansOfLines(lines, job, places)
+      if (plans.length > 0) {
+        onChange(toPlanCoverage(values, lines, plans, places, job))
+        return
+      }
+    }
+    onChange({ coverageMode: next })
   }
 
   const selectAll = () => setSelected(new Set(treeNodes.flatMap((node) => node.leaves)))
@@ -163,7 +174,10 @@ export default function ChangeOrderCoverageCard({ values, onChange }) {
           )}
           {mode === 'plans' && (
             <Alert severity="info" sx={{ mb: 2 }}>
-              Covers every Lot that has the selected Plans today. Once approved, a Lot of these Plans added
+              Covers every Lot that has the selected Plans today
+              {(values.planExcludedLotIds?.size ?? 0) > 0
+                ? `, except ${values.planExcludedLotIds.size === 1 ? 'the Lot' : `the ${values.planExcludedLotIds.size} Lots`} left out below`
+                : ''}. Once approved, a Lot of these Plans added
               later is charged too, with its Plan's Scope and Amount, from the first Package that bills it.
             </Alert>
           )}

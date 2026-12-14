@@ -54,6 +54,8 @@ import { downloadPurchaseOrderPdf } from '../../services/packagePurchaseOrders.j
 import { usePackagePurchaseOrders } from '../../hooks/usePackagePurchaseOrders.js'
 import { describeOrderOptions, describePurchaseOrderCount, joinableOrders } from '../../utils/packagePurchaseOrders.js'
 import PackagePurchaseOrderWarning from '../shared/PackagePurchaseOrderWarning.jsx'
+import { useChangeOrderPackagePos } from '../../../change-orders/hooks/useChangeOrderPackagePos.js'
+import { changeOrderPoBytes, describeChangeOrderPo } from '../../../change-orders/services/changeOrderPackagePos.js'
 import { saveToDisk } from '../../../../utils/downloadFile.js'
 import DocumentGlance from './DocumentGlance.jsx'
 import DocumentCard from './DocumentCard.jsx'
@@ -100,6 +102,9 @@ const FIXES = {
  * generating: the invoice form (number offered as the next one, date, confirmation in Production)
  * is the card of the invoice. The Release and the Payment Schedule are generated first, so the
  * invoice, the one thing that cannot be taken back, is created last and only if they are ready.
+ *
+ * The Package of an Extra / CO is joined 1. the Release (Progress or Final, chosen in its card), 2. the invoice and
+ * 3. the builder's POs behind the lines of the Extra / CO, only the pages of each order. It has no Payment Schedule.
  */
 export default function GeneratePackageDialog({
   packageRecord,
@@ -129,6 +134,10 @@ export default function GeneratePackageDialog({
   onClose,
 }) {
   const navigate = useNavigate()
+  // The Package that invoices an Extra / CO: Release first, then the invoice and its POs; no Payment Schedule.
+  const isChangeOrderPackage = packageRecord.packageType === 'CHANGE_ORDER'
+  const needsRelease = isChangeOrderPackage || requiresRelease
+  const needsSchedule = !isChangeOrderPackage && requiresPaymentSchedule
   const releaseRef = useRef(null)
   const scheduleRef = useRef(null)
   const scheduleCardRef = useRef(null)
@@ -137,8 +146,8 @@ export default function GeneratePackageDialog({
   const [schedule, setSchedule] = useState(NOT_READY)
   const [included, setIncluded] = useState({
     invoice: true,
-    release: requiresRelease,
-    schedule: requiresPaymentSchedule,
+    release: needsRelease,
+    schedule: needsSchedule,
     purchaseOrders: true,
   })
   const [step, setStep] = useState(null)
@@ -165,6 +174,7 @@ export default function GeneratePackageDialog({
   const [differenceOpen, setDifferenceOpen] = useState(false)
   const [differenceVersion, setDifferenceVersion] = useState(0)
   const purchaseOrders = usePackagePurchaseOrders({ jobId: job.id, rows: optionRows })
+  const changeOrderPos = useChangeOrderPackagePos(isChangeOrderPackage ? packageRecord.changeOrderId : null)
   const hasQuickbooksInvoice = packageRecord.quickbooksStatus === 'CREATED'
   // A Package with no invoice, for someone who may create it, creates it while generating.
   const invoiceCanBeCreated = canCreateInvoice && !hasQuickbooksInvoice
@@ -261,8 +271,16 @@ export default function GeneratePackageDialog({
   const useSchedule = included.schedule
   // The Purchase Orders behind the options this Package charges. A Job that does not use them has no card.
   const orderPlan = purchaseOrders.plan
-  const orders = joinableOrders(orderPlan)
-  const showOrdersCard = purchaseOrders.status === 'error' || Boolean(orderPlan?.usesPurchaseOrders)
+  // An Extra / CO joins the builder's POs behind its lines instead.
+  const orders = isChangeOrderPackage ? changeOrderPos.pos : joinableOrders(orderPlan)
+  const showOrdersCard = isChangeOrderPackage
+    || purchaseOrders.status === 'error' || Boolean(orderPlan?.usesPurchaseOrders)
+  const orderKey = (order) => order.documentId ?? `po-${order.poId}`
+  const orderBytes = (order) => (isChangeOrderPackage ? changeOrderPoBytes(order) : downloadPurchaseOrderPdf(order))
+  // The documents in the order they are joined: an Extra / CO starts with its Release.
+  const inJoinOrder = ({ invoice = null, release = null, schedule = null }) => (
+    isChangeOrderPackage ? [release, invoice, schedule] : [invoice, release, schedule]
+  ).filter(Boolean)
   const useOrders = included.purchaseOrders && orders.length > 0
 
   const loadInvoice = async () => {
@@ -281,7 +299,7 @@ export default function GeneratePackageDialog({
     await saveQuickbooksInvoicePdf(packageRecord.id).catch(() => {})
     return read()
   }
-  const loadOrderBytes = async () => (useOrders ? Promise.all(orders.map(downloadPurchaseOrderPdf)) : [])
+  const loadOrderBytes = async () => (useOrders ? Promise.all(orders.map(orderBytes)) : [])
 
   // A part can be busy on its own too (building its own preview).
   const busy = step !== null || invoiceBusy !== null || orderBusy !== null
@@ -294,6 +312,7 @@ export default function GeneratePackageDialog({
     && (!useSchedule || schedule.canGenerate)
     && (!willCreateInvoice || invoiceDraft.canCreate)
     && purchaseOrders.status !== 'loading'
+    && changeOrderPos.status !== 'loading'
     && !busy
 
   // --- The invoice on its own -------------------------------------------
@@ -340,9 +359,9 @@ export default function GeneratePackageDialog({
 
   const previewOrder = async (order) => {
     setError(null)
-    setOrderBusy(order.documentId)
+    setOrderBusy(orderKey(order))
     try {
-      setOrderPreview({ bytes: await downloadPurchaseOrderPdf(order), fileName: order.file.name })
+      setOrderPreview({ bytes: await orderBytes(order), fileName: order.file.name })
     } catch (previewError) {
       setError(previewError.message)
     } finally {
@@ -358,12 +377,10 @@ export default function GeneratePackageDialog({
     setDone(null)
     setStep('previewing')
     try {
-      const documents = []
-      const invoiceBytes = await loadInvoiceBytes()
-      if (invoiceBytes) documents.push(invoiceBytes)
-      if (useRelease) documents.push((await releaseRef.current.build()).bytes)
-      if (useSchedule) documents.push((await scheduleRef.current.build()).bytes)
-      documents.push(...await loadOrderBytes())
+      const parts = { invoice: await loadInvoiceBytes() }
+      if (useRelease) parts.release = (await releaseRef.current.build()).bytes
+      if (useSchedule) parts.schedule = (await scheduleRef.current.build()).bytes
+      const documents = [...inJoinOrder(parts), ...await loadOrderBytes()]
       const { bytes } = await mergePdfs(documents)
       setPreview({ bytes, fileName: bundleFileName })
     } catch (previewError) {
@@ -385,12 +402,13 @@ export default function GeneratePackageDialog({
     const savedDocuments = []
     let createdInvoice = null
     try {
-      const documents = []
+      // Each document by what it is; they are put in order when joined.
+      const parts = {}
 
       // Read first: if the saved invoice cannot be downloaded, nothing is generated or saved.
       if (useInvoice) {
         setStep('invoice')
-        documents.push(await loadInvoiceBytes())
+        parts.invoice = await loadInvoiceBytes()
         finish('invoice')
       }
 
@@ -409,7 +427,7 @@ export default function GeneratePackageDialog({
           setError('The Release could not be generated, so nothing was joined. See the message under Release.')
           return
         }
-        documents.push(generatedRelease.bytes)
+        parts.release = generatedRelease.bytes
         savedDocuments.push('Release')
         finish('release')
       }
@@ -425,7 +443,7 @@ export default function GeneratePackageDialog({
           )
           return
         }
-        documents.push(generatedSchedule.bytes)
+        parts.schedule = generatedSchedule.bytes
         savedDocuments.push('Payment Schedule')
         finish('schedule')
       }
@@ -448,11 +466,11 @@ export default function GeneratePackageDialog({
           setError(describeMissingInvoicePdf(createdInvoice))
           return
         }
-        documents.unshift(createdPdf.bytes)
+        parts.invoice = createdPdf.bytes
         finish('invoice')
       }
 
-      documents.push(...orderPdfs)
+      const documents = [...inJoinOrder(parts), ...orderPdfs]
       setStep('merging')
       const { bytes, pageCount } = await mergePdfs(documents)
       saveToDisk(new Blob([bytes], { type: 'application/pdf' }), bundleFileName)
@@ -541,12 +559,20 @@ export default function GeneratePackageDialog({
   const isNotNeeded = (required, isIncluded, state) => (
     !required && !isIncluded && !state.loading && !state.canGenerate
   )
-  const releaseNotNeeded = isNotNeeded(requiresRelease, included.release, release)
-  const scheduleNotNeeded = isNotNeeded(requiresPaymentSchedule, included.schedule, schedule)
+  const releaseNotNeeded = isNotNeeded(needsRelease, included.release, release)
+  const scheduleNotNeeded = isNotNeeded(needsSchedule, included.schedule, schedule)
   const releaseStatus = releaseNotNeeded ? { tone: 'default', label: 'Not required' } : statusOf(release)
   const scheduleStatus = scheduleNotNeeded ? { tone: 'default', label: 'Not required' } : statusOf(schedule)
 
-  const ordersStatus = purchaseOrders.status === 'error'
+  const ordersStatus = isChangeOrderPackage
+    ? changeOrderPos.status === 'error'
+      ? { tone: 'warning', label: 'Could not check' }
+      : changeOrderPos.status === 'loading'
+        ? { tone: 'default', label: 'Checking…' }
+        : orders.length > 0
+          ? { tone: 'success', label: 'Ready' }
+          : { tone: 'warning', label: 'None found' }
+    : purchaseOrders.status === 'error'
     ? { tone: 'warning', label: 'Could not check' }
     : (orderPlan?.unbacked.length ?? 0) > 0
       ? { tone: 'warning', label: 'Needs a look' }
@@ -577,7 +603,7 @@ export default function GeneratePackageDialog({
       release.canGenerate ? 'Will be generated' : 'Needs attention',
       releaseNotNeeded ? 'Not required by the billing setup' : undefined,
     ),
-    summaryRow(
+    !isChangeOrderPackage && summaryRow(
       'Payment Schedule',
       scheduleStatus,
       useSchedule,
@@ -589,9 +615,15 @@ export default function GeneratePackageDialog({
       ordersStatus,
       useOrders,
       describePurchaseOrderCount(orders.length),
-      orders.length === 0 ? 'None linked to the options' : undefined,
+      orders.length === 0
+        ? (isChangeOrderPackage ? 'No PO found for this Extra / CO' : 'None linked to the options')
+        : undefined,
     ),
   ].filter(Boolean)
+  // An Extra / CO joins its Release before the invoice.
+  if (isChangeOrderPackage && summaryRows[0]?.title === 'Invoice' && summaryRows[1]?.title === 'Release') {
+    summaryRows.splice(0, 2, summaryRows[1], summaryRows[0])
+  }
 
   // The plan of the run in progress, not of the page: creating the invoice changes the page.
   const plan = run ?? { createsInvoice: willCreateInvoice, readsInvoice: useInvoice }
@@ -614,61 +646,10 @@ export default function GeneratePackageDialog({
     done?.purchaseOrders > 0 && describePurchaseOrderCount(done.purchaseOrders),
   ].filter(Boolean)
 
-  return (
-    <Dialog
-      open
-      fullScreen
-      onClose={busy ? undefined : onClose}
-      aria-labelledby="generate-package-title"
-    >
-      <DialogTitle
-        id="generate-package-title"
-        sx={{
-          px: 3,
-          py: 1.75,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: 2,
-          borderBottom: 1,
-          borderColor: 'divider',
-        }}
-      >
-        <Box sx={{ minWidth: 0 }}>
-          <Typography variant="h6" component="span" fontWeight={850} sx={{ display: 'block' }}>
-            Generate Package (PDF)
-            {isTestPackage && (
-              <Chip
-                size="small"
-                color="warning"
-                label="TEST · not a real invoice"
-                sx={{ ml: 1.5, fontWeight: 800, verticalAlign: 'middle' }}
-              />
-            )}
-          </Typography>
-          <Typography variant="body2" color="text.secondary" component="span" sx={{ display: 'block' }}>
-            {packageRecord.packageNumber} · Job #{job.code}
-          </Typography>
-        </Box>
-        <IconButton aria-label="Close" edge="end" onClick={onClose} disabled={busy}>
-          <CloseRoundedIcon />
-        </IconButton>
-      </DialogTitle>
-
-      <DialogContent sx={{ px: { xs: 2, md: 3 }, py: 3, bgcolor: 'background.default' }}>
-        <Box
-          sx={{
-            display: 'grid',
-            gap: 3,
-            gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1fr) 340px' },
-            alignItems: 'start',
-            maxWidth: 1280,
-            mx: 'auto',
-          }}
-        >
-          <Stack spacing={2.5}>
+  // The invoice and the Release, in the order they are joined (an Extra / CO starts with its Release).
+  const invoiceCard = (
             <DocumentCard
-              number={1}
+              number={isChangeOrderPackage ? 2 : 1}
               title="Invoice"
               description={invoiceCanBeCreated
                 ? 'Created in QuickBooks when you generate the Package; its PDF goes first.'
@@ -734,7 +715,7 @@ export default function GeneratePackageDialog({
                   <Typography variant="body2" color="text.secondary">
                     {invoiceCanBeCreated
                       ? 'The invoice is left out, so it is not created and the PDF is generated without it. Tick Create and include to create it with the Package.'
-                      : 'This Package has no QuickBooks invoice, so there is no invoice to include. The Release and the Payment Schedule are generated as usual.'}
+                      : `This Package has no QuickBooks invoice, so there is no invoice to include. ${isChangeOrderPackage ? 'The Release is' : 'The Release and the Payment Schedule are'} generated as usual.`}
                   </Typography>
                 )}
                 {hasQuickbooksInvoice && (packageRecord.invoiceDifference || canChangeDifference) && (
@@ -798,9 +779,10 @@ export default function GeneratePackageDialog({
                 {invoiceError && <Alert severity="error">{invoiceError}</Alert>}
               </Stack>
             </DocumentCard>
-
+  )
+  const releaseCard = (
             <DocumentCard
-              number={2}
+              number={isChangeOrderPackage ? 1 : 2}
               title="Release"
               description="Filled from this Package with the Job's Release template."
               status={releaseStatus}
@@ -865,7 +847,67 @@ export default function GeneratePackageDialog({
                 />
               </Box>
             </DocumentCard>
+  )
 
+  return (
+    <Dialog
+      open
+      fullScreen
+      onClose={busy ? undefined : onClose}
+      aria-labelledby="generate-package-title"
+    >
+      <DialogTitle
+        id="generate-package-title"
+        sx={{
+          px: 3,
+          py: 1.75,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 2,
+          borderBottom: 1,
+          borderColor: 'divider',
+        }}
+      >
+        <Box sx={{ minWidth: 0 }}>
+          <Typography variant="h6" component="span" fontWeight={850} sx={{ display: 'block' }}>
+            Generate Package (PDF)
+            {isTestPackage && (
+              <Chip
+                size="small"
+                color="warning"
+                label="TEST · not a real invoice"
+                sx={{ ml: 1.5, fontWeight: 800, verticalAlign: 'middle' }}
+              />
+            )}
+          </Typography>
+          <Typography variant="body2" color="text.secondary" component="span" sx={{ display: 'block' }}>
+            {packageRecord.packageNumber} · Job #{job.code}
+          </Typography>
+        </Box>
+        <IconButton aria-label="Close" edge="end" onClick={onClose} disabled={busy}>
+          <CloseRoundedIcon />
+        </IconButton>
+      </DialogTitle>
+
+      <DialogContent sx={{ px: { xs: 2, md: 3 }, py: 3, bgcolor: 'background.default' }}>
+        <Box
+          sx={{
+            display: 'grid',
+            gap: 3,
+            gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1fr) 340px' },
+            alignItems: 'start',
+            maxWidth: 1280,
+            mx: 'auto',
+          }}
+        >
+          <Stack spacing={2.5}>
+            {isChangeOrderPackage ? releaseCard : invoiceCard}
+
+            {isChangeOrderPackage ? invoiceCard : releaseCard}
+
+            {/* An Extra / CO has no Payment Schedule. */}
+            {!isChangeOrderPackage && (
             <DocumentCard
               number={3}
               title="Payment Schedule"
@@ -929,20 +971,64 @@ export default function GeneratePackageDialog({
                 />
               </Box>
             </DocumentCard>
+            )}
 
             {showOrdersCard && (
               <DocumentCard
-                number={4}
+                number={isChangeOrderPackage ? 3 : 4}
                 title="Purchase Orders"
-                description="The Job's Purchase Orders behind the options this Package charges, joined after the other documents."
+                description={isChangeOrderPackage
+                  ? "The builder's POs behind the lines of this Extra / CO, only the pages of each order, joined last."
+                  : "The Job's Purchase Orders behind the options this Package charges, joined after the other documents."}
                 status={ordersStatus}
                 include={{
                   checked: useOrders,
                   disabled: orders.length === 0,
-                  hint: orders.length === 0 ? 'No Purchase Order PDF is linked to these options' : undefined,
+                  hint: orders.length === 0
+                    ? (isChangeOrderPackage ? 'No PO PDF is linked to the lines of this Extra / CO' : 'No Purchase Order PDF is linked to these options')
+                    : undefined,
                   onChange: setInclude('purchaseOrders'),
                 }}
               >
+                {isChangeOrderPackage ? (
+                  <Stack spacing={1.5}>
+                    {changeOrderPos.status === 'error' && (
+                      <Alert
+                        severity="warning"
+                        action={<Button color="inherit" size="small" onClick={changeOrderPos.reload}>Try again</Button>}
+                      >
+                        The POs of this Extra / CO could not be checked, so none is added to the PDF: {changeOrderPos.error}
+                      </Alert>
+                    )}
+                    {changeOrderPos.status === 'ready' && orders.length === 0 && (
+                      <Typography variant="body2" color="text.secondary">
+                        No PO PDF is linked to the lines of this Extra / CO, so none is added. Upload it from the Extra /
+                        CO page (View PO) and generate again.
+                      </Typography>
+                    )}
+                    {orders.map((order) => (
+                      <Stack key={orderKey(order)} direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
+                        <Box sx={{ flex: 1, minWidth: 0 }}>
+                          <Typography variant="body2" fontWeight={750} sx={{ overflowWrap: 'anywhere' }}>
+                            {describeChangeOrderPo(order)}
+                          </Typography>
+                          <Typography variant="caption" color="text.secondary">
+                            Backs {order.lineCount} {order.lineCount === 1 ? 'line' : 'lines'} of the Extra / CO
+                          </Typography>
+                        </Box>
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          startIcon={orderBusy === orderKey(order) ? <CircularProgress size={16} /> : <VisibilityRoundedIcon />}
+                          disabled={busy}
+                          onClick={() => previewOrder(order)}
+                        >
+                          Preview
+                        </Button>
+                      </Stack>
+                    ))}
+                  </Stack>
+                ) : (
                 <Stack spacing={1.5}>
                   {purchaseOrders.status === 'error' && (
                     <Alert
@@ -982,6 +1068,7 @@ export default function GeneratePackageDialog({
                     </Stack>
                   ))}
                 </Stack>
+                )}
               </DocumentCard>
             )}
 
@@ -1031,8 +1118,9 @@ export default function GeneratePackageDialog({
           >
             <Typography variant="subtitle1" fontWeight={850}>Package PDF</Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-              One file, joined in this order. The Release and the Payment Schedule that go in are also
-              saved to the Package{showOrdersCard ? '; the Purchase Orders stay with the Job' : ''}.
+              {isChangeOrderPackage
+                ? 'One file, joined in this order. The Release is also saved to the Package; the POs stay with the Job.'
+                : `One file, joined in this order. The Release and the Payment Schedule that go in are also saved to the Package${showOrdersCard ? '; the Purchase Orders stay with the Job' : ''}.`}
             </Typography>
             <Stack spacing={1.25}>
               {summaryRows.map((row, index) => (

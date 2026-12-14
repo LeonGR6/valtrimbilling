@@ -28,6 +28,9 @@ export const EVENT_STATUS = {
   PASSED: 'PASSED',
   NOT_SCHEDULED: 'NOT_SCHEDULED',
   OWN: 'OWN',
+  // Only on a line without a Lot: EXT, DM or HW is kept with the line. It is not on the Calendar: the Lot it names
+  // ("Lot 99") is not on the Sequence Sheet yet, and Create Package says so once a Package bills that Lot.
+  SAVED: 'SAVED',
 }
 
 /** Every choice a Lot or a Plan has: EXT, DM, HW, or an event of its own. */
@@ -218,9 +221,9 @@ export function summarizeEvaluations(evaluations) {
 /**
  * The evaluations by Phase / Building (one record of the Job each), in the order of the Lots, each Lot on
  * its own: what the screen lists to choose the event Lot by Lot. `event` is the one all its Lots share, or
- * '' when they differ.
+ * '' when they differ; `dates` and `allPassed` when its EXT, DM and HW are (see `recordEventDates`).
  */
-export function groupLotsByRecord(evaluations) {
+export function groupLotsByRecord(evaluations, events = []) {
   const groups = new Map()
   for (const evaluation of evaluations) {
     const { row } = evaluation
@@ -235,7 +238,87 @@ export function groupLotsByRecord(evaluations) {
   }
 
   return [...groups.values()].map((group) => {
-    const events = new Set(group.items.map((item) => item.event))
-    return { ...group, event: events.size === 1 ? [...events][0] : '' }
+    const chosen = new Set(group.items.map((item) => item.event))
+    const { dates, allPassed } = recordEventDates(group.items.map((item) => item.row.lotId), events)
+    return { ...group, event: chosen.size === 1 ? [...chosen][0] : '', dates, allPassed }
   })
+}
+
+/** The three Calendar events of a Phase / Building, in this order. */
+export const RECORD_EVENT_TYPES = CHARGE_EVENT_VALUES
+
+/**
+ * When the EXT, DM and HW events of some Lots (one Phase / Building) are, read from `events`
+ * (`toLotEvent` rows): `{ dates: [{ type, from, to, passed }], allPassed }`. `from`/`to` are the first and
+ * last date among the Lots ('' when none is scheduled); `passed` is true when the event already passed for
+ * every Lot. `allPassed` is true when the three passed for every Lot: nothing can be charged along with.
+ */
+export function recordEventDates(lotIds, events) {
+  const wanted = new Set(lotIds.map(String))
+  const dates = RECORD_EVENT_TYPES.map((type) => {
+    const found = events.filter((event) => event.type === type && wanted.has(String(event.lotId)))
+    const days = found.map((event) => event.date).filter(Boolean).sort()
+    const passed = wanted.size > 0
+      && found.length > 0
+      && [...wanted].every((lotId) => found.some((event) => String(event.lotId) === lotId && event.status === EVENT_STATUS.PASSED))
+    return { type, from: days[0] ?? '', to: days.at(-1) ?? '', passed }
+  })
+  return { dates, allPassed: dates.every((date) => date.passed) }
+}
+
+/** A date short, as the Phase header shows it: "Sep 22", with the year when it is not this year. */
+export function formatShortEventDate(dateKey, today = new Date()) {
+  const date = new Date(`${dateKey}T00:00:00`)
+  if (!dateKey || Number.isNaN(date.getTime())) return ''
+  const options = { month: 'short', day: 'numeric' }
+  if (date.getFullYear() !== today.getFullYear()) options.year = 'numeric'
+  return date.toLocaleDateString('en-US', options)
+}
+
+// Lines without a Lot -------------------------------------------------------------------------------------
+//
+// A line without a Lot (the Sales Office, "Lot 99" while the Sequence Sheet does not have it) is not on the
+// Calendar, so EXT, DM or HW is only kept with it: which event of that Lot the work goes with. When the Sequence
+// Sheet gets the Lot and a Package bills it, Create Package says the Lot already has that approved Extra / CO.
+
+/**
+ * The Lot a line without a Lot names, as the database matches it to the Sequence Sheet: "Lot 99", "lot #099" and
+ * "LOT 12.1" give "99", "99" and "12.1"; a place that does not start with "Lot" and a number gives ''.
+ */
+export function placeLotNumber(location = '') {
+  const text = String(location ?? '').trim()
+  if (!/^lot\s*#?\s*[0-9]/i.test(text)) return ''
+  return text.replace(/^lot\s*#?\s*0*/i, '') || '0'
+}
+
+/**
+ * Where each line without a Lot stands for the event chosen for it. `places` are the lines (`{ id, location,
+ * event }`; no `event` means "Own CO event"). EXT, DM or HW is SAVED and `linked`: it is sent with the line. Any
+ * other choice is OWN: the line needs an event of its own once the Extra / CO is approved.
+ */
+export function evaluatePlaces(places = []) {
+  return places.map((place) => {
+    const chosen = isCalendarEvent(place.event) ? place.event : OWN_EVENT
+    const own = chosen === OWN_EVENT
+    return {
+      place,
+      event: chosen,
+      lotNumber: placeLotNumber(place.location),
+      status: own ? EVENT_STATUS.OWN : EVENT_STATUS.SAVED,
+      date: '',
+      owner: '',
+      businessDays: 0,
+      linked: !own,
+      kept: false,
+    }
+  })
+}
+
+/** `{ [place.id]: { event } }` for the lines without a Lot kept with EXT, DM or HW: what is sent with each. */
+export function linkedPlaces(placeEvaluations = []) {
+  const links = {}
+  for (const evaluation of placeEvaluations) {
+    if (evaluation.linked) links[evaluation.place.id] = { event: evaluation.event }
+  }
+  return links
 }

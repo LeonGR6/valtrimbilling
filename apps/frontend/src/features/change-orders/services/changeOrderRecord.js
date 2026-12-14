@@ -3,7 +3,7 @@
 // again (these limits are its limits); the checks here are so the person is told what to fix, on the
 // screen, before anything is sent.
 
-import { CHANGE_ORDER_ROLES, canWork } from '../../auth/authorization/roleAccess.js'
+import { CHANGE_ORDER_APPROVER_ROLES, CHANGE_ORDER_ROLES, canWork } from '../../auth/authorization/roleAccess.js'
 import { OWN_EVENT, allChangeOrderStatuses, emptyChangeOrder, maxPlaceLength } from '../data/changeOrders.js'
 import { listCoverageLots, restoreCoverage } from '../utils/coverage.js'
 import { parseAmount } from '../utils/pricing.js'
@@ -16,23 +16,28 @@ export const CHANGE_ORDER_CANCEL_REASON_MAX = 500
 export const CHANGE_ORDER_MAX_LINES = 5000
 const MAX_AMOUNT = 999999999999.99
 
-/** Project Management, Scheduling and Admin create Extras / COs; everyone else who may open the page only reads. */
+/**
+ * Project Management, Scheduling, Extra / Change Orders and Admin create Extras / COs; everyone else who may open
+ * the page only reads. `role` is one role or all of someone's roles.
+ */
 export function canEditChangeOrders(role) {
   return canWork(role, CHANGE_ORDER_ROLES)
 }
 
-/** Only Admin creates an Extra / CO already approved (and later approves one). */
+/** Only Admin and Extra / Change Orders create an Extra / CO already approved (and later approve one). */
 export function canApproveChangeOrders(role) {
-  return role === 'ADMIN'
+  return canWork(role, CHANGE_ORDER_APPROVER_ROLES)
 }
 
 /**
  * What the person can do with an Extra / CO in `status`: edit it (only while it is a Draft or Pending)
  * and move it to another status. Each move says where it goes (`to`), what the button says (`label`),
  * whether the person must confirm it (`confirm`) and whether a reason is needed (`needsReason`).
- * The database allows the same: Project Management, Scheduling and Admin move it between Draft, Pending and
- * Cancelled; only Admin approves, or cancels an approved one. A Draft or a cancelled one can be deleted
- * (`canDelete`): keeping a cancelled one as history is the person's choice; anything else is cancelled first.
+ * The database allows the same: Project Management, Scheduling, Extra / Change Orders and Admin move it between
+ * Draft, Pending and Cancelled; only Admin and Extra / Change Orders approve, move an approved one back to Draft
+ * (`reopen`, with a reason, after reading what that changes) or cancel an approved one. `role` is one role or all of
+ * someone's roles. A Draft or a cancelled one can be deleted (`canDelete`):
+ * keeping a cancelled one as history is the person's choice; anything else is cancelled first.
  */
 export function changeOrderActions(status, role) {
   const mayWrite = canEditChangeOrders(role)
@@ -44,6 +49,9 @@ export function changeOrderActions(status, role) {
     if (status === 'DRAFT') moves.push({ to: 'PENDING', label: 'Submit for Approval' })
     if (status === 'PENDING') moves.push({ to: 'DRAFT', label: 'Back to Draft' })
     if (isAdmin && open) moves.push({ to: 'APPROVED', label: 'Approve', confirm: true })
+    if (isAdmin && status === 'APPROVED') {
+      moves.push({ to: 'DRAFT', label: 'Back to Draft', confirm: true, needsReason: true, reopen: true })
+    }
     if (open || (status === 'APPROVED' && isAdmin)) {
       moves.push({ to: 'CANCELLED', label: 'Cancel Extra / CO', confirm: true, needsReason: true })
     }
@@ -66,8 +74,13 @@ export function changeOrderMoveNotice(number, to) {
 
 /** Why the reason for cancelling cannot be sent, or '' when it can. */
 export function cancelReasonProblem(reason) {
+  return moveReasonProblem(reason, 'CANCELLED')
+}
+
+/** Why the reason of a move (`to`: 'CANCELLED', or 'DRAFT' for an approved one) cannot be sent, or ''. */
+export function moveReasonProblem(reason, to) {
   const text = String(reason ?? '').trim()
-  if (!text) return 'Write the reason for cancelling.'
+  if (!text) return to === 'DRAFT' ? 'Write why it goes back to Draft.' : 'Write the reason for cancelling.'
   if (text.length > CHANGE_ORDER_CANCEL_REASON_MAX) {
     return `The reason can have up to ${CHANGE_ORDER_CANCEL_REASON_MAX} characters.`
   }
@@ -83,15 +96,20 @@ export function toCoverage(values) {
     lotIds: [...values.lotIds],
     recordIds: [...values.recordIds],
     planIds: [...values.planIds],
+    // Lots of the Plans chosen that it does not charge, now or later (the database skips them).
+    excludedLotIds: values.coverageMode === 'plans' ? [...(values.planExcludedLotIds ?? [])] : [],
   }
 }
 
 /**
  * The lines in the order they are shown: the Lot lines, then the lines without a Lot. A Lot line
  * carries the id of its Lot and the Calendar event it is charged with (`links`, `{ [lotId]: 'DM' }`;
- * none when it needs an event of its own); a line without a Lot says where in words.
+ * none when it needs an event of its own); a line without a Lot says where in words and, when it goes with
+ * EXT, DM or HW (`placeLinks`, `{ [place.id]: { event } }`), that event. It names no Phase of the Job (the line is
+ * not on the Calendar), but it keeps what the builder's PO prints of the Lot it names: its Phase (`phase_code`), its
+ * Building and its Plan, a Plan of the Job (`plan_id`) or, when the Job has none like it, the code as printed.
  */
-export function toLinesPayload({ lines, places, links = {} }) {
+export function toLinesPayload({ lines, places, links = {}, placeLinks = {} }) {
   return [
     ...lines.map((line) => ({
       lot_id: Number(line.lotId),
@@ -99,11 +117,22 @@ export function toLinesPayload({ lines, places, links = {} }) {
       amount: line.amount,
       billing_event: links[line.lotId] ?? null,
     })),
-    ...places.map((place) => ({
-      location: place.location.trim(),
-      scope_of_work: place.scope.trim(),
-      amount: place.amount,
-    })),
+    ...places.map((place) => {
+      const link = placeLinks[place.id]
+      const phase = String(place.phase ?? '').trim()
+      const building = String(place.building ?? '').trim()
+      const planId = String(place.planId ?? '').trim()
+      const plan = String(place.plan ?? '').trim()
+      return {
+        location: place.location.trim(),
+        scope_of_work: place.scope.trim(),
+        amount: place.amount,
+        ...(link ? { billing_event: link.event } : {}),
+        ...(phase ? { phase_code: phase } : {}),
+        ...(building ? { building } : {}),
+        ...(planId ? { plan_id: Number(planId) } : plan ? { plan_code: plan } : {}),
+      }
+    }),
   ]
 }
 
@@ -138,13 +167,14 @@ export function cleanPoCoNumber(value) {
 /**
  * The arguments of `create_change_order` for what is filled in. `status` is the one it is saved with.
  * The title is not asked any more, but it is still an argument of the function: it goes empty.
+ * `placeLinks` (optional) are the ties of the lines without a Lot, see `toLinesPayload`.
  */
-export function toCreateChangeOrderRpc(values, { lines, places, links, status }) {
+export function toCreateChangeOrderRpc(values, { lines, places, links, placeLinks, status }) {
   return {
     p_job_id: Number(values.jobId),
     p_title: null,
     p_requested_by: values.requestedBy.trim(),
-    p_lines: toLinesPayload({ lines, places, links }),
+    p_lines: toLinesPayload({ lines, places, links, placeLinks }),
     p_internal_number: values.internalNumber.trim() || null,
     p_request_date: values.requestDate || null,
     p_needed_by_date: values.neededByDate || null,
@@ -156,13 +186,13 @@ export function toCreateChangeOrderRpc(values, { lines, places, links, status })
 }
 
 /** The arguments of `update_change_order`: the whole form again; the status is moved apart. */
-export function toUpdateChangeOrderRpc(changeOrderId, values, { lines, places, links }) {
+export function toUpdateChangeOrderRpc(changeOrderId, values, { lines, places, links, placeLinks }) {
   return {
     p_change_order_id: Number(changeOrderId),
     p_job_id: Number(values.jobId),
     p_title: null,
     p_requested_by: values.requestedBy.trim(),
-    p_lines: toLinesPayload({ lines, places, links }),
+    p_lines: toLinesPayload({ lines, places, links, placeLinks }),
     p_internal_number: values.internalNumber.trim() || null,
     p_request_date: values.requestDate || null,
     p_needed_by_date: values.neededByDate || null,
@@ -247,7 +277,7 @@ const amountText = (amount) => Number(amount).toFixed(2)
  * the Lots that differ keep their own, as if it had been typed that way; the lines without a Lot come
  * back as they are. With Specific Plan Types each Plan gets the Scope and Amount saved for it (or, when
  * none was saved, the ones most of its Lots share) and a Lot keeps its own only where it differs from
- * its Plan's.
+ * its Plan's. A line without a Lot keeps the event it goes with (`event`).
  */
 export function toChangeOrderFormValues(order, { job = null } = {}) {
   const lotLines = order.lines.filter((line) => !line.isPlace)
@@ -319,16 +349,25 @@ export function toChangeOrderFormValues(order, { job = null } = {}) {
     defaultAmount,
     lineOverrides,
     planRules,
+    // A line without a Lot that goes with EXT, DM or HW comes back with it; one with no event carries nothing
+    // (that is "Own CO event"). An older line saved with a Phase / Building is saved again without it.
     placeLines: placeLines.map((line, index) => ({
       id: index + 1,
       location: line.location,
       scope: line.scope,
       amount: amountText(line.amount),
+      ...(line.billingEvent ? { event: line.billingEvent } : {}),
+      // What the builder's PO said of the Lot the line names.
+      ...(line.phase ? { phase: line.phase } : {}),
+      ...(line.building ? { building: line.building } : {}),
+      ...(line.planId ? { planId: String(line.planId) } : {}),
+      ...(line.plan ? { plan: line.plan } : {}),
     })),
     coverageMode: coverage.mode,
     lotIds: coverage.lotIds,
     recordIds: coverage.recordIds,
     planIds: coverage.planIds,
+    planExcludedLotIds: coverage.excludedLotIds ?? new Set(),
     chargeEvent,
     eventByLot,
     savedLinks,
@@ -348,8 +387,9 @@ export function changeOrderProblems(values, { lines = [], places = [] } = {}) {
   const add = (field, message) => problems.push({ field, message })
   const requestedBy = values.requestedBy.trim()
 
-  if (!values.builderId) add('builderId', 'Select the Builder.')
-  if (!values.jobId) add('jobId', 'Select the Job / Community.')
+  // The Builder comes with the Job: only a Job is asked for.
+  if (!values.jobId) add('jobId', 'Select the Job.')
+  else if (!values.builderId) add('builderId', 'The Job has no Builder. Choose another Job.')
   if (!requestedBy) add('requestedBy', 'Write who requested it.')
   else if (requestedBy.length > CHANGE_ORDER_REQUESTED_BY_MAX) {
     add('requestedBy', `Who requested it can have up to ${CHANGE_ORDER_REQUESTED_BY_MAX} characters.`)
@@ -489,7 +529,10 @@ export function toChangeOrderDates(row) {
   }
 }
 
-/** A line of the Extra / CO; a line without a Lot has a `location` and no Lot, Phase or Plan. */
+/**
+ * A line of the Extra / CO. A line without a Lot has a `location` and no Lot; its Phase, Building and Plan, when it
+ * has them, are what the builder's PO printed of the Lot it names (`planId` is the Plan of the Job it is).
+ */
 export function toChangeOrderLine(row) {
   return {
     id: row.id,
@@ -501,6 +544,10 @@ export function toChangeOrderLine(row) {
     lot: row.lot_number ?? '',
     plan: row.plan_code ?? '',
     planName: row.plan_name ?? '',
+    planId: row.plan_id ?? null,
+    // A Lot line linked by itself once the Sequence Sheet had the Lot it named ("Lot 45"): what it said and when.
+    linkedFrom: row.linked_from_location ?? '',
+    linkedAt: row.linked_at ?? null,
     location: row.location ?? '',
     scope: row.scope_of_work,
     amount: number(row.amount),
@@ -509,6 +556,11 @@ export function toChangeOrderLine(row) {
     // saved; none when the line needs an event of its own.
     billingEvent: row.billing_event ?? null,
     billingEventDate: row.billing_event_date ?? '',
+    // Only on a line without a Lot charged with an event: the Phase / Building whose event it is (null once
+    // that Phase was deleted), with its code and Building to show it.
+    billingPhaseId: row.billing_phase_id ?? null,
+    billingPhase: row.billing_phase?.code ?? '',
+    billingBuilding: row.billing_phase?.building ?? '',
   }
 }
 
@@ -620,29 +672,112 @@ export function groupDetailLines(lines) {
   return { works, places }
 }
 
+/**
+ * The lines of an Extra / CO in the three groups "Every line" shows, each in the order of the lines: the Lot lines
+ * (`lots`), the lines without a Lot that name a Lot of the builder's PO not on the Sequence Sheet yet (`pending`,
+ * "Lot 45") and the places that are not a Lot (`places`, the Sales Office).
+ */
+export function splitDetailLines(lines = []) {
+  const lots = []
+  const pending = []
+  const places = []
+  for (const line of lines) {
+    if (!line.isPlace) lots.push(line)
+    else if (namedLot(line.location)) pending.push(line)
+    else places.push(line)
+  }
+  return { lots, pending, places }
+}
+
+/** Whether an Extra / CO covers Specific Plan Types: it was saved that way and has the Scope and Amount of its Plans. */
+export function isPlanChangeOrder(order) {
+  return (order?.planRules?.length ?? 0) > 0 && (order?.coverage?.mode ?? 'plans') === 'plans'
+}
+
+// The Lot a line without a Lot names ("Lot 045" -> "45"), or '' for a place such as the Sales Office.
+const namedLot = (location) => {
+  const text = String(location ?? '').trim()
+  return /^lot\s*#?\s*[0-9]/iu.test(text) ? (text.replace(/^lot\s*#?\s*0*/iu, '') || '0') : ''
+}
+
+/**
+ * The lines of a "Specific Plan Types" Extra / CO by the Plans chosen (`planRules`, in their order), to read it as
+ * "these Plans, for this much". Each Plan has its Scope and Amount per Lot and the Lots of the CO with it: the ones
+ * on the Sequence Sheet (`onSheet`) and the ones of the builder's PO that are not there yet, lines without a Lot
+ * named "Lot 45" with that Plan (`notYet`). `count`, `subtotal` and `lots` (as short text) are about those Lots, and
+ * `sameAmount` says every one is charged the Plan's Amount. A line of no chosen Plan (the Sales Office, a Lot of
+ * another Plan) is left in `rest`, in the order of the lines.
+ */
+export function groupLinesByPlan(lines, planRules = []) {
+  const plans = planRules.map((rule) => ({
+    planId: String(rule.planId),
+    plan: rule.plan,
+    planName: rule.planName ?? '',
+    scope: rule.scope,
+    amount: rule.amount,
+    lotNumbers: [],
+    onSheet: 0,
+    notYet: 0,
+    cents: 0,
+    sameAmount: true,
+  }))
+  const byId = new Map(plans.map((plan) => [plan.planId, plan]))
+  const byCode = new Map(plans.map((plan) => [String(plan.plan).toUpperCase(), plan]))
+  const rest = []
+
+  for (const line of lines) {
+    const plan = (line.planId !== null && line.planId !== undefined && byId.get(String(line.planId)))
+      || (line.plan ? byCode.get(String(line.plan).toUpperCase()) : null)
+    const lot = line.isPlace ? namedLot(line.location) : line.lot
+    if (!plan || !lot) {
+      rest.push(line)
+      continue
+    }
+    plan.lotNumbers.push(lot)
+    if (line.isPlace) plan.notYet += 1
+    else plan.onSheet += 1
+    plan.cents += Math.round(line.amount * 100)
+    if (Math.round(line.amount * 100) !== Math.round(plan.amount * 100)) plan.sameAmount = false
+  }
+
+  return {
+    plans: plans.map(({ lotNumbers, cents, ...plan }) => ({
+      ...plan,
+      count: lotNumbers.length,
+      subtotal: cents / 100,
+      lots: formatLotRanges(lotNumbers),
+    })),
+    rest,
+  }
+}
+
 const CALENDAR_EVENT_ORDER = ['EXT', 'DM', 'HW']
 
 /**
  * The lines of an Extra / CO by the Calendar event they are charged with. `ties` has one entry per event
  * (EXT, DM, HW in that order) with where and when it is (`spots`: Phase, Building, the date the event
- * had when it was saved and the Lots, as a range). `own` is what has no event of the Calendar: the Lots,
- * by Phase and Building, and how many lines are not on a Lot; each of those needs an event of its own in
- * the Extra / CO calendar.
+ * had when it was saved, the Lots, as a range, and `places`, the lines without a Lot that go with the event:
+ * of the Phase / Building of an older line, or with no Phase and no date, not on the Calendar yet). `own` is what has no event of the Calendar: the Lots, by Phase and Building,
+ * and the lines without a Lot (`places`, how many; `placeNames`, where each is); each of those needs an
+ * event of its own in the Extra / CO calendar.
  */
 export function groupDetailEvents(lines) {
   const ties = new Map()
   const ownSpots = new Map()
-  let places = 0
+  const placeNames = []
 
   for (const line of lines) {
-    if (line.isPlace) {
-      places += 1
+    if (line.isPlace && !line.billingEvent) {
+      placeNames.push(line.location)
       continue
     }
 
-    const spot = `${line.phase}\u0000${line.building}`
+    // A line without a Lot stands where the Phase / Building of its event is.
+    const phase = line.isPlace ? (line.billingPhase ?? '') : line.phase
+    const building = line.isPlace ? (line.billingBuilding ?? '') : line.building
+    const spot = `${phase}\u0000${building}`
     if (!line.billingEvent) {
-      if (!ownSpots.has(spot)) ownSpots.set(spot, { phase: line.phase, building: line.building, lots: [] })
+      if (!ownSpots.has(spot)) ownSpots.set(spot, { phase, building, lots: [] })
       ownSpots.get(spot).lots.push(line.lot)
       continue
     }
@@ -651,9 +786,10 @@ export function groupDetailEvents(lines) {
     const spots = ties.get(line.billingEvent)
     const key = `${spot}\u0000${line.billingEventDate}`
     if (!spots.has(key)) {
-      spots.set(key, { phase: line.phase, building: line.building, date: line.billingEventDate, lots: [] })
+      spots.set(key, { phase, building, date: line.billingEventDate, lots: [], places: [] })
     }
-    spots.get(key).lots.push(line.lot)
+    if (line.isPlace) spots.get(key).places.push(line.location)
+    else spots.get(key).lots.push(line.lot)
   }
 
   const finish = (spot) => ({ ...spot, lots: formatLotRanges(spot.lots) })
@@ -666,7 +802,7 @@ export function groupDetailEvents(lines) {
         spots: [...ties.get(event).values()].map(finish)
           .sort((left, right) => left.date.localeCompare(right.date)),
       })),
-    own: { spots: [...ownSpots.values()].map(finish), places },
+    own: { spots: [...ownSpots.values()].map(finish), places: placeNames.length, placeNames },
   }
 }
 
@@ -718,4 +854,63 @@ export function summarizeChangeOrders(orders) {
   const cents = live.reduce((sum, order) => sum + Math.round(order.totalAmount * 100), 0)
 
   return { count: live.length, total: cents / 100 }
+}
+
+// Moving an approved Extra / CO back to Draft -----------------------------------------------------------
+
+const count = (value) => Number(value ?? 0) || 0
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
+
+/** What `change_order_reopen_preview` says, in the shape the page uses. */
+export function toReopenPreview(row) {
+  return {
+    status: row?.status ?? '',
+    blockers: Array.isArray(row?.blockers) ? row.blockers.filter(Boolean) : [],
+    approvedAt: row?.approved_at ?? null,
+    approvedBy: row?.approved_by ?? '',
+    lineCount: count(row?.line_count),
+    planRuleCount: count(row?.plan_rule_count),
+    events: (row?.events ?? []).map((event) => ({
+      date: event.scheduled_date ?? '',
+      confirmed: Boolean(event.is_confirmed),
+      lotCount: count(event.lot_count),
+    })),
+    approvalEmails: count(row?.approval_emails),
+    lastApprovalEmailAt: row?.last_approval_email_at ?? null,
+    eventEmails: count(row?.event_emails),
+    lastEventEmailAt: row?.last_event_email_at ?? null,
+  }
+}
+
+/**
+ * What moving an approved Extra / CO back to Draft changes, as the sentences the person reads before
+ * confirming: `{ blockers, effects }`. `blockers` are why it cannot be done now (the database refuses it
+ * too); `effects` what happens when it is. `formatDate(value)` writes a date or a moment.
+ */
+export function describeReopen(preview, { formatDate = (value) => String(value ?? '') } = {}) {
+  const effects = [
+    'It becomes a Draft: its lines and amounts can be edited again, and an Admin approves it again.',
+  ]
+  const { events } = preview
+  if (events.length > 0) {
+    const dates = events.map((event) => formatDate(event.date)).join(', ')
+    effects.push(events.length === 1
+      ? `Its own CO event on the Calendar (${dates}) is deleted.`
+      : `Its ${events.length} own CO events on the Calendar (${dates}) are deleted.`)
+  }
+  if (preview.approvalEmails > 0) {
+    effects.push(`The team was emailed that it was approved (${plural(preview.approvalEmails, 'email', 'emails')}, last on ${formatDate(preview.lastApprovalEmailAt)}). No email goes out now: tell them if it matters.`)
+  }
+  if (preview.eventEmails > 0) {
+    effects.push(`Scheduling was emailed about its Calendar dates (last on ${formatDate(preview.lastEventEmailAt)}). No email goes out now.`)
+  }
+  if (preview.planRuleCount > 0) {
+    effects.push('Its Plan rules stop charging Lots in new Packages until it is approved again.')
+  }
+  const approval = [
+    preview.approvedBy && `by ${preview.approvedBy}`,
+    preview.approvedAt && `on ${formatDate(preview.approvedAt)}`,
+  ].filter(Boolean).join(' ')
+  effects.push(`The approval${approval ? ` ${approval}` : ''} stays in its History, with your reason.`)
+  return { blockers: preview.blockers, effects }
 }

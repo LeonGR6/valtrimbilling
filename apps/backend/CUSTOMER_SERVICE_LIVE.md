@@ -99,8 +99,10 @@ Para quien configure los secretos, por ejemplo Leon:
 
   - Para terminar, editar un evento real y ver que llegue a Google. **Pedir permiso antes.**
 - [ ] **Usuarios reales** con rol `ADMIN` o `CUSTOMER_SERVICE`. Anelda sigue en `SCHEDULING`: un ADMIN
-      le activa "Customer Service access" en Users. El resto de `SCHEDULING` no entra al módulo
-      (decidido el 30 nov 2026).
+      le marca **Customer Service** en "Also works as" (Users → Edit user), junto a Extra / Change Orders.
+      El resto de `SCHEDULING` no entra al módulo (decidido el 30 nov 2026). El interruptor
+      "Customer Service access" se quitó de Users el 14 dic 2026: la columna `customer_service_access`
+      sigue en la base, pero guardar un usuario la deja apagada.
 - [ ] **Customer Service empieza vacío** (decidido el 30 nov 2026): no se pasan solicitudes, visitas,
       técnicos, fotos ni PDFs del proyecto de Leon. Las migraciones solo crean configuración, días
       festivos, registros internos y los espacios de archivos.

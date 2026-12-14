@@ -47,7 +47,6 @@ import ResponsiveCreateButton from '../../../components/common/ResponsiveCreateB
 import { useAuth } from '../../auth/context/useAuth.js'
 import { formatPhoneNumber } from '../../../utils/phoneNumbers.js'
 import {
-  canHaveCustomerServiceAccess,
   extraRolesFor,
   hasScopedRole,
   userRoleLabels,
@@ -550,15 +549,6 @@ export default function UsersCatalog() {
                             sx={{ bgcolor: 'action.selected' }}
                           />
                         ))}
-                        {canHaveCustomerServiceAccess(user.role) && user.customerServiceAccess
-                          && !extraRolesFor(user.role, user.extraRoles).includes('CUSTOMER_SERVICE') && (
-                          <Chip
-                            label="+ Customer Service"
-                            size="small"
-                            variant="outlined"
-                            color="info"
-                          />
-                        )}
                       </Box>
                       <Typography
                         variant="caption"

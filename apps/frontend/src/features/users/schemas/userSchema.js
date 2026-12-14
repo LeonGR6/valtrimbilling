@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { canHaveCustomerServiceAccess, extraRoleValues, extraRolesFor, hasScopedRole } from '../data/users.js'
+import { extraRoleValues, extraRolesFor, hasScopedRole } from '../data/users.js'
 import { normalizePhoneNumber } from '../../../utils/phoneNumbers.js'
 
 // The main role of a user: where the app starts and the role the lists show first.
@@ -48,7 +48,6 @@ export function createUserSchema(users, currentUserId) {
       extraRoles: extraRolesSchema,
       allProjects: z.boolean(),
       projectAccess: z.array(z.number().int().positive()),
-      customerServiceAccess: z.boolean().default(false),
       isActive: z.boolean(),
     })
     .superRefine((data, context) => {
@@ -94,7 +93,6 @@ export function createUserSchema(users, currentUserId) {
       const { phoneCountry, ...savedUser } = data
       return {
         ...savedUser,
-        customerServiceAccess: canHaveCustomerServiceAccess(data.role) && data.customerServiceAccess,
         // The main role is never an extra role too, and an Admin has none.
         extraRoles: extraRolesFor(data.role, data.extraRoles),
         phone: normalizePhoneNumber(data.phone, phoneCountry),

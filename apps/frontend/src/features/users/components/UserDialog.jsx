@@ -10,7 +10,6 @@ import {
   DialogContent,
   DialogTitle,
   FormControl,
-  FormControlLabel,
   FormHelperText,
   FormLabel,
   InputAdornment,
@@ -18,7 +17,6 @@ import {
   MenuItem,
   Select,
   Stack,
-  Switch,
   TextField,
   Typography,
 } from '@mui/material'
@@ -26,7 +24,6 @@ import MailOutlineRoundedIcon from '@mui/icons-material/MailOutlineRounded'
 import { FormPhoneInput } from '../../../components/common/InternationalPhoneInput.jsx'
 import { getNationalPhoneNumber, getPhoneCountry } from '../../../utils/phoneNumbers.js'
 import {
-  canHaveCustomerServiceAccess,
   emptyUser,
   extraRoleOptions,
   extraRolesFor,
@@ -229,31 +226,6 @@ export default function UserDialog({ communities, currentUserId, saving, user, u
               )
             }}
           />
-          {canHaveCustomerServiceAccess(selectedRole) && (
-            <Controller
-              name="customerServiceAccess"
-              control={control}
-              render={({ field }) => (
-                <FormControl>
-                  <FormControlLabel
-                    label="Customer Service access"
-                    control={(
-                      <Switch
-                        checked={Boolean(field.value)}
-                        onChange={(_, checked) => field.onChange(checked)}
-                        onBlur={field.onBlur}
-                        slotProps={{ input: { ref: field.ref, name: field.name } }}
-                      />
-                    )}
-                  />
-                  <FormHelperText sx={{ mt: 0 }}>
-                    Only this person, besides their Scheduling work. They will see customers&apos; contact details.
-                  </FormHelperText>
-                </FormControl>
-              )}
-            />
-          )}
-
           {showScopeSelector && (
             <Controller
               name="allProjects"

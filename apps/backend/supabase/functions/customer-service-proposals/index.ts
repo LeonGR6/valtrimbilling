@@ -29,6 +29,7 @@ import {
   applyCustomerEmail,
   authorizeCoordinator,
   closePassedProposal,
+  withoutOwnHolds,
   customerEmailDeliveryFromEnv,
   deliverCustomerEmail,
   loadTechnicianDay,
@@ -117,7 +118,16 @@ async function send(actor: Actor, body: unknown) {
     p_actor_id: actor.id,
     p_sender_mailbox: actor.email,
     ...validation.rpcArgs,
-    ...(replacedAt ? { p_expected_request_updated_at: replacedAt } : {}),
+    ...(replacedAt
+      ? {
+        p_expected_request_updated_at: replacedAt,
+        p_expected_option_ids: withoutOwnHolds(
+          validation.rpcArgs.p_expected_option_ids,
+          days.flatMap((day) => day.holds),
+          input.requestId,
+        ),
+      }
+      : {}),
     p_travel: await onlyChangedTravel(admin, validation.rpcArgs.p_travel),
     // Kept with the proposal and claimed in the same step (plan v2 step 1.4).
     p_invitation: input.invitation,
@@ -125,11 +135,19 @@ async function send(actor: Actor, body: unknown) {
   if (error) databaseFailure(error);
 
   // The other days the customer can pick when none of the offered ones works (step B5).
+  // Finding H-22a (14 Dec 2026): tried twice, and a failure is told to the coordinator, since
+  // the customer page then offers only the call.
+  let alternativesMissing = false;
   if (input.alternatives.length) {
-    const stored = await admin.from("service_proposals").update({ alternatives: input.alternatives })
-      .eq("id", data.proposalId);
-    if (stored.error) console.error("The other days of a proposal were not stored.", stored.error.message);
+    const store = () => admin.from("service_proposals").update({ alternatives: input.alternatives }).eq("id", data.proposalId);
+    let stored = await store();
+    if (stored.error) stored = await store();
+    if (stored.error) {
+      alternativesMissing = true;
+      console.error("The other days of a proposal were not stored.", stored.error.message);
+    }
   }
+  const sent = alternativesMissing ? { ...data, alternativesMissing } : data;
   // The final invitation carries the customer page's buttons when the links are set up.
   const links = await proposalLinksFromEnv(data.publicId, input.options.map((_option, index) => index + 1));
   const final = links
@@ -165,12 +183,12 @@ async function send(actor: Actor, body: unknown) {
     console.error("The invitation result was not recorded.", error instanceof Error ? error.message : error);
   }
   if (delivered.sent) {
-    return json({ ok: true, ...data, invitation: { status: "SENT", to: invitation.to, testMode: invitation.testMode } });
+    return json({ ok: true, ...sent, invitation: { status: "SENT", to: invitation.to, testMode: invitation.testMode } });
   }
   if (!delivered.certain) {
     return json({
       ok: true,
-      ...data,
+      ...sent,
       invitation: {
         status: "UNCERTAIN",
         message: `Microsoft 365 did not answer, so the invitation may not have been sent. The days stay held: check ` +
@@ -182,7 +200,7 @@ async function send(actor: Actor, body: unknown) {
   if (settlement.outcome === "RETRY") {
     return json({
       ok: true,
-      ...data,
+      ...sent,
       invitation: {
         status: "RETRY",
         message: `The invitation did not go out yet: ${delivered.message} It is tried again on its own in about ` +

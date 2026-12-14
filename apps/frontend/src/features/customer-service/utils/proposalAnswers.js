@@ -62,7 +62,8 @@ export function proposalFollowUp(proposal, now = new Date(), options = []) {
   } else if (attempt?.status === 'FAILED') {
     reminder = { severity: 'warning', text: `The reminder email failed: ${attempt.message || 'Microsoft 365 did not take it.'}` }
   } else if (proposal?.reminderSentAt) {
-    reminder = { severity: 'warning', text: 'The reminder could not be emailed. Call the customer instead.' }
+    // Since the email review (10 Dec 2026) the coordinator can send another reminder instead.
+    reminder = { severity: 'warning', text: 'The automatic reminder was not emailed. Send another reminder or call the customer.' }
   } else if (dueAt && options.length && options.every((option) => {
     const due = getCustomerServiceClock(dueAt)
     return option.date < due.date || (option.date === due.date && minutesOf(option.windowStart) <= due.minutesSinceMidnight)
@@ -124,12 +125,16 @@ export function counterProposalLabel(proposal) {
   return part ? `${dates} · ${part}` : dates
 }
 
+// A counter-proposal the coordinator has not acted on yet. A visit registered after it
+// handles it, even if that visit is cancelled later (finding H-03, 14 Dec 2026).
+export const isOpenCounterProposal = (proposal) => proposal?.status === 'COUNTER_PROPOSED' && !proposal.answerHandledAt
+
 // The customer's last answer while the request is planned again: their dates after a
 // counter-proposal, a rejection while it needs contact, or a cancelled proposal.
 export function latestProposalAnswer(request, stage) {
   const proposal = request?.latestProposal
   if (!proposal) return null
-  if (proposal.status === 'COUNTER_PROPOSED' && stage === 'READY_TO_PROPOSE') {
+  if (isOpenCounterProposal(proposal) && stage === 'READY_TO_PROPOSE') {
     return {
       severity: 'success',
       color: 'answered',
@@ -161,7 +166,7 @@ const dayPartOf = (windowStart) => (windowStart < '10:00' ? 'MORNING' : windowSt
 // can use: the request is back in Ready to propose for the coordinator to approve it.
 export function customerChosenSlot(request) {
   const proposal = request?.latestProposal
-  if (proposal?.status !== 'COUNTER_PROPOSED' || proposal.counterDates?.length !== 1) return null
+  if (!isOpenCounterProposal(proposal) || proposal.counterDates?.length !== 1) return null
   const chosen = (proposal.alternatives ?? []).find((alternative) => alternative.date === proposal.counterDates[0]
     && dayPartOf(alternative.windowStart) === proposal.counterDayPart)
   if (!chosen) return null
@@ -176,7 +181,7 @@ export function customerChosenSlot(request) {
 // "Asked for Tue, Dec 1, Wed, Dec 2 · morning". Empty when the customer has not answered.
 export function customerAnswerLine(request, technicians = []) {
   const proposal = request?.latestProposal
-  if (proposal?.status !== 'COUNTER_PROPOSED') return ''
+  if (!isOpenCounterProposal(proposal)) return ''
   const slot = customerChosenSlot(request)
   if (!slot) return `Asked for ${counterProposalLabel(proposal) || 'other dates'}`
   const window = customerServiceWindows.find((option) => option.start === slot.windowStart)

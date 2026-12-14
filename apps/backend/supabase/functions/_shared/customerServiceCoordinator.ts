@@ -103,6 +103,14 @@ const REPLACED_REASON = "Every offered day started without an answer; a new prop
 // offered day of the old one has started (decided 23 Nov 2026): the system closes it, and the new proposal is checked against
 // the request as it is after that. Returns the request's new updated_at, or null when
 // there was nothing to close.
+// Finding H-22b (14 Dec 2026): closing the request's own proposal whose days passed releases
+// those days, so they are no longer expected among the held days. Otherwise the RPC saw the
+// schedule as changed, once, when the new plan used a technician of one of those days.
+export function withoutOwnHolds(optionIds: number[], holds: { option_id: number; request_id: number }[], requestId: number) {
+  const own = new Set(holds.filter((hold) => Number(hold.request_id) === Number(requestId)).map((hold) => hold.option_id));
+  return optionIds.filter((id) => !own.has(id));
+}
+
 export async function closePassedProposal(admin: AdminClient, request: { id: number; workflow_stage: string; updated_at: string },
   expectedUpdatedAt: string): Promise<string | null> {
   if (request.workflow_stage !== "AWAITING_CUSTOMER") return null;
@@ -247,7 +255,8 @@ export async function deliverCustomerEmail({ admin, actor, requestId, appointmen
       customerEmail: email.customerEmail,
       testMode: email.testMode,
       ...(email.attachments?.length ? { attachments: email.attachments.map((file) => file.name) } : {}),
-      delivery: { kind: mark.kind, targetId: mark.targetId },
+      ...(mark.resentBy !== undefined ? { resentBy: mark.resentBy } : {}),
+      delivery: { kind: mark.kind, targetId: mark.targetId, ...(mark.resentBy !== undefined ? { resend: true } : {}) },
     },
     created_by: actor.id,
   });

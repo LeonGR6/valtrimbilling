@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Box, Button, Chip, Divider, Popover, Stack, Typography } from '@mui/material'
+import { Alert, Box, Button, Chip, Divider, Popover, Stack, Typography } from '@mui/material'
 import CheckCircleOutlineRoundedIcon from '@mui/icons-material/CheckCircleOutlineRounded'
 import ErrorOutlineRoundedIcon from '@mui/icons-material/ErrorOutlineRounded'
 import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded'
@@ -7,7 +7,7 @@ import { useAuth } from '../../auth/context/useAuth.js'
 import { useCustomerServicePrototype } from '../context/customerServicePrototypeContext.js'
 import { emailAutomationMessage } from '../services/customerServiceEmailAutomation.js'
 import {
-  automationRunLines, failedEmailDays, failedEmailText, lateTaskImpact, lateTaskText, microsoftKeyText, systemStatus,
+  automationRunLines, failedEmailDays, failedEmailsShown, failedEmailText, lateTaskImpact, lateTaskText, microsoftKeyText, systemStatus,
 } from '../utils/automationHealth.js'
 import { formatLongDate } from '../utils/dates.js'
 import EmailAutomationStatus from './EmailAutomationStatus.jsx'
@@ -57,6 +57,7 @@ export default function SystemStatus({ requests, onOpenRequest }) {
     emailPaused,
     outlookIssue: outlookMessage.severity === 'warning',
     failedEmails: automationHealth.failedEmails,
+    failedEmailsMore: automationHealth.failedEmailsMore,
     holidays,
     microsoftKeyExpiresOn,
   }, new Date(automationHealth.checkedAt))
@@ -169,6 +170,13 @@ export default function SystemStatus({ requests, onOpenRequest }) {
                     </Stack>
                   )
                 })}
+                {status.emailsMore && (
+                  // H-18: more failed than the status check reads.
+                  <Alert severity="warning" variant="outlined">
+                    Only the {failedEmailsShown} most recent are listed. Older ones from these {failedEmailDays} days do
+                    not show here or in the Emails windows until these are resolved.
+                  </Alert>
+                )}
                 <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                   The customer or coordinator did not get these emails. Each one also shows in its request.
                 </Typography>

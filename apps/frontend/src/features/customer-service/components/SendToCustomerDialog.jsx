@@ -66,7 +66,10 @@ export default function SendToCustomerDialog({
   // The day the customer picked on the proposal page: approving it registers the visit.
   const [path, setPath] = useState(customerEmail && !customerChoice && !proposalBlocked ? 'PROPOSAL' : 'ACCEPTED')
   const [acceptance, setAcceptance] = useState(customerChoice ? 'COUNTER_PROPOSAL_ACCEPTED' : acceptanceOptions[0].value)
-  const [emailOn, setEmailOn] = useState(Boolean(customerEmail))
+  // Whether the coordinator wants the confirmation emailed; it goes out only while there is a
+  // valid email, so clearing the email unchecks the box instead of locking it (finding H-14).
+  const [emailWanted, setEmailWanted] = useState(Boolean(customerEmail))
+  const emailOn = emailWanted && Boolean(customerEmail)
   const [confirmationText, setConfirmationText] = useState(() => defaultConfirmationText({ homeownerName: request.contactName }))
   const [invitationText, setInvitationText] = useState(() => defaultInvitationText({ homeownerName: request.contactName }))
   const [includeSecond, setIncludeSecond] = useState(Boolean(secondOffer?.available))
@@ -219,7 +222,7 @@ export default function SendToCustomerDialog({
           ) : (
             <Section title="Confirmation email">
               <FormControlLabel sx={{ m: 0 }}
-                control={<Checkbox checked={emailOn} disabled={!customerEmail} onChange={(event) => setEmailOn(event.target.checked)} />}
+                control={<Checkbox checked={emailOn} disabled={!customerEmail} onChange={(event) => setEmailWanted(event.target.checked)} />}
                 label={<Typography variant="body2">Email a confirmation to the customer</Typography>} />
               {editor}
             </Section>

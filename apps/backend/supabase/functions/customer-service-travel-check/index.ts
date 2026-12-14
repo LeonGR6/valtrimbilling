@@ -103,9 +103,11 @@ async function checkTraffic(admin: Admin) {
       trafficMode,
       now,
     });
-    for (const { from_request_id, to_request_id, google_minutes } of manualChecks) {
+    for (const { from_request_id, to_request_id, google_minutes, route_polyline } of manualChecks) {
+      // A route Google did not give keeps the one saved before.
+      const route = route_polyline ? { route_polyline } : {};
       const { error } = await admin.from("service_travel_estimates")
-        .update({ google_minutes, google_checked_at: now.toISOString() })
+        .update({ google_minutes, google_checked_at: now.toISOString(), ...route })
         .eq("from_request_id", from_request_id)
         .eq("to_request_id", to_request_id)
         .eq("source", "MANUAL");

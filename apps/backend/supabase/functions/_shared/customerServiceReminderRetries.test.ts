@@ -246,6 +246,10 @@ Deno.test("an email may go out only once its mark is written while its claim hol
     await quiet(() => markSending(answering({ data: null, error: { message: "database down" } }).admin, mark, "x@y.com")),
     false,
   );
+  // Sent again by a coordinator (10 Dec 2026): there is no claim, so nothing is marked.
+  const again = answering({ data: false, error: null });
+  assertEquals(await markSending(again.admin, { kind: "VISIT_REMINDER", targetId: 864, resentBy: "Anelda" }, "victor@valtriminc.com"), true);
+  assertEquals(again.calls, []);
 });
 
 Deno.test("the emails waiting for another attempt: a retry whose time came or a stopped claim, by kind", async () => {

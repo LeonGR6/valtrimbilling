@@ -6,6 +6,7 @@ import {
 import RouteLoading from '../components/common/RouteLoading'
 import AppLayout from '../components/layout/AppLayout'
 import ErrorPage from '../pages/ErrorPage'
+import PublicErrorPage from '../pages/PublicErrorPage'
 import NotFound from '../pages/NotFound'
 import { contextualRoutes, navigationRoutes } from './navigation.jsx'
 import { isCustomerServiceTabPath } from './customerServiceRoutes.js'
@@ -53,11 +54,14 @@ export const appRouter = createBrowserRouter([
   {
     path: '/follow-up/respond',
     element: <Suspense fallback={<RouteLoading />}><BuilderFollowUpResponsePage /></Suspense>,
+    errorElement: <PublicErrorPage />,
   },
   {
     // A customer's answer to a Customer Service proposal; no sign-in (step B5).
     path: '/customer-service/respond',
     element: <Suspense fallback={<RouteLoading />}><CustomerProposalResponsePage /></Suspense>,
+    // A message for the customer, never the technical one (finding H-20a, 14 Dec 2026).
+    errorElement: <PublicErrorPage />,
   },
   {
     path: '/',

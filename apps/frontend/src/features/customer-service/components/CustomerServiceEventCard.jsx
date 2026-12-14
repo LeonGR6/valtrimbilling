@@ -4,6 +4,7 @@ import {
   formatWorkTypes,
   getServiceEventTone,
 } from '../data/serviceCalendarEvents.js'
+import { delayMarginHint, delayMarginLabel } from '../utils/proposalDraft.js'
 import './CustomerServiceCalendar.css'
 
 const timeFormatter = new Intl.DateTimeFormat('en-US', {
@@ -67,13 +68,6 @@ function techniciansShort(props) {
   return names.length > 1 ? `${lead} +${names.length - 1}` : lead
 }
 
-// How late the visit can start without it or a later visit leaving its window. Negative
-// when the refreshed traffic no longer fits (there is no minimum since 17 Nov 2026).
-function formatDelayMargin(margin) {
-  if (!Number.isInteger(margin)) return ''
-  return margin < 0 ? `Misses window by ${-margin} min` : `Margin ${margin} min`
-}
-
 // The short status on each card. A held day says which option it is when there are two,
 // or that the customer picked it.
 function statusText(props) {
@@ -135,7 +129,7 @@ export default function CustomerServiceEventCard({ event, displayMode = 'timed' 
             </Box>
             <span>{place}</span>
             <span>{[
-              formatTimeRange(event), props.technician, formatDelayMargin(props.delayMargin),
+              formatTimeRange(event), props.technician, delayMarginLabel(props.delayMargin),
             ].filter(Boolean).join(' · ')}</span>
           </Box>
         </Box>
@@ -172,8 +166,10 @@ export default function CustomerServiceEventCard({ event, displayMode = 'timed' 
         {[who, formatWorkSlot(props.internalSlot)].filter(Boolean).join(' · ')}
       </span>
       {props.customerWindow?.exceptional && <span className="service-work-event__time">Exception window</span>}
-      {formatDelayMargin(props.delayMargin) && (
-        <span className="service-work-event__time service-work-event__margin">{formatDelayMargin(props.delayMargin)}</span>
+      {delayMarginLabel(props.delayMargin) && (
+        <span className="service-work-event__time service-work-event__margin" title={delayMarginHint}>
+          {delayMarginLabel(props.delayMargin)}
+        </span>
       )}
     </Box>
   )

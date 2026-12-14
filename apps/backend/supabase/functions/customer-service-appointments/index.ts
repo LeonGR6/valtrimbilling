@@ -39,6 +39,7 @@ import {
   applyCustomerEmail,
   authorizeCoordinator,
   closePassedProposal,
+  withoutOwnHolds,
   customerEmailDeliveryFromEnv,
   loadTechnicianDay,
   onlyChangedTravel,
@@ -140,7 +141,12 @@ async function register(body: Body, actor: Actor) {
   const data = await callRpc(admin, "register_customer_service_appointment", {
     p_actor_id: actor.id,
     ...validation.rpcArgs,
-    ...(replacedAt ? { p_expected_request_updated_at: replacedAt } : {}),
+    ...(replacedAt
+      ? {
+        p_expected_request_updated_at: replacedAt,
+        p_expected_option_ids: withoutOwnHolds(validation.rpcArgs.p_expected_option_ids, day.holds, input.requestId),
+      }
+      : {}),
     p_travel: travel,
   });
   const sent = confirmation

@@ -6,7 +6,9 @@
 
 export const MAX_TRAVEL_LEGS = 8;
 export const ROUTES_ENDPOINT = "https://routes.googleapis.com/directions/v2:computeRoutes";
-export const ROUTES_FIELD_MASK = "routes.duration,routes.staticDuration,routes.distanceMeters";
+// The polyline is the route's shape, drawn by the Calendar day map (11 Dec 2026); same request, same cost.
+export const ROUTES_FIELD_MASK = "routes.duration,routes.staticDuration,routes.distanceMeters,routes.polyline.encodedPolyline";
+const MAX_POLYLINE_LENGTH = 20_000;
 const METERS_PER_MILE = 1609.344;
 const DEPARTURE_SLOT_MS = 30 * 60 * 1000;
 const MAX_MILES = 9999.9;
@@ -83,6 +85,8 @@ export interface TravelRowToStore {
   distance_miles: number | null;
   departure_at: string | null;
   traffic_model: TrafficModel | null;
+  // Google's encoded polyline of the route; null when it gave none.
+  route_polyline: string | null;
   // Null when a scheduled task saves it (no signed-in user).
   created_by: string | null;
   updated_by: string | null;
@@ -106,6 +110,13 @@ export interface RouteDetails {
   minutes: number;
   staticMinutes: number;
   distanceMiles: number | null;
+  polyline: string | null;
+}
+
+// The route's encoded polyline, or null when Google gave none or one too long to keep.
+export function polylineFromRoute(route: Record<string, unknown> | undefined): string | null {
+  const encoded = (route?.polyline as { encodedPolyline?: unknown } | undefined)?.encodedPolyline;
+  return typeof encoded === "string" && encoded.length > 0 && encoded.length <= MAX_POLYLINE_LENGTH ? encoded : null;
 }
 
 export class TravelInputError extends Error {
@@ -187,7 +198,7 @@ export function routeDetailsFromResponse(payload: unknown): RouteDetails | null 
   const minutes = minutesFromSeconds(route?.duration);
   if (minutes === null) return null;
   const staticMinutes = minutesFromSeconds(route?.staticDuration) ?? minutes;
-  return { minutes, staticMinutes, distanceMiles: milesFromMeters(route?.distanceMeters) };
+  return { minutes, staticMinutes, distanceMiles: milesFromMeters(route?.distanceMeters), polyline: polylineFromRoute(route) };
 }
 
 export async function fetchRoute(
@@ -325,7 +336,7 @@ export async function resolveTravelLegs({
       traffic,
     );
     if ("route" in route) {
-      const { minutes, staticMinutes, distanceMiles } = route.route;
+      const { minutes, staticMinutes, distanceMiles, polyline } = route.route;
       return {
         result: {
           ...leg, minutes, source: "ROUTES_API", status: "CALCULATED",
@@ -340,6 +351,7 @@ export async function resolveTravelLegs({
           distance_miles: distanceMiles,
           departure_at: target.departureAt,
           traffic_model: target.model,
+          route_polyline: polyline,
           created_by: actorId,
           updated_by: actorId,
         },

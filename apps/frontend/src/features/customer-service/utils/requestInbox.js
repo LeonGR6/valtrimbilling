@@ -4,6 +4,7 @@ import {
 } from './newRequestPrototype.js'
 import { getCustomerServiceClock } from './dates.js'
 import { proposalStartDate } from './customerServiceScheduling.js'
+import { isOpenCounterProposal } from './proposalAnswers.js'
 
 export const requestViewStages = {
   REQUESTS: ['NEEDS_REVIEW', 'READY_TO_PROPOSE'],
@@ -70,6 +71,15 @@ export const requestWorkflowStages = {
     color: 'error',
     nextAction: 'Resolve overdue request',
   },
+  // The visit window is under way: the server moves a Confirmed request here on its own and
+  // to Completed when the window ends. Before 14 Dec 2026 it had no entry, so the request
+  // window said "Needs review" and History → Imported emails showed "—". Green like Confirmed,
+  // which the Calendar uses for it too.
+  WORKING: {
+    label: 'In progress',
+    color: 'success',
+    nextAction: 'View visit',
+  },
   // Green, like Completed in the History table (3 Dec 2026).
   COMPLETED: {
     label: 'Completed',
@@ -105,6 +115,9 @@ export const inboxSortOptions = [
 ]
 
 export const inboxPageSizeOptions = [10, 15, 20]
+// History's two tables (completed or closed requests, and imported emails) also offer 5 per
+// page and open with it (decided 14 Dec 2026). Requests and Proposal Workspace keep 10, 15 and 20.
+export const historyPageSizeOptions = [5, ...inboxPageSizeOptions]
 
 export function effectiveRequestWorkflowStage(request) {
   if (request?.closedAt) return 'CLOSED'
@@ -115,9 +128,10 @@ export function effectiveRequestWorkflowStage(request) {
 // another day on the proposal page, or asked for other dates by email or phone. The request
 // stays Ready to propose in the database; Proposal Workspace lists it apart as Customer
 // answered, and the default order puts it first, until a new proposal or a visit answers it.
+// A visit that answered it and was cancelled later does not bring it back (H-03, 14 Dec 2026).
 export function isCustomerAnswered(request) {
   return effectiveRequestWorkflowStage(request) === 'READY_TO_PROPOSE'
-    && request?.latestProposal?.status === 'COUNTER_PROPOSED'
+    && isOpenCounterProposal(request?.latestProposal)
 }
 
 // The Proposal Workspace list a request belongs to: its stage, or Customer answered.
@@ -176,6 +190,48 @@ const editableStagesByView = {
 
 export function canEditRequestInView(request, view = 'REQUESTS') {
   return Boolean(request) && (editableStagesByView[view] ?? []).includes(effectiveRequestWorkflowStage(request))
+}
+
+// Why the editor can no longer save: the request changed while it was open (a proposal was
+// sent, it was closed, or it went back to review) and left what this tab edits. The editor
+// stays open with this, so nothing typed is lost without asking (finding H-02, 14 Dec 2026).
+export function editUnavailableMessage(request) {
+  return `${request?.requestNumber ?? 'This request'} changed while you were editing and can no longer be edited here. `
+    + 'These changes cannot be saved: close the editor to see it as it is now.'
+}
+
+export const customerServiceViewNames = {
+  REQUESTS: 'Requests',
+  PROPOSALS: 'Proposal Workspace',
+  CALENDAR: 'Calendar',
+  HISTORY: 'History',
+}
+
+// What Proposal Workspace says when the request in its link (?request=) is not one it shows:
+// { severity, message, action } with action CLOSE (forget it) or REQUESTS (go review it); null
+// while it shows it. Before 14 Dec 2026 every case said "It may require review again", also for
+// a closed request or a link to none (finding H-19).
+export function proposalSelectionNotice(requests, requestId) {
+  if (requestId == null || requestId === '' || findRequestForView(requests, requestId, 'PROPOSALS')) return null
+  const request = requests.find((entry) => String(entry.id) === String(requestId))
+  if (!request) {
+    return { severity: 'warning', action: 'CLOSE', message: 'No request matches this link. Pick a request from the list.' }
+  }
+  const folio = request.requestNumber
+  const stage = effectiveRequestWorkflowStage(request)
+  if (stage === 'CLOSED') return { severity: 'info', action: 'CLOSE', message: `${folio} was closed and appears in History.` }
+  if (stage === 'COMPLETED') return { severity: 'success', action: 'CLOSE', message: `${folio} is completed and appears in Calendar and History.` }
+  if (['CONFIRMED', 'WORKING'].includes(stage)) {
+    return { severity: 'success', action: 'CLOSE', message: `${folio} is confirmed and appears in Calendar.` }
+  }
+  return { severity: 'warning', action: 'REQUESTS', message: `${folio} needs review again before a proposal. Review it in Requests.` }
+}
+
+// The tab that shows a request, for the notice of a request that left the tab on screen
+// ("Open in Requests", finding H-02); null when none does.
+export function requestHomeView(request) {
+  return Object.keys(customerServiceViewNames)
+    .find((view) => findRequestForView([request], request?.id, view)) ?? null
 }
 
 // A request created in the last 24 hours is labeled New in the lists, so a request that
@@ -283,58 +339,11 @@ export function buildRequestReviewSummary(request) {
   }
 }
 
-export function markRequestReadyToPropose(
-  request,
-  {
-    reviewedBy = '',
-    reviewedAt = new Date(),
-    valtrimItemsConfirmed = false,
-  } = {},
-) {
-  if (effectiveRequestWorkflowStage(request) !== 'NEEDS_REVIEW') {
-    throw new Error('Only requests that need review can be marked ready to propose.')
-  }
-
-  const review = buildRequestReviewSummary(request)
-  if (!review.isComplete) {
-    throw new Error('Complete all required request information before marking it ready.')
-  }
-  if (!valtrimItemsConfirmed) {
-    throw new Error('Confirm that the requested work items belong to Valtrim.')
-  }
-
-  const reviewedAtValue = reviewedAt instanceof Date
-    ? reviewedAt.toISOString()
-    : new Date(reviewedAt).toISOString()
-
-  return {
-    ...request,
-    workflowStage: 'READY_TO_PROPOSE',
-    confirmationStatus: 'Ready for proposal',
-    review: {
-      completedAt: reviewedAtValue,
-      completedBy: reviewedBy,
-      valtrimItemsConfirmed: true,
-      warningCount: review.warnings.length,
-    },
-    activity: [
-      ...(request.activity ?? []),
-      {
-        id: `prototype-review-${new Date(reviewedAtValue).getTime()}`,
-        label: 'Request reviewed',
-        detail: reviewedBy
-          ? `Marked ready to propose by ${reviewedBy}`
-          : 'Marked ready to propose',
-        at: reviewedAtValue,
-      },
-    ],
-  }
-}
-
-export function paginateRequestInbox(requests, page = 0, rowsPerPage = 10) {
-  const resolvedRowsPerPage = inboxPageSizeOptions.includes(rowsPerPage)
+// sizeOptions: the page sizes the table offers; a size it does not offer becomes its first one.
+export function paginateRequestInbox(requests, page = 0, rowsPerPage = 10, sizeOptions = inboxPageSizeOptions) {
+  const resolvedRowsPerPage = sizeOptions.includes(rowsPerPage)
     ? rowsPerPage
-    : inboxPageSizeOptions[0]
+    : sizeOptions[0]
   const totalPages = Math.max(1, Math.ceil(requests.length / resolvedRowsPerPage))
   const resolvedPage = Math.min(
     Math.max(0, Math.floor(Number(page) || 0)),

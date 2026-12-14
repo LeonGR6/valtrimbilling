@@ -337,3 +337,62 @@ test('a customer email corrected in Send to customer is normalized and sent only
   assert.equal(proposal.customerEmail, 'right@example.com')
   assert.equal('customerEmail' in buildProposalSend({ request, options: [{ values, validation }], invitation: {} }), false)
 })
+
+// Finding H-03 (14 Dec 2026): a visit registered from the customer's answer handles it. When
+// that visit is cancelled and the request is Ready to propose again, the answer does not wait
+// for the coordinator again.
+test('a customer answer a visit already handled no longer waits for the coordinator (H-03)', async () => {
+  const { isOpenCounterProposal } = await import('../src/features/customer-service/utils/proposalAnswers.js')
+  const { isCustomerAnswered } = await import('../src/features/customer-service/utils/requestInbox.js')
+  const answeredRow = proposalRow({ id: 30, status: 'COUNTER_PROPOSED', responded_at: '2026-11-20T18:00:00Z', response_via: 'CUSTOMER_LINK',
+    counter_dates: ['2026-11-27'], counter_day_part: 'AFTERNOON',
+    alternatives: [{ date: '2026-11-27', windowStart: '12:00', workStart: '12:00', technicianIds: [5] }] })
+  const [open] = applyAppointmentsToRequests([{ id: 20, workflowStage: 'READY_TO_PROPOSE' }], [], [], [], [answeredRow])
+  const [handled] = applyAppointmentsToRequests([{ id: 20, workflowStage: 'READY_TO_PROPOSE' }], [], [], [],
+    [{ ...answeredRow, answer_handled_at: '2026-11-21T17:00:00Z' }])
+  assert.equal(open.latestProposal.answerHandledAt, null)
+  assert.equal(handled.latestProposal.answerHandledAt, '2026-11-21T17:00:00Z')
+  assert.equal(isOpenCounterProposal(open.latestProposal), true)
+  assert.equal(isOpenCounterProposal(handled.latestProposal), false)
+  assert.equal(isCustomerAnswered(open), true)
+  assert.equal(isCustomerAnswered(handled), false)
+  assert.notEqual(customerChosenSlot(open), null)
+  assert.equal(customerChosenSlot(handled), null)
+  assert.match(customerAnswerLine(open), /^Picked /)
+  assert.equal(customerAnswerLine(handled), '')
+  assert.equal(latestProposalAnswer(open, 'READY_TO_PROPOSE').title, 'The customer picked another day')
+  assert.equal(latestProposalAnswer(handled, 'READY_TO_PROPOSE'), null)
+})
+
+test('the proposals are read with answer_handled_at, and without it before its migration (H-03)', async () => {
+  const { loadProposals } = await import('../src/features/customer-service/services/customerServiceProposalsRead.js')
+  const reads = []
+  const client = (missing) => ({ from: (table) => ({ select: (columns) => ({ order: async () => {
+    reads.push({ table, columns })
+    return missing && columns.includes('answer_handled_at')
+      ? { data: null, error: { code: '42703', message: 'column service_proposals.answer_handled_at does not exist' } }
+      : { data: [{ id: 1 }], error: null }
+  } }) }) })
+  assert.deepEqual((await loadProposals(client(false))).data, [{ id: 1 }])
+  assert.equal(reads.length, 1)
+  assert.match(reads[0].columns, /, answer_handled_at$/)
+  reads.length = 0
+  assert.deepEqual((await loadProposals(client(true))).data, [{ id: 1 }])
+  assert.equal(reads.length, 2)
+  assert.doesNotMatch(reads[1].columns, /answer_handled_at/)
+})
+
+// Finding H-22a (14 Dec 2026): other days that were not saved are told, not only logged.
+test('a proposal whose other days were not saved says so (H-22a)', () => {
+  const sent = { optionIds: [1, 2], invitation: { status: 'SENT', to: 'ana@example.com', testMode: false } }
+  assert.deepEqual(proposalSentNotice('CS-20', sent), {
+    severity: 'success',
+    message: 'CS-20 is waiting for the customer: its 2 days are held. The invitation was emailed to ana@example.com.',
+  })
+  const missing = proposalSentNotice('CS-20', { ...sent, alternativesMissing: true })
+  assert.equal(missing.severity, 'warning')
+  assert.match(missing.message, /ana@example\.com\. The other days could not be saved, so the customer page only offers to ask for a call\.$/)
+  const retry = proposalSentNotice('CS-20', { optionIds: [1], alternativesMissing: true,
+    invitation: { status: 'RETRY', message: 'The invitation did not go out yet.' } })
+  assert.match(retry.message, /did not go out yet\. The other days could not be saved/)
+})

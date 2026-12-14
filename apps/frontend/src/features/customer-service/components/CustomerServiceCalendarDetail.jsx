@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import {
+  Alert,
   Box,
   Button,
   Chip,
@@ -19,11 +20,19 @@ import FlagOutlinedIcon from '@mui/icons-material/FlagOutlined'
 import HomeWorkOutlinedIcon from '@mui/icons-material/HomeWorkOutlined'
 import PersonOutlineRoundedIcon from '@mui/icons-material/PersonOutlineRounded'
 import BuildOutlinedIcon from '@mui/icons-material/BuildOutlined'
+import MarkEmailReadOutlinedIcon from '@mui/icons-material/MarkEmailReadOutlined'
 import {
   formatWorkTypes,
   serviceAppointmentStatusLabels,
 } from '../data/serviceCalendarEvents.js'
 import { formatWeekdayDate } from '../utils/dates.js'
+import { sentByLabel, visitDetailsEmail, visitReminderStatus } from '../utils/customerServiceEmailResend.js'
+import { formatCaliforniaDateTime } from '../utils/proposalAnswers.js'
+import { useRequestEmails } from '../hooks/useRequestEmails.js'
+import { useCustomerServicePrototype } from '../context/customerServicePrototypeContext.js'
+import { failedEmailsOfRequest } from '../utils/automationHealth.js'
+import RequestEmailsButton from './RequestEmailsButton.jsx'
+import SendEmailNowButton from './SendEmailNowButton.jsx'
 
 const dateFormatter = new Intl.DateTimeFormat('en-US', {
   month: 'short',
@@ -113,6 +122,74 @@ function CoordinatesField({ coordinates }) {
   )
 }
 
+// The emails to the customer about a scheduled visit (email review, 10 Dec 2026), so the
+// coordinator sees what the customer got without opening anything: its confirmation (or visit
+// moved email) and its reminder, sent or when it goes out. "Send visit details again" sends that
+// confirmation again with today's details; the reminder itself is only shown. View emails opens
+// the request's Emails window on them.
+function VisitEmailsField({ request, appointment, date }) {
+  const { ready, emails, reload } = useRequestEmails(request.id)
+  const { automationHealth } = useCustomerServicePrototype()
+  const [notice, setNotice] = useState(null)
+  if (!ready) return null
+  const details = visitDetailsEmail(emails, appointment.id)
+  const status = visitReminderStatus({
+    appointmentId: appointment.id, date, createdAt: appointment.createdAt, emails,
+    failedEmails: failedEmailsOfRequest(automationHealth?.failedEmails, request.id),
+    detailsCanGoOut: Boolean(details?.resend?.applies),
+  })
+  if (!details && !status.text) return null
+  const to = request.contactEmail?.trim() ?? ''
+  const name = details?.type === 'VISIT_MOVED' ? 'Visit moved' : 'Confirmation'
+  const by = details ? sentByLabel(details) : ''
+  const lineSx = { fontWeight: 600, mt: 0.25, overflowWrap: 'anywhere' }
+  return (
+    <Stack direction="row" spacing={1.5} sx={{ alignItems: 'flex-start' }}>
+      <Box sx={{ color: 'text.secondary', display: 'flex', mt: 0.25 }}><MarkEmailReadOutlinedIcon fontSize="small" /></Box>
+      <Box sx={{ minWidth: 0, flex: 1 }}>
+        <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>Emails to the customer</Typography>
+        {details && (
+          <Typography variant="body2" sx={lineSx}>
+            {`${name} · ${details.sent ? 'sent' : 'did not go out'} ${formatCaliforniaDateTime(details.at)}${by ? ` · ${by}` : ''}`}
+          </Typography>
+        )}
+        {status.text && (
+          <Typography variant="body2" sx={lineSx}>
+            Visit reminder · {status.text}{status.email?.recipient ? ` to ${status.email.recipient}` : ''}
+          </Typography>
+        )}
+        {details?.resend?.applies && (
+          <Box sx={{ mt: 1 }}>
+            <SendEmailNowButton target={{ kind: details.resend.kind, targetId: details.resend.targetId }}
+              label="Send visit details again" to={to}
+              question={to ? `Send the visit details again to ${to} now?` : 'Send the visit details again now?'}
+              detail={`The customer gets the ${name.toLowerCase()} email again, with the day and arrival window as they are now.`}
+              confirmLabel="Send again" waitReason={details.resend.reason}
+              onDone={async (result) => {
+                setNotice(result)
+                await reload()
+              }} />
+          </Box>
+        )}
+        {notice?.message && (
+          // A long email address wraps instead of scrolling inside the notice.
+          <Alert severity={notice.severity} variant="outlined"
+            sx={{ mt: 1, '& .MuiAlert-message': { minWidth: 0, overflowWrap: 'anywhere' } }}>
+            {notice.message}
+          </Alert>
+        )}
+      </Box>
+      {(details || status.email) && (
+        <RequestEmailsButton request={request}
+          // A failed reminder that can be tried again opens on its Try again (finding H-17).
+          focus={status.failedId ? { failedId: status.failedId }
+            : details ? details.resend : { kind: 'VISIT_REMINDER', targetId: appointment.id }}
+          label="View emails" variant="text" onChanged={reload} sx={{ flexShrink: 0 }} />
+      )}
+    </Stack>
+  )
+}
+
 // canCancel: false shows the visit read-only (the Proposal Workspace day agenda).
 // visitActions: Move visit and Cancel visit, passed by the Calendar (Reschedule block).
 export default function CustomerServiceCalendarDetail({
@@ -122,36 +199,11 @@ export default function CustomerServiceCalendarDetail({
 
   const props = event.extendedProps
   const isService = props.calendarType === 'CUSTOMER_SERVICE'
+  // The request of this visit, for its Emails window (10 Dec 2026).
+  const emailsRequest = { id: props.requestId ?? null, requestNumber: props.requestNumber, contactEmail: props.customerEmail ?? '' }
 
-  if (!isService) {
-    return (
-      <Box className="service-detail-panel">
-        <Box className="service-detail-panel__header">
-          <Box>
-            <Typography variant="overline" sx={{ color: 'text.secondary' }}>Production activity</Typography>
-            <Typography variant="h6" sx={{ fontWeight: 750 }}>Job #{props.jobCode}</Typography>
-          </Box>
-          <IconButton onClick={onClose} aria-label="Close production details">
-            <CloseRoundedIcon />
-          </IconButton>
-        </Box>
-        <Stack spacing={2.5} sx={{ p: 3 }}>
-          <Field icon={<BuildOutlinedIcon fontSize="small" />} label="Stage">
-            {props.activityType}
-          </Field>
-          <Field icon={<HomeWorkOutlinedIcon fontSize="small" />} label="Location">
-            {props.community} · {props.phase} · {props.building}
-          </Field>
-          <Field icon={<EventAvailableRoundedIcon fontSize="small" />} label="Scheduled date">
-            {dateFormatter.format(new Date(`${event.start}T12:00:00`))}
-          </Field>
-          <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-            Production activities are read-only from Customer Service. Open the main Calendar to edit this group.
-          </Typography>
-        </Stack>
-      </Box>
-    )
-  }
+  // Only visits open here: holidays are not clickable (production events left on 11 Dec 2026).
+  if (!isService) return null
 
   return (
     <Box className="service-detail-panel">
@@ -208,13 +260,21 @@ export default function CustomerServiceCalendarDetail({
         <Field icon={<PersonOutlineRoundedIcon fontSize="small" />} label="Technician">
           {props.technician}
         </Field>
+        {props.appointment?.id != null && props.appointment.state === 'SCHEDULED' && (
+          <VisitEmailsField request={emailsRequest} appointment={props.appointment} date={String(event.start).slice(0, 10)} />
+        )}
 
         {/* The last completed visit, the issue and the notes are left out (24 Nov 2026): they
             are in the full request. */}
-        {onViewRequest && (
-          <Button variant="outlined" onClick={() => onViewRequest(event)}>
-            View full request
-          </Button>
+        {(onViewRequest || emailsRequest.id != null) && (
+          <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', '& > *': { flex: '1 1 140px' } }}>
+            {onViewRequest && (
+              <Button variant="outlined" onClick={() => onViewRequest(event)}>
+                View full request
+              </Button>
+            )}
+            <RequestEmailsButton request={emailsRequest} size="medium" />
+          </Stack>
         )}
         {canCancel && props.appointment?.state === 'SCHEDULED' && visitActions}
         {onEdit && (

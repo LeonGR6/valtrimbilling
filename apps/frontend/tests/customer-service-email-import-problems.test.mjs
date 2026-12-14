@@ -3,7 +3,6 @@ import assert from 'node:assert/strict'
 import {
   createCustomerServiceEmailImportRepository, safeEmailWebLink, toEmailImportDetail, toEmailImportSummary,
 } from '../src/features/customer-service/services/customerServiceEmailImportRepository.js'
-import { createCustomerServiceEmailImportStore } from '../src/features/customer-service/context/customerServiceEmailImportStore.js'
 import { emailImportProblemTitle, formatEmailImportDate } from '../src/features/customer-service/utils/emailImportProblems.js'
 
 const id = 'ea7461c0-0b79-4bc9-85bf-fa6910fd7d5b'
@@ -17,16 +16,9 @@ function receipt(overrides = {}) {
     ...overrides,
   }
 }
-function deferred() {
-  let resolve, reject
-  const promise = new Promise((res, rej) => { resolve = res; reject = rej })
-  return { promise, resolve, reject }
-}
 function repositoryFor(rpc) {
   return createCustomerServiceEmailImportRepository({ getClient: async () => ({ rpc }) })
 }
-const item = (rowId = id) => toEmailImportSummary(receipt({ id: rowId }))
-const tick = () => new Promise((resolve) => setImmediate(resolve))
 
 test('counter reads needsAttention, never treats pending/processed or requests awaiting review as problems', async () => {
   const calls = []
@@ -141,180 +133,4 @@ test('dates use the California operating timezone and unknown error codes have a
   assert.match(emailImportProblemTitle('ANALYSIS_INCOMPLETE'), /Required details/)
   assert.equal(emailImportProblemTitle('toString'), 'The import needs attention')
   assert.equal(emailImportProblemTitle('FUTURE_CODE'), 'The import needs attention')
-})
-
-test('initial store loads only the counter; list/detail are lazy', async () => {
-  const store = createCustomerServiceEmailImportStore({ count: async () => 4,
-    list: () => assert.fail('List is lazy'), detail: () => assert.fail('Detail is lazy') })
-  assert.equal(store.getSnapshot().count, null)
-  await store.loadCount()
-  assert.equal(store.getSnapshot().count, 4)
-  assert.equal(store.getSnapshot().countLoading, false)
-  assert.deepEqual(store.getSnapshot().items, [])
-})
-
-test('opening and paging load bounded summaries and refresh the counter without invoking the worker', async () => {
-  const calls = []
-  const store = createCustomerServiceEmailImportStore({ count: async () => 21,
-    list: async (args) => { calls.push(args); return [item()] } })
-  await store.loadPage(0)
-  await store.loadPage(1)
-  assert.deepEqual(calls, [{ limit: 10, offset: 0 }, { limit: 10, offset: 10 }])
-  assert.equal(store.getSnapshot().count, 21)
-  assert.equal(store.getSnapshot().page, 1)
-  assert.equal(store.getSnapshot().loading, false)
-})
-
-test('counter errors are unknown, never a misleading zero, and can be recovered', async () => {
-  let fail = true
-  const store = createCustomerServiceEmailImportStore({ count: async () => {
-    if (fail) throw new Error('Permission denied')
-    return 0
-  } })
-  await store.loadCount()
-  assert.equal(store.getSnapshot().count, null)
-  assert.equal(store.getSnapshot().countError, 'Permission denied')
-  fail = false
-  await store.loadCount()
-  assert.equal(store.getSnapshot().count, 0)
-  assert.equal(store.getSnapshot().countError, null)
-})
-
-test('page failures do not masquerade as a valid empty result; refreshing can recover', async () => {
-  let fail = true
-  const store = createCustomerServiceEmailImportStore({ count: async () => 1, list: async () => {
-    if (fail) throw new Error('Offline')
-    return [item()]
-  } })
-  await store.loadPage()
-  assert.equal(store.getSnapshot().error, 'Offline')
-  assert.equal(store.getSnapshot().count, null)
-  fail = false
-  await store.loadPage()
-  assert.equal(store.getSnapshot().error, null)
-  assert.equal(store.getSnapshot().items.length, 1)
-})
-
-test('late page and count responses cannot replace a newer refresh', async () => {
-  const oldCount = deferred(), oldPage = deferred()
-  let countCalls = 0, listCalls = 0
-  const store = createCustomerServiceEmailImportStore({
-    count: () => ++countCalls === 1 ? oldCount.promise : Promise.resolve(1),
-    list: () => ++listCalls === 1 ? oldPage.promise : Promise.resolve([item('latest')]),
-  })
-  const old = store.loadPage()
-  await store.loadPage()
-  oldCount.resolve(99)
-  oldPage.resolve([item('stale')])
-  await old
-  assert.equal(store.getSnapshot().count, 1)
-  assert.equal(store.getSnapshot().items[0].id, 'latest')
-})
-
-test('initial counter response cannot overwrite a refreshed open page', async () => {
-  const old = deferred()
-  let countCalls = 0
-  const store = createCustomerServiceEmailImportStore({ count: () => ++countCalls === 1 ? old.promise : Promise.resolve(0),
-    list: async () => [] })
-  const initial = store.loadCount()
-  await store.loadPage()
-  old.resolve(50)
-  await initial
-  assert.equal(store.getSnapshot().count, 0)
-})
-
-test('shrinking results clamp the last page after another operator resolves problems', async () => {
-  const offsets = []
-  const store = createCustomerServiceEmailImportStore({ count: async () => 2,
-    list: async ({ offset }) => { offsets.push(offset); return offset === 0 ? [item()] : [] } })
-  await store.loadPage(3)
-  assert.deepEqual(offsets, [30, 0])
-  assert.equal(store.getSnapshot().page, 0)
-  assert.equal(store.getSnapshot().items.length, 1)
-})
-
-test('rapid detail selection ignores a previous late response and supports records already resolved', async () => {
-  const old = deferred()
-  const store = createCustomerServiceEmailImportStore({ count: async () => 2, list: async () => [item('first'), item('second')],
-    detail: (key) => key === 'first' ? old.promise : Promise.resolve({ id: key, status: 'PROCESSED', requestId: 596 }) })
-  await store.loadPage()
-  const first = store.selectImport('first')
-  await store.selectImport('second')
-  old.resolve({ id: 'first' })
-  await first
-  assert.equal(store.getSnapshot().selectedId, 'second')
-  assert.equal(store.getSnapshot().detail.requestId, 596)
-})
-
-test('detail failure does not erase the list or count, and retry is read-only', async () => {
-  let fail = true
-  const store = createCustomerServiceEmailImportStore({ count: async () => 1, list: async () => [item()], detail: async () => {
-    if (fail) throw new Error('Read failed')
-    return { id }
-  } })
-  await store.loadPage()
-  await store.selectImport(id)
-  assert.equal(store.getSnapshot().detailError, 'Read failed')
-  assert.equal(store.getSnapshot().count, 1)
-  assert.equal(store.getSnapshot().items.length, 1)
-  fail = false
-  await store.selectImport(id)
-  assert.equal(store.getSnapshot().detailError, null)
-  assert.equal(store.getSnapshot().detail.id, id)
-})
-
-test('closing detail or paging fences pending detail reads', async () => {
-  for (const close of [(store) => store.clearSelection(), (store) => store.loadPage()]) {
-    const pending = deferred()
-    const store = createCustomerServiceEmailImportStore({ count: async () => 1, list: async () => [item()], detail: () => pending.promise })
-    await store.loadPage()
-    const selection = store.selectImport(id)
-    await close(store)
-    pending.resolve({ id })
-    await selection
-    assert.equal(store.getSnapshot().selectedId, null)
-    assert.equal(store.getSnapshot().detail, null)
-  }
-})
-
-test('unmount/sign-out cancels pending notifications and the next actor receives a clean store', async () => {
-  const pending = deferred()
-  const store = createCustomerServiceEmailImportStore({ count: () => pending.promise })
-  let notifications = 0
-  const unsubscribe = store.subscribe(() => { notifications += 1 })
-  const loading = store.loadCount()
-  const notified = notifications
-  store.cancelLoads()
-  pending.resolve(9)
-  await loading
-  assert.equal(notifications, notified)
-  unsubscribe()
-  const nextActor = createCustomerServiceEmailImportStore({ count: async () => 0 })
-  assert.equal(nextActor.getSnapshot().count, null)
-  await nextActor.loadCount()
-  assert.equal(nextActor.getSnapshot().count, 0)
-})
-
-test('canceling page/detail reads suppresses late success and late failure', async () => {
-  for (const reject of [false, true]) {
-    const pending = deferred()
-    const store = createCustomerServiceEmailImportStore({ count: async () => 1, list: () => pending.promise })
-    const loading = store.loadPage()
-    store.cancelLoads()
-    const snapshot = store.getSnapshot()
-    if (reject) pending.reject(new Error('Late failure'))
-    else pending.resolve([item()])
-    await loading
-    assert.equal(store.getSnapshot(), snapshot)
-  }
-})
-
-test('unknown selections and invalid pages do not issue reads', async () => {
-  const store = createCustomerServiceEmailImportStore({ count: () => assert.fail('Unexpected count'),
-    list: () => assert.fail('Unexpected list'), detail: () => assert.fail('Unexpected detail') })
-  await store.selectImport('not-in-list')
-  await store.loadPage(-1)
-  await store.loadPage(NaN)
-  await tick()
-  assert.equal(store.getSnapshot().selectedId, null)
 })

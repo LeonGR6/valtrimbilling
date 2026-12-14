@@ -17,18 +17,15 @@ import {
   customerServiceEmailHours,
   isCustomerServiceBusinessDay,
   parseServiceDate,
+  previousBusinessDay,
+  visitReminderStartsAt,
   withinCustomerServiceEmailHours,
 } from "./customerServiceScheduling.mjs";
 
-export const VISIT_REMINDER_AT = "15:00";
-
-// The business day before a date: Friday for a Monday visit, skipping holidays too.
-export function previousBusinessDay(date: string) {
-  const day = parseServiceDate(date);
-  if (!day) return "";
-  do day.setUTCDate(day.getUTCDate() - 1); while (!isCustomerServiceBusinessDay(day.toISOString().slice(0, 10)));
-  return day.toISOString().slice(0, 10);
-}
+// Both live in customerServiceScheduling.mjs since 10 Dec 2026, so the screens show when
+// the reminder goes out.
+export { previousBusinessDay };
+export const VISIT_REMINDER_AT = visitReminderStartsAt;
 
 // The business day after a date: Monday after a Friday, skipping holidays too.
 export function nextBusinessDay(date: string) {

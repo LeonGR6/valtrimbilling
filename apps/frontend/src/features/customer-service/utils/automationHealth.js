@@ -63,6 +63,10 @@ function fileCleanupResultText(result) {
 
 // P3: the automatic emails that failed in the last 7 days.
 export const failedEmailDays = 7
+// How many failed emails and emails sent today the status check lists. One more is read, to say
+// when there are more than it lists (finding H-18, 14 Dec 2026).
+export const failedEmailsShown = 50
+export const sentTodayShown = 100
 
 const timeOf = (value) => {
   const time = Date.parse(value ?? '')
@@ -177,8 +181,10 @@ export function microsoftKeyText(key) {
 // Microsoft 365 key and the automatic emails that failed; SCHEDULING only those emails, the
 // part a coordinator acts on by calling the customer. SCHEDULING sees no chip while nothing
 // failed.
+// failedEmailsMore: more emails failed than the ones listed (H-18).
 export function systemStatus({
-  role, runs, outlookIssue = false, failedEmails = [], holidays = [], microsoftKeyExpiresOn = null, emailPaused = false,
+  role, runs, outlookIssue = false, failedEmails = [], failedEmailsMore = false, holidays = [], microsoftKeyExpiresOn = null,
+  emailPaused = false,
 }, now = new Date()) {
   const admin = role === 'ADMIN'
   const late = admin ? lateAutomationTasks(runs, now, { emailPaused }) : []
@@ -191,12 +197,14 @@ export function systemStatus({
   const keyEnding = microsoftKey?.state === 'ENDS_SOON'
   const issues = late.length + (outlook ? 1 : 0) + emails.length + (holidaysEnding ? 1 : 0)
     + (keyExpired || keyEnding ? 1 : 0)
-  const emailLabel = `${emails.length} automatic ${emails.length === 1 ? 'email' : 'emails'} failed`
+  const emailLabel = failedEmailsMore ? `More than ${emails.length} automatic emails failed`
+    : `${emails.length} automatic ${emails.length === 1 ? 'email' : 'emails'} failed`
   return {
     admin,
     late,
     outlook,
     emails,
+    emailsMore: Boolean(failedEmailsMore) && emails.length > 0,
     holidayList,
     microsoftKey,
     issues,
@@ -209,7 +217,7 @@ export function systemStatus({
 
 const emailLabels = {
   CUSTOMER_CONFIRMATION: 'Confirmation to the customer',
-  APPOINTMENT_PROPOSAL: 'Proposal to the customer',
+  APPOINTMENT_PROPOSAL: 'Proposal invitation',
   VISIT_MOVED: 'Visit moved email',
   VISIT_CANCELLED: 'Visit cancelled email',
 }
@@ -221,6 +229,33 @@ const noticeLabels = {
   PICKED_DAY_SOON: 'Picked day not approved notice to the coordinator',
   PICKED_DAY_STARTED: 'Picked day started notice to the coordinator',
 }
+
+// The Emails window (10 Dec 2026): each email's short name for its list, where the group already
+// says which visit or proposal it is about, and what it is, shown once it is chosen.
+const emailGuide = {
+  PROPOSAL_INVITATION: ['Invitation',
+    'The proposal to the customer: the days offered, with buttons to accept one or say none of them works.'],
+  PROPOSAL_REMINDER: ['Proposal reminder', 'Goes to the customer 24 hours after the invitation when they have not answered yet.'],
+  VISIT_REMINDER: ['Visit reminder',
+    'Goes to the customer the business day before the visit, from 3:00 PM, with its day and arrival window.'],
+  CUSTOMER_CONFIRMATION: ['Confirmation', 'Confirms the visit to the customer, with its day and arrival window.'],
+  VISIT_MOVED: ['Visit moved', 'Tells the customer the new day and arrival window of their visit.'],
+  VISIT_CANCELLED: ['Visit cancelled', 'Tells the customer their visit was cancelled.'],
+  BUILDER_CALL: ['Call the Builder',
+    "To the coordinator who sent the proposal: 48 hours passed without an answer, so call the Builder's superintendent."],
+  DAYS_PASSED: ['Days passed', 'To the coordinator who sent the proposal: every offered day started without an answer from the customer.'],
+  CUSTOMER_PICKED_DAY: ['Customer picked a day',
+    'To the coordinator who sent the proposal: the customer picked another day on the proposal page. It stays held until it is approved or replaced.'],
+  CALL_CUSTOMER: ['Call the customer', 'To the coordinator who sent the proposal: the customer asked for a call on the proposal page.'],
+  PICKED_DAY_SOON: ['Picked day not approved',
+    'To the coordinator who sent the proposal: the day the customer picked is the next business day and is still not approved.'],
+  PICKED_DAY_STARTED: ['Picked day started',
+    'To the coordinator who sent the proposal: the arrival window of the day the customer picked started and it is still not approved.'],
+}
+const emailKeyOf = (type, kind) => (type === 'REMINDER' ? kind === 'VISIT' ? 'VISIT_REMINDER' : 'PROPOSAL_REMINDER'
+  : type === 'APPOINTMENT_PROPOSAL' ? 'PROPOSAL_INVITATION'
+    : type === 'COORDINATOR_NOTICE' ? kind : type)
+const guideOf = (key, label) => ({ shortLabel: emailGuide[key]?.[0] ?? label, about: emailGuide[key]?.[1] ?? '' })
 
 // What the email was, from its communication type and the kind in its metadata.
 export function failedEmailLabel(type, kind) {
@@ -248,11 +283,16 @@ const reminderLabels = {
 export function toFailedReminders(rows) {
   return (rows ?? []).map((row) => {
     const invitation = row.kind === 'PROPOSAL_INVITATION'
+    const label = reminderLabels[row.kind] ?? 'Reminder'
     return {
       id: `reminder-${row.id}`,
       deliveryId: invitation ? null : row.id,
+      // Which email it is: the visit of a visit reminder, so its Calendar card finds it (H-17).
+      kind: row.kind,
+      targetId: row.target_id ?? null,
       requestId: row.request_id,
-      label: reminderLabels[row.kind] ?? 'Reminder',
+      label,
+      ...guideOf(row.kind, label),
       at: row.failed_at,
       message: invitation
         ? `${row.last_error ?? 'It was not sent.'} The proposal was cancelled and its days released: send a new one.`
@@ -261,23 +301,38 @@ export function toFailedReminders(rows) {
   })
 }
 
-// The emails of one request, for its read-only history (plan v2 step 1.3): what each one
-// was, whether it went out, when, and why it failed. Retried attempts show one by one.
+// The emails of one request, for its history (plan v2 step 1.3): what each one was, whether
+// it went out, when, to whom and why it failed. Retried attempts show one by one. Since 10 Dec
+// 2026 each one also says which email it is (type, proposal or visit), for Resend, and who
+// sent it again when a coordinator did.
 export function toEmailHistory(rows) {
   return (rows ?? []).map((row) => ({
     id: row.id,
     label: failedEmailLabel(row.communication_type, row.kind),
+    ...guideOf(emailKeyOf(row.communication_type, row.kind), failedEmailLabel(row.communication_type, row.kind)),
     sent: row.status === 'SENT',
     at: row.occurred_at,
     message: row.status === 'SENT' ? '' : row.error_message ?? '',
     byCoordinator: Boolean(row.created_by),
+    type: row.communication_type,
+    visit: row.kind === 'VISIT',
+    appointmentId: row.appointment_id ?? null,
+    proposalId: row.proposal_id ?? null,
+    recipient: row.recipient ?? '',
+    resentBy: row.resent_by ?? '',
+    subject: row.subject ?? '',
+    text: row.body ?? '',
+    sender: row.sender ?? '',
   }))
 }
 
-// e.g. "Visit reminder · sent Mon, Nov 30, 3:15 PM" or "Visit reminder · failed Mon, Nov 30,
+// e.g. "Visit reminder · sent Mon, Nov 30, 3:15 PM to name@example.com", "Visit reminder ·
+// sent again by Anelda Thu, Dec 10, 4:02 PM to …" or "Visit reminder · failed Mon, Nov 30,
 // 3:00 PM. Microsoft 365 is busy…"
 export function emailHistoryText(email) {
-  const what = `${email.label} · ${email.sent ? 'sent' : 'failed'} ${formatCaliforniaDateTime(email.at)}`
+  const how = email.sent ? 'sent' : 'failed'
+  const what = `${email.label} · ${email.resentBy ? `${how === 'sent' ? 'sent again' : 'sending again failed'} by ${email.resentBy}` : how}`
+    + ` ${formatCaliforniaDateTime(email.at)}${email.recipient ? ` to ${email.recipient}` : ''}`
   return email.message ? `${what}. ${email.message}` : what
 }
 
@@ -290,4 +345,41 @@ export function failedEmailsOfRequest(failedEmails, requestId) {
 export function failedEmailText(email, folio = '') {
   const what = `${folio ? `${folio}: ` : ''}${email.label} failed ${formatCaliforniaDateTime(email.at)}.`
   return email.message ? `${what} ${email.message}` : what
+}
+
+// Every email that went out to a customer today (email review, 10 Dec 2026, decisions D3 and
+// D4; since the same day it lists what someone sent too, so the count matches what went out),
+// for the "Emails today" chip, newest first. by says who sent it: "Automatic" for the reminders,
+// the confirmation after a customer accepted a day on the proposal page and a retry; otherwise
+// the person. rows: service_communications sent today, with request.folio,
+// appointment.accepted_via and author.name (null when RLS hides another user: then the name of a
+// resend or the mailbox it left from). Each one is { id, requestId, folio, at, label, note,
+// recipient, by }.
+export function toSentToday(rows) {
+  return (rows ?? []).map((row) => {
+    const key = emailKeyOf(row.communication_type, row.kind)
+    const automatic = !row.created_by
+    const accepted = automatic && key === 'CUSTOMER_CONFIRMATION' && row.appointment?.accepted_via === 'CUSTOMER_LINK'
+    const label = accepted ? 'Customer accepted a day' : emailGuide[key]?.[0] ?? failedEmailLabel(row.communication_type, row.kind)
+    const note = !automatic ? ''
+      : accepted ? 'They chose it on the proposal page; the confirmation went out.'
+        : key === 'PROPOSAL_REMINDER' ? 'The customer has not answered the proposal yet.'
+          : key === 'VISIT_REMINDER' ? 'The visit details, the business day before the visit.'
+            : 'It went out on its own after the first try failed.'
+    const name = row.author?.name || row.resent_by || row.sender || 'a coordinator'
+    // Another reminder is a first send of its own; any other email sent from the Emails window
+    // or the visit card is a resend.
+    const by = automatic ? 'Automatic'
+      : row.resent_by && key !== 'PROPOSAL_REMINDER' ? `Sent again by ${name}` : `Sent by ${name}`
+    return {
+      id: row.id,
+      requestId: row.request_id,
+      folio: row.request?.folio ?? '',
+      at: row.occurred_at,
+      label,
+      note,
+      recipient: row.recipient ?? '',
+      by,
+    }
+  })
 }

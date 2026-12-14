@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(10);
+select plan(11);
 
 select has_table('valtrim', 'service_travel_check_runs', 'The day-before traffic check keeps a run log');
 
@@ -45,6 +45,11 @@ select has_column(
 select has_column(
   'valtrim', 'service_travel_estimates', 'google_checked_at',
   'The day-before check records when it compared a manual leg'
+);
+
+select has_column(
+  'valtrim', 'service_travel_estimates', 'route_polyline',
+  'A Google leg keeps its road route for the Calendar day map'
 );
 
 select throws_ok(

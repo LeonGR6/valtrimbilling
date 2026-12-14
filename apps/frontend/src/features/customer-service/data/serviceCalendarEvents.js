@@ -50,6 +50,13 @@ export const serviceAppointmentStatusLabels = Object.fromEntries(
   serviceAppointmentStatusOptions.map(({ value, label }) => [value, label]),
 )
 
+// The Calendar's Status filter (finding H-16, 14 Dec 2026): only what a Calendar event can be, a
+// confirmed visit, one under way, a completed one and a day held by a sent proposal. Scheduled,
+// Overdue and Cancelled never matched one: a cancelled visit leaves the Calendar, and overdue is
+// a flag of the request, not of its visit. They stay above as labels of the prototype events.
+export const serviceCalendarStatusFilterOptions = ['CONFIRMED', 'AWAITING_CUSTOMER', 'WORKING', 'COMPLETED']
+  .map((value) => ({ value, label: serviceAppointmentStatusLabels[value] }))
+
 // Year was removed on 2 Dec 2026: its chips could not be read. Package 3 of the calendar
 // review (Day as a route per technician) waits until after launch, to be decided with the
 // technicians' route (D3).
@@ -224,6 +231,8 @@ function createPrototypeCalendarEvent(request) {
       assignedTechnicians,
       technician: assignedTechnicians.map((person) => person.name).join(', '),
       homeowner: request.contactName,
+      // The email Resend goes to, shown before sending (10 Dec 2026).
+      customerEmail: request.contactEmail ?? '',
       community: request.community,
       lotNumber: request.lotNumber,
       address: request.address ?? '',
@@ -283,6 +292,8 @@ export function proposedServiceCalendarEvent(request, visit, status = 'PROPOSED'
       proposalOptions: visit.optionCount ?? null,
       pickedByCustomer: Boolean(visit.pickedByCustomer),
       homeowner: request.contactName,
+      // The email Resend goes to, shown before sending (10 Dec 2026).
+      customerEmail: request.contactEmail ?? '',
       community: request.community,
       lotNumber: request.lotNumber,
       address: request.address ?? '',
@@ -554,6 +565,8 @@ export function createServiceCalendarEvent({
       technicianId,
       technician,
       homeowner: request.contactName,
+      // The email Resend goes to, shown before sending (10 Dec 2026).
+      customerEmail: request.contactEmail ?? '',
       community: request.community,
       lotNumber: request.lotNumber,
       address: `${request.street}, ${request.city}, ${request.state} ${request.postalCode}`,

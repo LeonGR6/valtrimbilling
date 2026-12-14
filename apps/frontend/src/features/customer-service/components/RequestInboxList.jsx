@@ -19,6 +19,7 @@ import PictureAsPdfRoundedIcon from '@mui/icons-material/PictureAsPdfRounded'
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined'
 import { formatPhoneNumber } from '../../../utils/phoneNumbers.js'
+import RequestEmailsButton from './RequestEmailsButton.jsx'
 import { formatLongDate, formatTime } from '../utils/dates.js'
 import { customerAnswerLine, formatCaliforniaDateTime, proposalListFlag, sentAgoLabel } from '../utils/proposalAnswers.js'
 import {
@@ -160,6 +161,8 @@ function RequestActions({ request, onView, onEdit, onViewPdf, onOpenProposal, co
       >
         PDF
       </Button>
+      {/* A request in review has sent nothing yet (10 Dec 2026). */}
+      {!needsReview && <RequestEmailsButton request={request} />}
     </Stack>
   )
 }

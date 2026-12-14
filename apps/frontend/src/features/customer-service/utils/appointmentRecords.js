@@ -31,6 +31,13 @@ export function travelEstimatesToMinutes(rows = []) {
   return Object.fromEntries(rows.map((row) => [travelLegKey(row.from_request_id, row.to_request_id), row.minutes]))
 }
 
+// The road route Google gave for each saved leg, by leg key, for the Calendar day map.
+export function travelEstimateRoutes(rows = []) {
+  return Object.fromEntries(rows
+    .filter((row) => row.route_polyline)
+    .map((row) => [travelLegKey(row.from_request_id, row.to_request_id), row.route_polyline]))
+}
+
 // Traffic details of saved Google estimates, by leg key (used to label the legs).
 export function travelEstimateDetails(rows = []) {
   return Object.fromEntries(rows
@@ -111,6 +118,7 @@ function toProposal(row, followUps) {
     counterDates: row.counter_dates ?? [], counterDayPart: row.counter_day_part ?? null,
     alternatives: row.alternatives ?? [],
     customerNote: row.customer_note ?? '', cancelledAt: row.cancelled_at ?? null, cancelReason: row.cancel_reason ?? '',
+    answerHandledAt: row.answer_handled_at ?? null,
     reminder: proposalReminder(row, followUps.reminders ?? [], followUps.reminderDeliveries ?? []),
     invitation: proposalInvitation(row, followUps.reminderDeliveries ?? []),
     builderContact: proposalBuilderContact(row, followUps.builderContacts ?? []),
@@ -157,7 +165,10 @@ export function applyAppointmentsToRequests(
       },
       technicianIds,
       assignedTechnicians: technicianIds.map((id) => ({ id, name: names.get(id) ?? 'Unknown technician' })),
-      appointment: { id: row.id, updatedAt: row.updated_at, acceptance: row.acceptance, state: row.state },
+      // createdAt: a visit booked after its reminder would go out gets none (10 Dec 2026).
+      appointment: {
+        id: row.id, updatedAt: row.updated_at, createdAt: row.created_at ?? null, acceptance: row.acceptance, state: row.state,
+      },
     }
   })
 }

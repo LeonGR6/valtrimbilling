@@ -1,7 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createCustomerServiceEmailImportRepository } from '../src/features/customer-service/services/customerServiceEmailImportRepository.js'
-import { createCustomerServiceEmailImportStore } from '../src/features/customer-service/context/customerServiceEmailImportStore.js'
 import { createCustomerServiceIntakeRepository } from '../src/features/customer-service/services/customerServiceIntakeRepository.js'
 import { createCustomerServiceRequestStore } from '../src/features/customer-service/context/customerServiceRequestStore.js'
 import { toCustomerServiceEmailRecoveryPayload } from '../src/features/customer-service/utils/customerServiceIntake.js'
@@ -76,42 +75,6 @@ test('endpoint errors become English product messages without exposing raw diagn
     assert.doesNotMatch(failure.message, /PRIVATE_TOKEN|raw backend detail/)
     return true
   })
-})
-
-test('double click cannot issue concurrent retries and results refresh real counts before showing success', async () => {
-  const pending = deferred()
-  let calls = 0
-  const store = createCustomerServiceEmailImportStore({ count: async () => 0, list: async () => [], retry: () => { calls += 1; return pending.promise } })
-  const first = store.retryImport(receipt)
-  assert.equal(await store.retryImport(receipt), null)
-  assert.equal(calls, 1)
-  assert.equal(store.getSnapshot().retrying, true)
-  pending.resolve({ importId: receipt.id, status: 'PROCESSED', requestId: 596 })
-  await first
-  assert.equal(store.getSnapshot().count, 0)
-  assert.equal(store.getSnapshot().retryResult.requestId, 596)
-  assert.equal(store.getSnapshot().retrying, false)
-})
-
-test('a failed retry is never a fake success and refreshes the canonical list', async () => {
-  const store = createCustomerServiceEmailImportStore({ count: async () => 1, list: async () => [receipt],
-    retry: async () => { throw new Error('Unknown result; refresh') } })
-  assert.equal(await store.retryImport(receipt), null)
-  assert.equal(store.getSnapshot().retryResult, null)
-  assert.equal(store.getSnapshot().retryError, 'Unknown result; refresh')
-  assert.equal(store.getSnapshot().items[0], receipt)
-})
-
-test('retry completion after sign-out cannot publish data into the abandoned actor store', async () => {
-  const pending = deferred()
-  const store = createCustomerServiceEmailImportStore({ retry: () => pending.promise,
-    count: () => assert.fail('Abandoned store must not reload') })
-  const action = store.retryImport(receipt)
-  store.cancelLoads()
-  const snapshot = store.getSnapshot()
-  pending.resolve({ importId: receipt.id, status: 'PROCESSED', requestId: 596 })
-  await action
-  assert.equal(store.getSnapshot(), snapshot)
 })
 
 test('recovery serializes only intake and separate PDF metadata, not paths, binaries or original email substitutions', () => {

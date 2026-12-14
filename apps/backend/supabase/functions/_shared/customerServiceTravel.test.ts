@@ -6,6 +6,7 @@ import {
   resolveTravelLegs,
   ROUTES_ENDPOINT,
   ROUTES_FIELD_MASK,
+  polylineFromRoute,
   routeDetailsFromResponse,
   routesRequestBody,
   TravelInputError,
@@ -73,9 +74,9 @@ Deno.test("Routes durations round up to whole minutes; no route is not zero", ()
 Deno.test("route details read traffic and static durations and distance in miles", () => {
   assertEquals(routeDetailsFromResponse({
     routes: [{ duration: "1380s", staticDuration: "1200s", distanceMeters: 8046.72 }],
-  }), { minutes: 23, staticMinutes: 20, distanceMiles: 5 });
+  }), { minutes: 23, staticMinutes: 20, distanceMiles: 5, polyline: null });
   assertEquals(routeDetailsFromResponse({ routes: [{ duration: "60s" }] }), {
-    minutes: 1, staticMinutes: 1, distanceMiles: null,
+    minutes: 1, staticMinutes: 1, distanceMiles: null, polyline: null,
   });
   assertEquals(routeDetailsFromResponse({ routes: [{ staticDuration: "60s" }] }), null);
 });
@@ -128,7 +129,9 @@ Deno.test("a reused traffic estimate returns its traffic details", async () => {
 });
 
 Deno.test("a new leg is calculated with the key in a header and stored as ROUTES_API", async () => {
-  const { fetcher, calls } = fakeRoutes([Response.json({ routes: [{ duration: "1130s" }] })]);
+  const { fetcher, calls } = fakeRoutes([
+    Response.json({ routes: [{ duration: "1130s", polyline: { encodedPolyline: "_p~iF~ps|U_ulLnnqC" } }] }),
+  ]);
   const { results, rowsToStore } = await resolveTravelLegs({
     legs: [{ fromRequestId: 10, toRequestId: 20 }], requests, stored: [], apiKey: "key", fetcher, actorId: "user",
   });
@@ -145,6 +148,7 @@ Deno.test("a new leg is calculated with the key in a header and stored as ROUTES
     distance_miles: null,
     departure_at: null,
     traffic_model: null,
+    route_polyline: "_p~iF~ps|U_ulLnnqC",
     created_by: "user",
     updated_by: "user",
   }]);
@@ -177,6 +181,7 @@ Deno.test("traffic off asks for traffic-unaware minutes and still stores the dis
     distance_miles: 5,
     departure_at: null,
     traffic_model: null,
+    route_polyline: null,
     created_by: "user",
     updated_by: "user",
   }]);
@@ -364,4 +369,13 @@ Deno.test("without the secret nothing is requested from Google", async () => {
   });
   assertEquals(results[0].status, "FAILED");
   assertEquals(calls.length, 0);
+});
+
+Deno.test("the route's polyline is kept only when Google gives a usable one", () => {
+  assertEquals(polylineFromRoute({ polyline: { encodedPolyline: "_p~iF~ps|U" } }), "_p~iF~ps|U");
+  assertEquals(polylineFromRoute({ polyline: { encodedPolyline: "" } }), null);
+  assertEquals(polylineFromRoute({ polyline: { encodedPolyline: "x".repeat(20_001) } }), null);
+  assertEquals(polylineFromRoute({}), null);
+  assertEquals(polylineFromRoute(undefined), null);
+  assert(ROUTES_FIELD_MASK.split(",").includes("routes.polyline.encodedPolyline"));
 });

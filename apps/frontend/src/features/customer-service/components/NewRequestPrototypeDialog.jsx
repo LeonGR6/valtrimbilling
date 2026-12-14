@@ -45,7 +45,6 @@ import {
   buildRequestReviewSummary,
   requestWorkflowStages,
 } from '../utils/requestInbox.js'
-import RequestEmailHistory from './RequestEmailHistory.jsx'
 import RequestSourcePdfViewer from './RequestSourcePdfViewer.jsx'
 import useRequestSourcePdfs from '../hooks/useRequestSourcePdfs.js'
 import { CustomerSection, PropertySection, RequestDetailsSection } from './RequestFormDataSections.jsx'
@@ -71,6 +70,7 @@ import {
   describedRequestedWorkItemCount,
   requestFormDefaults,
 } from '../utils/requestFormValues.js'
+import { reviewResetChanges, reviewResetQuestion } from '../utils/requestReviewReset.js'
 
 export default function NewRequestPrototypeDialog({
   request = null,
@@ -90,6 +90,8 @@ export default function NewRequestPrototypeDialog({
   failedEmails = [],
   // Possible duplicate warning of the saved request (2 Dec 2026), given by RequestViewDialog.
   duplicateNotice = null,
+  // Why the edit can no longer be saved: the request changed while it was open (finding H-02).
+  blockedReason = '',
   readOnly = false,
 }) {
   const fullScreen = useMediaQuery((theme) => theme.breakpoints.down('sm'))
@@ -159,6 +161,10 @@ export default function NewRequestPrototypeDialog({
   // The Builder name the coordinator chose to remember ("builderId|key", finding 3, 8 Dec 2026).
   const [rememberedBuilder, setRememberedBuilder] = useState('')
   const [retryingSave, setRetryingSave] = useState(false)
+  // An edit that sends the request back to Needs review waits for its question (finding H-02):
+  // { changes, values, aliases } until the coordinator answers.
+  const [reviewReset, setReviewReset] = useState(null)
+  const [savingAfterQuestion, setSavingAfterQuestion] = useState(false)
   useEffect(() => {
     if (!saveError) return
     saveErrorRef.current?.scrollIntoView({ block: 'nearest' })
@@ -217,7 +223,7 @@ export default function NewRequestPrototypeDialog({
     reValidateMode: 'onChange',
     shouldFocusError: false,
   })
-  const saving = isSubmitting || retryingSave || approving
+  const saving = isSubmitting || retryingSave || approving || savingAfterQuestion
 
   const {
     append: appendRequestedWorkItem,
@@ -364,8 +370,26 @@ export default function NewRequestPrototypeDialog({
     return () => window.removeEventListener('beforeunload', preventUnsavedPageExit)
   }, [hasUnsavedChanges])
 
+  const saveEdit = async (values, aliases) => {
+    try { await onSave(values, aliases) }
+    catch (error) { setSaveError(error?.message || 'The changes could not be saved. Try again.') }
+  }
+
+  const saveAfterQuestion = async () => {
+    const pending = reviewReset
+    setReviewReset(null)
+    setSavingAfterQuestion(true)
+    try { await saveEdit(pending.values, pending.aliases) }
+    finally { setSavingAfterQuestion(false) }
+  }
+
   const submit = async (values) => {
     if (isReadOnlyMode) return
+    if (blockedReason) {
+      saveErrorRef.current?.scrollIntoView({ block: 'nearest' })
+      saveErrorRef.current?.focus()
+      return
+    }
 
     setSaveError('')
     if (isRecoveryUpload && !sourcePdf) {
@@ -376,8 +400,7 @@ export default function NewRequestPrototypeDialog({
     // Administrative saves must not revalidate or normalize locked legacy Job,
     // location or contact fields. The server enforces the same field whitelist.
     if (isEditMode && planningLocked) {
-      try { await onSave(values, { communityAlias: null }) }
-      catch (error) { setSaveError(error?.message || 'The changes could not be saved. Try again.') }
+      await saveEdit(values, { communityAlias: null })
       return
     }
 
@@ -432,8 +455,13 @@ export default function NewRequestPrototypeDialog({
     })
 
     if (isEditMode) {
-      try { await onSave(submittedValues, { communityAlias, builderAlias }) }
-      catch (error) { setSaveError(error?.message || 'The changes could not be saved. Try again.') }
+      // A change that sends it back to Needs review is saved only after the coordinator says so.
+      const changes = reviewResetChanges(request, submittedValues, { job: submittedJob ?? null })
+      if (changes.length) {
+        setReviewReset({ changes, values: submittedValues, aliases: { communityAlias, builderAlias } })
+        return
+      }
+      await saveEdit(submittedValues, { communityAlias, builderAlias })
       return
     }
 
@@ -621,7 +649,8 @@ export default function NewRequestPrototypeDialog({
           emailImport={emailImport}
           isRecoveryUpload={isRecoveryUpload}
           recoveryRequest={recoveryRequest}
-          saveError={saveError}
+          // While a save finishes the request may already have left the tab: not a reason then.
+          saveError={(!saving && blockedReason) || saveError}
           saveErrorRef={saveErrorRef}
           savedSubmission={savedSubmission}
         />
@@ -778,8 +807,6 @@ export default function NewRequestPrototypeDialog({
             workItemCount={requestedWorkItems.length}
             onIncludeExcludedItem={includeExcludedSourceItem}
           />
-          {/* The emails of this request, read-only and folded (plan v2 step 1.3). */}
-          {isReadOnlyMode && request?.id != null && <RequestEmailHistory requestId={request.id} />}
           </Stack>
         </Box>
         </Box>
@@ -830,6 +857,19 @@ export default function NewRequestPrototypeDialog({
         onCancel={() => setCloseConfirmationOpen(false)}
         onConfirm={discardChangesAndClose}
       />
+
+      {reviewReset && (
+        <ConfirmationDialog
+          open
+          titleId="confirm-review-reset-title"
+          {...reviewResetQuestion(request, reviewReset.changes)}
+          cancelLabel="Keep editing"
+          confirmLabel="Save and send to review"
+          confirmColor="warning"
+          onCancel={() => setReviewReset(null)}
+          onConfirm={() => { void saveAfterQuestion() }}
+        />
+      )}
     </Dialog>
   )
 }

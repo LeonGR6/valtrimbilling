@@ -8,7 +8,8 @@ import {
 import { mailingAddress } from './customerServiceEmailTemplates.js'
 import { serviceWorkTypeLabel } from './customerServicePlanning.js'
 import { formatTime, formatWeekdayDate, getCustomerServiceClock } from './dates.js'
-import { effectiveRequestWorkflowStage } from './requestInbox.js'
+import { isOpenServiceRequest } from './possibleDuplicates.js'
+import { effectiveRequestWorkflowStage, requestWorkflowStages } from './requestInbox.js'
 
 export * from '../../../../../backend/supabase/functions/_shared/customerServiceVisitChanges.mjs'
 
@@ -74,6 +75,47 @@ export function canCloseRequest(request) {
     .includes(effectiveRequestWorkflowStage(request))
 }
 
+// Whether a Close request, Move visit or Cancel visit window can still save what it opened
+// (findings H-08 and H-15, 14 Dec 2026): null while it can, otherwise { message, canUseLatest }.
+// The window keeps the version it opened with, so what someone else changed is never saved over
+// unseen; it stays open with what was typed, says what happened and, while the request can
+// still be closed or its visit still changed, offers the latest version. opened: the request as
+// the window opened it; latest: the request now (null when it is no longer listed); action:
+// 'close' or 'visit'.
+export function changedSinceOpened(opened, latest, { action, now = new Date() }) {
+  const folio = opened.requestNumber
+  if (!latest) return { message: `${folio} is no longer available.`, canUseLatest: false }
+  const stage = effectiveRequestWorkflowStage(latest)
+  if (action === 'close') {
+    if (!canCloseRequest(latest)) {
+      return {
+        message: stage === 'CLOSED' || latest.closedAt
+          ? `${folio} was closed after you opened this window.`
+          : `${folio} can no longer be closed here: it is ${requestWorkflowStages[stage]?.label ?? stage} now.`,
+        canUseLatest: false,
+      }
+    }
+    return latest.updatedAt !== opened.updatedAt
+      ? { message: `${folio} changed after you opened this window.`, canUseLatest: true }
+      : null
+  }
+  if (!canChangeVisit(latest, now)) {
+    const message = latest.appointment?.state !== 'SCHEDULED' || !['CONFIRMED', 'WORKING', 'COMPLETED'].includes(stage)
+      ? `${folio}'s visit was cancelled after you opened this window.`
+      : stage === 'COMPLETED'
+        ? `${folio}'s visit was completed, so it can no longer be moved or cancelled.`
+        : `${folio}'s arrival window has ended, so its visit can no longer be moved or cancelled.`
+    return { message, canUseLatest: false }
+  }
+  // Moving a visit replaces it with a new one.
+  if (String(latest.appointment.id) !== String(opened.appointment?.id)) {
+    return { message: `${folio}'s visit was moved after you opened this window.`, canUseLatest: true }
+  }
+  return latest.appointment.updatedAt !== opened.appointment.updatedAt || latest.updatedAt !== opened.updatedAt
+    ? { message: `${folio}'s visit changed after you opened this window.`, canUseLatest: true }
+    : null
+}
+
 // The request as the planner sees it while its visit moves (decision P1): ready to propose
 // and without its visit, so the visit does not occupy its own slot. The planner's rules,
 // suggestions and travel then work unchanged.
@@ -137,9 +179,11 @@ export function buildRequestClose({ request, reason, note = '', duplicateOfReque
 }
 
 // The original of a duplicate: any other request, by folio, newest first.
+// Only an open request can be the original (finding H-13, 14 Dec 2026): a completed or closed
+// one is a past case, as for the duplicate warning, and the window says the original stays open.
 export function duplicateCandidates(requests, request) {
   return requests
-    .filter((entry) => String(entry.id) !== String(request.id))
+    .filter((entry) => String(entry.id) !== String(request.id) && isOpenServiceRequest(entry))
     .sort((left, right) => String(right.requestNumber).localeCompare(String(left.requestNumber), undefined, { numeric: true }))
 }
 

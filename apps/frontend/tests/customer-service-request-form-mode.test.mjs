@@ -3,6 +3,7 @@ import test from 'node:test'
 import {
   requestFormMode, requestFormModes, requestFormSchemas,
 } from '../src/features/customer-service/utils/requestFormMode.js'
+import { requestWorkflowStages } from '../src/features/customer-service/utils/requestInbox.js'
 
 // M9 block 1 (7 Dec 2026): the 8 ways the request window opens, and what each one allows.
 const saved = (workflowStage, values = {}) => ({ id: 1, requestNumber: 'CS-4390', workflowStage, ...values })
@@ -141,4 +142,13 @@ test('the label beside the title says Customer answered when the customer answer
   assert.equal(requestFormMode({ request: { ...request, latestProposal: null }, readOnly: true }).displayStage,
     'READY_TO_PROPOSE')
   assert.equal(requestFormMode().displayStage, 'NEEDS_REVIEW')
+})
+
+// Every stage the database stores (valtrim.service_request_workflow_stage) has a label beside the
+// title. In progress (WORKING) had none until 14 Dec 2026, so the window fell back to "Needs review".
+test('the window names every stored stage, In progress included', () => {
+  for (const stage of ['NEEDS_REVIEW', 'READY_TO_PROPOSE', 'AWAITING_CUSTOMER', 'NEEDS_CONTACT', 'CONFIRMED', 'WORKING', 'COMPLETED']) {
+    assert.ok(requestWorkflowStages[requestFormMode({ request: saved(stage), readOnly: true }).displayStage]?.label, stage)
+  }
+  assert.equal(requestWorkflowStages[requestFormMode({ request: saved('WORKING'), readOnly: true }).displayStage].label, 'In progress')
 })

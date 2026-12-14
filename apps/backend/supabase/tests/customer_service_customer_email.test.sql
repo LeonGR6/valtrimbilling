@@ -70,5 +70,20 @@ select is((valtrim.update_customer_service_customer_email(admin_id, request_id,
     (select updated_at from valtrim.service_requests where id = request_id), 'right@example.com') ->> 'changed')::boolean,
   false, 'The same email again changes nothing') from email_fixture;
 
+-- A confirmed visit (10 Dec 2026): corrected from Resend in the Emails window.
+update valtrim.service_requests set workflow_stage = 'CONFIRMED' where id = (select request_id from email_fixture);
+select is((valtrim.update_customer_service_customer_email(admin_id, request_id,
+    (select updated_at from valtrim.service_requests where id = request_id), 'fixed@example.com') ->> 'changed')::boolean,
+  true, 'A request with a confirmed visit can have its customer email corrected') from email_fixture;
+select is((select workflow_stage::text from valtrim.service_requests where id = request_id), 'CONFIRMED',
+  'Its visit stays confirmed') from email_fixture;
+
+-- Done: not corrected here.
+update valtrim.service_requests set workflow_stage = 'COMPLETED' where id = (select request_id from email_fixture);
+select throws_ok(format('select valtrim.update_customer_service_customer_email(%L, %s, %L, %L)',
+    admin_id, request_id, (select updated_at from valtrim.service_requests where id = request_id), 'other@example.com'), '55000',
+  'Only an open request being planned can have its customer email corrected here', 'A completed request is not corrected here')
+from email_fixture;
+
 select * from finish();
 rollback;

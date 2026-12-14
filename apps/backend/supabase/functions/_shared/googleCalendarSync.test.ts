@@ -4,6 +4,7 @@ import {
   EXT_ALWAYS_YELLOW,
   googleEventColorId,
   hashGoogleCalendarEvent,
+  keptGoogleDescription,
   refreshGoogleAccessToken,
   requiresGoogleReconnect,
   synchronizeGoogleCalendar,
@@ -519,4 +520,73 @@ Deno.test('the Google name is the line of the Month view: Community · Phase Bui
     buildGoogleCalendarEvent({ ...schedule, building: '', lotNumbers: ['4'] }).summary,
     'River Walk · P3 · (4) · EXT',
   )
+})
+
+// What the PO Check automation adds under the ValtrimBilling details: five blank lines, then its log.
+const purchasingLog = '\n\n\n\n\n\n'
+  + 'River Walk P3 BB (1–3, 5) DM\n'
+  + 'December 11, 2026\n'
+  + '✓ EXT DOORS - PO# 10001 - VENDOR DATE: 10/5/2026 - REC. DATE: 10/5/2026 - NOTE: C\n'
+  + '\n'
+  + '✓ INT DOORS - PO# 10002 - VENDOR DATE: 10/1/2026 - REC. DATE: 10/1/2026 - NOTE: C 10/15/2026'
+
+Deno.test('a Purchasing Log added in Google alone rewrites nothing', async () => {
+  const desired = buildGoogleCalendarEvent(schedule)
+  const methods: string[] = []
+  const fetcher = ((_input: string | URL | Request, init?: RequestInit) => {
+    methods.push(init?.method ?? 'GET')
+    return Promise.resolve(Response.json({
+      items: [{ id: 'google-event-101', ...desired, description: desired.description + purchasingLog }],
+    }))
+  }) as typeof fetch
+
+  const outcome = await synchronizeGoogleCalendar(snapshot(), 'access-token', fetcher)
+
+  assertEquals(methods, ['GET'])
+  assertEquals(outcome.unchanged, 1)
+  // The link keeps the hash of the ValtrimBilling details, whatever the log says.
+  assertEquals(outcome.results[0].payloadHash, await hashGoogleCalendarEvent(desired))
+})
+
+Deno.test('an event that changes keeps the Purchasing Log under its new details', async () => {
+  const before = buildGoogleCalendarEvent(schedule)
+  const moved = { ...schedule, scheduledDate: '2026-09-21', dateOwner: 'SUPERVISOR' as const }
+  const after = buildGoogleCalendarEvent(moved)
+  const bodies: Array<Record<string, unknown>> = []
+  const fetcher = ((_input: string | URL | Request, init?: RequestInit) => {
+    if (!init?.method) {
+      return Promise.resolve(Response.json({
+        items: [{ id: 'google-event-101', ...before, description: before.description + purchasingLog }],
+      }))
+    }
+    assertEquals(init.method, 'PUT')
+    bodies.push(JSON.parse(String(init.body)))
+    return Promise.resolve(Response.json({ id: 'google-event-101' }))
+  }) as typeof fetch
+
+  const outcome = await synchronizeGoogleCalendar(snapshot([moved]), 'access-token', fetcher)
+
+  assertEquals(outcome.updated, 1)
+  assertEquals(bodies[0].description, after.description + purchasingLog)
+  assertEquals((bodies[0].start as { date: string }).date, '2026-09-21')
+  assertEquals(bodies[0].colorId, after.colorId)
+  assertEquals(outcome.results[0].payloadHash, await hashGoogleCalendarEvent(after))
+})
+
+Deno.test('the section added in Google starts at two blank lines in a row, also as <br>', () => {
+  const details = buildGoogleCalendarEvent(schedule).description
+  assertEquals(keptGoogleDescription(details), '')
+  assertEquals(keptGoogleDescription(details + purchasingLog), purchasingLog)
+  assertEquals(keptGoogleDescription(undefined), '')
+  // Blank lines alone at the end are not a section.
+  assertEquals(keptGoogleDescription(details + '\n\n\n\n'), '')
+  const html = 'Managed by ValtrimBilling.<br><br>Job: JOB-01<br><br><br><br>✓ HW - PO# 10003'
+  assertEquals(keptGoogleDescription(html), '<br><br><br><br>✓ HW - PO# 10003')
+})
+
+Deno.test('notes with several blank lines are never taken for the section added in Google', () => {
+  const noisy = { ...schedule, activityNotes: 'Gate code 1234\r\n\r\n\r\n\r\nCall first  ' }
+  const description = buildGoogleCalendarEvent(noisy).description
+  assertMatch(description, /Activity notes: Gate code 1234\n\nCall first$/u)
+  assertEquals(keptGoogleDescription(description), '')
 })

@@ -361,6 +361,37 @@ export function googleEventColorId(
   return undefined
 }
 
+// What others write in Google under the ValtrimBilling details is kept: the PO Check automation
+// adds its Purchasing Log at the bottom of the description, after a few blank lines, and updates it
+// every day. The kept part starts at the first two blank lines in a row (three line breaks; Google
+// may give them as <br>). The ValtrimBilling details never hold two blank lines in a row (see
+// `descriptionNote`), so that part is always what was added in Google.
+const KEPT_SECTION_START = /(?:(?:\r?\n|<br\s*\/?>)[ \t]*){3,}/iu
+
+/** The part of a Google description that was added under the ValtrimBilling details; '' if none. */
+export function keptGoogleDescription(description: string | undefined | null) {
+  const text = description ?? ''
+  const match = KEPT_SECTION_START.exec(text)
+  if (!match) return ''
+  // Only a section with something in it is kept: blank lines alone at the end are not.
+  return text.slice(match.index).replace(/<br\s*\/?>/giu, '').trim() ? text.slice(match.index) : ''
+}
+
+/** The event to write: the ValtrimBilling details, followed by what was added in Google. */
+export function withKeptGoogleDescription(
+  desired: GoogleEventPayload,
+  existingDescription: string | undefined | null,
+): GoogleEventPayload {
+  const kept = keptGoogleDescription(existingDescription)
+  return kept ? { ...desired, description: desired.description + kept } : desired
+}
+
+// A note is written as the person wrote it, but with at most one blank line in a row, so it never
+// looks like the start of the section added in Google.
+function descriptionNote(value: string) {
+  return value.replace(/\r\n?/gu, '\n').replace(/(?:\n[ \t]*){2,}/gu, '\n\n').trim()
+}
+
 export function buildGoogleCalendarEvent(
   schedule: GoogleCalendarSchedule,
 ): GoogleEventPayload {
@@ -380,8 +411,12 @@ export function buildGoogleCalendarEvent(
     `Jobsite Superintendent: ${schedule.superintendentName}`,
     `Date owner: ${dateOwnerLabel(schedule.dateOwner)}`,
     ...(schedule.orderMaterial ? ['Order material: Yes'] : []),
-    ...(schedule.scheduleNote ? [`Schedule note: ${schedule.scheduleNote}`] : []),
-    ...(schedule.activityNotes ? [`Activity notes: ${schedule.activityNotes}`] : []),
+    ...(descriptionNote(schedule.scheduleNote ?? '')
+      ? [`Schedule note: ${descriptionNote(schedule.scheduleNote)}`]
+      : []),
+    ...(descriptionNote(schedule.activityNotes ?? '')
+      ? [`Activity notes: ${descriptionNote(schedule.activityNotes)}`]
+      : []),
   ].join('\n')
   const colorId = googleEventColorId(schedule)
 
@@ -679,9 +714,12 @@ export async function synchronizeGoogleCalendar(
   // Events that already match cost no Google call, so only the rest is queued.
   const pendingUpserts: PendingUpsert[] = []
   for (const schedule of snapshot.schedules) {
-    const desired = buildGoogleCalendarEvent(schedule)
-    const payloadHash = await hashGoogleCalendarEvent(desired)
+    const details = buildGoogleCalendarEvent(schedule)
+    // The hash is of the ValtrimBilling details only: the section added in Google changes every
+    // day and is not what this link records.
+    const payloadHash = await hashGoogleCalendarEvent(details)
     const remote = remoteBySchedule.get(schedule.scheduleId)
+    const desired = withKeptGoogleDescription(details, remote?.resource.description)
 
     if (remote && googleEventMatches(remote.resource, desired)) {
       unchanged += 1

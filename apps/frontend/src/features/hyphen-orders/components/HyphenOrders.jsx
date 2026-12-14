@@ -10,6 +10,7 @@ import {
   Drawer,
   IconButton,
   InputAdornment,
+  MenuItem,
   Stack,
   Table,
   TableBody,
@@ -34,17 +35,25 @@ import {
   CatalogSkeletonRows,
   StatusTabs,
 } from '../../../components/common/CatalogPage'
+import { useBuilders } from '../../builders/context/useBuilders.js'
 import {
   KIND_LABELS,
+  NO_BUILDER,
   RESPONSE_TARGETS,
   buildResponse,
+  builderChoices,
   factsOf,
   filterInbox,
   hasReversalLines,
   linesOf,
   responsesFor,
 } from '../services/hyphenOrderRecord.js'
-import { getHyphenMessage, listHyphenMessages, reviewHyphenMessage } from '../services/hyphenOrdersRepository.js'
+import {
+  assignHyphenAccount,
+  getHyphenMessage,
+  listHyphenMessages,
+  reviewHyphenMessage,
+} from '../services/hyphenOrdersRepository.js'
 
 const KIND_COLORS = {
   ORDER: 'primary',
@@ -228,6 +237,79 @@ function ResponsePanel({ detail }) {
   )
 }
 
+function BuilderCell({ row }) {
+  return (
+    <>
+      {row.valtrimBuilderName
+        ? <Typography variant="body2" sx={{ fontWeight: 600 }}>{row.valtrimBuilderName}</Typography>
+        : <Chip size="small" color="warning" variant="outlined" label="No Valtrim Builder" />}
+      <Typography variant="caption" color="text.secondary" component="div" noWrap title={row.builderName ?? ''} sx={{ maxWidth: 220 }}>
+        {[row.builderName, row.accountNumber].filter(Boolean).join(' · ')}
+      </Typography>
+    </>
+  )
+}
+
+// Which Valtrim Builder the Hyphen account of this message belongs to. The
+// choice is saved for the account, so every message from it follows.
+function BuilderPanel({ row, onSaved }) {
+  const { builders } = useBuilders()
+  const [builderId, setBuilderId] = useState(row.builderId === null ? '' : String(row.builderId))
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState(null)
+  const choices = useMemo(
+    () => builders
+      .filter((builder) => builder.isActive !== false || builder.id === row.builderId)
+      .sort((a, b) => a.name.localeCompare(b.name)),
+    [builders, row.builderId],
+  )
+  const changed = builderId !== (row.builderId === null ? '' : String(row.builderId))
+
+  if (!row.accountNumber) return null
+
+  const save = async () => {
+    setSaving(true)
+    setError(null)
+    try {
+      await assignHyphenAccount(row.accountNumber, builderId === '' ? null : Number(builderId))
+      onSaved()
+    } catch (saveError) {
+      setError(saveError.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Box>
+      <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.5 }}>Valtrim Builder</Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+        Hyphen account {row.accountNumber}{row.builderName ? ` (${row.builderName})` : ''}. The Builder chosen here applies to every message from this account.
+      </Typography>
+      {row.builderId === null && (
+        <Alert severity="warning" sx={{ mb: 1 }}>This Hyphen account is not tied to a Valtrim Builder yet.</Alert>
+      )}
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+        <TextField
+          select
+          size="small"
+          label="Builder"
+          value={builderId}
+          onChange={(event) => setBuilderId(event.target.value)}
+          sx={{ minWidth: 280 }}
+        >
+          <MenuItem value=""><em>Not assigned</em></MenuItem>
+          {choices.map((builder) => (
+            <MenuItem key={builder.id} value={String(builder.id)}>{builder.name}</MenuItem>
+          ))}
+        </TextField>
+        <Button variant="contained" size="small" disabled={!changed || saving} onClick={save}>Save</Button>
+      </Stack>
+      {error && <Alert severity="error" sx={{ mt: 1 }}>{error}</Alert>}
+    </Box>
+  )
+}
+
 function ReviewPanel({ detail, onSaved }) {
   const [note, setNote] = useState(detail.reviewNote ?? '')
   const [saving, setSaving] = useState(false)
@@ -279,7 +361,7 @@ function ReviewPanel({ detail, onSaved }) {
   )
 }
 
-function MessageDrawer({ messageId, onClose, onChanged }) {
+function MessageDrawer({ messageId, row, onClose, onChanged }) {
   const [detail, setDetail] = useState(null)
   const [error, setError] = useState(null)
   const [version, setVersion] = useState(0)
@@ -325,7 +407,7 @@ function MessageDrawer({ messageId, onClose, onChanged }) {
 
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr 1fr', sm: 'repeat(3, 1fr)' }, gap: 1.5 }}>
               <Fact label="PO" value={facts.poNumber} />
-              <Fact label="Builder" value={facts.builderName} />
+              <Fact label="Builder" value={row?.valtrimBuilderName ?? facts.builderName} />
               <Fact label="Community" value={facts.subdivision} />
               <Fact label="Lot" value={facts.lot} />
               <Fact label="Plan" value={facts.plan} />
@@ -357,6 +439,16 @@ function MessageDrawer({ messageId, onClose, onChanged }) {
               </Box>
             )}
 
+            {row?.accountNumber && (
+              <>
+                <Divider />
+                <BuilderPanel
+                  key={`${row.accountNumber}-${row.builderId ?? 'none'}`}
+                  row={row}
+                  onSaved={onChanged}
+                />
+              </>
+            )}
             <Divider />
             <ResponsePanel detail={detail} />
             <Divider />
@@ -377,6 +469,7 @@ export default function HyphenOrders() {
   const [error, setError] = useState(null)
   const [status, setStatus] = useState('pending')
   const [search, setSearch] = useState('')
+  const [builder, setBuilder] = useState('all')
   const [searchParams, setSearchParams] = useSearchParams()
   const openId = Number(searchParams.get('message')) || null
 
@@ -397,7 +490,12 @@ export default function HyphenOrders() {
     reviewed: rows?.filter((row) => row.reviewedAt).length ?? 0,
     all: rows?.length ?? 0,
   }), [rows])
-  const visible = useMemo(() => filterInbox(rows ?? [], { status, search }), [rows, status, search])
+  const choices = useMemo(() => builderChoices(rows ?? []), [rows])
+  const visible = useMemo(
+    () => filterInbox(rows ?? [], { status, search, builder }),
+    [rows, status, search, builder],
+  )
+  const openRow = rows?.find((row) => row.id === openId) ?? null
 
   const open = (id) => setSearchParams(id ? { message: String(id) } : {})
 
@@ -424,18 +522,36 @@ export default function HyphenOrders() {
               { value: 'all', label: 'All', count: counts.all },
             ]}
           />
-          <TextField
-            size="small"
-            placeholder="Search order, PO, community, Lot…"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            sx={{ minWidth: { md: 320 } }}
-            slotProps={{
-              input: {
-                startAdornment: <InputAdornment position="start"><SearchRoundedIcon fontSize="small" /></InputAdornment>,
-              },
-            }}
-          />
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
+            <TextField
+              select
+              size="small"
+              label="Builder"
+              value={builder}
+              onChange={(event) => setBuilder(event.target.value)}
+              sx={{ minWidth: 220 }}
+            >
+              <MenuItem value="all">All Builders</MenuItem>
+              {choices.builders.map((choice) => (
+                <MenuItem key={choice.id} value={String(choice.id)}>{choice.name}</MenuItem>
+              ))}
+              {choices.unassigned > 0 && (
+                <MenuItem value={NO_BUILDER}>No Valtrim Builder ({choices.unassigned})</MenuItem>
+              )}
+            </TextField>
+            <TextField
+              size="small"
+              placeholder="Search order, PO, community, Lot…"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              sx={{ minWidth: { md: 320 } }}
+              slotProps={{
+                input: {
+                  startAdornment: <InputAdornment position="start"><SearchRoundedIcon fontSize="small" /></InputAdornment>,
+                },
+              }}
+            />
+          </Stack>
         </Stack>
 
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
@@ -489,7 +605,7 @@ export default function HyphenOrders() {
                     <Typography variant="body2" sx={{ fontWeight: 600 }}>{row.orderId ?? '—'}</Typography>
                     <Typography variant="caption" color="text.secondary">{row.poNumber ?? ''}</Typography>
                   </TableCell>
-                  <TableCell>{row.builderName ?? '—'}</TableCell>
+                  <TableCell><BuilderCell row={row} /></TableCell>
                   <TableCell>
                     <Typography variant="body2">{row.subdivision ?? '—'}</Typography>
                     <Typography variant="caption" color="text.secondary">
@@ -520,7 +636,7 @@ export default function HyphenOrders() {
       </Box>
 
       {openId && (
-        <MessageDrawer key={openId} messageId={openId} onClose={() => open(null)} onChanged={reload} />
+        <MessageDrawer key={openId} messageId={openId} row={openRow} onClose={() => open(null)} onChanged={reload} />
       )}
     </Box>
   )

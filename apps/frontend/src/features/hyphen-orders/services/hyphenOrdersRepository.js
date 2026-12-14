@@ -2,7 +2,7 @@ import { requireSupabase } from '../../../services/api.js'
 import { toInboxRow } from './hyphenOrderRecord.js'
 
 // The Hyphen messages are read only through the Admin functions of migration
-// 20270107120300 (the table itself is closed); they leave out the homeowner.
+// 20270107120300 and 20270107120400 (the tables themselves are closed); they leave out the homeowner.
 
 export async function listHyphenMessages({ environment = 'PROD' } = {}) {
   const client = await requireSupabase()
@@ -26,4 +26,14 @@ export async function reviewHyphenMessage(id, { reviewed, note }) {
     p_note: note ?? null,
   })
   if (error) throw new Error(error.message || 'The review could not be saved.')
+}
+
+/** Ties a Hyphen builder account to a Valtrim Builder (null takes it off). */
+export async function assignHyphenAccount(accountNumber, builderId) {
+  const client = await requireSupabase()
+  const { error } = await client.rpc('spconnect_builder_account_set', {
+    p_account_number: accountNumber,
+    p_builder_id: builderId ?? null,
+  })
+  if (error) throw new Error(error.message || 'The Builder could not be saved.')
 }

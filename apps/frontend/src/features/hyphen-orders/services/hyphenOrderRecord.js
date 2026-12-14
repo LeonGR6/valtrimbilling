@@ -56,6 +56,9 @@ export function toInboxRow(row) {
     changeOrderSequence: row.change_order_sequence ?? null,
     receiptId: row.receipt_id ?? null,
     builderName: row.builder_name ?? null,
+    accountNumber: row.account_number ?? null,
+    builderId: row.builder_id === null || row.builder_id === undefined ? null : Number(row.builder_id),
+    valtrimBuilderName: row.valtrim_builder_name ?? null,
     subdivision: row.subdivision ?? null,
     lot: row.lot ?? null,
     plan: row.plan ?? null,
@@ -75,20 +78,40 @@ export function toInboxRow(row) {
 /** The words a search looks in. */
 export function searchText(row) {
   return [
-    row.orderId, row.poNumber, row.builderName, row.subdivision, row.lot, row.plan,
+    row.orderId, row.poNumber, row.builderName, row.valtrimBuilderName, row.accountNumber, row.subdivision, row.lot, row.plan,
     row.taskName, row.kindLabel, row.changeType, row.reviewNote,
   ].filter((value) => value !== null && value !== undefined).join(' ').toLowerCase()
 }
 
-export function filterInbox(rows, { status = 'pending', search = '' } = {}) {
+/** Value of the Builder filter for messages whose Hyphen account has no Valtrim Builder. */
+export const NO_BUILDER = 'none'
+
+/** builder: 'all', NO_BUILDER, or a Valtrim Builder id. */
+export function filterInbox(rows, { status = 'pending', search = '', builder = 'all' } = {}) {
   const words = search.trim().toLowerCase().split(/\s+/u).filter(Boolean)
   return rows.filter((row) => {
     if (status === 'pending' && row.reviewedAt) return false
     if (status === 'reviewed' && !row.reviewedAt) return false
+    if (builder === NO_BUILDER && row.builderId !== null) return false
+    if (builder !== 'all' && builder !== NO_BUILDER && row.builderId !== Number(builder)) return false
     if (!words.length) return true
     const text = searchText(row)
     return words.every((word) => text.includes(word))
   })
+}
+
+/** The Builders the list can be filtered by, from the rows themselves, by name. */
+export function builderChoices(rows) {
+  const byId = new Map()
+  let unassigned = 0
+  for (const row of rows) {
+    if (row.builderId === null) unassigned += 1
+    else byId.set(row.builderId, row.valtrimBuilderName ?? `Builder ${row.builderId}`)
+  }
+  return {
+    builders: [...byId].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)),
+    unassigned,
+  }
 }
 
 function optionsOf(itemOptions) {

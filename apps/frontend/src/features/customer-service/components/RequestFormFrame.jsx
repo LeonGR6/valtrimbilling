@@ -23,7 +23,9 @@ import { customerServiceTimeZone } from '../utils/dates.js'
 import { failedEmailText } from '../utils/automationHealth.js'
 import { failedEmailsHeading, readyToProposeNotice } from '../utils/requestFormStatus.js'
 import { isRequestOverdue } from '../utils/requestInbox.js'
+import { reviewResetNotice } from '../utils/requestReviewReset.js'
 import Pill from './Pill.jsx'
+import RequestEmailsButton from './RequestEmailsButton.jsx'
 import RequestPhotos from './RequestPhotos.jsx'
 import ResendReminderButton from './ResendReminderButton.jsx'
 import { ReviewCheck, SectionHeading } from './RequestFormFields.jsx'
@@ -121,9 +123,12 @@ export function RequestFormNotices({
         {canSavePartialImport ? 'Imported request: save requires the homeowner name and at least one described work item. Missing date, Job or contact details can be completed during review. Supplied values must still be valid.' : <>Save requires Reported on, Builder, Project / Job, coordinates, customer name,
         email or phone, and at least one described work item. Service task, duration and
         crew can still be completed during review.</>}
-        {workflowStage === 'READY_TO_PROPOSE'
-          && ' Changes to location, work items, duration or crew will require a new review.'}
+        {workflowStage === 'READY_TO_PROPOSE' && ` ${reviewResetNotice}`}
       </Alert>
+    )}
+    {/* Needs contact edits the same way as Ready to propose (finding H-02, 14 Dec 2026). */}
+    {!isReadOnlyMode && isEditMode && !planningLocked && workflowStage === 'NEEDS_CONTACT' && (
+      <Alert severity="info" variant="outlined">{reviewResetNotice}</Alert>
     )}
     {!isEditMode && !hasSource && (
       <Alert severity="warning" variant="outlined">
@@ -184,7 +189,7 @@ export function RequestFormNotices({
             <Box component="li" key={email.id}>
               <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-start', justifyContent: 'space-between' }}>
                 <Typography variant="body2">{failedEmailText(email)}</Typography>
-                {/* Resend (plan v2 step 1.3): only here and in the system status panel. */}
+                {/* Try again (plan v2 step 1.3): here, in the system status panel and in the Emails window. */}
                 {email.deliveryId && <ResendReminderButton deliveryId={email.deliveryId} />}
               </Stack>
             </Box>
@@ -193,15 +198,21 @@ export function RequestFormNotices({
       </Alert>
     )}
     {isReadOnlyMode && duplicateNotice}
-    {isReadOnlyMode && onViewSource && (
-      <Button
-        variant="outlined"
-        startIcon={<AttachFileRoundedIcon />}
-        onClick={() => onViewSource(request)}
-        sx={{ alignSelf: 'flex-start', maxWidth: '100%' }}
-      >
-        View source & extraction
-      </Button>
+    {((isReadOnlyMode && onViewSource) || request?.id != null) && (
+      <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
+        {isReadOnlyMode && onViewSource && (
+          <Button
+            variant="outlined"
+            startIcon={<AttachFileRoundedIcon />}
+            onClick={() => onViewSource(request)}
+            sx={{ maxWidth: '100%' }}
+          >
+            View source & extraction
+          </Button>
+        )}
+        {/* Every email of the request and Resend (10 Dec 2026), here at the top instead of a list at its end. */}
+        <RequestEmailsButton request={request} size="medium" />
+      </Stack>
     )}
     {isEditMode && request?.id != null && <RequestPhotos requestId={request.id} />}
     {!isReadOnlyMode && showValidationSummary && validationErrorSummary.length > 0 && (

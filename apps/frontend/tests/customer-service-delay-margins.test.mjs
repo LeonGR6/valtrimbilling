@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { visitDelayMargins } from '../src/features/customer-service/utils/customerServiceScheduling.js'
+import { delayMarginLabel, delayMarginSentence } from '../src/features/customer-service/utils/proposalDraft.js'
 
 // Thursday 12 Nov 2026, Jorge Murillo (docs/customer-service-proposal-fit-plan.md, section 3).
 // end = work end + 10 minutes of pickup, as in the planner agenda.
@@ -40,4 +41,16 @@ test('a late visit after a long drive keeps a negative margin instead of hiding 
   const margins = visitDelayMargins({ visits: thursday, travelMinutes: { ...travel, '1022>1497': 101 } })
   assert.equal(margins[1].nextLeg.absorbsMinutes, -1)
   assert.equal(margins[1].margin, -1)
+})
+
+test('a margin of 0 reads "No margin" (9 Dec 2026)', () => {
+  // Friday 11 Dec 2026: CS-2022 8:30–9:00 has 50 minutes.
+  assert.equal(delayMarginLabel(50), 'Margin 50 min')
+  assert.equal(delayMarginLabel(0), 'No margin')
+  assert.equal(delayMarginLabel(-12), 'Misses window by 12 min')
+  assert.equal(delayMarginLabel(null), '')
+  assert.equal(delayMarginSentence(80),
+    'Margin 80 min: it can start that late and still finish, with pickup, inside its customer window.')
+  assert.equal(delayMarginSentence(-5), 'No margin: it must start on time to finish, with pickup, inside its customer window.')
+  assert.equal(delayMarginSentence(undefined), '')
 })

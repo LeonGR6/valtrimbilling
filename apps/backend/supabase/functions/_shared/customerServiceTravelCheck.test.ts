@@ -6,7 +6,7 @@ Deno.test("a manual leg is asked from Google with traffic but keeps its value (P
   const calls: RequestInit[] = [];
   const fetcher = (async (_url: string, init: RequestInit) => {
     calls.push(init);
-    return Response.json({ routes: [{ duration: "1380s", staticDuration: "960s" }] });
+    return Response.json({ routes: [{ duration: "1380s", staticDuration: "960s", polyline: { encodedPolyline: "_p~iF~ps|U" } }] });
   }) as unknown as typeof fetch;
   const requests = [
     { id: 1022, folio: "CS-2022", service_properties: { latitude: 33.66023, longitude: -117.38831 } },
@@ -25,7 +25,7 @@ Deno.test("a manual leg is asked from Google with traffic but keeps its value (P
   const checks = await manualLegChecks({
     legs, stored, requests, apiKey: "key", fetcher, trafficMode: "PESSIMISTIC", now: new Date("2026-11-12T00:00:00Z"),
   });
-  assertEquals(checks, [{ from_request_id: 1022, to_request_id: 1497, google_minutes: 23 }]);
+  assertEquals(checks, [{ from_request_id: 1022, to_request_id: 1497, google_minutes: 23, route_polyline: "_p~iF~ps|U" }]);
   assertEquals(calls.length, 1);
   const body = JSON.parse(String(calls[0].body));
   assertEquals([body.departureTime, body.trafficModel], ["2026-11-12T17:25:00.000Z", "PESSIMISTIC"]);

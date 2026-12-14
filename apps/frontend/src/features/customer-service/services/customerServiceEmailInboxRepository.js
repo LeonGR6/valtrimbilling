@@ -2,7 +2,8 @@ import { createCustomerServiceEmailImportRepository, safeEmailWebLink } from './
 import { emailImportProblemCause, emailImportProblemTitle } from '../utils/emailImportProblems.js'
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const states = new Set(['PROCESSING', 'REQUIRES_ACTION', 'REGISTERED'])
+// DISMISSED: marked "Not a request" (finding H-10, 14 Dec 2026).
+const states = new Set(['PROCESSING', 'REQUIRES_ACTION', 'REGISTERED', 'DISMISSED'])
 const kinds = new Set(['IMPORT', 'FOLDER_MESSAGE'])
 const text = (value) => typeof value === 'string' ? value.trim() : ''
 const positiveId = (value) => Number.isSafeInteger(value) && value > 0
@@ -29,8 +30,12 @@ export function toEmailInboxItem(row) {
     previousRequestFolio: text(row.previousRequestFolio), confirmedAt: date(row.confirmedAt),
     resolutionVersion: row.resolutionVersion, importStatus: text(row.importStatus), sourceStatus: text(row.sourceStatus),
     importUpdatedAt: date(row.importUpdatedAt), nextAttemptAt: date(row.nextAttemptAt),
+    dismissedAt: date(row.dismissedAt), dismissedBy: text(row.dismissedBy),
   }
 }
+
+// An email that no longer needs anyone: it has its request, or it was marked "Not a request".
+export const emailInboxItemResolved = (item) => ['REGISTERED', 'DISMISSED'].includes(item?.state)
 
 export function toEmailInboxCounts(row) {
   if (!row || !['processing', 'requiresAction', 'unmatched', 'importIssues', 'registered', 'total'].every((key) => Number.isSafeInteger(row[key]) && row[key] >= 0)
@@ -38,8 +43,12 @@ export function toEmailInboxCounts(row) {
     || row.unmatched + row.importIssues !== row.requiresAction || typeof row.revision !== 'string') {
     throw new Error('Email counts could not be confirmed. Refresh the inbox.')
   }
+  // The emails marked "Not a request" are counted apart, outside the total (H-10). A server
+  // without that change does not send them.
+  const dismissed = row.dismissed ?? 0
+  if (!Number.isSafeInteger(dismissed) || dismissed < 0) throw new Error('Email counts could not be confirmed. Refresh the inbox.')
   return { processing: row.processing, requiresAction: row.requiresAction, unmatched: row.unmatched, importIssues: row.importIssues,
-    registered: row.registered, total: row.total, revision: row.revision }
+    registered: row.registered, dismissed, total: row.total, revision: row.revision }
 }
 
 export function emailInboxImportReceipt(item) {
@@ -83,14 +92,21 @@ export function createCustomerServiceEmailInboxRepository({ getClient }) {
     list,
     // Every email in one state, 100 per call, so a list filtered on screen sees all of them
     // (History → Imported emails, 3 Dec 2026). An email that moves between calls is kept once.
+    // { items, complete }: complete is false when there are more than max, so the list says it
+    // shows only the newest (finding H-18, 14 Dec 2026).
     async listAll({ state = null, max = 2000 } = {}) {
       const rows = new Map()
+      let complete = false
       for (let offset = 0; offset < max; offset += 100) {
-        const page = await list({ state, limit: 100, offset })
+        const page = await list({ state, limit: Math.min(100, max - offset), offset })
         for (const row of page) rows.set(`${row.sourceKind}:${row.id}`, row)
-        if (page.length < 100) break
+        if (page.length < Math.min(100, max - offset)) {
+          complete = true
+          break
+        }
       }
-      return [...rows.values()]
+      if (!complete) complete = (await list({ state, limit: 1, offset: max })).length === 0
+      return { items: [...rows.values()], complete }
     },
     async read(item) {
       identity(item)
@@ -102,6 +118,17 @@ export function createCustomerServiceEmailInboxRepository({ getClient }) {
       identity(item)
       if (item.sourceKind !== 'IMPORT') throw new Error('This email does not yet have an analysis to retry.')
       return imports.retry(emailInboxImportReceipt(item))
+    },
+    // Finding H-10 (14 Dec 2026): an email in review that is not a service request leaves review.
+    // It cannot be undone.
+    async dismiss(item) {
+      identity(item)
+      if (item.state !== 'REQUIRES_ACTION') throw new Error('Only an email that needs review can be marked as not a request.')
+      const data = await rpc('dismiss_customer_service_email', { p_source_kind: item.sourceKind, p_id: item.id })
+      if (data?.id !== item.id || data.sourceKind !== item.sourceKind || data.state !== 'DISMISSED') {
+        throw new Error('The email was not marked. Refresh the email status.')
+      }
+      return toEmailInboxItem(data)
     },
     async confirm(item, requestId) {
       identity(item)

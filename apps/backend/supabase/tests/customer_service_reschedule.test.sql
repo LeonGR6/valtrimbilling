@@ -275,6 +275,20 @@ select ok(exists (select 1 from valtrim.service_requests r, move_fixture f
 select throws_ok(format('select pg_temp.close(%L, %s, %L)', admin_id, request_c, 'NOT_VALTRIM_WORK'),
   '55000', 'This request is already closed', 'A closed request cannot close again')
 from move_fixture;
+-- Finding H-13 (14 Dec 2026): the original must be open, so a closed request cannot be one,
+-- and two requests cannot end up duplicates of each other.
+select throws_ok(format('select pg_temp.close(%L, %s, %L, null, %s)', admin_id, request_d, 'DUPLICATE', request_c),
+  '55000', 'The original request is closed or completed. Choose an open request.',
+  'A closed request cannot be the original')
+from move_fixture;
+select throws_ok(format('select pg_temp.cancel(%L, %s, %L, null, true, %s)', f.admin_id, appointment.id, 'DUPLICATE', f.request_c),
+  '55000', 'The original request is closed or completed. Choose an open request.',
+  'The original of a duplicate cannot become a duplicate of it')
+from move_fixture f
+join valtrim.service_appointments appointment on appointment.request_id = f.request_a and appointment.is_current;
+select ok(exists (select 1 from valtrim.service_requests r, move_fixture f
+  where r.id = f.request_a and r.closed_at is null),
+  'The original stays open');
 
 -- A request waiting for the customer: the system closes its proposal and frees the days.
 select lives_ok(format($sql$select valtrim.send_customer_service_proposal(%L, %s,

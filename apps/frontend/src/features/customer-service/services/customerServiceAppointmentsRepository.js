@@ -1,10 +1,11 @@
 import { requireSupabase } from '../../../services/api.js'
 import { toDistanceBands, upcomingAppointmentRequestIds } from '../utils/appointmentRecords.js'
 import { getCustomerServiceClock } from '../utils/dates.js'
+import { loadProposals } from './customerServiceProposalsRead.js'
 
 const APPOINTMENT_COLUMNS = [
   'id', 'request_id', 'technician_ids', 'window_starts_at', 'window_ends_at',
-  'starts_at', 'ends_at', 'pickup_minutes', 'state', 'acceptance', 'updated_at',
+  'starts_at', 'ends_at', 'pickup_minutes', 'state', 'acceptance', 'updated_at', 'created_at',
 ].join(', ')
 
 async function functionErrorMessage(error, data, fallback) {
@@ -21,11 +22,6 @@ const HOLD_COLUMNS = [
 
 // Each request's proposals, newest first: the one waiting for the customer, or the
 // customer's last answer (a counter-proposal or a rejection) shown while re-planning.
-const PROPOSAL_COLUMNS = [
-  'id', 'request_id', 'status', 'sender_mailbox', 'sent_at', 'reminder_sent_at', 'builder_contacted_at',
-  'responded_at', 'response_via', 'counter_dates', 'counter_day_part', 'customer_note', 'cancelled_at', 'cancel_reason',
-  'alternatives',
-].join(', ')
 
 const SETTINGS_COLUMNS = [
   'travel_traffic_mode', 'distance_green_max_miles', 'distance_yellow_max_miles', 'distance_orange_max_miles', 'test_mode',
@@ -102,7 +98,7 @@ export async function loadCustomerServiceSchedule(now = new Date()) {
   const [appointments, holds, proposals, settings, travelChecks, holidays, microsoftKeyExpiresOn] = await Promise.all([
     client.from('service_appointments').select(APPOINTMENT_COLUMNS).eq('is_current', true),
     client.from('service_proposal_holds').select(HOLD_COLUMNS),
-    client.from('service_proposals').select(PROPOSAL_COLUMNS).order('sent_at', { ascending: false }),
+    loadProposals(client),
     client.from('service_scheduling_settings').select(SETTINGS_COLUMNS).eq('id', 1).maybeSingle(),
     loadTravelChecks(client, now),
     loadHolidays(client),
@@ -131,7 +127,7 @@ export async function loadCustomerServiceSchedule(now = new Date()) {
 
   const list = requestIds.join(',')
   const travel = await client.from('service_travel_estimates')
-    .select('from_request_id, to_request_id, minutes, source, static_minutes, departure_at, traffic_model, google_minutes')
+    .select('from_request_id, to_request_id, minutes, source, static_minutes, departure_at, traffic_model, google_minutes, route_polyline')
     .or(`from_request_id.in.(${list}),to_request_id.in.(${list})`)
   if (travel.error) {
     throw new Error(travel.error.message || 'The schedule could not be loaded.', { cause: travel.error })
@@ -201,6 +197,20 @@ export async function resendCustomerServiceReminder(deliveryId) {
   const { data, error } = await client.functions.invoke('customer-service-resend-reminder', { body: { deliveryId } })
   if (error || data?.error) {
     throw new Error(await functionErrorMessage(error, data, 'The email could not be resent.'), { cause: error })
+  }
+  return data
+}
+
+// Sends again an email that already went out to the customer (10 Dec 2026): kind and
+// targetId from resendTargetOf. Answers { status: 'SENT' | 'SKIPPED' | 'FAILED', message }.
+// customerEmail: the customer's address corrected first (saved to the request), or undefined.
+export async function resendCustomerServiceEmail({ kind, targetId, customerEmail }) {
+  const client = await requireSupabase()
+  const { data, error } = await client.functions.invoke('customer-service-resend-reminder', {
+    body: { kind, targetId, ...(customerEmail ? { customerEmail } : {}) },
+  })
+  if (error || data?.error) {
+    throw new Error(await functionErrorMessage(error, data, 'The email could not be sent again.'), { cause: error })
   }
   return data
 }

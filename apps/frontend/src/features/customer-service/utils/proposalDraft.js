@@ -163,6 +163,27 @@ export function draftDelayMargins({ requestId, agenda, technicianIds, visit, tra
   return { margin: margin ?? null, ownSlack, entryMargins, legAbsorbs }
 }
 
+// The delay margin on the calendar cards and the planner chips: "Margin 50 min", and "No
+// margin" instead of "Margin 0 min" (9 Dec 2026). Negative only on scheduled visits, when
+// the refreshed traffic no longer fits; the planner shows a draft from 0.
+export function delayMarginLabel(margin) {
+  if (!Number.isInteger(margin)) return ''
+  if (margin < 0) return `Misses window by ${-margin} min`
+  return margin === 0 ? 'No margin' : `Margin ${margin} min`
+}
+
+// The same margin as a sentence, under a slot that fits.
+export function delayMarginSentence(margin) {
+  if (!Number.isInteger(margin)) return ''
+  const minutes = Math.max(0, margin)
+  return minutes === 0
+    ? 'No margin: it must start on time to finish, with pickup, inside its customer window.'
+    : `Margin ${minutes} min: it can start that late and still finish, with pickup, inside its customer window.`
+}
+
+export const delayMarginHint = 'How late this visit can start and still finish, with pickup, inside its customer '
+  + 'window, without making a later visit of the technician late.'
+
 // Delay margin of every scheduled visit on a date, from the saved travel legs (the
 // day-before traffic check refreshes them, block R6). Keyed by request id: the lowest
 // across its technicians, or null while a leg after it is unknown.
@@ -338,14 +359,19 @@ export function normalizeCustomerEmail(value) {
 export function proposalSentNotice(requestNumber, result) {
   const count = result?.optionIds?.length ?? 1
   const held = `${requestNumber} is waiting for the customer: ${count === 1 ? 'its day is' : `its ${count} days are`} held.`
+  // Finding H-22a (14 Dec 2026): the other days were not saved, so the customer page offers
+  // only the call.
+  const missing = result?.alternativesMissing
+    ? ' The other days could not be saved, so the customer page only offers to ask for a call.'
+    : ''
   const invitation = result?.invitation
   if (invitation?.status === 'SENT') {
     return {
-      severity: 'success',
-      message: `${held} The invitation was emailed to ${invitation.to}${invitation.testMode ? ' (test inbox)' : ''}.`,
+      severity: missing ? 'warning' : 'success',
+      message: `${held} The invitation was emailed to ${invitation.to}${invitation.testMode ? ' (test inbox)' : ''}.${missing}`,
     }
   }
-  return { severity: 'warning', message: `${held} ${invitation?.message ?? ''}`.trim() }
+  return { severity: 'warning', message: `${held} ${invitation?.message ?? ''}`.trim() + missing }
 }
 
 // What the coordinator reads after registering: the visit is always saved; the

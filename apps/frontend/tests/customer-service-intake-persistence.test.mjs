@@ -104,9 +104,12 @@ test('approval awaits the server, sends only confirmation and the reviewed versi
 test('approval validation, stale-version, permission and state errors leave the request unchanged', async () => {
   for (const code of ['22023', '40001', '42501', '55000']) {
     const record = fixture()
-    const repository = createCustomerServiceIntakeRepository({ getClient: async () => ({ rpc: async (name) => (
-      requestReads.includes(name) ? { data: [record] } : { error: { code, message: 'Approval failed' } }
-    ) }) })
+    let reads = 0
+    const repository = createCustomerServiceIntakeRepository({ getClient: async () => ({ rpc: async (name) => {
+      if (!requestReads.includes(name)) return { error: { code, message: 'Approval failed' } }
+      reads += 1
+      return { data: [record] }
+    } }) })
     const store = createCustomerServiceRequestStore(repository)
     await store.reloadRequests()
     const original = store.getSnapshot().requests[0]
@@ -115,7 +118,9 @@ test('approval validation, stale-version, permission and state errors leave the 
       assert.equal(error.cause.code, code)
       return true
     })
-    assert.equal(store.getSnapshot().requests[0], original)
+    // The requests are read again after a refusal, so the window shows the latest version (H-08).
+    assert.equal(reads, 2)
+    assert.deepEqual(store.getSnapshot().requests[0], original)
     assert.equal(original.review, null)
   }
 })
@@ -289,6 +294,27 @@ test('a stale response cannot replace a later load or a completed create', async
   assert.deepEqual(other.getSnapshot().requests, [])
 })
 
+test('a load that gives way to a newer one answers with the newer list, so the inbox finds its request (H-21)', async () => {
+  const first = deferred()
+  const record = toCustomerServiceIntakeRecord(fixture())
+  let loads = 0
+  const store = createCustomerServiceRequestStore({
+    list: () => ++loads === 1 ? first.promise : Promise.resolve([record]),
+  })
+  const opening = store.reloadRequests()
+  const monitor = store.reloadRequests()
+  first.resolve([])
+  assert.deepEqual(await opening, [record])
+  assert.deepEqual(await monitor, [record])
+  // A cancelled load has nothing newer to give.
+  const stale = deferred()
+  const other = createCustomerServiceRequestStore({ list: () => stale.promise })
+  const pending = other.reloadRequests()
+  other.cancelLoads()
+  stale.resolve([record])
+  assert.equal(await pending, undefined)
+})
+
 test('create remains pending until canonical read finishes and never inserts optimistically', async () => {
   const read = deferred()
   const calls = []
@@ -427,9 +453,12 @@ test('edit validation and stale-version errors propagate without changing the sa
     { code: '42501', message: 'You do not have permission' },
   ]) {
     const record = fixture()
-    const repository = createCustomerServiceIntakeRepository({ getClient: async () => ({ rpc: async (name) => (
-      requestReads.includes(name) ? { data: [record] } : { error }
-    ) }) })
+    let reads = 0
+    const repository = createCustomerServiceIntakeRepository({ getClient: async () => ({ rpc: async (name) => {
+      if (!requestReads.includes(name)) return { error }
+      reads += 1
+      return { data: [record] }
+    } }) })
     const store = createCustomerServiceRequestStore(repository)
     await store.reloadRequests()
     const original = store.getSnapshot().requests[0]
@@ -438,7 +467,9 @@ test('edit validation and stale-version errors propagate without changing the sa
       assert.equal(failure.cause.code, error.code)
       return true
     })
-    assert.equal(store.getSnapshot().requests[0], original)
+    // Read again after the refusal (H-08): opening Edit again shows the latest version.
+    assert.equal(reads, 2)
+    assert.deepEqual(store.getSnapshot().requests[0], original)
   }
 })
 

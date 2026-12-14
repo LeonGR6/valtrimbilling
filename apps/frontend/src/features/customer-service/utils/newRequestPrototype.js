@@ -7,6 +7,7 @@ import {
 } from '../../../utils/phoneNumbers.js'
 import { findCustomerServiceJob } from '../data/customerServiceJobCatalog.js'
 import { isCustomerServiceBusinessDay } from './customerServiceScheduling.js'
+import { getCustomerServiceClock } from './dates.js'
 import {
   calculateGeneralFixDuration,
   getServiceTask as getPrototypeServiceTask,
@@ -19,7 +20,12 @@ export {
   serviceKindOptions, prototypeServiceTaskOptions,
 }
 
-const namePattern = /^[\p{L}\p{M}\s.'-]+$/u
+// A customer name is kept as the import writes it (decided 2 Dec 2026): any text of 100
+// characters or fewer, as the server accepts. "John & Jane Smith", "Smith/Jones" and "Owner
+// Lot 12" are names too (finding H-07, 14 Dec 2026).
+export const maxCustomerNameCharacters = 100
+// The server's limit for the property address, manual or imported (finding H-12a).
+export const maxAddressCharacters = 240
 
 export const requestAdministrativeEditSchema = z.object({
   priority: z.enum(['LOW', 'MEDIUM', 'HIGH']),
@@ -345,20 +351,18 @@ function buildNewRequestSchema(allowIncomplete = false, importedReview = false, 
     jobId: z.string().trim().default(''),
     community: importedReview ? z.string().trim() : z.string().trim().min(1, 'Choose a Project / Job.'),
     lotNumber: z.string().trim().max(40, 'Use 40 characters or fewer.'),
-    address: z.string().trim().max(importedReview || immutableEmailReference ? 240 : 250,
-      `Use ${importedReview || immutableEmailReference ? 240 : 250} characters or fewer.`),
+    address: z.string().trim().max(maxAddressCharacters, `Use ${maxAddressCharacters} characters or fewer.`),
     coordinates: coordinatesSchema,
     contactName: z
       .string()
       .trim()
       .min(1, 'Enter the customer name.')
-      .max(100, 'Use 100 characters or fewer.')
-      .refine((value) => !value || namePattern.test(value), 'Enter a valid customer name.'),
+      .max(maxCustomerNameCharacters, `Use ${maxCustomerNameCharacters} characters or fewer.`),
     contactPhoneCountry: z.enum(['US', 'MX']).default('US'),
     contactPhone: z.string().trim(),
     additionalContacts: z.array(z.object({
-      name: z.string().trim().max(100, 'Use 100 characters or fewer.')
-        .refine((value) => !value || namePattern.test(value), 'Enter a valid customer name.').default(''),
+      name: z.string().trim().max(maxCustomerNameCharacters, `Use ${maxCustomerNameCharacters} characters or fewer.`)
+        .default(''),
       phoneCountry: z.enum(['US', 'MX']).default('US'),
       phone: z.string().trim().default(''),
       email: z.string().trim().max(160, 'Use 160 characters or fewer.')
@@ -465,13 +469,17 @@ function buildNewRequestSchema(allowIncomplete = false, importedReview = false, 
 
     for (const [index, contact] of (data.additionalContacts ?? []).entries()) {
       const phone = normalizePhoneNumber(contact.phone, contact.phoneCountry)
-      if (!allowIncomplete && !contact.name) context.addIssue({
+      // An empty customer is left out when saving for review. One with anything typed is saved,
+      // and the server needs its name and a phone or email, except while an imported request is
+      // still in review, which may keep what the email gave (finding H-12b, 14 Dec 2026).
+      const checked = !allowIncomplete || (!importedReview && Boolean(contact.name || contact.phone || contact.email))
+      if (checked && !contact.name) context.addIssue({
         code: z.ZodIssueCode.custom, path: ['additionalContacts', index, 'name'], message: 'Enter the customer name.',
       })
       if (contact.phone && !phone) context.addIssue({
         code: z.ZodIssueCode.custom, path: ['additionalContacts', index, 'phone'], message: 'Enter a 10-digit U.S. or Mexico phone number.',
       })
-      if (!allowIncomplete && !phone && !contact.email) context.addIssue({
+      if (checked && !phone && !contact.email) context.addIssue({
         code: z.ZodIssueCode.custom, path: ['additionalContacts', index, 'phone'], message: 'Enter a customer phone or email.',
       })
     }
@@ -485,13 +493,10 @@ function buildNewRequestSchema(allowIncomplete = false, importedReview = false, 
         data.additionalContactPhone,
         data.additionalContactPhoneCountry,
       )
-      if ([...data.additionalContactName].length > 100) {
+      if ([...data.additionalContactName].length > maxCustomerNameCharacters) {
         context.addIssue({
-          code: z.ZodIssueCode.custom, path: ['additionalContactName'], message: 'Use 100 characters or fewer.',
-        })
-      } else if (data.additionalContactName && !namePattern.test(data.additionalContactName)) {
-        context.addIssue({
-          code: z.ZodIssueCode.custom, path: ['additionalContactName'], message: 'Enter a valid customer name.',
+          code: z.ZodIssueCode.custom, path: ['additionalContactName'],
+          message: `Use ${maxCustomerNameCharacters} characters or fewer.`,
         })
       }
       if ([...data.additionalContactEmail].length > 160) {
@@ -503,7 +508,7 @@ function buildNewRequestSchema(allowIncomplete = false, importedReview = false, 
           code: z.ZodIssueCode.custom, path: ['additionalContactEmail'], message: 'Enter a valid email address.',
         })
       }
-      if (!allowIncomplete && !data.additionalContactName) {
+      if (!importedReview && !data.additionalContactName) {
         context.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['additionalContactName'],
@@ -517,7 +522,7 @@ function buildNewRequestSchema(allowIncomplete = false, importedReview = false, 
           message: 'Enter a 10-digit U.S. or Mexico phone number.',
         })
       }
-      if (!allowIncomplete && !additionalPhone && !data.additionalContactEmail) {
+      if (!importedReview && !additionalPhone && !data.additionalContactEmail) {
         context.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['additionalContactPhone'],
@@ -531,9 +536,9 @@ function buildNewRequestSchema(allowIncomplete = false, importedReview = false, 
       }
     }
 
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
-    if (data.reportedAt && parseIsoDate(data.reportedAt) > today) {
+    // Today in California, as the server checks it (finding H-12c): a
+    // browser in Mexico City is already on the next day after 10 PM, which the server would refuse.
+    if (data.reportedAt && data.reportedAt > getCustomerServiceClock().date) {
       context.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['reportedAt'],
@@ -644,224 +649,4 @@ export function requestToPrototypeFormValues(request, builderOptions = []) {
     sourceEmailFrom: request.sourceEmail?.from ?? '',
     sourceEmailSubject: request.sourceEmail?.subject ?? '',
   }
-}
-
-function nextRequestNumber(requests) {
-  const highest = requests.reduce((current, request) => {
-    const match = String(request.requestNumber ?? '').match(/(\d+)$/)
-    return match ? Math.max(current, Number(match[1])) : current
-  }, 1000)
-
-  return `CS-${String(highest + 1).padStart(4, '0')}`
-}
-
-export function createPrototypeRequest(
-  values,
-  existingRequests,
-  attachmentNames = [],
-  createdAt = new Date(),
-  coordinatorName = '',
-  persistence = null,
-) {
-  const requestNumber = persistence?.folio ?? nextRequestNumber(existingRequests)
-  const serviceTask = getPrototypeServiceTask(values.serviceTask)
-  const persisted = Number.isSafeInteger(Number(persistence?.requestId))
-
-  return {
-    id: persisted
-      ? Number(persistence.requestId)
-      : `prototype-${requestNumber.toLowerCase()}-${createdAt.getTime()}`,
-    requestNumber,
-    coordinatorName,
-    createdAt: persistence?.createdAt ?? createdAt.toISOString(),
-    reportedAt: values.reportedAt,
-    reportedAtSource: values.reportedAtSource ?? 'MANUAL',
-    dueOn: persistence?.dueOn ?? calculatePrototypeDueDate(values.reportedAt),
-    priority: values.priority,
-    workflowStage: 'NEEDS_REVIEW',
-    builderName: values.builderName,
-    jobId: values.jobId ?? '',
-    community: values.community,
-    lotNumber: values.lotNumber,
-    address: values.address,
-    latitude: values.latitude,
-    longitude: values.longitude,
-    contactName: values.contactName,
-    contactPhone: values.contactPhone,
-    contactEmail: values.contactEmail,
-    additionalContacts: values.additionalContacts,
-    serviceKind: values.serviceKind,
-    workType: values.workType,
-    serviceTask: values.serviceTask,
-    issue: serviceTask?.label ?? values.description.slice(0, 140),
-    description: values.description,
-    estimatedDurationMinutes: values.estimatedDurationMinutes,
-    crewSize: values.crewSize,
-    internalNotes: values.internalNotes,
-    extractionReviewNotes: Array.isArray(values.extractionReviewNotes)
-      ? values.extractionReviewNotes
-      : [],
-    sourceDocument: values.sourceDocument ?? null,
-    customerWindow: null,
-    technicianName: '',
-    confirmationStatus: 'Not sent',
-    customerUnavailableDates: [],
-    customerNeedsContact: false,
-    customerAvailabilityNotes: '',
-    sourceEmail: {
-      from: values.sourceEmailFrom,
-      subject: values.sourceEmailSubject,
-      receivedAt: createdAt.toISOString(),
-      body: values.sourceEmailBody ?? '',
-      pinned: false,
-      forwardedToCrew: false,
-      attachmentCount: attachmentNames.length,
-      attachmentNames,
-    },
-    requestedWorkItems: Array.isArray(values.requestedWorkItems)
-      ? values.requestedWorkItems
-      : [],
-    activity: [
-      {
-        id: 1,
-        label: 'Request created',
-        detail: persisted ? 'Saved in Supabase' : 'Saved in the frontend simulation',
-        at: toIsoDate(createdAt),
-      },
-    ],
-    prototypeOnly: !persisted,
-  }
-}
-
-export function updatePrototypeRequest(
-  request,
-  values,
-  attachmentNames,
-  updatedAt = new Date(),
-  coordinatorName = '',
-) {
-  if (isRequestPlanningLocked(request)) {
-    // Only take administrative fields. Preserve the approved record and scheduling as-is,
-    // including legacy values that the current creation schema no longer accepts.
-    const administrativeValues = request.workflowStage === 'COMPLETED'
-      ? completedRequestEditSchema.parse(values)
-      : requestAdministrativeEditSchema.parse(values)
-    return {
-      ...request,
-      ...administrativeValues,
-      updatedAt: updatedAt.toISOString(),
-      activity: [
-        ...(request.activity ?? []),
-        {
-          id: `prototype-update-${updatedAt.getTime()}`,
-          label: 'Request updated',
-          detail: coordinatorName ? `Administrative fields edited by ${coordinatorName}` : 'Administrative fields edited',
-          at: toIsoDate(updatedAt),
-        },
-      ],
-      prototypeOnly: true,
-    }
-  }
-
-  const serviceTask = getPrototypeServiceTask(values.serviceTask)
-  const currentSourceEmail = request.sourceEmail ?? {}
-  const hasReplacementAttachments = Array.isArray(attachmentNames)
-  const nextAttachmentNames = hasReplacementAttachments
-    ? attachmentNames
-    : currentSourceEmail.attachmentNames ?? []
-
-  const updatedRequest = {
-    ...request,
-    coordinatorName: coordinatorName || request.coordinatorName || '',
-    reportedAt: values.reportedAt,
-    reportedAtSource: values.reportedAtSource ?? request.reportedAtSource ?? 'MANUAL',
-    dueOn: calculatePrototypeDueDate(values.reportedAt),
-    priority: values.priority,
-    builderName: values.builderName,
-    jobId: values.jobId ?? request.jobId ?? '',
-    community: values.community,
-    lotNumber: values.lotNumber,
-    address: values.address,
-    latitude: values.latitude,
-    longitude: values.longitude,
-    contactName: values.contactName,
-    contactPhone: values.contactPhone,
-    contactEmail: values.contactEmail,
-    additionalContacts: values.additionalContacts,
-    serviceKind: values.serviceKind,
-    workType: values.workType,
-    serviceTask: values.serviceTask,
-    issue: serviceTask?.label ?? values.description.slice(0, 140),
-    description: values.description,
-    estimatedDurationMinutes: values.estimatedDurationMinutes,
-    crewSize: values.crewSize,
-    internalNotes: values.internalNotes,
-    extractionReviewNotes: Array.isArray(values.extractionReviewNotes)
-      ? values.extractionReviewNotes
-      : request.extractionReviewNotes ?? [],
-    sourceEmail: {
-      ...currentSourceEmail,
-      from: values.sourceEmailFrom,
-      subject: values.sourceEmailSubject,
-      body: values.sourceEmailBody ?? currentSourceEmail.body ?? '',
-      attachmentCount: hasReplacementAttachments
-        ? nextAttachmentNames.length
-        : currentSourceEmail.attachmentCount ?? nextAttachmentNames.length,
-      attachmentNames: nextAttachmentNames,
-    },
-    requestedWorkItems: Array.isArray(values.requestedWorkItems)
-      ? values.requestedWorkItems
-      : [],
-    updatedAt: updatedAt.toISOString(),
-    activity: [
-      ...(request.activity ?? []),
-      {
-        id: `prototype-update-${updatedAt.getTime()}`,
-        label: 'Request updated',
-        detail: coordinatorName ? `Edited by ${coordinatorName}` : 'Request details edited',
-        at: toIsoDate(updatedAt),
-      },
-    ],
-    prototypeOnly: true,
-  }
-
-  const scope = (record) => {
-    const values = requestToPrototypeFormValues(record)
-    return {
-      builderName: values.builderName.trim(),
-      jobId: values.jobId?.trim() ?? '',
-      community: values.community.trim(),
-      lotNumber: values.lotNumber.trim(),
-      address: values.address.trim(),
-      coordinates: parsePrototypeCoordinates(values.coordinates),
-      serviceKind: values.serviceKind,
-      workType: values.workType,
-      serviceTask: values.serviceTask,
-      items: values.requestedWorkItems.map((item) => ({
-        description: item.description.trim(),
-        materialRequired: item.materialRequired,
-        chargeable: item.chargeable,
-      })),
-      duration: Number(record.estimatedDurationMinutes),
-      crew: Number(record.crewSize),
-    }
-  }
-  const requiresReview = request.workflowStage === 'READY_TO_PROPOSE' && (
-    JSON.stringify(scope(request)) !== JSON.stringify(scope(updatedRequest))
-    || !newRequestPrototypeSchema.safeParse(requestToPrototypeFormValues(updatedRequest)).success
-  )
-
-  if (requiresReview) {
-    updatedRequest.workflowStage = 'NEEDS_REVIEW'
-    updatedRequest.confirmationStatus = 'Not sent'
-    updatedRequest.review = null
-    updatedRequest.activity.push({
-      id: `prototype-review-reset-${updatedAt.getTime()}`,
-      label: 'Review required',
-      detail: 'Approved location, work or planning changed, or required information is incomplete.',
-      at: updatedAt.toISOString(),
-    })
-  }
-
-  return updatedRequest
 }

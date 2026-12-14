@@ -115,11 +115,14 @@ test('failed emails say what they were', () => {
 
 test('reminders that failed for good can be resent; their earlier attempts are not listed (plan v2 step 1.3)', () => {
   const [reminder] = toFailedReminders([{
-    id: 41, kind: 'VISIT_REMINDER', request_id: 3404, failed_at: '2026-11-30T23:30:00Z',
+    id: 41, kind: 'VISIT_REMINDER', target_id: 864, request_id: 3404, failed_at: '2026-11-30T23:30:00Z',
     last_error: 'Microsoft 365 is busy and did not take the email. It was tried 3 times.',
   }])
   assert.deepEqual(reminder, {
-    id: 'reminder-41', deliveryId: 41, requestId: 3404, label: 'Visit reminder', at: '2026-11-30T23:30:00Z',
+    id: 'reminder-41', deliveryId: 41, kind: 'VISIT_REMINDER', targetId: 864, requestId: 3404, label: 'Visit reminder',
+    at: '2026-11-30T23:30:00Z',
+    shortLabel: 'Visit reminder',
+    about: 'Goes to the customer the business day before the visit, from 3:00 PM, with its day and arrival window.',
     message: 'Microsoft 365 is busy and did not take the email. It was tried 3 times.',
   })
   assert.equal(toFailedReminders([{ id: 42, kind: 'BUILDER_CALL', request_id: 1 }])[0].label,
@@ -165,12 +168,13 @@ test('the request shows its emails, read-only, newest first as read', () => {
   assert.deepEqual(history.map((email) => email.byCoordinator), [false, false, true])
 })
 
-test('the monitor reads the runs and the emails that failed for good in the last 7 days', async () => {
+test('the monitor reads the runs, the emails that failed for good in the last 7 days and what went out on its own today', async () => {
   const calls = []
   const query = (table, data, error = null) => {
     const chain = {
       select: (columns) => { calls.push([table, 'select', columns]); return chain },
       eq: (...args) => { calls.push([table, 'eq', ...args]); return chain },
+      neq: (...args) => { calls.push([table, 'neq', ...args]); return chain },
       is: (...args) => { calls.push([table, 'is', ...args]); return chain },
       gte: (...args) => { calls.push([table, 'gte', ...args]); return chain },
       order: (...args) => { calls.push([table, 'order', ...args]); return chain },
@@ -184,6 +188,26 @@ test('the monitor reads the runs and the emails that failed for good in the last
     service_reminder_deliveries: [
       { id: 41, kind: 'VISIT_REMINDER', request_id: 3404, failed_at: minutesAgo(10), last_error: 'z' },
       { id: 40, kind: 'CUSTOMER_CONFIRMATION', request_id: 3404, failed_at: minutesAgo(30), last_error: 'y' },
+    ],
+    // Email review (10 Dec 2026): every email that went out to a customer today.
+    service_communications: [
+      { id: 94, request_id: 2022, communication_type: 'CUSTOMER_CONFIRMATION', occurred_at: minutesAgo(2), created_by: 'victor',
+        recipient: 'owner@example.com', kind: null, resent_by: 'Victor', sender: 'victor@valtriminc.com', author: null,
+        request: { folio: 'CS-2022' }, appointment: { accepted_via: 'CUSTOMER_LINK' } },
+      { id: 93, request_id: 2496, communication_type: 'REMINDER', occurred_at: minutesAgo(3), created_by: 'anelda',
+        recipient: 'owner@example.com', kind: null, resent_by: 'Anelda', sender: 'acalvillo@valtriminc.com',
+        author: { name: 'Anelda Calvillo' }, request: { folio: 'CS-2496' }, appointment: null },
+      { id: 92, request_id: 4390, communication_type: 'CUSTOMER_CONFIRMATION', occurred_at: minutesAgo(5),
+        recipient: 'owner@example.com', kind: null, request: { folio: 'CS-4390' }, appointment: { accepted_via: 'CUSTOMER_LINK' } },
+      { id: 91, request_id: 3049, communication_type: 'REMINDER', occurred_at: minutesAgo(60),
+        recipient: 'owner@example.com', kind: 'VISIT', request: { folio: 'CS-3049' }, appointment: { accepted_via: 'COORDINATOR' } },
+      { id: 90, request_id: 2496, communication_type: 'REMINDER', occurred_at: minutesAgo(400),
+        recipient: 'owner@example.com', kind: null, request: { folio: 'CS-2496' }, appointment: null },
+      { id: 89, request_id: 2022, communication_type: 'VISIT_MOVED', occurred_at: minutesAgo(420),
+        recipient: 'owner@example.com', kind: null, request: { folio: 'CS-2022' }, appointment: { accepted_via: 'COORDINATOR' } },
+      { id: 88, request_id: 3404, communication_type: 'APPOINTMENT_PROPOSAL', occurred_at: minutesAgo(430), created_by: 'victor',
+        recipient: 'owner@example.com', kind: null, sender: 'victor@valtriminc.com', author: null,
+        request: { folio: 'CS-3404' }, appointment: null },
     ],
   }
   const client = { from: (table) => query(table, tables[table]) }
@@ -200,10 +224,42 @@ test('the monitor reads the runs and the emails that failed for good in the last
     ['eq', 'status', 'FAILED'],
     ['gte', 'failed_at', '2026-11-24T00:00:00.000Z'],
     ['order', 'failed_at', { ascending: false }],
-    ['limit', 50],
+    // One more than it lists, to say when there are more (H-18).
+    ['limit', 51],
   ])
-  // Every email keeps its own record: service_communications is not read every minute.
-  assert.equal(calls.some(([table]) => table === 'service_communications'), false)
+  assert.equal(health.failedEmailsMore, false)
+  // The failed list comes from each email's own record; the email history is read for what
+  // went out to customers since midnight in California (12:00 AM = 8:00 AM UTC), by anyone.
+  const sentCalls = calls.filter(([table]) => table === 'service_communications').map(([, ...rest]) => rest)
+  assert.deepEqual(sentCalls.slice(1), [
+    ['eq', 'status', 'SENT'],
+    ['neq', 'communication_type', 'COORDINATOR_NOTICE'],
+    ['gte', 'occurred_at', '2026-11-30T08:00:00.000Z'],
+    ['order', 'occurred_at', { ascending: false }],
+    ['limit', 101],
+  ])
+  assert.equal(health.sentTodayMore, false)
+  // A confirmation someone resent is not a customer acceptance, even when the visit came from the
+  // proposal page. RLS hides another user's name from SCHEDULING: then the resend's name or the
+  // mailbox it left from.
+  assert.deepEqual(health.sentToday.map(({ folio, label, note, by }) => [folio, label, note, by]), [
+    ['CS-2022', 'Confirmation', '', 'Sent again by Victor'],
+    ['CS-2496', 'Proposal reminder', '', 'Sent by Anelda Calvillo'],
+    ['CS-4390', 'Customer accepted a day', 'They chose it on the proposal page; the confirmation went out.', 'Automatic'],
+    ['CS-3049', 'Visit reminder', 'The visit details, the business day before the visit.', 'Automatic'],
+    ['CS-2496', 'Proposal reminder', 'The customer has not answered the proposal yet.', 'Automatic'],
+    ['CS-2022', 'Visit moved', 'It went out on its own after the first try failed.', 'Automatic'],
+    ['CS-3404', 'Invitation', '', 'Sent by victor@valtriminc.com'],
+  ])
+  assert.deepEqual(health.sentToday[2], {
+    id: 92, requestId: 4390, folio: 'CS-4390', at: minutesAgo(5), label: 'Customer accepted a day',
+    note: 'They chose it on the proposal page; the confirmation went out.', recipient: 'owner@example.com',
+    by: 'Automatic',
+  })
+  // Unreadable: the chip stays out instead of saying "0".
+  const partial = { from: (table) => (table === 'service_communications'
+    ? query(table, null, new Error('denied')) : query(table, tables[table])) }
+  assert.equal((await loadAutomationHealth(partial, now)).sentToday, null)
 
   const failing = { from: (table) => query(table, null, new Error('denied')) }
   await assert.rejects(loadAutomationHealth(failing, now), /denied/)
@@ -330,4 +386,30 @@ test('a file cleanup without a good run for more than a day shows as late (findi
   ], now).map((task) => task.job)
   assert.deepEqual(late('2026-12-08T11:00:30Z'), [])
   assert.deepEqual(late('2026-12-07T11:00:30Z'), ['FILE_CLEANUP'])
+})
+
+test('the status check says when more emails failed or went out today than it lists (H-18)', async () => {
+  const chain = (data) => {
+    const self = { select: () => self, eq: () => self, neq: () => self, gte: () => self, order: () => self, limit: () => self,
+      then: (resolve) => resolve({ data, error: null }) }
+    return self
+  }
+  const failed = Array.from({ length: 51 }, (_, index) => ({
+    id: 100 + index, kind: 'VISIT_REMINDER', target_id: index, request_id: 1, failed_at: minutesAgo(index), last_error: 'x',
+  }))
+  const sent = Array.from({ length: 101 }, (_, index) => ({
+    id: 500 + index, request_id: 1, communication_type: 'CUSTOMER_CONFIRMATION', occurred_at: minutesAgo(index),
+    recipient: 'owner@example.com', kind: null, request: { folio: 'CS-1' }, appointment: null,
+  }))
+  const tables = { service_automation_runs: [], service_reminder_deliveries: failed, service_communications: sent }
+  const health = await loadAutomationHealth({ from: (table) => chain(tables[table]) }, now)
+  assert.equal(health.failedEmails.length, 50)
+  assert.equal(health.failedEmailsMore, true)
+  assert.equal(health.sentToday.length, 100)
+  assert.equal(health.sentTodayMore, true)
+  const status = systemStatus({ role: 'SCHEDULING', runs: [], failedEmails: health.failedEmails, failedEmailsMore: true }, now)
+  assert.equal(status.label, 'More than 50 automatic emails failed')
+  assert.equal(status.emailsMore, true)
+  assert.equal(systemStatus({ role: 'SCHEDULING', runs: [], failedEmails: health.failedEmails.slice(0, 2) }, now).label,
+    '2 automatic emails failed')
 })

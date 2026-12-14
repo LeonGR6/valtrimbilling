@@ -8,7 +8,6 @@ import {
 } from '../src/features/customer-service/utils/customerServiceScheduling.js'
 import { suggestionStartDate } from '../src/features/customer-service/utils/proposalDraft.js'
 import { calculatePrototypeDueDate } from '../src/features/customer-service/utils/newRequestPrototype.js'
-import { calculateBusinessDueDate } from '../src/features/customer-service/schemas/persistedCustomerServiceSchema.js'
 
 // US holidays Valtrim closes (decided 24 Nov 2026): they are not business days. Valtrim
 // works the day after Thanksgiving (25 Nov 2026).
@@ -58,7 +57,15 @@ test('suggestions count the lead days past the holidays', () => {
 test('due dates skip the holidays, like the database', () => {
   withHolidays(thanksgiving, () => {
     assert.equal(calculatePrototypeDueDate('2026-11-23'), '2026-12-01')
-    assert.equal(calculateBusinessDueDate('2026-11-23', 5), '2026-12-01')
-    assert.equal(calculateBusinessDueDate('2026-11-16', 5), '2026-11-23', 'a week without holidays is unchanged')
+    assert.equal(calculatePrototypeDueDate('2026-11-16'), '2026-11-23', 'a week without holidays is unchanged')
   })
+})
+
+test('the reported day does not count toward the business-day deadline', () => {
+  // Same results as valtrim.calculate_business_due_date.
+  assert.equal(calculatePrototypeDueDate('2026-09-21'), '2026-09-28') // Monday → next Monday
+  assert.equal(calculatePrototypeDueDate('2026-09-25'), '2026-10-02') // Friday → next Friday
+  assert.equal(calculatePrototypeDueDate('2026-09-26'), '2026-10-02') // Saturday → Friday
+  assert.equal(calculatePrototypeDueDate('2026-09-27'), '2026-10-02') // Sunday → Friday
+  assert.equal(calculatePrototypeDueDate('2026-09-21', 7), '2026-09-30') // seven days: Monday → Wednesday
 })

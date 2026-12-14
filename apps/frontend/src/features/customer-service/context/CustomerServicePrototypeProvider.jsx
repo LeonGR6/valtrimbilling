@@ -17,8 +17,9 @@ import {
   registerCustomerServiceAppointment, rescheduleCustomerServiceVisit, sendCustomerServiceProposal,
 } from '../services/customerServiceAppointmentsRepository.js'
 import {
-  applyAppointmentsToRequests, manualTravelChecks, toPlanningTechnicians, travelEstimateDetails, travelEstimatesToMinutes,
+  applyAppointmentsToRequests, manualTravelChecks, toPlanningTechnicians, travelEstimateDetails, travelEstimateRoutes, travelEstimatesToMinutes,
 } from '../utils/appointmentRecords.js'
+import { reloadedConflictError } from '../utils/versionConflicts.js'
 
 const emptySchedule = {
   roster: [], appointments: [], proposalHolds: [], proposals: [], proposalFollowUps: { reminders: [], builderContacts: [] },
@@ -150,6 +151,17 @@ export default function CustomerServicePrototypeProvider({ children }) {
       await Promise.all([store.reloadRequests(), reloadSchedule()])
       return result
     }
+    // A write the server refuses may come from a request, visit or schedule that changed, so
+    // everything is read again before the error shows: trying again uses the latest version,
+    // and a version conflict says it is loaded instead of asking to reload (finding H-08).
+    const reloadingOnFailure = (write) => async (payload) => {
+      try {
+        return await afterScheduleChange(await write(payload))
+      } catch (error) {
+        await Promise.all([store.reloadRequests(), reloadSchedule()]).catch(() => {})
+        throw reloadedConflictError(error)
+      }
+    }
     return {
       ...state,
       requests,
@@ -170,7 +182,6 @@ export default function CustomerServicePrototypeProvider({ children }) {
         await resetEmailSyncCursor(client)
         await automationMonitor.current?.refresh()
       },
-      setRequests: store.setRequests,
       // Callers use the returned request list; the schedule refreshes alongside.
       reloadRequests: async () => (await Promise.all([store.reloadRequests(), reloadSchedule()]))[0],
       createRequest: (values, submissionKey) => store.createRequest(values, submissionKey),
@@ -186,6 +197,7 @@ export default function CustomerServicePrototypeProvider({ children }) {
       storedTravelMinutes: travelEstimatesToMinutes(schedule.travelEstimates),
       storedRoutesMinutes: travelEstimatesToMinutes(schedule.travelEstimates.filter((row) => row.source === 'ROUTES_API')),
       storedTravelDetails: travelEstimateDetails(schedule.travelEstimates),
+      storedTravelRoutes: travelEstimateRoutes(schedule.travelEstimates),
       manualTravelChecks: manualTravelChecks(schedule.travelEstimates),
       travelTrafficMode: schedule.travelTrafficMode,
       distanceBands: schedule.distanceBands,
@@ -199,41 +211,17 @@ export default function CustomerServicePrototypeProvider({ children }) {
       estimateTravel: estimateCustomerServiceTravel,
       estimateNearby: estimateCustomerServiceNearby,
       scheduleError,
-      // Registering may close a proposal whose days all passed before failing, so the
-      // schedule reloads after a failure too.
-      registerAppointment: async (payload) => {
-        try {
-          return await afterScheduleChange(await registerCustomerServiceAppointment(payload))
-        } catch (error) {
-          await Promise.all([store.reloadRequests(), reloadSchedule()]).catch(() => {})
-          throw error
-        }
-      },
-      // Reschedule block (27 Nov 2026). A refused move may come from a schedule that changed,
-      // so the schedule reloads after a failure too.
-      rescheduleVisit: async (payload) => {
-        try {
-          return await afterScheduleChange(await rescheduleCustomerServiceVisit(payload))
-        } catch (error) {
-          await Promise.all([store.reloadRequests(), reloadSchedule()]).catch(() => {})
-          throw error
-        }
-      },
-      cancelVisit: async (payload) => afterScheduleChange(await cancelCustomerServiceVisit(payload)),
-      closeRequest: async (payload) => afterScheduleChange(await closeCustomerServiceRequest(payload)),
-      // A refused invitation closes its proposal on the server, which still changes the
-      // request, so the schedule reloads after a failure too.
-      sendProposal: async (payload) => {
-        try {
-          return await afterScheduleChange(await sendCustomerServiceProposal(payload))
-        } catch (error) {
-          await Promise.all([store.reloadRequests(), reloadSchedule()]).catch(() => {})
-          throw error
-        }
-      },
-      answerProposal: async (payload) => afterScheduleChange(await answerCustomerServiceProposal(payload)),
-      cancelProposal: async (payload) => afterScheduleChange(await cancelCustomerServiceProposal(payload)),
-      markBuilderContacted: async (proposalId) => afterScheduleChange(await markProposalBuilderContacted(proposalId)),
+      // Registering may close a proposal whose days all passed before failing, and a refused
+      // invitation closes its proposal on the server, so they reload after a failure too.
+      registerAppointment: reloadingOnFailure(registerCustomerServiceAppointment),
+      // Reschedule block (27 Nov 2026).
+      rescheduleVisit: reloadingOnFailure(rescheduleCustomerServiceVisit),
+      cancelVisit: reloadingOnFailure(cancelCustomerServiceVisit),
+      closeRequest: reloadingOnFailure(closeCustomerServiceRequest),
+      sendProposal: reloadingOnFailure(sendCustomerServiceProposal),
+      answerProposal: reloadingOnFailure(answerCustomerServiceProposal),
+      cancelProposal: reloadingOnFailure(cancelCustomerServiceProposal),
+      markBuilderContacted: reloadingOnFailure(markProposalBuilderContacted),
     }
   }, [state, store, requests, possibleDuplicates, duplicateSignals, reloadDuplicateSignals, proposalDrafts,
     emailAutomation, emailAutomationError, automationHealth, schedule, scheduleError, reloadSchedule])

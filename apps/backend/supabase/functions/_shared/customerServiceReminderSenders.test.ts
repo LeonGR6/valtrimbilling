@@ -2,16 +2,26 @@ import { assertEquals, assertObjectMatch } from "@std/assert";
 import type { AdminClient } from "./customerServiceCoordinator.ts";
 import { sendAnswerNotice, sendVisitEmail } from "./customerServiceReminderSenders.ts";
 
-// The rows each table answers with; any filter returns them as they are. events: the RPCs
-// called and the rows inserted, in order; marked: what marking an email as being sent answers.
+// The rows each table answers with; any filter returns them as they are, unless the table is
+// a function, which gets the eq filters. events: the RPCs called and the rows inserted, in
+// order; marked: what marking an email as being sent answers.
 function recordingAdmin(tables: Record<string, unknown>, marked = true) {
   const events: { name: string; args: Record<string, unknown> }[] = [];
   const read = (table: string) => {
+    const filters: Record<string, unknown> = {};
+    const rows = () => {
+      const value = tables[table];
+      return (typeof value === "function" ? value(filters) : value) ?? null;
+    };
     const query = {
       select: () => query,
-      eq: () => query,
+      eq: (column: string, value: unknown) => {
+        filters[column] = value;
+        return query;
+      },
       in: () => query,
-      maybeSingle: () => Promise.resolve({ data: tables[table] ?? null, error: null }),
+      limit: () => query,
+      maybeSingle: () => Promise.resolve({ data: rows(), error: null }),
       insert: (row: Record<string, unknown>) => {
         events.push({ name: `insert ${table}`, args: row });
         return Promise.resolve({ error: null });
@@ -62,6 +72,31 @@ Deno.test("a visit email that no longer applies is skipped, not failed (M1)", as
   });
   assertEquals(await send("CUSTOMER_CONFIRMATION", null), {
     sent: false, retryable: false, message: "The visit was not found.", skipped: true,
+  });
+});
+
+Deno.test("a cancelled email stops once the request has a newer visit, so it never removes that visit from the customer's calendar (H-01)", async () => {
+  const cancelled = { ...visit, state: "CANCELLED", is_current: false };
+  const send = (current: unknown) =>
+    sendVisitEmail(
+      fakeAdmin({
+        // Read by id: the cancelled visit. Read by request: its current visit, if any.
+        service_appointments: (filters: Record<string, unknown>) => ("id" in filters ? cancelled : current),
+        service_reminder_deliveries: { payload: text },
+        service_requests: { ...request, homeowner_email: "" },
+      }),
+      "VISIT_CANCELLED",
+      41,
+      { delivery: live, now, mark: { kind: "VISIT_CANCELLED", targetId: 41 } },
+    );
+  assertEquals(await send({ id: 42 }), {
+    sent: false, retryable: false, skipped: true,
+    message: "The request has a newer visit, so this cancellation no longer applies.",
+  });
+  // Without a newer visit it goes on; here it stops only because the request has no customer email.
+  assertEquals(await send(null), {
+    sent: false, retryable: false, skipped: true,
+    message: "This request has no customer email, so the customer was not emailed.",
   });
 });
 

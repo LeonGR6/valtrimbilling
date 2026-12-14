@@ -4,7 +4,6 @@ import {
   createCustomerServiceSubmissionKey,
   toCustomerServiceIntakePayload,
 } from '../src/features/customer-service/utils/customerServiceIntake.js'
-import { createPrototypeRequest } from '../src/features/customer-service/utils/newRequestPrototype.js'
 
 for (const [label, fields, expected] of [
   ['sender only', { sourceEmailFrom: ' builder@example.com ' }, { senderEmail: 'builder@example.com', subject: null }],
@@ -121,53 +120,3 @@ test('creates UUID submission keys for idempotent retries', () => {
   )
 })
 
-test('uses the persisted request identity and private PDF metadata in the session model', () => {
-  const sourceDocument = {
-    sourceType: 'PDF',
-    file: new File(['%PDF-1.7'], 'source.pdf', { type: 'application/pdf' }),
-    extraction: null,
-    storage: {
-      requestId: 42,
-      fileId: 9,
-      fileStatus: 'AVAILABLE',
-      bucketId: 'customer-service-sources',
-      objectPath: 'requests/42/source.pdf',
-    },
-  }
-  const request = createPrototypeRequest({
-    reportedAt: '2026-10-20',
-    priority: 'MEDIUM',
-    builderName: 'Test Builder',
-    jobId: 7,
-    community: 'Test Community',
-    lotNumber: '',
-    address: '',
-    latitude: 33.9,
-    longitude: -117.3,
-    contactName: 'Test Contact',
-    contactPhone: '+19515550101',
-    contactEmail: '',
-    additionalContacts: [],
-    serviceKind: '',
-    workType: '',
-    serviceTask: '',
-    description: 'Adjust door',
-    requestedWorkItems: [{ itemNumber: 1, description: 'Adjust door' }],
-    estimatedDurationMinutes: '',
-    crewSize: '',
-    internalNotes: '',
-    sourceDocument,
-  }, [], ['source.pdf'], new Date('2026-10-20T18:00:00Z'), 'Coordinator', {
-    requestId: 42,
-    folio: 'CS-1042',
-    dueOn: '2026-10-27',
-    createdAt: '2026-10-20T18:00:00Z',
-  })
-
-  assert.equal(request.id, 42)
-  assert.equal(request.requestNumber, 'CS-1042')
-  assert.equal(request.dueOn, '2026-10-27')
-  assert.equal(request.prototypeOnly, false)
-  assert.equal(request.sourceDocument.storage.objectPath, 'requests/42/source.pdf')
-  assert.equal(request.activity[0].detail, 'Saved in Supabase')
-})

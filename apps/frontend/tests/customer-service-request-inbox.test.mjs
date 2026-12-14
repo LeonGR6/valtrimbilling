@@ -4,7 +4,6 @@ import customerServiceMockDatabase from '../src/features/customer-service/data/c
 import {
   newRequestPrototypeSchema,
   requestToPrototypeFormValues,
-  updatePrototypeRequest,
 } from '../src/features/customer-service/utils/newRequestPrototype.js'
 import {
   buildRequestReviewSummary,
@@ -22,10 +21,10 @@ import {
   inboxPageSizeOptions,
   isRequestAtRisk,
   isRequestOverdue,
-  markRequestReadyToPropose,
   paginateRequestInbox,
   proposalFilterOptions,
   proposalQueueOf,
+  proposalSelectionNotice,
   proposalWorkspacePath,
   requestLocationLabel,
   requestPropertyLabel,
@@ -268,12 +267,14 @@ test('review rejects invalid values and every empty item, not only wholly empty 
   const invalidValues = [
     { contactEmail: 'not-an-email' },
     { contactPhone: '123' },
-    { contactName: '1234' },
+    // Any name is accepted, as the server and the import keep it (H-07); only its length counts.
+    { contactName: 'x'.repeat(101) },
     { serviceTask: '' },
     { workType: 'Unsupported' },
     { latitude: 91, longitude: 0 },
     { estimatedDurationMinutes: 14 },
-    { estimatedDurationMinutes: 721 },
+    // The longest visit is 110 minutes: with the 10 of pickup it fills the customer's 2-hour window.
+    { estimatedDurationMinutes: 111 },
     { crewSize: 1.5 },
     { crewSize: 11 },
     { requestedWorkItems: [{ description: 'Valid item' }, { description: ' ' }] },
@@ -284,88 +285,16 @@ test('review rejects invalid values and every empty item, not only wholly empty 
     const summary = buildRequestReviewSummary(invalid)
     assert.equal(summary.isComplete, false)
     assert.ok(summary.completedCount < 4)
-    assert.throws(() => markRequestReadyToPropose(invalid, { valtrimItemsConfirmed: true }), /Complete all/)
   })
 })
 
-test('AI warnings are deduplicated and informative, and approval preserves request identity', () => {
+test('AI warnings are deduplicated and informative', () => {
   const request = {
     ...requests.find((entry) => entry.workflowStage === 'NEEDS_REVIEW'),
     extractionReviewNotes: ['Confirm inferred task.', 'Confirm inferred task.'],
     aiReviewWarnings: ['Check source.', ''],
   }
-  const ready = markRequestReadyToPropose(request, { valtrimItemsConfirmed: true })
-  assert.equal(ready.id, request.id)
-  assert.equal(ready.requestNumber, request.requestNumber)
-  assert.equal(ready.review.warningCount, 2)
-  assert.equal(request.workflowStage, 'NEEDS_REVIEW')
-  assert.throws(() => markRequestReadyToPropose(ready, { valtrimItemsConfirmed: true }), /Only requests/)
-})
-
-test('mark ready to propose requires complete data and Valtrim confirmation', () => {
-  const request = {
-    ...requests.find((entry) => entry.workflowStage === 'NEEDS_REVIEW'),
-    serviceTask: 'GENERAL_FIX',
-    crewSize: 1,
-    requestedWorkItems: [{ description: 'Adjust the bedroom door.' }],
-  }
-
-  assert.throws(
-    () => markRequestReadyToPropose(request),
-    /Confirm that the requested work items belong to Valtrim/,
-  )
-
-  const reviewed = markRequestReadyToPropose(request, {
-    reviewedBy: 'Anelda Calvillo',
-    reviewedAt: new Date('2026-10-08T15:00:00.000Z'),
-    valtrimItemsConfirmed: true,
-  })
-
-  assert.equal(reviewed.workflowStage, 'READY_TO_PROPOSE')
-  assert.equal(reviewed.confirmationStatus, 'Ready for proposal')
-  assert.equal(reviewed.review.valtrimItemsConfirmed, true)
-  assert.equal(reviewed.activity.at(-1).label, 'Request reviewed')
-})
-
-test('review and edit transitions update both queues without duplicating or losing the source', () => {
-  const sourceDocument = {
-    sourceType: 'PDF',
-    file: new File(['%PDF-1.4'], 'source.pdf', { type: 'application/pdf' }),
-    extraction: { text: 'Original work order', structuredData: { schemaVersion: '1.0' } },
-  }
-  const original = {
-    ...requests.find((request) => request.workflowStage === 'NEEDS_REVIEW'),
-    sourceDocument,
-  }
-  let collection = [original]
-  const replace = (updated) => {
-    collection = collection.map((request) => request.id === updated.id ? updated : request)
-    assert.equal(collection.length, 1)
-    assert.equal(collection[0].requestNumber, original.requestNumber)
-    assert.strictEqual(collection[0].sourceDocument, sourceDocument)
-  }
-
-  assert.equal(requestsForView(collection, 'PROPOSALS').length, 0)
-  const ready = markRequestReadyToPropose(original, { valtrimItemsConfirmed: true })
-  replace(ready)
-  assert.strictEqual(requestsForView(collection)[0], requestsForView(collection, 'PROPOSALS')[0])
-
-  const administrative = updatePrototypeRequest(ready, newRequestPrototypeSchema.parse({
-    ...requestToPrototypeFormValues(ready), internalNotes: 'Coordinator note',
-  }))
-  replace(administrative)
-  assert.equal(requestsForView(collection, 'PROPOSALS').length, 1)
-  assert.equal(administrative.workflowStage, 'READY_TO_PROPOSE')
-
-  const changed = updatePrototypeRequest(administrative, newRequestPrototypeSchema.parse({
-    ...requestToPrototypeFormValues(administrative), estimatedDurationMinutes: '75',
-  }))
-  replace(changed)
-  assert.equal(changed.workflowStage, 'NEEDS_REVIEW')
-  assert.equal(requestsForView(collection, 'PROPOSALS').length, 0)
-  assert.equal(requestsForView(collection)[0].estimatedDurationMinutes, 75)
-  assert.equal(changed.internalNotes, 'Coordinator note')
-  assert.equal(changed.requestedWorkItems.length, original.requestedWorkItems.length)
+  assert.deepEqual(buildRequestReviewSummary(request).warnings, ['Confirm inferred task.', 'Check source.'])
 })
 
 test('a request created in the last 24 hours is labeled New', () => {
@@ -497,4 +426,22 @@ test('a request to review or propose due today or the next business day is at ri
   // The other sorts do not change.
   assert.deepEqual(filterAndSortRequestInbox(inbox, { now, sortBy: 'DUE_DATE' }).map((entry) => entry.requestNumber),
     ['CS-2022', 'CS-3572', 'CS-4390', 'CS-3173'])
+})
+
+test('Proposal Workspace says where the request in its link went, or that no request matches it (H-19)', () => {
+  const base = { id: 7, requestNumber: 'CS-2022', workflowStage: 'READY_TO_PROPOSE' }
+  const notice = (request, id = 7) => proposalSelectionNotice(request ? [request] : [], id)
+  assert.equal(notice(base), null)
+  assert.equal(notice(null, ''), null)
+  assert.deepEqual(notice(null), {
+    severity: 'warning', action: 'CLOSE', message: 'No request matches this link. Pick a request from the list.',
+  })
+  assert.deepEqual(notice({ ...base, closedAt: '2026-12-11T16:00:00Z' }), {
+    severity: 'info', action: 'CLOSE', message: 'CS-2022 was closed and appears in History.',
+  })
+  assert.equal(notice({ ...base, workflowStage: 'CONFIRMED' }).message, 'CS-2022 is confirmed and appears in Calendar.')
+  assert.equal(notice({ ...base, workflowStage: 'COMPLETED' }).message, 'CS-2022 is completed and appears in Calendar and History.')
+  assert.deepEqual(notice({ ...base, workflowStage: 'NEEDS_REVIEW' }), {
+    severity: 'warning', action: 'REQUESTS', message: 'CS-2022 needs review again before a proposal. Review it in Requests.',
+  })
 })

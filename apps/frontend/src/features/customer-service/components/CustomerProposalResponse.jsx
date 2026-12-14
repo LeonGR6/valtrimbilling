@@ -4,19 +4,17 @@ import {
   Alert, Box, Button, CircularProgress, Container, Paper, Stack, TextField, Typography,
 } from '@mui/material'
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded'
+import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined'
 import {
   acceptCustomerProposal, chooseCustomerAlternative, declineCustomerProposal, viewCustomerProposal,
 } from '../services/customerProposalResponse.js'
+import { answeredHeading, answeredMessage, longProposalDate as longDate, waitingCopy } from '../utils/customerProposalPage.js'
 
 // The customer's page for a proposal (block B, step B5; decided 23 Nov 2026). It opens
 // from the buttons of the invitation or the reminder, with no sign-in. Opening it never
 // records anything (mail scanners open links on their own): the customer confirms a day,
 // picks one of the other days, or says none works, each with a button here. The page
 // shows Valtrim, the address, the work and the days: nothing internal.
-
-const longDate = (date) => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-US', {
-  weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC',
-})
 
 function DayCard({ title, date, windowLabel, highlighted, children }) {
   return (
@@ -37,21 +35,14 @@ function DayCard({ title, date, windowLabel, highlighted, children }) {
 }
 
 function Answered({ proposal }) {
-  const accepted = proposal.options.find((option) => option.accepted)
-  const message = {
-    ACCEPTED: accepted
-      ? `Your service visit is confirmed for ${longDate(accepted.date)}, arrival window ${accepted.windowLabel}. We emailed you a confirmation.`
-      : 'Your service visit is confirmed. We emailed you a confirmation.',
-    // The day the customer picked is held for them (2 Dec 2026).
-    COUNTER_PROPOSED: proposal.picked
-      ? `Thank you. We are holding ${longDate(proposal.picked.date)}, arrival window ${proposal.picked.windowLabel}, for you, and Valtrim will confirm it with you shortly.`
-      : 'Thank you. We received the day you chose, and Valtrim will confirm it with you shortly.',
-    REJECTED: 'Thank you. Valtrim will call you to find another time.',
-  }[proposal.status] ?? 'This proposal is no longer available. Valtrim will contact you.'
+  const message = answeredMessage(proposal)
+  const heading = answeredHeading(proposal)
   return (
     <Stack spacing={2} sx={{ alignItems: 'center', textAlign: 'center', py: 2 }}>
-      <CheckCircleRoundedIcon color={proposal.status === 'ACCEPTED' ? 'success' : 'primary'} sx={{ fontSize: 48 }} />
-      <Typography variant="h6" sx={{ fontWeight: 800 }}>{proposal.status === 'ACCEPTED' ? 'You are all set' : 'Thank you'}</Typography>
+      {heading.icon === 'INFO'
+        ? <InfoOutlinedIcon color="primary" sx={{ fontSize: 48 }} />
+        : <CheckCircleRoundedIcon color={heading.icon === 'CONFIRMED' ? 'success' : 'primary'} sx={{ fontSize: 48 }} />}
+      <Typography variant="h6" sx={{ fontWeight: 800 }}>{heading.title}</Typography>
       <Typography variant="body1">{message}</Typography>
     </Stack>
   )
@@ -93,7 +84,10 @@ export default function CustomerProposalResponse() {
   }
 
   const waiting = proposal?.status === 'SENT'
-  const several = (proposal?.options.length ?? 0) > 1
+  const copy = waiting ? waitingCopy(proposal) : null
+  const several = Boolean(copy?.several)
+  // With every offered day started, the other days and the call show from the start (H-20b).
+  const othersOpen = showOthers || Boolean(copy?.allStarted)
   return (
     <Box sx={{ minHeight: '100vh', bgcolor: 'background.default', py: { xs: 3, sm: 6 } }}>
       <Container maxWidth="sm">
@@ -110,13 +104,8 @@ export default function CustomerProposalResponse() {
             {proposal && waiting && (
               <>
                 <Box sx={{ textAlign: 'center' }}>
-                  <Typography variant="h5" sx={{ fontWeight: 800 }}>
-                    {several ? 'Choose a day for your service visit' : 'Can we visit on this day?'}
-                  </Typography>
-                  <Typography variant="body2" sx={{ color: 'text.secondary', mt: 1 }}>
-                    {proposal.customerName ? `Hi ${proposal.customerName}, ` : ''}we are holding {several ? 'these times' : 'this time'} for you.
-                    Confirm the one that works with its button.
-                  </Typography>
+                  <Typography variant="h5" sx={{ fontWeight: 800 }}>{copy.title}</Typography>
+                  <Typography variant="body2" sx={{ color: 'text.secondary', mt: 1 }}>{copy.intro}</Typography>
                 </Box>
 
                 <Stack spacing={1.5}>
@@ -145,7 +134,7 @@ export default function CustomerProposalResponse() {
                     ))}
                 </Box>
 
-                {!showOthers ? (
+                {!othersOpen ? (
                   <Button variant="outlined" color="inherit" onClick={() => setShowOthers(true)} sx={{ alignSelf: 'center' }}>
                     {several ? 'None of these days work' : 'This day does not work'}
                   </Button>

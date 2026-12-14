@@ -6,7 +6,8 @@ import {
 import DirectionsOutlinedIcon from '@mui/icons-material/DirectionsOutlined'
 import { serviceCustomerWindowOptions } from '../data/serviceCalendarEvents.js'
 import {
-  buildAppointmentRegistration, buildProposalSend, changePrototypeProposalWindow, changePrototypeTravelMinutes, fitStatus, fitStatusLabels,
+  buildAppointmentRegistration, buildProposalSend, changePrototypeProposalWindow, changePrototypeTravelMinutes, delayMarginHint,
+  delayMarginLabel, delayMarginSentence, fitStatus, fitStatusLabels,
   getPrototypePlanningTechnicians, getPrototypeTechnicianAgenda, proposalDraftFormValues, proposalDraftHasChanges,
   proposalPlanningSignature, timeOnSameDay, validatePrototypeProposalDraft,
 } from '../utils/proposalDraft.js'
@@ -36,7 +37,8 @@ const actionRowSx = { flexWrap: 'wrap', '& > *': { flex: '1 1 200px' } }
 // moving (Reschedule block, 27 Nov 2026): { request, previous } moves the confirmed visit of
 // request instead of preparing a proposal. The planner then gets request and requests as
 // requestPlanningForMove gives them, so the visit does not occupy its own slot; the final
-// button is Move visit and onMoved(result) runs after it.
+// button is Move visit and onMoved(result) runs after it. moving.blocked turns it off while the
+// visit changed since the window opened (finding H-15, 14 Dec 2026).
 export default function ProposalDraftPlanner({
   request, requests, technicians: roster, savedDraft, onSave, onDirtyChange, onRegistered, onProposalSent,
   moving = null, onMoved,
@@ -316,7 +318,7 @@ export default function ProposalDraftPlanner({
           <Chip label={`${request.estimatedDurationMinutes} min · reviewed duration`} variant="outlined" />
           <Chip label={`${request.crewSize} ${Number(request.crewSize) === 1 ? 'person' : 'people'} required · ${values.technicianIds.length} selected`} variant="outlined" />
           {Number.isInteger(margin) && (
-            <Chip variant="outlined" label={`Margin ${Math.max(0, margin)} min`} />
+            <Chip variant="outlined" label={delayMarginLabel(Math.max(0, margin))} title={delayMarginHint} />
           )}
           {!moving && !savedDraft && hasUnsavedChanges && <Chip label="Unsaved draft changes" color="warning" variant="outlined" />}
           {savedDraft && <Chip label={savedIsStale || savedNeedsRevalidation ? 'Saved draft needs review' : hasUnsavedChanges ? 'Unsaved draft changes' : 'Draft saved · not sent'} color={savedIsStale || savedNeedsRevalidation ? 'warning' : hasUnsavedChanges ? 'default' : 'success'} variant="outlined" />}
@@ -463,7 +465,7 @@ export default function ProposalDraftPlanner({
               <Alert severity={draftStatus === 'FITS' ? 'success' : 'warning'} variant="outlined">
                 <Typography variant="body2" sx={{ fontWeight: 700 }}>{fitStatusLabels[draftStatus]}</Typography>
                 {draftStatus === 'FITS' && 'The technicians’ recorded Customer Service schedule has room for it.'}
-                {draftStatus === 'FITS' && Number.isInteger(margin) && ` Margin ${Math.max(0, margin)} min: it can start that late and still finish, with pickup, inside its customer window.`}
+                {draftStatus === 'FITS' && Number.isInteger(margin) && ` ${delayMarginSentence(margin)}`}
                 {draftStatus === 'TRAVEL_PENDING' && 'Calculate or type the travel marked below to confirm it fits.'}
                 {draftStatus === 'DOESNT_FIT' && (
                   <Box component="ul" sx={{ m: 0, pl: 2 }}>{validation.errors.map((error, index) => <li key={`${error.field}-${index}`}>{error.message}</li>)}</Box>
@@ -489,7 +491,8 @@ export default function ProposalDraftPlanner({
             {saveError && <Alert severity="error">{saveError}</Alert>}
             <Stack direction="row" spacing={1.5} useFlexGap sx={actionRowSx}>
               {moving ? (
-                <Button variant="contained" disabled={!canMove} onClick={() => setSending(true)}>
+                // moving.blocked: the visit changed since the window opened (finding H-15).
+                <Button variant="contained" disabled={!canMove || Boolean(moving.blocked)} onClick={() => setSending(true)}>
                   Move visit
                 </Button>
               ) : (

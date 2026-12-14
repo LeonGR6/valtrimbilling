@@ -7,7 +7,7 @@ import { formatPhoneNumber } from '../../../utils/phoneNumbers.js'
 import {
   canEditRequestInView, defaultProposalQueue, effectiveRequestWorkflowStage, filterAndSortRequestInbox,
   findRequestForView, isRequestOverdue,
-  paginateRequestInbox, proposalFilterOptions, proposalQueueOf, requestLocationLabel,
+  paginateRequestInbox, proposalFilterOptions, proposalQueueOf, proposalSelectionNotice, requestLocationLabel,
   requestsForView, requestWorkflowStages,
 } from '../utils/requestInbox.js'
 import { latestProposalAnswer, proposalOptionsStatus } from '../utils/proposalAnswers.js'
@@ -15,6 +15,7 @@ import RequestInboxList from './RequestInboxList.jsx'
 import ProposalAnswerPanel from './ProposalAnswerPanel.jsx'
 import ProposalDraftPlanner from './ProposalDraftPlanner.jsx'
 import Pill from './Pill.jsx'
+import RequestEmailsButton from './RequestEmailsButton.jsx'
 
 export default function ProposalWorkspace({
   requests, selectedRequestId, onSelectRequest, onView, onEdit, onViewSource, onBackToRequests,
@@ -40,13 +41,9 @@ export default function ProposalWorkspace({
   // Every offered day started without an answer: plan again; the new proposal or visit
   // closes the old one (decided 23 Nov 2026).
   const daysPassed = selectedStage === 'AWAITING_CUSTOMER' && proposalOptionsStatus(selected).allStarted
-  // A request just registered (by phone or an accepted proposal) leaves the workspace.
-  const leftRequest = selectedRequestId && !selected
-    ? requests.find((request) => String(request.id) === String(selectedRequestId))
-    : null
-  const confirmedElsewhere = leftRequest && ['CONFIRMED', 'WORKING', 'COMPLETED'].includes(effectiveRequestWorkflowStage(leftRequest))
-    ? leftRequest
-    : null
+  // The request in the link is not one this tab shows: registered, closed, back in review or
+  // none at all (finding H-19).
+  const selectionNotice = proposalSelectionNotice(requests, selectedRequestId)
   const changeStage = (value) => {
     const change = () => {
       setStage(value)
@@ -111,16 +108,14 @@ export default function ProposalWorkspace({
         </Select>
       </FormControl>
 
-      {selectedRequestId && !selected && (confirmedElsewhere ? (
-        <Alert severity="success" variant="outlined"
-          action={<Button color="inherit" onClick={() => onSelectRequest(undefined)}>Close</Button>}>
-          {confirmedElsewhere.requestNumber} is confirmed and appears in Calendar.
+      {selectionNotice && (
+        <Alert severity={selectionNotice.severity} variant="outlined"
+          action={selectionNotice.action === 'REQUESTS'
+            ? <Button color="inherit" onClick={onBackToRequests}>Requests</Button>
+            : <Button color="inherit" onClick={() => onSelectRequest(undefined)}>Close</Button>}>
+          {selectionNotice.message}
         </Alert>
-      ) : (
-        <Alert severity="warning" action={<Button color="inherit" onClick={onBackToRequests}>Requests</Button>}>
-          This request is not available for proposals. It may require review again.
-        </Alert>
-      ))}
+      )}
 
       {selected && (
         <Paper variant="outlined" sx={{ p: { xs: 2, md: 3 } }}>
@@ -181,19 +176,22 @@ export default function ProposalWorkspace({
             <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
               <Button variant="outlined" onClick={() => onView(selected)}>View full request</Button>
               <Button variant="outlined" onClick={() => onViewSource(selected)}>View source & extraction</Button>
+              <RequestEmailsButton request={selected} size="medium" />
             </Stack>
           </Stack>
         </Paper>
       )}
 
       {selectedStage === 'AWAITING_CUSTOMER' && (
-        <ProposalAnswerPanel key={selected.id} request={selected} technicians={technicians} onAnswered={onProposalAnswered} />
+        <ProposalAnswerPanel key={`answer-${selected.id}`} request={selected} technicians={technicians} onAnswered={onProposalAnswered} />
       )}
 
       {/* After a rejection the coordinator calls the customer, then plans again from Needs contact. */}
       {(['READY_TO_PROPOSE', 'NEEDS_CONTACT'].includes(selectedStage) || daysPassed) && (
         <ProposalDraftPlanner
-          key={selected.id}
+          // Its own key: with every offered day started it shows next to the answer panel, and
+          // the same key on both made React repeat the panel (10 Dec 2026).
+          key={`plan-${selected.id}`}
           request={selected}
           requests={requests}
           technicians={technicians}

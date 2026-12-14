@@ -12,7 +12,7 @@ import { formatEmailImportDate } from '../utils/emailImportProblems.js'
 import {
   emptyImportedEmailFilters, filterImportedEmails, importedEmailRows, importedEmailStageOptions,
 } from '../utils/importedEmailHistory.js'
-import { inboxPageSizeOptions, paginateRequestInbox, requestWorkflowStages } from '../utils/requestInbox.js'
+import { historyPageSizeOptions, paginateRequestInbox, requestWorkflowStages } from '../utils/requestInbox.js'
 import Pill from './Pill.jsx'
 
 const repository = createCustomerServiceEmailInboxRepository({ getClient: requireSupabase })
@@ -21,21 +21,30 @@ const filterFieldSx = { flex: '1 1 160px' }
 // Imported emails (3 Dec 2026): the Outlook emails that already have a request, one line each,
 // with the same filters as the completed requests above. They left the top of Requests, which now
 // shows only the emails that still need someone. All are loaded so the filters see every email.
+// Since finding H-10 (14 Dec 2026) the emails marked "Not a request" are listed too. Every state
+// is read and the two are kept here, so a server without that change still answers.
 export default function ImportedEmailHistory({ inboxRepository = repository, requests = [], revision, onOpenRequest }) {
   const [emails, setEmails] = useState([])
+  // False when there are more imported emails than the list reads (finding H-18).
+  const [complete, setComplete] = useState(true)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
   const [reload, setReload] = useState(0)
   const [openError, setOpenError] = useState(null)
   const [filters, setFilters] = useState(emptyImportedEmailFilters)
   const [page, setPage] = useState(0)
-  const [rowsPerPage, setRowsPerPage] = useState(inboxPageSizeOptions[0])
+  const [rowsPerPage, setRowsPerPage] = useState(historyPageSizeOptions[0])
 
   // A later reload (a new Outlook check, or Retry) keeps the current list on screen.
   useEffect(() => {
     let current = true
-    inboxRepository.listAll({ state: 'REGISTERED' })
-      .then((items) => { if (current) { setEmails(items); setError(null) } })
+    inboxRepository.listAll()
+      .then(({ items, complete: all }) => {
+        if (!current) return
+        setEmails(items.filter((item) => ['REGISTERED', 'DISMISSED'].includes(item.state)))
+        setComplete(all)
+        setError(null)
+      })
       .catch((reason) => { if (current) setError(reason.message || 'Refresh the page.') })
       .finally(() => { if (current) setLoading(false) })
     return () => { current = false }
@@ -44,7 +53,7 @@ export default function ImportedEmailHistory({ inboxRepository = repository, req
   const rows = useMemo(() => importedEmailRows(emails, requests), [emails, requests])
   const stageOptions = useMemo(() => importedEmailStageOptions(rows), [rows])
   const filteredRows = useMemo(() => filterImportedEmails(rows, filters), [rows, filters])
-  const visible = paginateRequestInbox(filteredRows, page, rowsPerPage)
+  const visible = paginateRequestInbox(filteredRows, page, rowsPerPage, historyPageSizeOptions)
   const filtered = Object.keys(emptyImportedEmailFilters).some((field) => filters[field] !== emptyImportedEmailFilters[field])
   const change = (field) => (event) => {
     setFilters((value) => ({ ...value, [field]: event.target.value }))
@@ -61,7 +70,8 @@ export default function ImportedEmailHistory({ inboxRepository = repository, req
       <Box>
         <Typography id="imported-emails-title" component="h2" variant="subtitle1" sx={{ fontWeight: 800 }}>Imported emails</Typography>
         <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-          Outlook emails that already have a request. Emails that need review show at the top of Requests.
+          Outlook emails that already have a request, and those marked as not a request. Emails that need review show at
+          the top of Requests.
         </Typography>
       </Box>
 
@@ -103,6 +113,12 @@ export default function ImportedEmailHistory({ inboxRepository = repository, req
         <Typography variant="body2" sx={{ color: 'text.secondary' }}>
           {filteredRows.length} of {rows.length} imported {rows.length === 1 ? 'email' : 'emails'} · newest first
         </Typography>
+      )}
+      {!error && !loading && !complete && (
+        <Alert severity="info" variant="outlined">
+          Only the newest {rows.length} imported emails are listed, so the search and filters do not reach older ones.
+          Their requests are not affected.
+        </Alert>
       )}
 
       <TableContainer component={Paper} variant="outlined">
@@ -151,13 +167,16 @@ export default function ImportedEmailHistory({ inboxRepository = repository, req
                     </Stack>
                   </TableCell>
                   <TableCell sx={{ verticalAlign: 'top' }}>
-                    <Button size="small" onClick={() => { void openRequest(item) }} aria-label={`View ${item.requestFolio}`}
-                      sx={{ px: 0.5, minWidth: 0, fontWeight: 800, whiteSpace: 'nowrap' }}>
-                      {item.requestFolio}
-                    </Button>
+                    {item.requestId ? (
+                      <Button size="small" onClick={() => { void openRequest(item) }} aria-label={`View ${item.requestFolio}`}
+                        sx={{ px: 0.5, minWidth: 0, fontWeight: 800, whiteSpace: 'nowrap' }}>
+                        {item.requestFolio}
+                      </Button>
+                    ) : '—'}
                   </TableCell>
                   <TableCell sx={{ verticalAlign: 'top' }}>
-                    {stage ? <Pill dense label={stage.label} color={stage.color} /> : '—'}
+                    {stage ? <Pill dense label={stage.label} color={stage.color} />
+                      : item.state === 'DISMISSED' ? <Pill dense label="Not a request" color="neutral" /> : '—'}
                   </TableCell>
                 </TableRow>
               )
@@ -181,7 +200,7 @@ export default function ImportedEmailHistory({ inboxRepository = repository, req
             count={filteredRows.length}
             page={visible.page}
             rowsPerPage={visible.rowsPerPage}
-            rowsPerPageOptions={inboxPageSizeOptions}
+            rowsPerPageOptions={historyPageSizeOptions}
             onPageChange={(_event, next) => setPage(next)}
             onRowsPerPageChange={(event) => { setRowsPerPage(Number(event.target.value)); setPage(0) }}
           />

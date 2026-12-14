@@ -72,7 +72,32 @@ const fullName = (name: string | null | undefined) => String(name ?? "").replace
 // days only show while the proposal waits and only from tomorrow on, since the
 // coordinator still has to approve them. fitting: the other days that still fit the
 // technicians' schedule (2 Dec 2026); without it, all of them.
-export function customerProposalView(row: CustomerProposalRow, now = new Date(), fitting?: Set<number>) {
+// Finding H-06 (14 Dec 2026, decided by the user: the current situation). What happened after
+// the answer, for an old link opened again: a newer proposal, the visits registered since the
+// answer (the current one, or only cancelled ones), whether the request is closed and whether
+// the day the customer picked is still held.
+export interface ProposalAftermath {
+  newerProposal: boolean;
+  visits: { window_starts_at: string; is_current: boolean }[];
+  closed: boolean;
+  pickedHeld: boolean;
+}
+
+export type ProposalCurrent = "SUPERSEDED" | "VISIT" | "CANCELLED" | "CLOSED" | null;
+
+export function proposalCurrent(aftermath: ProposalAftermath): ProposalCurrent {
+  if (aftermath.newerProposal) return "SUPERSEDED";
+  if (aftermath.visits.some((visit) => visit.is_current)) return "VISIT";
+  if (aftermath.visits.length) return "CANCELLED";
+  return aftermath.closed ? "CLOSED" : null;
+}
+
+export function customerProposalView(
+  row: CustomerProposalRow,
+  now = new Date(),
+  fitting?: Set<number>,
+  aftermath?: ProposalAftermath,
+) {
   const today = californiaClockAt(now).date;
   const all = row.service_proposal_options ?? [];
   // Option 3 is the other day the customer picked, held for them (2 Dec 2026).
@@ -99,11 +124,19 @@ export function customerProposalView(row: CustomerProposalRow, now = new Date(),
   // the customer's name, address, work or the days not chosen. The coordinator notices and
   // the confirmation read the proposal before the answer, while it still waits.
   if (row.status !== "SENT") {
+    // H-06: the page tells what holds now. The picked day only while it is still held.
+    const current = aftermath ? proposalCurrent(aftermath) : null;
+    const visit = aftermath?.visits.find((entry) => entry.is_current);
+    const visitWindow = current === "VISIT" && visit ? californiaClockAt(new Date(visit.window_starts_at)) : null;
     return {
       status: row.status, folio, customerName: "", address: "", work: "",
       options: options.filter((option) => option.accepted),
       alternatives: [],
-      picked: row.status === "COUNTER_PROPOSED" ? pickedDay : null,
+      picked: row.status === "COUNTER_PROPOSED" && (!aftermath || aftermath.pickedHeld) ? pickedDay : null,
+      current,
+      visit: visitWindow
+        ? { date: visitWindow.date, windowStart: visitWindow.time, windowLabel: windowLabel(visitWindow.time) }
+        : null,
     };
   }
   const alternatives = (row.alternatives ?? []).map((alternative, index) => ({

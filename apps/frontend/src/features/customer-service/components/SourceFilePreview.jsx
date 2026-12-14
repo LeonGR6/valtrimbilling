@@ -5,7 +5,11 @@ import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded'
 
 const defaultFrameHeight = { xs: '55vh', sm: '60vh' }
 
-function FilePreview({ name, mimeType = 'application/pdf', viewUrl, downloadUrl = viewUrl, frameHeight = defaultFrameHeight }) {
+// frameUrl: what the viewer shows, which may be older than the links (they are renewed while it
+// stays open); viewUrl and downloadUrl: the links to open it in a new tab or download it.
+function FilePreview({
+  name, mimeType = 'application/pdf', viewUrl, frameUrl = viewUrl, downloadUrl = viewUrl, frameHeight = defaultFrameHeight,
+}) {
   const [displayError, setDisplayError] = useState(false)
   const isPdf = mimeType === 'application/pdf'
   return (
@@ -27,12 +31,12 @@ function FilePreview({ name, mimeType = 'application/pdf', viewUrl, downloadUrl 
           <Typography variant="caption" sx={{ color: 'text.secondary' }}>
             If your browser does not display the PDF, open it in a new tab or download it.
           </Typography>
-          <Box component="iframe" src={viewUrl} title="Original source PDF" onError={() => setDisplayError(true)}
+          <Box component="iframe" src={frameUrl} title="Original source PDF" onError={() => setDisplayError(true)}
             sx={{ width: '100%', height: frameHeight, minHeight: 320,
               border: 1, borderColor: 'divider', borderRadius: 1, bgcolor: '#fff' }} />
         </>
       ) : (
-        <Box component="img" src={viewUrl} alt={name || 'Original email attachment'}
+        <Box component="img" src={frameUrl} alt={name || 'Original email attachment'}
           onError={() => setDisplayError(true)}
           sx={{ display: 'block', width: '100%', maxHeight: '65vh', objectFit: 'contain', borderRadius: 1 }} />
       ))}
@@ -48,27 +52,35 @@ export function SessionSourceFilePreview({ file }) {
 
 export default function SourceFilePreview({ loadUrls, fallbackFile = null, frameHeight }) {
   const [attempt, setAttempt] = useState(0)
+  // result: the links the viewer opened with; links: the same links, renewed while it is open.
   const [result, setResult] = useState(null)
+  const [links, setLinks] = useState(null)
+  const [renewFailed, setRenewFailed] = useState(false)
   const [error, setError] = useState('')
-  const refresh = () => { setResult(null); setError(''); setAttempt((value) => value + 1) }
+  const refresh = () => { setResult(null); setLinks(null); setRenewFailed(false); setError(''); setAttempt((value) => value + 1) }
 
   useEffect(() => {
     let active = true
     let expiryTimer
-    Promise.resolve().then(loadUrls).then((data) => {
+    // Renew while the selected viewer is open. No signed URL is persisted. A renewal changes only
+    // the new tab and download links: the viewer already holds the file, and loading it again
+    // would take the coordinator back to page 1 every few minutes (finding H-09, 14 Dec 2026).
+    const load = (renewing) => Promise.resolve().then(loadUrls).then((data) => {
       if (!active) return
-      setResult(data)
-      // Renew while the selected viewer is open. No signed URL is persisted.
+      if (!renewing) setResult(data)
+      setLinks(data)
+      setRenewFailed(false)
       if (Number.isFinite(data.expiresIn) && data.expiresIn > 0) {
-        expiryTimer = setTimeout(() => {
-          setResult(null)
-          setError('')
-          setAttempt((value) => value + 1)
-        }, Math.max(1000, (data.expiresIn - Math.min(15, data.expiresIn / 2)) * 1000))
+        expiryTimer = setTimeout(() => load(true),
+          Math.max(1000, (data.expiresIn - Math.min(15, data.expiresIn / 2)) * 1000))
       }
     }).catch((failure) => {
-      if (active) setError(failure?.message || 'The private file could not be opened.')
+      if (!active) return
+      // A renewal that fails leaves the file on screen; only its links may stop working.
+      if (renewing) setRenewFailed(true)
+      else setError(failure?.message || 'The private file could not be opened.')
     })
+    load(false)
     return () => { active = false; clearTimeout(expiryTimer) }
   }, [loadUrls, attempt])
 
@@ -82,8 +94,14 @@ export default function SourceFilePreview({ loadUrls, fallbackFile = null, frame
       ) : result ? (
         <>
           <Button size="small" variant="outlined" onClick={refresh} sx={{ alignSelf: 'flex-start' }}>Refresh access</Button>
+          {renewFailed && (
+            <Alert severity="warning">
+              Access to the file could not be renewed. Opening it in a new tab or downloading it may fail: use Refresh access.
+            </Alert>
+          )}
           <FilePreview key={result.signedUrl} name={result.originalFilename} mimeType={result.mimeType}
-            viewUrl={result.signedUrl} downloadUrl={result.downloadUrl} frameHeight={frameHeight} />
+            frameUrl={result.signedUrl} viewUrl={(links ?? result).signedUrl} downloadUrl={(links ?? result).downloadUrl}
+            frameHeight={frameHeight} />
         </>
       ) : (
         <Stack role="status" direction="row" spacing={1.5} sx={{ alignItems: 'center', py: 3 }}>

@@ -165,6 +165,20 @@ export function isCustomerServiceBusinessDay(date) {
   return Boolean(day) && ![0, 6].includes(day.getUTCDay()) && !holidayNames.has(date)
 }
 
+// The business day before a date: Friday for a Monday visit, skipping holidays too. The
+// visit reminder goes out that day (customerServiceVisitReminders.ts), and the screens show
+// when (10 Dec 2026). date: YYYY-MM-DD.
+/** @param {string} date */
+export function previousBusinessDay(date) {
+  const day = parseServiceDate(date)
+  if (!day) return ''
+  do day.setUTCDate(day.getUTCDate() - 1); while (!isCustomerServiceBusinessDay(day.toISOString().slice(0, 10)))
+  return day.toISOString().slice(0, 10)
+}
+
+// The visit reminder starts going out at this time of its day, until the email hours end.
+export const visitReminderStartsAt = '15:00'
+
 // A proposal gives the customer this many business days to answer before its first day
 // (decision of 17 Nov 2026). Planning on Monday offers Wednesday on.
 export const proposalLeadBusinessDays = 2

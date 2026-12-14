@@ -6,7 +6,7 @@ import {
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded'
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
 import { closedDate, completedRequestHistory, historyOutcome, historyTechnicianOptions } from '../utils/requestHistory.js'
-import { inboxPageSizeOptions, paginateRequestInbox, requestLocationLabel } from '../utils/requestInbox.js'
+import { historyPageSizeOptions, paginateRequestInbox, requestLocationLabel } from '../utils/requestInbox.js'
 import { serviceWorkTypeLabel } from '../utils/customerServicePlanning.js'
 import { formatTime, formatWeekdayDate } from '../utils/dates.js'
 import Pill from './Pill.jsx'
@@ -21,11 +21,11 @@ const filterFieldSx = { flex: '1 1 160px' }
 export default function RequestHistory({ requests, onViewRequest }) {
   const [filters, setFilters] = useState(emptyFilters)
   const [page, setPage] = useState(0)
-  const [rowsPerPage, setRowsPerPage] = useState(inboxPageSizeOptions[0])
+  const [rowsPerPage, setRowsPerPage] = useState(historyPageSizeOptions[0])
   const technicianOptions = useMemo(() => historyTechnicianOptions(requests), [requests])
   const completedCount = useMemo(() => completedRequestHistory(requests).length, [requests])
   const rows = useMemo(() => completedRequestHistory(requests, filters), [requests, filters])
-  const visible = paginateRequestInbox(rows, page, rowsPerPage)
+  const visible = paginateRequestInbox(rows, page, rowsPerPage, historyPageSizeOptions)
   const filtered = Object.keys(emptyFilters).some((field) => filters[field] !== emptyFilters[field])
   const change = (field) => (event) => {
     setFilters((current) => ({ ...current, [field]: event.target.value }))
@@ -142,7 +142,7 @@ export default function RequestHistory({ requests, onViewRequest }) {
             count={rows.length}
             page={visible.page}
             rowsPerPage={visible.rowsPerPage}
-            rowsPerPageOptions={inboxPageSizeOptions}
+            rowsPerPageOptions={historyPageSizeOptions}
             onPageChange={(_event, next) => setPage(next)}
             onRowsPerPageChange={(event) => { setRowsPerPage(Number(event.target.value)); setPage(0) }}
           />

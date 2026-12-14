@@ -14,6 +14,7 @@ import {
   DialogContentText,
   DialogTitle,
   FormControl,
+  IconButton,
   InputAdornment,
   MenuItem,
   Popover,
@@ -26,6 +27,7 @@ import {
   Typography,
 } from '@mui/material'
 import CalendarMonthRoundedIcon from '@mui/icons-material/CalendarMonthRounded'
+import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import EventNoteRoundedIcon from '@mui/icons-material/EventNoteRounded'
 import FilterListRoundedIcon from '@mui/icons-material/FilterListRounded'
 import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded'
@@ -40,6 +42,8 @@ import { priorityOptions } from '../data/customerService.js'
 import {
   canEditRequestInView,
   countWaitingOnValtrim,
+  customerServiceViewNames,
+  editUnavailableMessage,
   filterAndSortRequestInbox,
   findRequestForView,
   customerServiceViewFromPath,
@@ -48,10 +52,15 @@ import {
   inboxSortOptions,
   paginateRequestInbox,
   proposalWorkspacePath,
+  requestHomeView,
   requestsForView,
   waitingOnValtrimText,
 } from '../utils/requestInbox.js'
-import { buildRequestClose, canCloseRequest, requestClosedNotice } from '../utils/customerServiceVisitChanges.js'
+import { reviewResetStages } from '../utils/requestReviewReset.js'
+import {
+  buildRequestClose, canCloseRequest, changedSinceOpened, requestClosedNotice,
+} from '../utils/customerServiceVisitChanges.js'
+import { isVersionConflict } from '../utils/versionConflicts.js'
 import {
   createPrototypeProposalDraft, proposalSentNotice, prototypePlanningHours, registrationNotice,
 } from '../utils/proposalDraft.js'
@@ -66,9 +75,11 @@ import RequestInboxList from './RequestInboxList.jsx'
 import RequestViewDialog from './RequestViewDialog.jsx'
 import RequestDetailLoading from './RequestDetailLoading.jsx'
 import CloseRequestDialog from './CloseRequestDialog.jsx'
+import OpenedVersionAlert from './OpenedVersionAlert.jsx'
 import ServiceSummaryCards from './ServiceSummaryCards.jsx'
 import SourcePdfPreviewDialog from './SourcePdfPreviewDialog.jsx'
 import SystemStatus from './SystemStatus.jsx'
+import SentToday from './SentToday.jsx'
 import TravelCheckAlert from './TravelCheckAlert.jsx'
 
 const viewCopy = {
@@ -157,10 +168,24 @@ export default function CustomerServiceCatalog() {
   const visibleRequest = viewRequest != null
     ? findRequestForView(requests, viewRequest.id, activeView)
     : requests.find((entry) => String(entry.id) === String(emailRequestId)) ?? null
+  // A request window whose request left this tab (it changed stage, here or for someone
+  // else) closes for good: it no longer hides the notices, and it does not open again on its
+  // own if the request comes back (finding H-02, 14 Dec 2026).
+  const strandedViewId = viewRequest != null && !visibleRequest
+    && requests.some((entry) => String(entry.id) === String(viewRequest.id)) ? viewRequest.id : null
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- forgets a window nothing shows
+    if (strandedViewId != null) setViewRequest(null)
+  }, [strandedViewId])
+  const requestWindowOpen = viewRequest != null && Boolean(visibleRequest)
   const editCandidate = findRequestForView(requests, requestDialog?.request?.id, activeView)
   // Keep the record/version opened by the user. A later provider refresh must
   // not turn stale form values into a write using the newest concurrency token.
-  const editableRequest = canEditRequestInView(editCandidate, activeView) ? requestDialog.request : null
+  const editingRequest = requestDialog?.mode === 'edit' ? requestDialog.request : null
+  // If the request changes while it is edited and leaves what this tab edits, the editor stays
+  // open and says why it cannot save, so what was typed is not lost without asking (H-02).
+  const editBlockedReason = editingRequest && !canEditRequestInView(editCandidate, activeView)
+    ? editUnavailableMessage(editingRequest) : ''
   const sourceRequest = emailRequestId != null && viewRequest == null
     ? requests.find((entry) => String(entry.id) === String(pdfPreviewRequest?.id)) ?? null
     : findRequestForView(requests, pdfPreviewRequest?.id, activeView)
@@ -320,8 +345,14 @@ export default function CustomerServiceCatalog() {
 
   const openEmailRequest = async (requestId) => {
     const refreshed = await reloadRequests()
-    const current = refreshed?.find((entry) => String(entry.id) === String(requestId))
-    if (!current) throw new Error('The request is no longer available. Refresh the email status.')
+    // A reload that failed answers nothing: the list on screen is used, so a network hiccup does
+    // not say a request is gone (finding H-21, 14 Dec 2026).
+    const current = (refreshed ?? requests).find((entry) => String(entry.id) === String(requestId))
+    if (!current) {
+      throw new Error(refreshed
+        ? 'The request is no longer available. Refresh the email status.'
+        : 'The request could not be loaded. Check the connection and try again.')
+    }
     setEmailRequestId(current.id)
     setViewRequest(null)
   }
@@ -329,11 +360,15 @@ export default function CustomerServiceCatalog() {
   const updateRequest = async (values, { communityAlias = null, builderAlias = null } = {}) => {
     const originalRequest = requestDialog?.request
     const current = findRequestForView(requests, originalRequest?.id, activeView)
-    if (!current || !canEditRequestInView(current, activeView)) {
-      throw new Error('This request can no longer be edited in this view. Close the editor and reload requests.')
-    }
+    if (!current || !canEditRequestInView(current, activeView)) throw new Error(editUnavailableMessage(originalRequest))
 
-    const updatedRequest = await persistUpdate(originalRequest, values)
+    const updatedRequest = await persistUpdate(originalRequest, values).catch((error) => {
+      // The requests were read again after the refusal (finding H-08, 14 Dec 2026), so opening
+      // Edit again shows the latest version.
+      if (!isVersionConflict(error)) throw error
+      throw new Error(`${originalRequest.requestNumber} changed after you opened it, so your changes were not saved. `
+        + 'Its latest version is loaded now: discard your changes and open Edit again to see it.', { cause: error })
+    })
     const builderNote = await rememberBuilderAlias(builderAlias)
     const alias = await rememberCommunityAlias(communityAlias)
     setSearch('')
@@ -342,17 +377,49 @@ export default function CustomerServiceCatalog() {
     setPriorityFilter('all')
     setPage(0)
     setRequestDialog(null)
-    setViewRequest(updatedRequest)
-    setNotice(noticeWithAlias(['READY_TO_PROPOSE', 'NEEDS_CONTACT'].includes(originalRequest.workflowStage)
+    const saved = noticeWithAlias(reviewResetStages.includes(originalRequest.workflowStage)
       && updatedRequest.workflowStage === 'NEEDS_REVIEW'
       ? `${updatedRequest.requestNumber} saved. Important changes require a new review.`
-      : `${updatedRequest.requestNumber} changes saved.`, builderNote, alias))
+      : `${updatedRequest.requestNumber} changes saved.`, builderNote, alias)
+    // Sent back to Needs review from Proposal Workspace (finding H-02, option A, 14 Dec 2026):
+    // the coordinator stays here, and the notice opens it where it waits now.
+    if (findRequestForView([updatedRequest], updatedRequest.id, activeView)) {
+      setViewRequest(updatedRequest)
+      setNotice(saved)
+      return
+    }
+    setViewRequest(null)
+    const home = requestHomeView(updatedRequest)
+    setNotice(home ? { ...saved, open: { view: home, requestId: updatedRequest.id } } : saved)
+  }
+
+  // "Open in Requests" on a notice: the request's tab, with its window open there.
+  const openNoticeRequest = ({ view, requestId }) => {
+    setNotice(null)
+    if (view === 'PROPOSALS') {
+      changeView('PROPOSALS', requestId)
+      return
+    }
+    changeView(view)
+    setEmailRequestId(requestId)
   }
 
   const markReadyToPropose = async (request, reviewDetails) => {
     // Approve the version actually displayed, never silently use a newer token.
-    const updatedRequest = await persistApproval(request, reviewDetails)
-    setViewRequest(updatedRequest)
+    const updatedRequest = await persistApproval(request, reviewDetails).catch((error) => {
+      // The requests were read again, so the window now shows the latest version and the
+      // review starts over: the notice says why (finding H-08, 14 Dec 2026).
+      if (isVersionConflict(error)) {
+        setNotice({
+          severity: 'warning', overWindow: true,
+          message: `${request.requestNumber} changed after you opened it, so it was not approved. Its latest version is shown now: review it and approve it again.`,
+        })
+      }
+      throw error
+    })
+    // Approved from a request opened in another tab (Calendar, History): its window stays open
+    // by id and the notice shows (finding H-02).
+    if (findRequestForView([updatedRequest], updatedRequest.id, activeView)) setViewRequest(updatedRequest)
     setNotice({
       severity: 'success',
       message: `${updatedRequest.requestNumber} was reviewed and saved as Ready to propose.`,
@@ -412,6 +479,11 @@ export default function CustomerServiceCatalog() {
                   automatic emails, on all four tabs. A failed email opens its request from
                   any tab, like the Outlook inbox does. */}
               <SystemStatus requests={requests} onOpenRequest={(request) => {
+                setEmailRequestId(request.id)
+                setViewRequest(null)
+              }} />
+              {/* What went out to customers on its own today (email review, 10 Dec 2026). */}
+              <SentToday requests={requests} onOpenRequest={(request) => {
                 setEmailRequestId(request.id)
                 setViewRequest(null)
               }} />
@@ -498,12 +570,19 @@ export default function CustomerServiceCatalog() {
         {/* Only the first load replaces the view. A background reload (the Outlook check,
             or the one after a write) keeps the current screen, so an open dialog or an
             unsaved plan survives it. */}
+        {/* A background reload that fails keeps the requests already on screen, and an unsaved
+            plan or open window with them (finding H-05, 14 Dec 2026). */}
+        {error && requests.length > 0 && (
+          <Alert severity="warning" sx={{ mb: 2 }} action={<Button color="inherit" onClick={reloadRequests}>Retry</Button>}>
+            Requests could not be refreshed, so the list shows them as they were last loaded. {error}
+          </Alert>
+        )}
         {loading && !requests.length ? (
           <Stack role="status" direction="row" spacing={1.5} sx={{ alignItems: 'center', py: 4 }}>
             <CircularProgress size={24} />
             <Typography>Loading Customer Service requests…</Typography>
           </Stack>
-        ) : error ? (
+        ) : error && !requests.length ? (
           <Alert severity="error" action={<Button color="inherit" onClick={reloadRequests}>Retry</Button>}>
             Requests could not be loaded. {error}
           </Alert>
@@ -798,6 +877,13 @@ export default function CustomerServiceCatalog() {
 
       {closingRequest && (
         <CloseRequestDialog request={closingRequest} requests={requests} initialChange={closePreset}
+          // It keeps the version it opened with; if the request changes, it says so and offers the
+          // latest one, so trying again does not fail the same way (finding H-08).
+          notice={(() => {
+            const latest = requests.find((entry) => String(entry.id) === String(closingRequest.id)) ?? null
+            const change = changedSinceOpened(closingRequest, latest, { action: 'close' })
+            return change ? <OpenedVersionAlert change={change} onUseLatest={() => setClosingRequest(latest)} /> : null
+          })()}
           onClose={() => setClosingRequest(null)}
           onConfirm={async (choice) => {
             await closeRequest(buildRequestClose({ request: closingRequest, ...choice }))
@@ -821,11 +907,12 @@ export default function CustomerServiceCatalog() {
         />
       )}
 
-      {requestDialog && ((['create', 'recover'].includes(requestDialog.mode) && activeView === 'REQUESTS') || editableRequest)
-        && editableRequest?.detailLoaded !== false && (
+      {requestDialog && ((['create', 'recover'].includes(requestDialog.mode) && activeView === 'REQUESTS') || editingRequest)
+        && editingRequest?.detailLoaded !== false && (
         <NewRequestPrototypeDialog
-          key={editableRequest ? `${editableRequest.id}-${editableRequest.workflowStage}` : requestDialog.emailImport?.id ?? 'new-request'}
-          request={editableRequest}
+          key={editingRequest ? `${editingRequest.id}-${editingRequest.workflowStage}` : requestDialog.emailImport?.id ?? 'new-request'}
+          request={editingRequest}
+          blockedReason={editBlockedReason}
           emailImport={requestDialog.emailImport}
           recoveryRequest={requestDialog.recoveryRequest}
           currentUserName={currentUserName}
@@ -857,9 +944,11 @@ export default function CustomerServiceCatalog() {
       </Dialog>
 
       <Snackbar
-        open={Boolean(notice) && ((!viewRequest && !requestDialog) || notice.severity === 'error')}
-        // A warning (for example a confirmation email that failed) stays long enough to read.
-        autoHideDuration={notice?.severity === 'success' ? 3500 : 10000}
+        // overWindow: about the request window that is open (a refused approval, finding H-08).
+        open={Boolean(notice) && ((!requestWindowOpen && !requestDialog) || notice.severity === 'error' || notice.overWindow)}
+        // A warning (for example a confirmation email that failed) or a notice with a button
+        // stays long enough to read.
+        autoHideDuration={notice?.severity === 'success' && !notice.open ? 3500 : 10000}
         onClose={() => setNotice(null)}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
       >
@@ -867,6 +956,16 @@ export default function CustomerServiceCatalog() {
           severity={notice?.severity ?? 'info'}
           variant="filled"
           onClose={() => setNotice(null)}
+          action={notice?.open ? (
+            <>
+              <Button color="inherit" size="small" onClick={() => openNoticeRequest(notice.open)}>
+                Open in {customerServiceViewNames[notice.open.view]}
+              </Button>
+              <IconButton color="inherit" size="small" aria-label="Close" onClick={() => setNotice(null)}>
+                <CloseRoundedIcon fontSize="small" />
+              </IconButton>
+            </>
+          ) : undefined}
         >
           {notice?.message}
         </Alert>

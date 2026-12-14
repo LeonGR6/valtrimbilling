@@ -2,7 +2,7 @@
 -- Scheduling user may also work Customer Service when an ADMIN turns it on for that person in
 -- Users; the rest of Scheduling stays out. It counts only while the role is SCHEDULING, so it
 -- stops by itself when the role changes. ADMIN and CUSTOMER_SERVICE always have access.
--- Follows 20270107131700: same functions and policies, now through one shared rule.
+-- Follows 20270108131700: same functions and policies, now through one shared rule.
 begin;
 
 set local search_path = '';

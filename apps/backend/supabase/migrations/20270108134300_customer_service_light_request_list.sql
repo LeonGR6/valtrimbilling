@@ -79,7 +79,7 @@ $function$;
 revoke all on function valtrim.list_customer_service_requests() from public,anon,authenticated,service_role;
 grant execute on function valtrim.list_customer_service_requests() to authenticated;
 comment on function valtrim.list_customer_service_requests() is
-  'Customer Service request list without the email body, PDF text or analysis (M8, 7 Dec 2026). Active ADMIN/SCHEDULING users only. A request opened on screen is read in full with read_customer_service_request_intakes(id).';
+  'Customer Service request list without the email body, PDF text or analysis (M8, 7 Dec 2026). Active users with Customer Service access only. A request opened on screen is read in full with read_customer_service_request_intakes(id).';
 
 notify pgrst, 'reload schema';
 

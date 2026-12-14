@@ -101,7 +101,7 @@ end;
 $$;
 revoke all on function private.settle_stopped_customer_service_email(text, bigint) from public, anon, authenticated;
 
--- The claim of M1 and M2 (migration 20261207180000), with the claims left while sending
+-- The claim of M1 and M2 (migration 20270108133900), with the claims left while sending
 -- settled instead of taken again, and the mark cleared when an email is taken again.
 create or replace function valtrim.claim_customer_service_reminders(
   p_kind text,
@@ -225,7 +225,7 @@ begin
 end;
 $$;
 
--- How one claimed (or waiting) email ended (migration 20261207180000), clearing the mark.
+-- How one claimed (or waiting) email ended (migration 20270108133900), clearing the mark.
 create or replace function valtrim.finish_customer_service_reminder(
   p_kind text,
   p_target_id bigint,
@@ -271,7 +271,7 @@ begin
 end;
 $$;
 
--- Resend (migration 20261201150000), clearing the mark of the attempt that failed.
+-- Resend (migration 20270108132700), clearing the mark of the attempt that failed.
 create or replace function valtrim.claim_customer_service_reminder_resend(p_delivery_id bigint, p_lease_minutes integer)
 returns table (kind text, target_id bigint, request_id bigint)
 language plpgsql

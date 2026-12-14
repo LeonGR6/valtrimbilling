@@ -1,4 +1,4 @@
-// Plan v2 step 1.3 (decided 30 Nov 2026; migration 20270107132600): the reminders and
+// Plan v2 step 1.3 (decided 30 Nov 2026; migration 20270108132600): the reminders and
 // coordinator notices sent on their own are claimed, sent, and only then recorded as done.
 // - A run that stops leaves its claims to the next run (the claim lasts a few minutes).
 // - A passing error (Microsoft busy, or the sign-in) is tried again 15 minutes later, up to
@@ -7,17 +7,17 @@
 // - Anything else fails for good and shows in Customer Service with a Resend button. An
 //   unknown result (no answer from Microsoft) is not retried, so the customer never gets it
 //   twice.
-// Plan v2 step 1.4 (1 Dec 2026; migration 20261201150000): a proposal's invitation follows the
+// Plan v2 step 1.4 (1 Dec 2026; migration 20270108132700): a proposal's invitation follows the
 // same rules. It is claimed when the proposal is sent; a function that stops leaves it to
 // the next run, and one that fails for good closes the proposal (the database does that).
-// M1 (7 Dec 2026; migration 20261207180000): the emails sent when someone acts (the
+// M1 (7 Dec 2026; migration 20270108133900): the emails sent when someone acts (the
 // confirmation, visit moved and visit cancelled emails, and the coordinator's notices when the
 // customer answers) follow them too, with their retries at any hour. Their first attempt is
 // claimed when they are sent (sendActionEmail). M2: the picked-day notices are claimed like
 // the reminders.
 // An email that no longer applies when its turn comes (the visit moved, emails are off) is
 // SKIPPED: closed without sending and never listed as failed.
-// Finding 2 (8 Dec 2026; migration 20261208150000): each attempt is marked as being sent right
+// Finding 2 (8 Dec 2026; migration 20270108134400): each attempt is marked as being sent right
 // before Microsoft 365 is called (SendMark), and its record names the claimed email. A run that
 // stops after the mark is never followed by the same email again: the next claim closes it as
 // sent when its record says so, and otherwise fails it for good with Resend.

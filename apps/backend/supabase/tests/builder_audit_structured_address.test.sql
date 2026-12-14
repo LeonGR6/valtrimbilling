@@ -1,4 +1,4 @@
--- Saving a Builder must keep working with its history (20270107131900). Everything rolls back.
+-- Saving a Builder must keep working with its history (20270108131900). Everything rolls back.
 begin;
 
 create extension if not exists pgtap with schema extensions;

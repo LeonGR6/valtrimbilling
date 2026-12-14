@@ -1,6 +1,6 @@
 -- Customer Service: the request RPCs now check the same 110-minute cap as the column.
 --
--- 20261203170000 capped valtrim.service_requests.estimated_duration_minutes at 110 (the
+-- 20270108133400 capped valtrim.service_requests.estimated_duration_minutes at 110 (the
 -- work plus 10 minutes of pickup must fit the two-hour arrival window), but these four
 -- functions still accepted 15 to 720 and told the user so. A longer duration then failed
 -- on the column's check constraint with a raw database error instead of this message.

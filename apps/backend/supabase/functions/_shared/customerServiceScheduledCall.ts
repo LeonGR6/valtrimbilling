@@ -1,4 +1,4 @@
-// Plan v2 step 1.5 (30 Nov 2026; migration 20270107132400): only pg_cron runs the five
+// Plan v2 step 1.5 (30 Nov 2026; migration 20270108132400): only pg_cron runs the five
 // scheduled Customer Service tasks. private.call_customer_service_scheduled_task sends
 // each call with a single-use pass in the x-valtrim-scheduled-call header, issued for one
 // task and valid for 3 minutes. The function consumes it in the database before doing

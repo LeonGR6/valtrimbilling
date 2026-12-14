@@ -35,11 +35,11 @@ grant insert (request_id, other_request_id) on valtrim.service_request_not_dupli
 
 create policy service_request_not_duplicate_pairs_select
 on valtrim.service_request_not_duplicate_pairs for select to authenticated
-using ((select private.has_app_role('ADMIN', 'SCHEDULING')));
+using ((select private.has_customer_service_access()));
 
 create policy service_request_not_duplicate_pairs_insert
 on valtrim.service_request_not_duplicate_pairs for insert to authenticated
-with check ((select private.has_app_role('ADMIN', 'SCHEDULING')));
+with check ((select private.has_customer_service_access()));
 
 -- Audit: who marked each pair.
 create function private.audit_service_request_not_duplicate_pair()

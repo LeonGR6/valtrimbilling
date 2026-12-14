@@ -1,4 +1,4 @@
--- Who works Customer Service (20270107131700 and 20270107131800). Everything rolls back.
+-- Who works Customer Service (20270108131700 and 20270108131800). Everything rolls back.
 begin;
 
 create extension if not exists pgtap with schema extensions;
@@ -57,7 +57,7 @@ select is((select count(*) from valtrim.service_scheduling_settings), 1::bigint,
   'Scheduling with the personal access passes the policies');
 reset role;
 
--- Technicians: everyone above sees and assigns them, only ADMIN changes them (20270107132300).
+-- Technicians: everyone above sees and assigns them, only ADMIN changes them (20270108132300).
 create temporary table technician_fixture (id bigint);
 grant select, insert on technician_fixture to authenticated;
 
@@ -96,7 +96,7 @@ select is((select count(*) from valtrim.service_scheduling_settings), 0::bigint,
 reset role;
 
 select is((select count(*) from pg_policies
-  where concat(qual, with_check) like '%has_customer_service_access%'), 38::bigint,
+  where concat(qual, with_check) like '%has_customer_service_access%'), 42::bigint,
   'Every policy of the module uses the shared rule');
 select is((select count(*) from pg_policies
   where concat(qual, with_check) like '%''SCHEDULING''%'

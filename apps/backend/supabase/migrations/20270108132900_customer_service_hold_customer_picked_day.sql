@@ -18,7 +18,7 @@
 -- - Registering, moving and sending read the held days from that view, so the picked day
 --   occupies its technicians like the days of a sent proposal, and what holds a day is
 --   defined in one place. Otherwise unchanged from 20261125160000, 20261127150000 and
---   20261201150000.
+--   20270108132700.
 begin;
 set local lock_timeout = '5s';
 set local statement_timeout = '60s';
@@ -218,7 +218,7 @@ begin
   if not exists (
     select 1 from valtrim.app_users app_user
     where app_user.id = p_actor_id and app_user.is_active
-      and app_user.role::text in ('ADMIN', 'SCHEDULING')
+      and private.user_has_customer_service_access(app_user.id)
   ) then
     raise exception 'You do not have permission to register Customer Service appointments'
       using errcode = '42501';
@@ -529,7 +529,7 @@ begin
   if not exists (
     select 1 from valtrim.app_users app_user
     where app_user.id = p_actor_id and app_user.is_active
-      and app_user.role::text in ('ADMIN', 'SCHEDULING')
+      and private.user_has_customer_service_access(app_user.id)
   ) then
     raise exception 'You do not have permission to send Customer Service proposals'
       using errcode = '42501';

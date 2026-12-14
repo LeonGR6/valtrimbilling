@@ -49,7 +49,7 @@ Para quien configure los secretos, por ejemplo Leon:
   "Las tareas automáticas quedan activas". **`dev/andres` va al final**: cada push a esa rama publica la app
   en Vercel Production.
 - **No correr `db push` de esta rama en el proyecto de Leon.** Sus migraciones tienen números nuevos
-  (`20270107…`) y Supabase intentaría aplicarlas otra vez.
+  (`20270108…`) y Supabase intentaría aplicarlas otra vez.
 - **No encender sin acordarlo con Andrés:** `CUSTOMER_SERVICE_TEST_RECIPIENT`,
   `CUSTOMER_SERVICE_CUSTOMER_EMAILS=LIVE` ni la lectura de Outlook. Antes de que producción lea una carpeta,
   pausar la importación del proyecto de Leon que lea la misma.
@@ -61,11 +61,11 @@ Para quien configure los secretos, por ejemplo Leon:
 - [ ] **El buzón de Anelda conectado** para leer las requests nuevas. Si las requests van a seguir
       llegando a otro buzón, ese.
 - [ ] **Sin datos de prueba en producción.** Las migraciones de datos de prueba ya no hacen nada en
-      esta rama y tienen un número nuevo (`20270107…`). No uses `migration repair` con los números
+      esta rama y tienen un número nuevo (`20270108…`). No uses `migration repair` con los números
       anteriores: esos archivos ya no existen y el historial dejaría de coincidir.
 - [ ] **Primero la base y las Edge Functions, después el frontend.** El inicio de sesión lee
       `app_users.customer_service_access`: si el frontend se publica antes que la migración
-      `20270107131800`, nadie puede entrar.
+      `20270108131800`, nadie puede entrar.
 - [ ] **No romper la sincronización automática con Google Calendar** (commit `b1147ac`, ya activa en
       producción desde el 30 nov 2026):
   - **Respaldo y ensayo nuevos antes de publicar.** Los del 30 nov (13:42) son de antes de este cambio y
@@ -73,8 +73,10 @@ Para quien configure los secretos, por ejemplo Leon:
     Vault no debe tener `google_calendar_sync_function_url` ni `google_calendar_sync_cron_secret`
     (revisar solo los nombres): con ellos, la copia llamaría a la función real.
   - **No volver a aplicar `20270106130000`**: producción ya la tiene y conserva su número. El dry run debe
-    mostrar solo las 87 migraciones `20270107…`. Si muestra otra cosa, detenerse.
-  - Las 87 no escriben en las tablas que activan la sincronización. En el ensayo, la cuenta de
+    mostrar solo las 110 migraciones `20270108…` (de `20270108120000` a `20270108134900`). Si muestra otra
+    cosa, detenerse. Producción ya tiene las de SPConnect con `20270107120000` a `20270107120300`: por eso
+    las de esta rama se renumeraron el 14 dic 2026.
+  - Las 110 no escriben en las tablas que activan la sincronización. En el ensayo, la cuenta de
     `private.google_calendar_sync_requests` debe ser la misma antes y después de aplicarlas.
   - **No publicar `google-calendar-sync` en esta release.** Si hiciera falta, usar la versión de `b1147ac`
     o una posterior que conserve este comportamiento, siempre con `verify_jwt = false`. Con `true`, se
@@ -113,9 +115,9 @@ Para quien configure los secretos, por ejemplo Leon:
       3 minutos, y con la dirección de `private.customer_service_scheduler` (plan v2 paso 1.5, 30 nov
       2026). No necesitan el buzón para arrancar. En orden:
   1. Con el respaldo y el ensayo nuevos listos, revisar el dry run y aplicar las migraciones. Mientras no haya dirección, cada tarea solo deja una advertencia y no llama
-     a ninguna función. El pase viene en la migración `20270107132400`.
+     a ninguna función. El pase viene en la migración `20270108132400`.
   2. Desplegar las Edge Functions **después** de las migraciones: las cinco exigen el pase y sin él
-     responden 401. Son **18**, siempre por nombre: 17 nuevas y `users-admin`. No incluir
+     responden 401. Son **19**, siempre por nombre: 18 nuevas y `users-admin`. No incluir
      `google-calendar-sync` ni `hyphen-messages` (su página está oculta). Cada una toma su `verify_jwt`
      de `config.toml`. Desde `apps/backend`:
 
@@ -124,7 +126,8 @@ Para quien configure los secretos, por ejemplo Leon:
        customer-service-appointment-transitions customer-service-appointments \
        customer-service-email-photos customer-service-email-reconcile \
        customer-service-email-retry customer-service-email-sync \
-       customer-service-email-worker customer-service-import-source \
+       customer-service-email-worker customer-service-file-cleanup \
+       customer-service-import-source \
        customer-service-proposal-reminders customer-service-proposal-response \
        customer-service-proposals customer-service-resend-reminder \
        customer-service-source-pdf customer-service-travel-check \
@@ -135,11 +138,14 @@ Para quien configure los secretos, por ejemplo Leon:
 
   3. Revisar los secretos. `npx supabase secrets list --project-ref <ref>` muestra los nombres, no los
      valores:
-     - `MS365_TENANT_ID`, `MS365_CLIENT_ID` y `MS365_CLIENT_SECRET`: correos y fotos. Deben estar **antes**
+     - `MS365_TENANT_ID`, `MS365_CLIENT_ID` y `MS365_CLIENT_SECRET`: correos y fotos. **Ya existen en
+       producción desde el 1 dic 2026**: los usan los correos de Packages y de Calendar, que salen de
+       buzones de la empresa. Customer Service usará la misma aplicación de Microsoft: antes de encender
+       sus correos o Outlook, confirmar que tenga permiso para los buzones que use Customer Service. Deben estar **antes**
        de poner `CUSTOMER_SERVICE_TEST_RECIPIENT` o `LIVE`: un error de acceso o de Microsoft
        ocupado se intenta hasta 3 veces, cada 15 minutos y en el horario de correos. Otros errores no se
        reintentan. Si falla del todo, no se repite solo: hay que usar "Resend" en Customer Service. El
-       recordatorio de visita deja de intentarse a las 6:00 PM (migración `20270107132600`).
+       recordatorio de visita deja de intentarse a las 6:00 PM (migración `20270108132600`).
      - `CUSTOMER_SERVICE_PROPOSAL_LINK_SECRET` (32 bytes o más) y `CUSTOMER_SERVICE_PUBLIC_APP_URL`:
        botones de las propuestas y de sus recordatorios.
      - `GOOGLE_MAPS_API_KEY`: tiempos de viaje de Google (solo usa Routes API).

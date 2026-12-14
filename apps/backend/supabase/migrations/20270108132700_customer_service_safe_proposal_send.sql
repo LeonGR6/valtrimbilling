@@ -25,7 +25,7 @@ alter table valtrim.service_reminder_deliveries
     kind in ('PROPOSAL_REMINDER', 'BUILDER_CALL', 'DAYS_PASSED', 'VISIT_REMINDER', 'PROPOSAL_INVITATION')
   );
 comment on table valtrim.service_reminder_deliveries is
-  'One row per Customer Service email sent with a claim, attempts and result: the automatic reminders and coordinator notices (plan v2 step 1.3) and the proposal invitations (step 1.4). Written by the Edge Functions through RPCs; read by ADMIN and SCHEDULING.';
+  'One row per Customer Service email sent with a claim, attempts and result: the automatic reminders and coordinator notices (plan v2 step 1.3) and the proposal invitations (step 1.4). Written by the Edge Functions through RPCs; read by whoever has Customer Service access.';
 
 alter table valtrim.service_proposals
   add column invitation jsonb,
@@ -69,7 +69,7 @@ begin
   if not exists (
     select 1 from valtrim.app_users app_user
     where app_user.id = p_actor_id and app_user.is_active
-      and app_user.role::text in ('ADMIN', 'SCHEDULING')
+      and private.user_has_customer_service_access(app_user.id)
   ) then
     raise exception 'You do not have permission to send Customer Service proposals'
       using errcode = '42501';

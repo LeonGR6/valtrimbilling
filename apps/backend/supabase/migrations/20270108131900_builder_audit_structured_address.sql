@@ -1,4 +1,4 @@
--- The Builder history of 20270107120200 (dev/leon) read builders.address, which dev/andres had
+-- The Builder history of 20270108120200 (dev/leon) read builders.address, which dev/andres had
 -- split into address_line1, address_line2, city, state, zip_code and country. Since its trigger
 -- runs on every insert and update, no Builder could be created, edited or deactivated. Same
 -- function, with the address fields that exist. Triggers and grants stay as they are.

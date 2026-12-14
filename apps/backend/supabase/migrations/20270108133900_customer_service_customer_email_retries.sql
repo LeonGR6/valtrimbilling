@@ -38,7 +38,7 @@ alter table valtrim.service_reminder_deliveries
   add column payload jsonb,
   add constraint service_reminder_deliveries_payload_check check (payload is null or jsonb_typeof(payload) = 'object');
 comment on table valtrim.service_reminder_deliveries is
-  'One row per Customer Service email sent with a claim, attempts and result: the automatic reminders and coordinator notices (plan v2 step 1.3), the proposal invitations (step 1.4), and the emails sent when someone acts and the picked-day notices (M1 and M2, 7 Dec 2026). Written by the Edge Functions through RPCs; read by ADMIN and SCHEDULING.';
+  'One row per Customer Service email sent with a claim, attempts and result: the automatic reminders and coordinator notices (plan v2 step 1.3), the proposal invitations (step 1.4), and the emails sent when someone acts and the picked-day notices (M1 and M2, 7 Dec 2026). Written by the Edge Functions through RPCs; read by whoever has Customer Service access.';
 comment on column valtrim.service_reminder_deliveries.target_id is
   'The proposal (proposal reminder, invitation and coordinator notices) or the appointment (visit reminder, confirmation, visit moved: the new visit, visit cancelled: the cancelled one).';
 comment on column valtrim.service_reminder_deliveries.payload is

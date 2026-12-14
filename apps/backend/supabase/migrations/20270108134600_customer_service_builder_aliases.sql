@@ -42,11 +42,13 @@ using ((select private.is_active_user()));
 
 create policy builder_aliases_insert
 on valtrim.builder_aliases for insert to authenticated
-with check ((select private.has_app_role('ADMIN', 'SCHEDULING', 'PROJECT_MANAGEMENT')));
+with check ((select private.has_customer_service_access())
+  or (select private.has_app_role('PROJECT_MANAGEMENT')));
 
 create policy builder_aliases_delete
 on valtrim.builder_aliases for delete to authenticated
-using ((select private.has_app_role('ADMIN', 'SCHEDULING', 'PROJECT_MANAGEMENT')));
+using ((select private.has_customer_service_access())
+  or (select private.has_app_role('PROJECT_MANAGEMENT')));
 
 -- 2. The names the code recognized until today, for the Builders this database has. A
 -- name equal to the Builder's own name is left out: the name already answers to itself.

@@ -3,8 +3,8 @@
 // signed-in user's permissions and passes it in, so nothing here touches the network.
 //
 // The message is HTML with a plain-text twin, has no attachment and no link back to
-// the application, like the Sequence Sheet email. Sending it goes through the same
-// Resend helper (sendSequenceSheetWithResend), which only needs a rendered message.
+// the application, like the Sequence Sheet email. It is sent from the company
+// Microsoft 365 mailbox (companyMailbox.ts), which only needs a rendered message.
 
 // What happened to the options: a Purchase Order added them (`added`), someone added
 // them while editing a Phase (`added_manually`), or they were removed.

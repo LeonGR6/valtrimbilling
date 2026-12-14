@@ -512,7 +512,8 @@ verify_jwt = true
 
 # Emails Purchasing and the Job Coordinator the options a Purchase Order added to the
 # Sequence Sheet. Previews and sends as the signed-in Admin or Project Management user;
-# it reuses the Sequence Sheet email's Resend secrets.
+# it leaves from the company mailbox through Microsoft 365 (the MS365 secrets and
+# PURCHASE_ORDER_OPTIONS_MAILBOX, or PACKAGE_SUBMISSION_MAILBOX when that one is not set).
 [functions.purchase-order-options-email]
 verify_jwt = true
 
@@ -535,7 +536,8 @@ verify_jwt = true
 
 # Tells a Job's Scheduling contact which lots of an Extra / Change Order are charged with an event
 # already on the Calendar (EXT, DM or HW). Previews and sends as the signed-in Admin or Project
-# Management user; it reuses the Sequence Sheet email's Resend secrets.
+# Management user; it leaves from the company mailbox through Microsoft 365 (the MS365 secrets and
+# CHANGE_ORDER_EVENT_MAILBOX, or PACKAGE_SUBMISSION_MAILBOX when that one is not set).
 [functions.change-order-event-email]
 verify_jwt = true
 

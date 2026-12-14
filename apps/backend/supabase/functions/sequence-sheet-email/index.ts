@@ -5,8 +5,8 @@ import {
   type SequenceSheetEmailOption,
   type SequenceSheetEmailSnapshot,
   renderSequenceSheetEmail,
-  sendSequenceSheetWithResend,
 } from '../_shared/sequenceSheetEmail.ts'
+import { companyMailbox, sendFromCompanyMailbox } from '../_shared/companyMailbox.ts'
 import { handlePreflight, json } from '../_shared/cors.ts'
 import { optionUnitsFields } from '../_shared/optionQuantity.ts'
 import { userClient } from '../_shared/supabase.ts'
@@ -22,19 +22,6 @@ interface RequestBody {
 }
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u
-
-function requiredEnv(primary: string, fallback?: string) {
-  const value = Deno.env.get(primary)?.trim()
-    || (fallback ? Deno.env.get(fallback)?.trim() : '')
-  if (!value) {
-    throw new Error(
-      fallback
-        ? `Missing Edge Function secret: ${primary} or ${fallback}.`
-        : `Missing Edge Function secret: ${primary}.`,
-    )
-  }
-  return value
-}
 
 function safeError(error: unknown) {
   if (!(error instanceof Error)) return 'Unknown Sequence Sheet email error.'
@@ -294,6 +281,8 @@ Deno.serve(async (req) => {
       requiredPositiveId(body.phaseId, 'Sequence Sheet Phase'),
     )
     const rendered = renderSequenceSheetEmail(snapshot)
+    // It leaves from the company Microsoft 365 mailbox, like the Package emails (companyMailbox.ts).
+    const mailbox = companyMailbox('SEQUENCE_SHEET_MAILBOX')
 
     if (action === 'preview') {
       return json({
@@ -301,30 +290,31 @@ Deno.serve(async (req) => {
         snapshot,
         rendered,
         drafts: buildSequenceSheetEmailDrafts(snapshot, rendered.subject),
+        sentFrom: mailbox,
       })
     }
 
     const recipients = recipientEmails(body.recipientEmails)
     const subject = subjectOverride(body.subject, rendered.subject)
-    const idempotencyKey = [
+    const reference = [
       'sequence-sheet',
       snapshot.phaseId,
       requestId(body.requestId),
       await recipientFingerprint(recipients, subject),
     ].join('-')
-    const providerMessageId = await sendSequenceSheetWithResend({
-      apiKey: requiredEnv('RESEND_API_KEY'),
-      from: requiredEnv('SEQUENCE_SHEET_FROM_EMAIL', 'FOLLOW_UP_FROM_EMAIL'),
-      replyTo: requiredEnv('SEQUENCE_SHEET_REPLY_TO', 'FOLLOW_UP_REPLY_TO'),
-      idempotencyKey,
-      recipients,
-      rendered: { ...rendered, subject },
+    const providerMessageId = await sendFromCompanyMailbox({
+      mailbox,
+      to: recipients,
+      subject,
+      html: rendered.html,
+      reference,
     })
 
     return json({
       sent: true,
       sentAt: new Date().toISOString(),
       providerMessageId,
+      sentFrom: mailbox,
       recipients,
       rendered: { ...rendered, subject },
     })

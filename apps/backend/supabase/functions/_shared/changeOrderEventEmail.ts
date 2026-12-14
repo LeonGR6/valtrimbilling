@@ -5,7 +5,7 @@
 //
 // The message is HTML with a plain-text twin, has no attachment, no link back to the application and
 // no prices (Scheduling only needs to know where the work is and what it is). Sending it goes through
-// the same Resend helper as the other emails (sendSequenceSheetWithResend).
+// the company Microsoft 365 mailbox, like the other emails (companyMailbox.ts).
 
 // CO is an event of its own of the Extra / CO; the others are Production events it rides on.
 export type CalendarEvent = "EXT" | "DM" | "HW" | "CO";

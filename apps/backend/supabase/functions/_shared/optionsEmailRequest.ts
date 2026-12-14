@@ -15,7 +15,8 @@
 // with the signed-in user's own permissions, so a tampered request cannot make the
 // email say something the database does not. See purchaseOrderOptionsEmailLoader.ts.
 //
-// Sending uses Resend, like the Sequence Sheet email, and reuses its sender secrets.
+// It leaves from the company Microsoft 365 mailbox, like the Package and Sequence Sheet emails
+// (companyMailbox.ts; PURCHASE_ORDER_OPTIONS_MAILBOX can name another one).
 // Nothing is logged but the error message.
 
 import { handlePreflight, json } from "./cors.ts";
@@ -31,7 +32,7 @@ import {
   requiredPositiveId,
   subjectOverride,
 } from "./optionsEmailRequestParsing.ts";
-import { sendSequenceSheetWithResend } from "./sequenceSheetEmail.ts";
+import { companyMailbox, sendFromCompanyMailbox } from "./companyMailbox.ts";
 import { userClient } from "./supabase.ts";
 
 type Action = "preview" | "send";
@@ -43,14 +44,6 @@ interface RequestBody {
   recipientEmails?: string[];
   subject?: string;
   requestId?: string;
-}
-
-function firstEnv(names: string[]) {
-  for (const name of names) {
-    const value = Deno.env.get(name)?.trim();
-    if (value) return value;
-  }
-  throw new Error(`Missing Edge Function secret: ${names.join(" or ")}.`);
 }
 
 function safeError(error: unknown) {
@@ -133,6 +126,7 @@ export function createOptionsEmailHandler(kind: OptionsEmailKind) {
         requestedChanges(body.changes),
       );
       const rendered = renderOptionsEmail(snapshot);
+      const mailbox = companyMailbox("PURCHASE_ORDER_OPTIONS_MAILBOX");
 
       if (action === "preview") {
         return json({
@@ -140,38 +134,31 @@ export function createOptionsEmailHandler(kind: OptionsEmailKind) {
           snapshot,
           rendered,
           draft: buildOptionsEmailDraft(snapshot),
+          sentFrom: mailbox,
         });
       }
 
       const recipients = recipientEmails(body.recipientEmails);
       const subject = subjectOverride(body.subject, rendered.subject);
-      const idempotencyKey = [
+      const reference = [
         `sequence-options-${kind}`,
         jobId,
         requestId(body.requestId),
         await fingerprint([recipients.join(","), subject]),
       ].join("-");
-      const providerMessageId = await sendSequenceSheetWithResend({
-        apiKey: firstEnv(["RESEND_API_KEY"]),
-        from: firstEnv([
-          "PURCHASE_ORDER_OPTIONS_FROM_EMAIL",
-          "SEQUENCE_SHEET_FROM_EMAIL",
-          "FOLLOW_UP_FROM_EMAIL",
-        ]),
-        replyTo: firstEnv([
-          "PURCHASE_ORDER_OPTIONS_REPLY_TO",
-          "SEQUENCE_SHEET_REPLY_TO",
-          "FOLLOW_UP_REPLY_TO",
-        ]),
-        idempotencyKey,
-        recipients,
-        rendered: { ...rendered, subject },
+      const providerMessageId = await sendFromCompanyMailbox({
+        mailbox,
+        to: recipients,
+        subject,
+        html: rendered.html,
+        reference,
       });
 
       return json({
         sent: true,
         sentAt: new Date().toISOString(),
         providerMessageId,
+        sentFrom: mailbox,
         recipients,
         rendered: { ...rendered, subject },
       });

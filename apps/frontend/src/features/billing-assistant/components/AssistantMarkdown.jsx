@@ -12,13 +12,17 @@ import {
   Typography,
 } from '@mui/material'
 import { catalogTableSx } from '../../../components/common/CatalogPage'
+import { assistantLinkHref } from '../services/assistantLinks.js'
 
 const ALIGNMENTS = new Set(['left', 'right', 'center'])
 const CELL_MAX_WIDTH = 360
 const alignOf = (align) => (ALIGNMENTS.has(align) ? align : undefined)
 
+const appOrigin = typeof window === 'undefined' ? null : window.location.origin
+
 // The answer of the assistant is Markdown written by the model: rendered with the app's own components, never as
-// HTML (raw HTML in it is dropped), and its links open in a new tab.
+// HTML (raw HTML in it is dropped). Images are never loaded (only their text is shown) and only links inside the app
+// are kept, in a new tab; a link to anywhere else shows as plain text. See assistantLinks.js for why.
 const components = {
   p: ({ children }) => (
     <Typography variant="body2" component="p" sx={{ my: 1, lineHeight: 1.65, '&:first-of-type': { mt: 0 } }}>
@@ -33,9 +37,12 @@ const components = {
   ol: ({ children }) => <Box component="ol" sx={{ my: 1, pl: 3, '& li': { mb: 0.5 } }}>{children}</Box>,
   li: ({ children }) => <Typography variant="body2" component="li" sx={{ lineHeight: 1.6 }}>{children}</Typography>,
   strong: ({ children }) => <Box component="strong" sx={{ fontWeight: 700 }}>{children}</Box>,
-  a: ({ href, children }) => (
-    <Link href={href} target="_blank" rel="noopener noreferrer">{children}</Link>
-  ),
+  a: ({ href, children }) => {
+    const safeHref = assistantLinkHref(href, appOrigin)
+    if (!safeHref) return <Box component="span">{children}</Box>
+    return <Link href={safeHref} target="_blank" rel="noopener noreferrer">{children}</Link>
+  },
+  img: ({ alt }) => (alt ? <Box component="span" sx={{ color: 'text.secondary' }}>{`[${alt}]`}</Box> : null),
   code: ({ children }) => (
     <Box
       component="code"

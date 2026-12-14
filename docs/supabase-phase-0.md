@@ -28,7 +28,7 @@ repository migrations on September 8, 2026, and the remote migration history
 now matches the filenames in this repository.
 
 The `health` and `users-admin` Edge Functions are also deployed. `health` is
-public but returns only reachability and a row count; `users-admin` requires a
+public but returns only reachability and whether a JWT arrived; `users-admin` requires a
 valid JWT and performs its own administrator check.
 
 For a new environment, link it and inspect the dry run before pushing:

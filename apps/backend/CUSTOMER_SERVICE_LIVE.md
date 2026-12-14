@@ -50,6 +50,9 @@ Para quien configure los secretos, por ejemplo Leon:
   en Vercel Production.
 - **No correr `db push` de esta rama en el proyecto de Leon.** Sus migraciones tienen números nuevos
   (`20270108…`) y Supabase intentaría aplicarlas otra vez.
+- **Mapa del Calendar (vista Día), opcional:** `VITE_GOOGLE_MAPS_BROWSER_KEY` y `VITE_GOOGLE_MAPS_MAP_ID` van
+  en Vercel (Environment Variables), no en Supabase. Es una clave distinta de la de Routes, limitada al
+  dominio de la app y a Maps JavaScript API. Sin ella, la vista Día solo avisa que falta la clave.
 - **No encender sin acordarlo con Andrés:** `CUSTOMER_SERVICE_TEST_RECIPIENT`,
   `CUSTOMER_SERVICE_CUSTOMER_EMAILS=LIVE` ni la lectura de Outlook. Antes de que producción lea una carpeta,
   pausar la importación del proyecto de Leon que lea la misma.
@@ -73,10 +76,11 @@ Para quien configure los secretos, por ejemplo Leon:
     Vault no debe tener `google_calendar_sync_function_url` ni `google_calendar_sync_cron_secret`
     (revisar solo los nombres): con ellos, la copia llamaría a la función real.
   - **No volver a aplicar `20270106130000`**: producción ya la tiene y conserva su número. El dry run debe
-    mostrar solo las 110 migraciones `20270108…` (de `20270108120000` a `20270108134900`). Si muestra otra
+    mostrar solo las 118 migraciones `20270108…` (de `20270108120000` a `20270108135700`). Si muestra otra
     cosa, detenerse. Producción ya tiene las de SPConnect con `20270107120000` a `20270107120300`: por eso
-    las de esta rama se renumeraron el 14 dic 2026.
-  - Las 110 no escriben en las tablas que activan la sincronización. En el ensayo, la cuenta de
+    las de esta rama se renumeraron el 14 dic 2026. Las 8 del trabajo de Leon del 9 al 14 dic
+    (`20261210120000` a `20261214170000` en su rama) son aquí `20270108134900` a `20270108135600`.
+  - Las 118 no escriben en las tablas que activan la sincronización. En el ensayo, la cuenta de
     `private.google_calendar_sync_requests` debe ser la misma antes y después de aplicarlas.
   - **No publicar `google-calendar-sync` en esta release.** Si hiciera falta, usar la versión de `b1147ac`
     o una posterior que conserve este comportamiento, siempre con `verify_jwt = false`. Con `true`, se

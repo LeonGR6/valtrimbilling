@@ -15,8 +15,9 @@ import { formatSignedCurrency } from '../../utils/invoiceDifference.js'
 import QuickbooksNewInvoiceDialog from './QuickbooksNewInvoiceDialog.jsx'
 import QuickbooksResetDialog from './QuickbooksResetDialog.jsx'
 import QuickbooksVoidDialog from './QuickbooksVoidDialog.jsx'
+import { formatMomentDay } from '../../../../utils/format.js'
 
-const savedDate = (value) => (value ? new Date(value).toLocaleDateString('en-US') : '')
+const savedDate = (value) => formatMomentDay(value, { style: 'numeric' })
 
 /**
  * What the Package page says about its QuickBooks invoice: already invoiced

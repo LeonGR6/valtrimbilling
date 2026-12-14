@@ -6,20 +6,15 @@ import {
   effectivePlanPrice,
   isPriced,
 } from '../utils/priceWorksheet.js'
-
-const currencyFormatter = new Intl.NumberFormat('en-US', {
-  style: 'currency',
-  currency: 'USD',
-  minimumFractionDigits: 2,
-})
+import { formatUsd } from '../../../utils/format.js'
 
 function previousText(kind, item) {
   if (kind === 'option') {
     if (item.priceNotApplicable) return 'NA'
-    return isPriced(item.price) ? currencyFormatter.format(item.price) : 'not priced'
+    return isPriced(item.price) ? formatUsd(item.price) : 'not priced'
   }
   const price = kind === 'hardware' ? item.hardwarePrice : item.price
-  return isPriced(price) ? currencyFormatter.format(price) : 'not priced'
+  return isPriced(price) ? formatUsd(price) : 'not priced'
 }
 
 // Plan and Option prices share the "Price" column, so moving down it goes from a

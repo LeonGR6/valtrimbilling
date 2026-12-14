@@ -1,4 +1,5 @@
 import { DRAW_INVOICE_ROLES, hasAnyRole } from '../../auth/authorization/roleAccess.js'
+import { formatUsd } from '../../../utils/format.js'
 
 // QuickBooks "sandbox" is called Test everywhere a person reads it.
 const ENVIRONMENT_LABELS = {
@@ -414,7 +415,7 @@ function formatDueDate(isoDate) {
   return year && month && day ? dueDateFormatter.format(new Date(Date.UTC(year, month - 1, day))) : ''
 }
 
-const money = (value) => Number(value).toLocaleString('en-US', { style: 'currency', currency: 'USD' })
+const money = (value) => formatUsd(Number(value))
 
 /**
  * How QuickBooks shows the payment of a Package's invoice, in its own words:

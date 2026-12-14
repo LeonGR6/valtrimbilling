@@ -1,6 +1,7 @@
 import { normalizeBuildingCode, normalizePhaseCode } from '../../sequence-sheets/utils/phaseBuildingCodes.js'
 import { listCoverageLots } from './coverage.js'
 import { matchJobPlan, planKey, printedPlan } from './planMatch.js'
+import { formatAmount } from '../../../utils/format.js'
 
 // Filling a new Extra / CO from an order read from the builder's PO PDF. Only what the PO prints is
 // filled; what it does not say (the Calendar event, who asked for it) is left for the person, and
@@ -26,7 +27,7 @@ const PLAN_MAX = 40
 const phaseOf = (value) => normalizePhaseCode(value).replace(/^0+(?=\d)/u, '').slice(0, PHASE_MAX)
 const buildingOf = (value) => normalizeBuildingCode(value).replace(/^0+(?=\d)/u, '').slice(0, BUILDING_MAX)
 
-const money = (value) => `$${Number(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+const money = (value) => `$${formatAmount(Number(value))}`
 const amountText = (value) => (value === null || value === undefined ? '' : Number(value).toFixed(2))
 // A PO line often starts with its line number ("0050 - Add Attic Access…"): it is not part of the work.
 const clean = (text) => String(text ?? '')

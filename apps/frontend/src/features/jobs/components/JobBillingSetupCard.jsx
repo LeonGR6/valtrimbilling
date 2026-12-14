@@ -21,12 +21,11 @@ import { useJobs } from '../context/useJobs.js'
 import { loadJobSetupState } from '../services/jobSetupRepository.js'
 import { resolveJobSetup } from '../utils/jobSetup.js'
 import ChangeJobSetupDialog from './ChangeJobSetupDialog.jsx'
-
-const dateFormatter = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+import { formatMomentDay } from '../../../utils/format.js'
 
 function describeLastChange(change) {
   const when = new Date(change.changedAt)
-  const day = Number.isNaN(when.getTime()) ? '' : ` on ${dateFormatter.format(when)}`
+  const day = Number.isNaN(when.getTime()) ? '' : ` on ${formatMomentDay(when)}`
   return `The setup was last changed${day}${change.reason ? `: ${change.reason}` : '.'}`
 }
 

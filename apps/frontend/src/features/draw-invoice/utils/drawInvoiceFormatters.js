@@ -1,13 +1,7 @@
-const currencyFormatter = new Intl.NumberFormat('en-US', {
-  style: 'currency',
-  currency: 'USD',
-  minimumFractionDigits: 2,
-})
+import { formatMoney, formatDay, formatMoment } from '../../../utils/format.js'
 
 export function formatCurrency(value) {
-  return typeof value === 'number' && Number.isFinite(value)
-    ? currencyFormatter.format(value)
-    : '—'
+  return formatMoney(value)
 }
 
 /** An Option price: "NA" when it does not apply (it adds and subtracts nothing), else dollars. */
@@ -23,33 +17,16 @@ export function formatPercentage(value) {
 }
 
 export function formatDate(value) {
-  if (!value) return '—'
-  return new Date(`${value}T00:00:00`).toLocaleDateString('en-US', {
-    month: 'numeric',
-    day: 'numeric',
-    year: 'numeric',
-  })
+  return formatDay(value, { style: 'numeric', empty: '—' })
 }
 
 export function formatLongDate(value) {
-  if (!value) return '—'
-  const dateKey = String(value).slice(0, 10)
-  const date = new Date(`${dateKey}T00:00:00`)
-  if (Number.isNaN(date.getTime())) return '—'
-
-  return date.toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  })
+  return formatDay(value, { empty: '—' })
 }
 
 // A moment (a timestamp), as the person reading it lives it: date and time in their own time zone.
 export function formatDateTime(value) {
-  const date = value ? new Date(value) : null
-  if (!date || Number.isNaN(date.getTime())) return '—'
-
-  return date.toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })
+  return formatMoment(value)
 }
 
 export function formatBillingPeriod(record) {

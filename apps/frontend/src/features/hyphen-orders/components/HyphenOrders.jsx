@@ -54,6 +54,7 @@ import {
   listHyphenMessages,
   reviewHyphenMessage,
 } from '../services/hyphenOrdersRepository.js'
+import { formatUsd } from '../../../utils/format.js'
 
 const KIND_COLORS = {
   ORDER: 'primary',
@@ -64,7 +65,7 @@ const KIND_COLORS = {
 
 const money = (value) => (value === null || value === undefined
   ? '—'
-  : value.toLocaleString('en-US', { style: 'currency', currency: 'USD' }))
+  : formatUsd(value))
 
 const dateTime = (value) => (value
   ? new Date(value).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })

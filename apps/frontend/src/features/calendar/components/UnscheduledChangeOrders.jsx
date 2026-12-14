@@ -23,14 +23,13 @@ import {
   eventsCreatedNotice,
   groupUnscheduledByJob,
 } from '../../change-orders/services/changeOrderEventRecord.js'
+import { formatMomentDay } from '../../../utils/format.js'
 
 const SCOPES_SHOWN = 2
 
 /** "Dec 2, 2026" from the moment it was approved. */
 function approvedOn(value) {
-  const date = value ? new Date(value) : null
-  if (!date || Number.isNaN(date.getTime())) return ''
-  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+  return formatMomentDay(value)
 }
 
 function WaitingOrder({ order, canSchedule, canOpenOrders, onSchedule }) {

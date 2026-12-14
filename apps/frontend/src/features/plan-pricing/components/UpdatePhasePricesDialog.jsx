@@ -30,17 +30,10 @@ import {
   toPhasePriceChanges,
 } from '../utils/phasePriceChanges.js'
 import { plural } from '../../../utils/plural.js'
-
-const currencyFormatter = new Intl.NumberFormat('en-US', {
-  style: 'currency',
-  currency: 'USD',
-  minimumFractionDigits: 2,
-})
+import { formatMoney as formatMoneyOrEmpty } from '../../../utils/format.js'
 
 function formatMoney(value) {
-  return typeof value === 'number' && Number.isFinite(value)
-    ? currencyFormatter.format(value)
-    : 'Not priced'
+  return formatMoneyOrEmpty(value, { empty: 'Not priced' })
 }
 
 function formatOption(price, notApplicable) {

@@ -51,6 +51,7 @@ import SupportAgentIcon from '@mui/icons-material/SupportAgent';
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded'
 import SyncAltIcon from '@mui/icons-material/SyncAlt'
 import AutoAwesomeRoundedIcon from '@mui/icons-material/AutoAwesomeRounded'
+import MoveToInboxRoundedIcon from '@mui/icons-material/MoveToInboxRounded'
 
 import valtrimLogoDark from '../../../assets/icons/Valtrim-White-Transparent.png'
 import valtrimLogoLight from '../../../assets/icons/Valtrim-Blue-Transparent.png'
@@ -85,6 +86,7 @@ const navigationSections = [
       { label: 'Jobs', path: '/jobs', icon: FolderRoundedIcon },
       { label: 'Sequence Sheets', path: '/sequence-sheets', icon: TableChartRoundedIcon },
       { label: 'Calendar', path: '/calendar', icon: CalendarMonthRoundedIcon },
+      { label: 'Hyphen Orders', path: '/hyphen-orders', icon: MoveToInboxRoundedIcon },
     ],
   },
   {

@@ -19,6 +19,10 @@
 // real orders. Once the key matches, the function acts as the system (service
 // role) and only stores the raw message: nothing else is touched.
 //
+// A new Order, Change Order, cancellation or unknown message also sends an
+// email to SPCONNECT_NOTIFY_TO (comma separated) from SPCONNECT_NOTIFY_MAILBOX
+// (or the Package mailbox), after the acknowledgement; see spconnectNotice.ts.
+//
 // Nothing from the body or the key is logged. Errors are logged by class only.
 
 import { json } from '../_shared/cors.ts'
@@ -33,6 +37,16 @@ import {
   SpconnectBodyError,
 } from '../_shared/spconnectInbound.ts'
 import { createClient } from 'jsr:@supabase/supabase-js@2'
+import { microsoftSecretsFromEnv, sendMailWithMicrosoft } from '../_shared/microsoftMail.ts'
+import {
+  buildSpconnectNotice,
+  inboxUrlFrom,
+  noticeRecipients,
+  shouldNotify,
+} from '../_shared/spconnectNotice.ts'
+import type { SpconnectEnvironment, SpconnectMessage } from '../_shared/spconnectInbound.ts'
+
+declare const EdgeRuntime: { waitUntil(work: Promise<unknown>): void } | undefined
 
 const supabaseUrl = Deno.env.get('SUPABASE_URL')!
 const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
@@ -71,6 +85,29 @@ async function drain(req: Request) {
 async function refuse(req: Request, status: number, message: string, detail: string) {
   await drain(req)
   return json(errorAcknowledgement(message, detail), status)
+}
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u
+
+// The new-message email (see spconnectNotice.ts). It goes out after Hyphen has
+// its answer, so a slow or failing Microsoft never delays or fails the receipt.
+// Nothing is sent unless SPCONNECT_NOTIFY_TO lists someone.
+function notify(message: SpconnectMessage, environment: SpconnectEnvironment, messageId: number) {
+  const to = noticeRecipients(Deno.env.get('SPCONNECT_NOTIFY_TO'))
+  const secrets = microsoftSecretsFromEnv()
+  const mailbox = ['SPCONNECT_NOTIFY_MAILBOX', 'PACKAGE_SUBMISSION_MAILBOX']
+    .map((name) => Deno.env.get(name)?.trim().toLowerCase() ?? '')
+    .find((value) => EMAIL.test(value))
+  if (!to.length || !secrets || !mailbox) return
+
+  const notice = buildSpconnectNotice(message, {
+    environment,
+    messageId,
+    inboxUrl: inboxUrlFrom(Deno.env.get('SPCONNECT_APP_URL') ?? Deno.env.get('FOLLOW_UP_PUBLIC_APP_URL')),
+  })
+  const work = sendMailWithMicrosoft({ ...secrets, mailbox, to, subject: notice.subject, html: notice.html })
+    .catch((error) => console.error('spconnect-orders notice failed', (error as Error).name))
+  if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(work)
 }
 
 Deno.serve(async (req) => {
@@ -120,6 +157,14 @@ Deno.serve(async (req) => {
 
     const row = Array.isArray(data) ? data[0] : data
     if (!row) throw new Error('store returned no row')
+
+    if (shouldNotify(message, Boolean(row.duplicate))) {
+      try {
+        notify(message, environment, Number(row.message_id))
+      } catch (error) {
+        console.error('spconnect-orders notice failed', (error as Error).name)
+      }
+    }
 
     return json(receivedAcknowledgement(message, {
       messageId: Number(row.message_id),

@@ -9,6 +9,7 @@ import {
   BuilderDrawSchedulesPage,
   FinancialsPage,
   HomePage,
+  HyphenOrdersPage,
   InvoicePage,
   JobsPage,
   DrawAndInvoicePage,
@@ -119,6 +120,14 @@ export const navigationRoutes = [
     label: 'Users',
     icon: 'users',
     element: <UsersPage />,
+    allowedRoles: ADMIN_ROLES,
+  },
+  // Hyphen SupplyPro orders. Admins only: the database lets nobody else read them (private.can_read_spconnect).
+  {
+    path: '/hyphen-orders',
+    label: 'Hyphen Orders',
+    icon: 'hyphen-orders',
+    element: <HyphenOrdersPage />,
     allowedRoles: ADMIN_ROLES,
   },
   {

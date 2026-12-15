@@ -590,3 +590,48 @@ Deno.test('notes with several blank lines are never taken for the section added 
   assertMatch(description, /Activity notes: Gate code 1234\n\nCall first$/u)
   assertEquals(keptGoogleDescription(description), '')
 })
+
+// How the PO Check automation really writes it: each separator line is an invisible left-to-right
+// mark (U+200E) and two spaces, so the lines look blank in Google but are not empty.
+const markedSeparator = '\n\u200e  '.repeat(5)
+const markedLog = markedSeparator
+  + '\n✓ HW - PO# 10010 - VENDOR DATE: 11/30/2026 - REC. DATE: 11/30/2026 - NOTE: C'
+  + '\n✓ HW - PO# 10011 - VENDOR DATE: 11/30/2026 - REC. DATE: 11/30/2026 - NOTE: C'
+
+Deno.test('separator lines with an invisible mark and spaces still start the kept section', () => {
+  const details = buildGoogleCalendarEvent(schedule).description
+  assertEquals(keptGoogleDescription(details + markedLog), markedLog)
+  assertEquals(keptGoogleDescription(details + '\n\u00a0\n&nbsp;\n\u200b✓ HW - PO# 10012'), '\n\u00a0\n&nbsp;\n\u200b✓ HW - PO# 10012')
+  // Invisible marks alone are not a section.
+  assertEquals(keptGoogleDescription(details + markedSeparator), '')
+})
+
+Deno.test('a Sync now after the automation wrote its log keeps it, also when the event changes', async () => {
+  const before = buildGoogleCalendarEvent(schedule)
+  const moved = { ...schedule, dateOwner: 'SUPERVISOR' as const }
+  const after = buildGoogleCalendarEvent(moved)
+  const bodies: Array<Record<string, unknown>> = []
+  const fetcher = ((_input: string | URL | Request, init?: RequestInit) => {
+    if (!init?.method) {
+      return Promise.resolve(Response.json({
+        items: [{ id: 'google-event-101', ...before, description: before.description + markedLog }],
+      }))
+    }
+    bodies.push(JSON.parse(String(init.body)))
+    return Promise.resolve(Response.json({ id: 'google-event-101' }))
+  }) as typeof fetch
+
+  const unchanged = await synchronizeGoogleCalendar(snapshot(), 'access-token', fetcher)
+  assertEquals(unchanged.unchanged, 1)
+  assertEquals(bodies.length, 0)
+
+  const outcome = await synchronizeGoogleCalendar(snapshot([moved]), 'access-token', fetcher)
+  assertEquals(outcome.updated, 1)
+  assertEquals(bodies[0].description, after.description + markedLog)
+})
+
+Deno.test('a note with blank lines made of invisible marks is never taken for the kept section', () => {
+  const noisy = { ...schedule, scheduleNote: 'On 10/1 to 11/19\n\u200e  \n\u200e  \n\u200e  \nOn 12/9 to 12/29' }
+  const description = buildGoogleCalendarEvent(noisy).description
+  assertEquals(keptGoogleDescription(description), '')
+})

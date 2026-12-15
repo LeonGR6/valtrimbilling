@@ -366,7 +366,14 @@ export function googleEventColorId(
 // every day. The kept part starts at the first two blank lines in a row (three line breaks; Google
 // may give them as <br>). The ValtrimBilling details never hold two blank lines in a row (see
 // `descriptionNote`), so that part is always what was added in Google.
-const KEPT_SECTION_START = /(?:(?:\r?\n|<br\s*\/?>)[ \t]*){3,}/iu
+//
+// A line that looks blank in Google is not always empty: the automation writes each separator line
+// as an invisible left-to-right mark (U+200E) and two spaces. So a blank line is one with nothing but
+// spaces, invisible format marks or &nbsp;.
+const BLANK_FILLER = String.raw`(?:[^\S\r\n]|[​-‏‪-‮⁠-⁤﻿]|&nbsp;)`
+const LINE_BREAK = String.raw`(?:\r?\n|<br\s*\/?>)`
+const KEPT_SECTION_START = new RegExp(`(?:${LINE_BREAK}${BLANK_FILLER}*){3,}`, 'iu')
+const BLANK_TEXT = new RegExp(`(?:${LINE_BREAK}|${BLANK_FILLER}|\\s)+`, 'giu')
 
 /** The part of a Google description that was added under the ValtrimBilling details; '' if none. */
 export function keptGoogleDescription(description: string | undefined | null) {
@@ -374,7 +381,8 @@ export function keptGoogleDescription(description: string | undefined | null) {
   const match = KEPT_SECTION_START.exec(text)
   if (!match) return ''
   // Only a section with something in it is kept: blank lines alone at the end are not.
-  return text.slice(match.index).replace(/<br\s*\/?>/giu, '').trim() ? text.slice(match.index) : ''
+  const kept = text.slice(match.index)
+  return kept.replace(BLANK_TEXT, '') ? kept : ''
 }
 
 /** The event to write: the ValtrimBilling details, followed by what was added in Google. */
@@ -389,7 +397,10 @@ export function withKeptGoogleDescription(
 // A note is written as the person wrote it, but with at most one blank line in a row, so it never
 // looks like the start of the section added in Google.
 function descriptionNote(value: string) {
-  return value.replace(/\r\n?/gu, '\n').replace(/(?:\n[ \t]*){2,}/gu, '\n\n').trim()
+  return value
+    .replace(/\r\n?/gu, '\n')
+    .replace(new RegExp(`(?:\\n${BLANK_FILLER}*){2,}`, 'gu'), '\n\n')
+    .trim()
 }
 
 export function buildGoogleCalendarEvent(

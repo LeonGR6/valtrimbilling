@@ -155,10 +155,11 @@ export function resendWording(kind) {
 }
 
 const californiaDay = new Intl.DateTimeFormat('en-US', {
-  timeZone: customerServiceTimeZone, month: '2-digit', day: '2-digit', year: '2-digit',
+  timeZone: customerServiceTimeZone, weekday: 'short', month: '2-digit', day: '2-digit', year: '2-digit',
 })
 const californiaDayTime = new Intl.DateTimeFormat('en-US', {
-  timeZone: customerServiceTimeZone, month: '2-digit', day: '2-digit', year: '2-digit', hour: 'numeric', minute: '2-digit',
+  timeZone: customerServiceTimeZone, weekday: 'short', month: '2-digit', day: '2-digit', year: '2-digit',
+  hour: 'numeric', minute: '2-digit',
 })
 const californiaClock = new Intl.DateTimeFormat('en-US', { timeZone: customerServiceTimeZone, hour: 'numeric', minute: '2-digit' })
 const formatWith = (format, value) => {
@@ -166,9 +167,11 @@ const formatWith = (format, value) => {
   return Number.isFinite(time) ? format.format(new Date(time)) : ''
 }
 
-// The Emails window's compact dates (10 Dec 2026), in California: "12/04/26" in its list and
-// "12/04/26, 3:00 PM" for the chosen email.
+// The Emails window's dates (10 Dec 2026), in California, with the weekday since 14 Dec 2026:
+// "Fri, 12/04/26" with its time "3:00 PM" under it in the list, and "Fri, 12/04/26, 3:00 PM"
+// for the chosen email.
 export const formatEmailDate = (value) => formatWith(californiaDay, value)
+export const formatEmailTime = (value) => formatWith(californiaClock, value)
 export const formatEmailDateTime = (value) => formatWith(californiaDayTime, value)
 
 // How a proposal stands, with its Pill colour (a theme palette key, or neutral).
@@ -180,7 +183,7 @@ const proposalStatuses = {
   CANCELLED: ['Withdrawn', 'neutral'],
 }
 
-// A visit: "12/11/26, 10:00 AM–12:00 PM" and how it stands. A moved visit is stored as a
+// A visit: "Fri, 12/11/26, 10:00 AM–12:00 PM" and how it stands. A moved visit is stored as a
 // cancelled one, so an old visit without its cancellation email reads "Moved or cancelled".
 function visitTopic(appointment, cancelEmailed) {
   if (!appointment) {
@@ -197,7 +200,7 @@ function visitTopic(appointment, cancelEmailed) {
   return { title: 'Visit', subtitle, status, tone, live }
 }
 
-// A proposal: "Offered 12/02/26 or 12/03/26" and how it stands.
+// A proposal: "Offered Wed, 12/02/26 or Thu, 12/03/26" and how it stands.
 function proposalTopic(proposal) {
   if (!proposal) {
     return { title: 'Proposal', subtitle: '', status: proposal === null ? 'Not found' : '', tone: 'neutral', live: false }
@@ -333,6 +336,34 @@ export function latestEmailOf(emails, kind, targetId) {
     const target = resendTargetOf(email)
     return target?.kind === kind && String(target.targetId) === String(targetId)
   }) ?? null
+}
+
+// What the Emails window opens on. focus: { emailId } of one email, from "Emails today" (14 Dec
+// 2026: Open shows the email that went out, not the request); { failedId } of a failed one to try
+// again (H-17); { kind, targetId } for the latest email about a visit or proposal; or null.
+export function initialEmailChoice(focus) {
+  if (!focus) return null
+  if (focus.emailId != null) return { emailId: focus.emailId }
+  if (focus.failedId) return { failedId: focus.failedId }
+  return { target: focus }
+}
+
+// What a choice in the Emails window points at: { email } or { failed }, or null when it is not in
+// the lists (then the window opens on its default). emails: the request's emails, newest first;
+// failed: its emails that did not go out.
+export function resolveEmailChoice(choice, emails, failed = []) {
+  if (!choice) return null
+  if (choice.target) {
+    const email = latestEmailOf(emails, choice.target.kind, choice.target.targetId)
+    return email ? { email } : null
+  }
+  if (choice.failedId) {
+    const item = failed.find((entry) => entry.id === choice.failedId)
+    return item ? { failed: item } : null
+  }
+  if (choice.emailId == null) return null
+  const email = emails.find((entry) => String(entry.id) === String(choice.emailId))
+  return email ? { email } : null
 }
 
 // The text of a sent email as the Emails window shows it (10 Dec 2026). Its links are the

@@ -5,20 +5,29 @@ import { useCustomerServicePrototype } from '../context/customerServicePrototype
 import { formatTime } from '../utils/dates.js'
 import { sentTodayShown } from '../utils/automationHealth.js'
 import { californiaClockAt } from '../utils/customerServiceScheduling.js'
+import RequestEmailsDialog from './RequestEmailsDialog.jsx'
 
 // "Emails today" in the header, next to the system status (email review, 10 Dec 2026, decisions
 // D3 and D4): every email that went out to a customer today and who sent it, so the coordinator
 // knows without opening each request. "Automatic" marks the reminders, a confirmation after a
 // customer accepted a day on the proposal page, and a retry; the rest say who sent them. It reads
-// with the status check every minute; Open opens the request.
-export default function SentToday({ requests, onOpenRequest }) {
+// with the status check every minute. Open shows the request's Emails window on that email, with
+// its subject and text as sent (14 Dec 2026; before, it opened the request).
+export default function SentToday({ requests }) {
   const { automationHealth } = useCustomerServicePrototype()
   const [anchor, setAnchor] = useState(null)
+  // { request, emailId } of the email whose Emails window is open.
+  const [opened, setOpened] = useState(null)
+  const requestById = new Map(requests.map((request) => [String(request.id), request]))
+  // The window stays open even if the next status check cannot be read.
+  const dialog = opened && (
+    <RequestEmailsDialog request={requestById.get(String(opened.request.id)) ?? opened.request}
+      focus={{ emailId: opened.emailId }} onClose={() => setOpened(null)} />
+  )
   const sent = automationHealth?.sentToday
   // More went out than the ones listed (finding H-18, 14 Dec 2026).
   const more = Boolean(automationHealth?.sentTodayMore)
-  if (!sent) return null
-  const requestById = new Map(requests.map((request) => [String(request.id), request]))
+  if (!sent) return dialog || null
   const close = () => setAnchor(null)
   const label = `Emails today · ${sent.length}${more ? '+' : ''}`
 
@@ -56,8 +65,8 @@ export default function SentToday({ requests, onOpenRequest }) {
                       </Typography>
                     </Box>
                     {request && (
-                      <Button size="small" onClick={() => { close(); onOpenRequest(request) }}
-                        aria-label={`Open ${request.requestNumber}`}>
+                      <Button size="small" onClick={() => { close(); setOpened({ request, emailId: email.id }) }}
+                        aria-label={`Open the ${email.label} email of ${request.requestNumber}`}>
                         Open
                       </Button>
                     )}
@@ -75,6 +84,7 @@ export default function SentToday({ requests, onOpenRequest }) {
           )}
         </Stack>
       </Popover>
+      {dialog}
     </>
   )
 }

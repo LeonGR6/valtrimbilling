@@ -1,10 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { emailHistoryText, toEmailHistory, toFailedReminders } from '../src/features/customer-service/utils/automationHealth.js'
+import { emailHistoryText, toEmailHistory, toFailedReminders, toSentToday } from '../src/features/customer-service/utils/automationHealth.js'
 import {
   alternativeButtonLabel,
   emailPreviewText,
   groupEmailsByTopic,
+  initialEmailChoice,
   latestEmailOf,
   resendAvailableAt,
   resendNotApplicable,
@@ -17,10 +18,12 @@ import {
   proposalNextStep,
   reminderRefusal,
   resendWording,
+  resolveEmailChoice,
   sentByLabel,
   visitDetailsEmail,
   formatEmailDate,
   formatEmailDateTime,
+  formatEmailTime,
   withEmailTopics,
   withResendOptions,
 } from '../src/features/customer-service/utils/customerServiceEmailResend.js'
@@ -250,7 +253,7 @@ test('the Emails window groups the emails by visit and proposal, the current one
   ])
   const listed = withEmailTopics(emails, {
     appointments: new Map([
-      // 12/11/26, 10:00 AM–12:00 PM in California.
+      // Fri, 12/11/26, 10:00 AM–12:00 PM in California.
       [326, { state: 'SCHEDULED', isCurrent: true, windowStartsAt: '2026-12-11T18:00:00Z', windowEndsAt: '2026-12-11T20:00:00Z' }],
       [300, { state: 'CANCELLED', isCurrent: false, windowStartsAt: '2026-12-08T18:00:00Z', windowEndsAt: '2026-12-08T20:00:00Z' }],
       [290, { state: 'CANCELLED', isCurrent: false, windowStartsAt: '2026-12-03T18:00:00Z', windowEndsAt: '2026-12-03T20:00:00Z' }],
@@ -262,13 +265,13 @@ test('the Emails window groups the emails by visit and proposal, the current one
   })
   const { latest, earlier, notices } = groupEmailsByTopic(listed)
   assert.deepEqual(latest.map(({ title, subtitle, status, tone, emails: list }) => [title, subtitle, status, tone, list.map((email) => email.id)]), [
-    ['Visit', '12/11/26, 10:00 AM–12:00 PM', 'Scheduled', 'success', [9, 7]],
-    ['Proposal', 'Offered 12/08/26', 'Accepted', 'success', [5]],
+    ['Visit', 'Fri, 12/11/26, 10:00 AM–12:00 PM', 'Scheduled', 'success', [9, 7]],
+    ['Proposal', 'Offered Tue, 12/08/26', 'Accepted', 'success', [5]],
   ])
   assert.deepEqual(earlier.map(({ subtitle, status, tone }) => [subtitle, status, tone]), [
-    ['12/08/26, 10:00 AM–12:00 PM', 'Moved or cancelled', 'neutral'],
-    ['12/03/26, 10:00 AM–12:00 PM', 'Cancelled', 'neutral'],
-    ['Offered 11/30/26 or 12/01/26', 'Declined', 'neutral'],
+    ['Tue, 12/08/26, 10:00 AM–12:00 PM', 'Moved or cancelled', 'neutral'],
+    ['Thu, 12/03/26, 10:00 AM–12:00 PM', 'Cancelled', 'neutral'],
+    ['Offered Mon, 11/30/26 or Tue, 12/01/26', 'Declined', 'neutral'],
   ])
   assert.equal(notices, 1)
   const withNotices = groupEmailsByTopic(listed, { showNotices: true })
@@ -285,7 +288,7 @@ test('the Emails window groups the emails by visit and proposal, the current one
   assert.deepEqual(groupEmailsByTopic([orphan]).latest.map((group) => group.title), ['About the request'])
 })
 
-test('the Emails list names each email in short, with a compact date; its whole name and what it is show once chosen', () => {
+test('the Emails list names each email in short, with its weekday, date and time; its whole name and what it is show once chosen', () => {
   const [invitation, reminder, notice] = toEmailHistory([
     row(3, 'APPOINTMENT_PROPOSAL', { proposal_id: '119', occurred_at: '2026-12-07T14:22:00Z' }),
     row(2, 'REMINDER', { kind: 'VISIT', appointment_id: 864 }),
@@ -300,10 +303,12 @@ test('the Emails list names each email in short, with a compact date; its whole 
   assert.match(notice.about, /^To the coordinator who sent the proposal: 48 hours passed/)
   const [failed] = toFailedReminders([{ id: 4, kind: 'CUSTOMER_CONFIRMATION', request_id: 1, failed_at: '2026-12-07T14:22:00Z' }])
   assert.deepEqual([failed.shortLabel, failed.label], ['Confirmation', 'Confirmation to the customer'])
-  // 6:22 AM in California.
-  assert.equal(formatEmailDate(invitation.at), '12/07/26')
-  assert.equal(formatEmailDateTime(invitation.at), '12/07/26, 6:22 AM')
+  // Monday, 6:22 AM in California: two emails of one day read apart by their time.
+  assert.equal(formatEmailDate(invitation.at), 'Mon, 12/07/26')
+  assert.equal(formatEmailTime(invitation.at), '6:22 AM')
+  assert.equal(formatEmailDateTime(invitation.at), 'Mon, 12/07/26, 6:22 AM')
   assert.equal(formatEmailDate(null), '')
+  assert.equal(formatEmailTime(null), '')
 })
 
 test('another proposal reminder can go out once a day, counting the invitation and every reminder (D1, D2)', () => {
@@ -408,4 +413,45 @@ test('"Send visit details again" sends the visit\'s confirmation, or its visit m
   // The old visit's confirmation no longer applies; there is nothing to send for a visit without one.
   assert.equal(visitDetailsEmail(listed, 864).resend.applies, false)
   assert.equal(visitDetailsEmail(listed, 900), null)
+})
+
+// 14 Dec 2026: Open in "Emails today" shows the Emails window on the email that went out (its
+// subject and text as sent), not the request. Example: CS-2023's confirmation, sent again by
+// Victor at 11:45 AM California time.
+test('Open in Emails today opens the Emails window on the email that went out', () => {
+  const rows = [
+    row(82, 'CUSTOMER_CONFIRMATION', { appointment_id: 864, occurred_at: '2026-12-14T19:45:35Z', created_by: 'u-7',
+      resent_by: 'Victor', subject: 'Your service visit is confirmed', body: 'See you Tuesday.' }),
+    row(81, 'REMINDER', { kind: 'VISIT', appointment_id: 864, occurred_at: '2026-12-14T17:00:00Z' }),
+    row(80, 'CUSTOMER_CONFIRMATION', { appointment_id: 864, occurred_at: '2026-12-12T18:00:00Z' }),
+  ]
+  const [line] = toSentToday([rows[0]])
+  assert.equal(line.by, 'Sent again by Victor')
+  const choice = initialEmailChoice({ emailId: line.id })
+  assert.deepEqual(choice, { emailId: 82 })
+  const emails = toEmailHistory(rows)
+  // It wins over an email that did not go out, which the window opens on otherwise.
+  const failed = [{ id: 'failed-3', label: 'Visit reminder' }]
+  const opened = resolveEmailChoice(choice, emails, failed).email
+  assert.deepEqual([opened.id, opened.subject, opened.text], [82, 'Your service visit is confirmed', 'See you Tuesday.'])
+  assert.equal(resolveEmailChoice({ emailId: '80' }, emails).email.id, 80)
+  // Not among the request's loaded emails: the window opens on its default.
+  assert.equal(resolveEmailChoice({ emailId: 999 }, emails, failed), null)
+})
+
+test('the other ways to open the Emails window choose as before', () => {
+  const emails = toEmailHistory([
+    row(5, 'CUSTOMER_CONFIRMATION', { appointment_id: 864, occurred_at: '2026-12-10T23:05:00Z' }),
+    row(3, 'CUSTOMER_CONFIRMATION', { appointment_id: 864, occurred_at: '2026-12-10T23:00:00Z' }),
+  ])
+  const failed = [{ id: 'failed-1', label: 'Visit reminder' }]
+  assert.equal(initialEmailChoice(null), null)
+  assert.equal(resolveEmailChoice(null, emails, failed), null)
+  assert.deepEqual(initialEmailChoice({ failedId: 'failed-1' }), { failedId: 'failed-1' })
+  assert.equal(resolveEmailChoice(initialEmailChoice({ failedId: 'failed-1' }), emails, failed).failed.id, 'failed-1')
+  // A visit or proposal opens on its latest email.
+  const target = { kind: 'CUSTOMER_CONFIRMATION', targetId: 864 }
+  assert.deepEqual(initialEmailChoice(target), { target })
+  assert.equal(resolveEmailChoice({ target }, emails, failed).email.id, 5)
+  assert.equal(resolveEmailChoice({ emailId: 3 }, emails, failed).email.id, 3)
 })

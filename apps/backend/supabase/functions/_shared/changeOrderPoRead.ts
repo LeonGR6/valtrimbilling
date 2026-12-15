@@ -1,6 +1,7 @@
 import { groupRows } from "./paymentScheduleTypes.ts";
 import { answerText, collapseLetterSpacing, providerErrorDetail } from "./paymentScheduleAi.ts";
 import type { ReleasePdfContent } from "./releasePdf.ts";
+import { chatEvent, ocrEvent, ocrPagesOf, report, type TokenUsage, tokenUsageOf, type UsageSink } from "./aiUsage.ts";
 
 // Reading the builders' Purchase Orders of the Extras / Change Orders.
 //
@@ -254,7 +255,7 @@ export function buildPoRequest(document: PoDocument, model: string, provider: Ai
     model,
     temperature: 0,
     max_tokens: provider === "gemini" ? GEMINI_ANSWER_TOKENS : MAX_ANSWER_TOKENS,
-    ...(provider === "gemini" ? { reasoning_effort: "low" } : {}),
+    ...(provider === "gemini" ? { reasoning_effort: "low", stream_options: { include_usage: true } } : {}),
     stream: true,
     response_format: { type: "json_object" },
     messages: [
@@ -683,8 +684,21 @@ async function callMistral(url: string, apiKey: string, body: unknown, fetcher: 
 /** The text of every page of a scanned PDF, read with Mistral OCR. */
 export async function readWithOcr(
   bytes: Uint8Array,
-  options: { apiKey: string; fetcher?: typeof fetch },
+  options: { apiKey: string; fetcher?: typeof fetch; onUsage?: UsageSink },
 ): Promise<Array<{ index: number; markdown: string }>> {
+  const startedAt = Date.now();
+  let payload: { pages?: Array<{ index?: unknown; markdown?: unknown }> } | null = null;
+  try {
+    payload = await callOcr(bytes, options);
+  } finally {
+    report(options.onUsage, ocrEvent(OCR_MODEL, startedAt, payload ? ocrPagesOf(payload) : null, payload !== null));
+  }
+  return (payload?.pages ?? [])
+    .filter((page) => typeof page.index === "number" && typeof page.markdown === "string")
+    .map((page) => ({ index: page.index as number, markdown: page.markdown as string }));
+}
+
+async function callOcr(bytes: Uint8Array, options: { apiKey: string; fetcher?: typeof fetch }) {
   let binary = "";
   for (let start = 0; start < bytes.length; start += 0x8000) {
     binary += String.fromCharCode(...bytes.subarray(start, start + 0x8000));
@@ -693,9 +707,7 @@ export async function readWithOcr(
     model: OCR_MODEL,
     document: { type: "document_url", document_url: `data:application/pdf;base64,${btoa(binary)}` },
   }, options.fetcher ?? fetch, "OCR") as { pages?: Array<{ index?: unknown; markdown?: unknown }> } | null;
-  return (payload?.pages ?? [])
-    .filter((page) => typeof page.index === "number" && typeof page.markdown === "string")
-    .map((page) => ({ index: page.index as number, markdown: page.markdown as string }));
+  return payload;
 }
 
 /** A try that is worth repeating with another model: it stalled, ran out of time or wrote blanks. */
@@ -709,7 +721,14 @@ const STALLED_MESSAGE = "The AI did not answer in time. Try again in a moment.";
  */
 async function streamAnswer(
   body: unknown,
-  options: { endpoint: string; apiKey: string; fetcher: typeof fetch; timeoutMs: number; idleMs: number },
+  options: {
+    endpoint: string;
+    apiKey: string;
+    fetcher: typeof fetch;
+    timeoutMs: number;
+    idleMs: number;
+    onTokens?: (usage: TokenUsage) => void;
+  },
 ): Promise<string> {
   const controller = new AbortController();
   const total = setTimeout(() => controller.abort(), options.timeoutMs);
@@ -743,6 +762,8 @@ async function streamAnswer(
       const payload = await response.json().catch(() => null) as
         | { choices?: Array<{ message?: { content?: unknown }; finish_reason?: string }> }
         | null;
+      const tokens = tokenUsageOf(payload);
+      if (tokens) options.onTokens?.(tokens);
       const choice = payload?.choices?.[0];
       if (choice?.finish_reason === "length") {
         throw new ChangeOrderPoReadError("The AI answer was cut off. Split the PDF into smaller PDFs.");
@@ -774,6 +795,8 @@ async function streamAnswer(
           const chunk = JSON.parse(raw) as {
             choices?: Array<{ delta?: { content?: unknown }; finish_reason?: string | null }>;
           };
+          const tokens = tokenUsageOf(chunk);
+          if (tokens) options.onTokens?.(tokens);
           const choice = chunk.choices?.[0];
           // Blank pieces count here (answerText drops them), since a run of them is what is watched.
           const delta = choice?.delta?.content;
@@ -827,6 +850,7 @@ export async function readOrdersWithAi(
     deadline?: number;
     idleMs?: number;
     now?: () => number;
+    onUsage?: UsageSink;
   },
 ): Promise<{ model: string; provider: AiProvider; orders: ReadPo[] }> {
   const now = options.now ?? Date.now;
@@ -862,6 +886,9 @@ export async function readOrdersWithAi(
   for (const [index, attempt] of attempts.entries()) {
     const left = options.deadline === undefined ? attempt.maxMs : options.deadline - now();
     if (index > 0 && left < MIN_RETRY_MS) break;
+    const startedAt = Date.now();
+    let tokens: TokenUsage | null = null;
+    let succeeded = false;
     try {
       const content = await streamAnswer(buildPoRequest(document, attempt.model, attempt.provider), {
         endpoint: attempt.endpoint,
@@ -869,12 +896,15 @@ export async function readOrdersWithAi(
         fetcher: options.fetcher ?? fetch,
         timeoutMs: Math.max(1_000, Math.min(attempt.maxMs, left)),
         idleMs: attempt.idleMs,
+        onTokens: (usage) => void (tokens = usage),
       });
-      return {
+      const result = {
         model: attempt.model,
         provider: attempt.provider,
         orders: verifyPoAnswer(parsePoAnswer(content), document),
       };
+      succeeded = true;
+      return result;
     } catch (error) {
       // Gemini gives way to Mistral on any failure; a Mistral model only on a stall.
       const giveWay = attempt.provider === "gemini"
@@ -882,6 +912,8 @@ export async function readOrdersWithAi(
         : error instanceof AiStalledError;
       if (!giveWay) throw error;
       lastError = error;
+    } finally {
+      report(options.onUsage, chatEvent(attempt.provider, attempt.model, startedAt, tokens, succeeded));
     }
   }
   throw lastError;

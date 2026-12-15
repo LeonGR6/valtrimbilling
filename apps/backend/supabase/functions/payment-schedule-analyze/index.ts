@@ -53,6 +53,7 @@ import { type DrawName, PaymentScheduleError } from '../_shared/paymentScheduleT
 import { decideAnalysis, type AnalysisStatus } from '../_shared/releaseAnalysisState.ts'
 import { ReleasePdfError } from '../_shared/releasePdf.ts'
 import { serviceClient, userClient } from '../_shared/supabase.ts'
+import { saveAiUsage, usageCollector, type UsageSink } from '../_shared/aiUsage.ts'
 
 const ALLOWED_ROLES = ['ADMIN', 'ACCOUNTING', 'DRAW_INVOICE']
 const MAX_PDF_BYTES = 25 * 1024 * 1024
@@ -376,7 +377,7 @@ async function rememberLayout(
 async function analyzeDocument(
   db: AdminClient,
   document: { job_id: number; storage_bucket: string; storage_path: string },
-  { useAi = false }: { useAi?: boolean } = {},
+  { useAi = false, onUsage }: { useAi?: boolean; onUsage?: UsageSink } = {},
 ) {
   const bytes = await downloadPdf(db, document)
   const content = await readPaymentSchedulePdf(bytes)
@@ -403,6 +404,7 @@ async function analyzeDocument(
       mistralScheduleReader({
         apiKey,
         model: Deno.env.get('PAYMENT_SCHEDULE_AI_MODEL') ?? undefined,
+        onUsage,
       }),
     )
   }
@@ -425,6 +427,8 @@ Deno.serve(async (req) => {
 
   let db: AdminClient | null = null
   let claimedId: string | null = null
+  const usage = usageCollector()
+  let usageClient: Parameters<typeof saveAiUsage>[0] | null = null
 
   try {
     const auth = await authorizeUser(req)
@@ -434,6 +438,7 @@ Deno.serve(async (req) => {
         error: 'Only Admin, Accounting or Project Management users can analyze Payment Schedules.',
       }, 403)
     }
+    usageClient = auth.caller
 
     const body = await req.json().catch(() => null)
     const learn = body?.learn_recipe === true
@@ -474,7 +479,7 @@ Deno.serve(async (req) => {
     // A confirmed schedule is refreshed in place: nothing is claimed, so a failure
     // cannot take it out of service.
     if (existing?.status === 'confirmed' && force) {
-      const refreshed = await analyzeDocument(db, document, { useAi })
+      const refreshed = await analyzeDocument(db, document, { useAi, onUsage: usage.sink })
       // Status, error and the confirmed cells are not part of a refresh.
       const { status: _status, error: _error, ...detected } = templateAnalysisColumns(refreshed)
       const { data: saved, error: saveError } = await db
@@ -531,7 +536,7 @@ Deno.serve(async (req) => {
     }
     claimedId = asTemplateRow(claim.data)!.id
 
-    const analysis = await analyzeDocument(db, document, { useAi })
+    const analysis = await analyzeDocument(db, document, { useAi, onUsage: usage.sink })
 
     const { data: saved, error: saveError } = await db
       .from('payment_schedule_templates')
@@ -556,5 +561,7 @@ Deno.serve(async (req) => {
         ? { reason: failure.reason, ai_available: aiApiKey() !== null }
         : {}),
     }, failure.status)
+  } finally {
+    if (usageClient) await saveAiUsage(usageClient, 'payment_schedule', usage.events)
   }
 })

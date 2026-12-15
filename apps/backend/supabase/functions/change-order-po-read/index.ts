@@ -28,6 +28,7 @@ import {
 import { MAX_ANALYZED_PAGES, readReleasePdf, ReleasePdfError } from '../_shared/releasePdf.ts'
 import { hasAnyRole, ROLE_COLUMNS } from '../_shared/appRoles.ts'
 import { serviceClient, userClient } from '../_shared/supabase.ts'
+import { saveAiUsage, usageCollector } from '../_shared/aiUsage.ts'
 
 const ALLOWED_ROLES = ['ADMIN', 'PROJECT_MANAGEMENT', 'SCHEDULING', 'CHANGE_ORDERS']
 const MAX_PDF_BYTES = 25 * 1024 * 1024
@@ -118,6 +119,7 @@ Deno.serve(async (req) => {
   if (!file) return json({ error: 'The Purchase Order PDF is no longer available.' }, 404)
 
   const db = serviceClient()
+  const usage = usageCollector()
   try {
     const { error: claimError } = await db.rpc('claim_change_order_po_read', { p_file_id: fileId })
     if (claimError) throw claimError
@@ -137,7 +139,9 @@ Deno.serve(async (req) => {
     const content = await readReleasePdf(bytes, { maxContentPages: MAX_ANALYZED_PAGES })
     let pages = pagesFromPdf(content)
     const scanned = pagesWithoutText(pages)
-    if (scanned.length > 0 && apiKey) pages = withOcrText(pages, await readWithOcr(bytes, { apiKey }), scanned)
+    if (scanned.length > 0 && apiKey) {
+      pages = withOcrText(pages, await readWithOcr(bytes, { apiKey, onUsage: usage.sink }), scanned)
+    }
     if (pagesWithoutText(pages).length === pages.length) {
       throw new ChangeOrderPoReadError('No text could be read from this PDF, not even with OCR.')
     }
@@ -147,6 +151,7 @@ Deno.serve(async (req) => {
       model: Deno.env.get('CHANGE_ORDER_PO_AI_MODEL') ?? undefined,
       gemini: { apiKey: geminiKey, model: Deno.env.get('CHANGE_ORDER_PO_GEMINI_MODEL') ?? undefined },
       deadline: startedAt + READ_BUDGET_MS,
+      onUsage: usage.sink,
     })
     const { data: saved, error: saveError } = await db.rpc('save_change_order_po_read', {
       p_file_id: fileId,
@@ -168,5 +173,7 @@ Deno.serve(async (req) => {
     if (result.status === 500) console.error('change-order-po-read failed:', result.log)
     await db.rpc('fail_change_order_po_read', { p_file_id: fileId, p_error: result.message })
     return json({ error: result.message }, result.status)
+  } finally {
+    await saveAiUsage(caller, 'po_read', usage.events)
   }
 })

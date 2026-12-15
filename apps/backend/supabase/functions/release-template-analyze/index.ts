@@ -20,6 +20,7 @@ import { OcrError, ocrWithMistral } from '../_shared/releaseOcr.ts'
 import { ReleasePdfError } from '../_shared/releasePdf.ts'
 import { hasAnyRole, ROLE_COLUMNS } from '../_shared/appRoles.ts'
 import { serviceClient, userClient } from '../_shared/supabase.ts'
+import { saveAiUsage, usageCollector } from '../_shared/aiUsage.ts'
 
 const ALLOWED_ROLES = ['ADMIN', 'ACCOUNTING', 'DRAW_INVOICE']
 const MAX_PDF_BYTES = 25 * 1024 * 1024
@@ -120,6 +121,8 @@ Deno.serve(async (req) => {
 
   let db: AdminClient | null = null
   let claimedId: string | null = null
+  const usage = usageCollector()
+  let usageClient: Parameters<typeof saveAiUsage>[0] | null = null
 
   try {
     const auth = await authorizeUser(req)
@@ -129,6 +132,7 @@ Deno.serve(async (req) => {
         error: 'Only Admin, Accounting or Project Management users can analyze Release templates.',
       }, 403)
     }
+    usageClient = auth.caller
 
     const body = await req.json().catch(() => null)
     const documentId = body?.job_document_id
@@ -213,8 +217,8 @@ Deno.serve(async (req) => {
 
     const apiKey = Deno.env.get('MISTRAL_API_KEY')
     const analysis = await analyzeReleasePdf(bytes, document.original_name, {
-      ocr: (data, pageCount) => ocrWithMistral(data, pageCount, { apiKey }),
-      tiebreak: apiKey?.trim() ? mistralTiebreak({ apiKey }) : undefined,
+      ocr: (data, pageCount) => ocrWithMistral(data, pageCount, { apiKey, onUsage: usage.sink }),
+      tiebreak: apiKey?.trim() ? mistralTiebreak({ apiKey, onUsage: usage.sink }) : undefined,
     })
 
     const { classification } = analysis
@@ -250,5 +254,7 @@ Deno.serve(async (req) => {
       ? await markFailed(db, claimedId, failure.message).catch(() => null)
       : null
     return json({ error: failure.message, template }, failure.status)
+  } finally {
+    if (usageClient) await saveAiUsage(usageClient, 'release_template', usage.events)
   }
 })

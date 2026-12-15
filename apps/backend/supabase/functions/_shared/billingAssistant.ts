@@ -1,3 +1,5 @@
+import { chatEvent, report, type TokenUsage, tokenUsageOf, type UsageSink } from './aiUsage.ts'
+
 // The Valtrim Billing Assistant: answers a question in plain words by letting an AI model (Gemini, through its
 // OpenAI-compatible endpoint) read the database with SELECT queries, one tool call at a time.
 //
@@ -228,44 +230,59 @@ export interface ModelMessage {
 export type CallModel = (request: Record<string, unknown>, timeoutMs: number) => Promise<ModelMessage>
 
 /** Asks Gemini through its OpenAI-compatible endpoint; the message of its first choice. */
-export function geminiCaller(apiKey: string, fetchImpl: typeof fetch = fetch): CallModel {
+export function geminiCaller(apiKey: string, fetchImpl: typeof fetch = fetch, onUsage?: UsageSink): CallModel {
   return async (request, timeoutMs) => {
-    const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), Math.max(timeoutMs, 1_000))
-    let response: Response
+    const startedAt = Date.now()
+    const model = typeof request.model === 'string' ? request.model : 'unknown'
+    let usage: TokenUsage | null = null
+    let succeeded = false
     try {
-      response = await fetchImpl(GEMINI_ENDPOINT, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify(request),
-        signal: controller.signal,
-      })
-    } catch (error) {
-      if ((error as Error)?.name === 'AbortError') {
-        throw new BillingAssistantError('The assistant took too long to answer. Try a simpler question.', 504)
-      }
-      throw new BillingAssistantError('The AI service could not be reached. Try again.', 502)
+      const message = await callGemini(request, timeoutMs)
+      succeeded = true
+      return message
     } finally {
-      clearTimeout(timer)
+      report(onUsage, chatEvent('gemini', model, startedAt, usage, succeeded))
     }
 
-    if (!response.ok) {
-      await response.body?.cancel()
-      if (response.status === 429) {
-        throw new BillingAssistantError('The AI service is busy right now. Try again in a minute.', 429)
+    async function callGemini(request: Record<string, unknown>, timeoutMs: number): Promise<ModelMessage> {
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(), Math.max(timeoutMs, 1_000))
+      let response: Response
+      try {
+        response = await fetchImpl(GEMINI_ENDPOINT, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify(request),
+          signal: controller.signal,
+        })
+      } catch (error) {
+        if ((error as Error)?.name === 'AbortError') {
+          throw new BillingAssistantError('The assistant took too long to answer. Try a simpler question.', 504)
+        }
+        throw new BillingAssistantError('The AI service could not be reached. Try again.', 502)
+      } finally {
+        clearTimeout(timer)
       }
-      if (response.status === 401 || response.status === 403) {
-        throw new BillingAssistantError('The AI key was refused. An Admin must check GEMINI_API_KEY.', 503)
-      }
-      throw new BillingAssistantError(`The AI service failed (HTTP ${response.status}). Try again.`, 502)
-    }
 
-    const payload = await response.json().catch(() => null) as
-      | { choices?: Array<{ message?: ModelMessage }> }
-      | null
-    const message = payload?.choices?.[0]?.message
-    if (!message) throw new BillingAssistantError('The AI service gave no answer. Try again.', 502)
-    return { ...message, role: 'assistant' }
+      if (!response.ok) {
+        await response.body?.cancel()
+        if (response.status === 429) {
+          throw new BillingAssistantError('The AI service is busy right now. Try again in a minute.', 429)
+        }
+        if (response.status === 401 || response.status === 403) {
+          throw new BillingAssistantError('The AI key was refused. An Admin must check GEMINI_API_KEY.', 503)
+        }
+        throw new BillingAssistantError(`The AI service failed (HTTP ${response.status}). Try again.`, 502)
+      }
+
+      const payload = await response.json().catch(() => null) as
+        | { choices?: Array<{ message?: ModelMessage }> }
+        | null
+      usage = tokenUsageOf(payload)
+      const message = payload?.choices?.[0]?.message
+      if (!message) throw new BillingAssistantError('The AI service gave no answer. Try again.', 502)
+      return { ...message, role: 'assistant' }
+    }
   }
 }
 

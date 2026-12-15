@@ -1,0 +1,181 @@
+// What the Purchasing (PO Check) page shows from a run saved in valtrim.purchasing_runs. Pure: no I/O, so
+// every rule is tested on its own (tests/purchasing-record.test.mjs). The result itself is calculated by the
+// purchasing-check Edge Function (_shared/purchasingCheck.ts); this file only arranges it for the screen.
+
+export const EVENT_STATUS = {
+  MATCHED: { label: 'Matched', color: 'success' },
+  REVIEW: { label: 'Review', color: 'warning' },
+  MISSING: { label: 'No records', color: 'error' },
+}
+
+export const PO_STATUS = {
+  COMPLETE: { label: 'Complete', color: 'success' },
+  BACK_ORDER: { label: 'Back order', color: 'error' },
+  RECEIVED: { label: 'Received', color: 'info' },
+  PENDING: { label: 'Pending', color: 'default' },
+  CANCELLED: { label: 'Cancelled', color: 'default' },
+}
+
+export const MATCH_BASIS = {
+  PHASE: 'Job # and phase',
+  BUILDING: 'Job # and building',
+  JOB: 'Job # and lots',
+  ALIAS: 'Approved correction',
+}
+
+export const LOT_RELATION = {
+  EXACT: 'Same lots',
+  SPLIT: 'Part of the event lots',
+  LARGER: 'Larger PO group',
+  OVERLAP: 'Some lots in common',
+  WHOLE_GROUP: 'No lots on the row',
+}
+
+export const LATE_ISSUE = {
+  LATE_FOR_INSTALLATION: 'Late for installation',
+  OVERDUE_DELIVERY: 'Overdue vendor delivery',
+  POSSIBLE_LATE: 'Possible late',
+}
+
+export const REVIEW_KIND = {
+  PHASE_NOT_FOUND: 'Phase written differently',
+  JOB_NOT_FOUND: 'Job # written differently',
+  COMMUNITY_DIFFERS: 'Community written differently',
+  UNREAD_JOB_NUMBER: 'Job # not readable',
+  PO_NOT_CONFIRMED: 'PO number not confirmed',
+}
+
+// The six purchasing reports, with the subject they will have once stage 3 sends them.
+export const REPORTS = [
+  { key: 'dmVendorDateGaps', label: 'DM Vendor-Date Gaps', subject: 'ValTrim DM Vendor-Date Gaps' },
+  { key: 'missingVendorDates', label: 'Missing Vendor Dates', subject: 'ValTrim Missing Vendor Dates' },
+  { key: 'activeBackOrders', label: 'Active Back Orders', subject: 'ValTrim Active Back Orders' },
+  { key: 'possibleLatePos', label: 'Possible Late POs', subject: 'ValTrim Possible Late POs' },
+  { key: 'lateMaterial', label: 'Late Material', subject: 'ValTrim Late Material' },
+  { key: 'missingRecords', label: 'Missing Records', subject: 'ValTrim Purchasing Log Missing Records' },
+]
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+
+/** "2026-12-18" -> "Fri 12/18/2026" (a calendar day: no timezone shift). */
+export function formatDay(day) {
+  if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return day || '—'
+  const [year, month, date] = day.split('-').map(Number)
+  const weekday = WEEKDAYS[new Date(Date.UTC(year, month - 1, date)).getUTCDay()]
+  return `${weekday} ${month}/${date}/${year}`
+}
+
+export function isSunday(day) {
+  if (!day) return false
+  const [year, month, date] = day.split('-').map(Number)
+  return new Date(Date.UTC(year, month - 1, date)).getUTCDay() === 0
+}
+
+export const dash = (value) => (value === null || value === undefined || String(value).trim() === '' ? '—' : value)
+
+/** The newest successful run's result, and the newest run when it failed after that. */
+export function pickRuns(runs) {
+  const sorted = [...(runs ?? [])].sort((a, b) => String(b.started_at).localeCompare(String(a.started_at)))
+  const latestSuccess = sorted.find((run) => run.status === 'SUCCESS') ?? null
+  const newest = sorted[0] ?? null
+  const failedAfter = newest && newest.status === 'FAILED' && newest !== latestSuccess ? newest : null
+  const running = newest?.status === 'RUNNING' ? newest : null
+  return { latestSuccess, failedAfter, running }
+}
+
+function searchable(event) {
+  return [
+    event.title, event.community, event.jobCode, event.phaseCode, event.building, event.builderName,
+    ...(event.lots ?? []),
+    ...(event.pos ?? []).flatMap((po) => [po.poNumber, po.material, po.vendor]),
+  ].join(' ').toLowerCase()
+}
+
+/** Events of the run for the Events tab: the 21-day window, optionally the later DM events too. */
+export function visibleEvents(result, { includeLaterDm = false, status = 'all', search = '' } = {}) {
+  const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  return (result?.events ?? []).filter((event) => {
+    if (!event.inWindow && !includeLaterDm) return false
+    if (status !== 'all' && event.status !== status) return false
+    if (!words.length) return true
+    const text = searchable(event)
+    return words.every((word) => text.includes(word))
+  })
+}
+
+export function eventCounts(result, { includeLaterDm = false } = {}) {
+  const events = visibleEvents(result, { includeLaterDm })
+  return {
+    all: events.length,
+    MATCHED: events.filter((event) => event.status === 'MATCHED').length,
+    REVIEW: events.filter((event) => event.status === 'REVIEW').length,
+    MISSING: events.filter((event) => event.status === 'MISSING').length,
+  }
+}
+
+function suggestionKey(suggestion) {
+  return [suggestion.aliasType, suggestion.jobId, suggestion.phaseId ?? '', suggestion.sheetValue.toUpperCase()].join('|')
+}
+
+/**
+ * Everything waiting for a person, one entry per correction to approve (the same correction found on a DM and
+ * its HW event is approved once) plus the notices that need no correction (a PO number not confirmed yet).
+ */
+export function reviewEntries(result) {
+  const entries = []
+  const bySuggestion = new Map()
+  for (const event of result?.events ?? []) {
+    for (const item of event.review ?? []) {
+      if (item.suggestion) {
+        const key = suggestionKey(item.suggestion)
+        const existing = bySuggestion.get(key)
+        if (existing) {
+          existing.events.push(event)
+          continue
+        }
+        const entry = { key, kind: item.kind, message: item.message, rows: item.rows, suggestion: item.suggestion, events: [event] }
+        bySuggestion.set(key, entry)
+        entries.push(entry)
+      } else {
+        entries.push({ key: `${event.scheduleId}|${item.kind}`, kind: item.kind, message: item.message, rows: item.rows, suggestion: null, events: [event] })
+      }
+    }
+  }
+  return entries
+}
+
+/** What approving a suggestion means, in words, for the confirmation dialog. */
+export function describeSuggestion(suggestion, event) {
+  const where = event ? `${event.community} · job ${event.jobCode}` : 'this Job'
+  if (suggestion.aliasType === 'COMMUNITY') {
+    return `From now on, Purchasing Log rows named "${suggestion.sheetValue}" count as ${where}, still matched by job number, phase and lots.`
+  }
+  const phase = event ? `phase ${event.phaseCode}${event.building ? ` building ${event.building}` : ''}` : 'this Phase'
+  return `From now on, Purchasing Log rows with Job # "${suggestion.sheetValue}" count as ${where} ${phase}, still matched by lots.`
+}
+
+/** A saved correction for the Corrections tab. */
+export function describeAlias(alias) {
+  const job = alias.job ? `${alias.job.community} · job ${alias.job.code}` : `Job ${alias.job_id}`
+  if (alias.alias_type === 'COMMUNITY') return { what: 'Community name', app: job, sheet: alias.sheet_value }
+  const phase = alias.phase ? ` · P${alias.phase.code}${alias.phase.building ? ` B${alias.phase.building}` : ''}` : ''
+  return { what: 'Job # for a Phase', app: `${job}${phase}`, sheet: alias.sheet_value }
+}
+
+/** DM Vendor-Date Gaps are listed in one table per vendor. */
+export function gapsByVendor(gaps) {
+  const groups = new Map()
+  for (const gap of gaps ?? []) {
+    const vendor = gap.vendor || 'No vendor'
+    const list = groups.get(vendor) ?? []
+    list.push(gap)
+    groups.set(vendor, list)
+  }
+  return [...groups.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([vendor, rows]) => ({ vendor, rows }))
+}
+
+export function reportCount(result, key) {
+  return result?.exceptions?.[key]?.length ?? 0
+}

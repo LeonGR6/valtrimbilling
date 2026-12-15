@@ -127,6 +127,35 @@ Deno.test('a sub-phase written as its main phase is suggested, and matches once 
   assertEquals(matchedPos(target, rows, [alias]), ['50001'])
 })
 
+Deno.test('a row naming another phase but holding lots of a matched event holds the event for review', () => {
+  const target = event({
+    stageType: 'DM',
+    phaseId: 'phase-2',
+    phaseCode: '2',
+    building: '',
+    lotNumbers: ['1', '1.1', '2', '2.1', '3', '3.1', '4', '4.1', '5', '5.1'],
+  })
+  const rows = [
+    { po: '50010', jobNumber: '9001-2', lots: '3 ADU, 4, 4 ADU, 5, 5 ADU', material: 'INT' },
+    { po: '50011', jobNumber: '9001-1', lots: '1, 1 ADU, 2, 2 ADU, 3', material: 'INT' },
+    // Not a door order, so not something a DM event shows.
+    { po: '50012', jobNumber: '9001-1', lots: '1, 2', material: 'HW' },
+    // Another phase with other lots belongs to another event.
+    { po: '50013', jobNumber: '9001-1', lots: '12, 13', material: 'INT' },
+  ]
+  const result = matchEvent(target, records(rows), [])
+  assertEquals(result.matches.map((match) => match.record.poNumber), ['50010'])
+  assertEquals(result.review.map((item) => item.kind), ['PHASE_DIFFERS'])
+  assertEquals(result.review[0].rows.length, 1)
+  assertEquals(result.review[0].suggestion, { aliasType: 'PHASE', jobId: 'job-1', phaseId: 'phase-2', sheetValue: '9001-1' })
+  const alias: PurchasingAlias = { id: 'a3', aliasType: 'PHASE', jobId: 'job-1', phaseId: 'phase-2', sheetValue: '9001-1' }
+  const approved = matchEvent(target, records(rows), [alias])
+  // Once approved, the rows of that job number holding these lots match (the HW row too: matching does not
+  // look at the material; only the door orders become lines of a DM event).
+  assertEquals(approved.matches.map((match) => match.record.poNumber), ['50010', '50011', '50012'])
+  assertEquals(approved.review, [])
+})
+
 Deno.test('a job number used under another number is suggested from the community and lots', () => {
   const target = event({ jobCode: '9002', phaseCode: 'M', building: '', lotNumbers: ['274', '275'] })
   const result = matchEvent(target, records([{ jobNumber: '9003-M', lots: '274-277' }]), [])

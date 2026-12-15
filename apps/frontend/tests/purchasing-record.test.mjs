@@ -2,15 +2,19 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import {
+  calendarAction,
   describeAlias,
   describeSuggestion,
   eventCounts,
+  differsFromGoogle,
   formatDay,
   gapsByVendor,
+  googleNotice,
   isSunday,
   pickRuns,
   reviewEntries,
   visibleEvents,
+  waitsForReview,
 } from '../src/features/purchasing/services/purchasingRecord.js'
 
 // A PO Check result as the purchasing-check function saves it (sample values).
@@ -104,4 +108,44 @@ test('describeAlias names the Job, the Phase and the Purchasing Log value', () =
 test('DM gaps are grouped by vendor', () => {
   const groups = gapsByVendor([{ vendor: 'Woodgrain', poNumber: '1' }, { vendor: 'OrePac', poNumber: '2' }, { vendor: 'Woodgrain', poNumber: '3' }])
   assert.deepEqual(groups.map((group) => [group.vendor, group.rows.length]), [['OrePac', 1], ['Woodgrain', 2]])
+})
+
+// Stage 2: the lines next to what Google shows today.
+test('an event with an open review keeps what Google has; a PO number not confirmed does not hold it back', () => {
+  const pending = { kind: 'PO_NOT_CONFIRMED', message: '', rows: [4], suggestion: null }
+  const otherPhase = { kind: 'PHASE_DIFFERS', message: '', rows: [5], suggestion: null }
+  assert.equal(calendarAction(event({ inWindow: true, status: 'MATCHED', review: [] })), 'WRITE')
+  assert.equal(calendarAction(event({ inWindow: true, status: 'MATCHED', review: [pending] })), 'WRITE')
+  assert.equal(calendarAction(event({ inWindow: true, status: 'MATCHED', review: [otherPhase] })), 'KEEP')
+  assert.equal(calendarAction(event({ inWindow: true, status: 'REVIEW', review: [] })), 'KEEP')
+  assert.equal(calendarAction(event({ inWindow: false, status: 'MATCHED', review: [] })), 'KEEP')
+  assert.equal(waitsForReview(event({ status: 'MISSING', review: [] })), false)
+})
+
+test('only the events whose lines differ from Google are listed when asked', () => {
+  const result = {
+    events: [
+      event({ scheduleId: '1', inWindow: true, google: { comparison: 'SAME' } }),
+      event({ scheduleId: '2', inWindow: true, google: { comparison: 'DIFFERENT' } }),
+      event({ scheduleId: '3', inWindow: true, google: { comparison: 'GOOGLE_ONLY' } }),
+      event({ scheduleId: '4', inWindow: true }),
+    ],
+  }
+  assert.deepEqual(visibleEvents(result, { onlyDiffering: true }).map((item) => item.scheduleId), ['2', '3'])
+  assert.equal(visibleEvents(result).length, 4)
+  assert.equal(differsFromGoogle(result.events[3]), false)
+})
+
+test('the Google notice says who writes the lines and how they compare', () => {
+  assert.equal(googleNotice(undefined), null)
+  const counts = { SAME: 8, DIFFERENT: 2, APP_ONLY: 1, GOOGLE_ONLY: 5, NONE: 2, NOT_IN_GOOGLE: 0 }
+  const off = googleNotice({ status: 'READ', writesEnabled: false, counts })
+  assert.equal(off.severity, 'info')
+  assert.match(off.text, /Calendar writes are off/)
+  assert.match(off.text, /8 the same, 8 different, 2 with no lines/)
+  assert.match(googleNotice({ status: 'READ', writesEnabled: true, counts }).text, /The app writes/)
+  const failed = googleNotice({ status: 'UNAVAILABLE', writesEnabled: false, error: 'Google Calendar could not be read. Try again later.', counts: {} })
+  assert.equal(failed.severity, 'warning')
+  assert.match(failed.text, /not compared/)
+  assert.match(googleNotice({ status: 'NOT_CONNECTED', writesEnabled: false, counts: {} }).text, /not connected/)
 })

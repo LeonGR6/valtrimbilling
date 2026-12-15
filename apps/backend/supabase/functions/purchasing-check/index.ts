@@ -1,18 +1,30 @@
-// Purchasing Control (PO Check), stage 1: preview.
+// Purchasing Control (PO Check).
 //
 // POST, no body. Reads the Purchasing Log spreadsheet (read-only), matches it with the DM and HW events from
 // today on, and saves the result in valtrim.purchasing_runs: matched POs, the Calendar purchasing lines each
-// event would show, the exceptions the reports would list, and the matches waiting for review.
+// event would show, the exceptions the reports would list, and the matches waiting for review. Saving a
+// successful run also saves the lines of each event of the window (valtrim.purchasing_event_lines).
 // Answer: { runId, status, counts } or { error }.
 //
-// Stage 1 writes nothing to Google Calendar, sends no email and never changes the spreadsheet. If the
-// spreadsheet cannot be read or does not look as expected, the run is saved as FAILED and nothing is calculated.
+// It never writes to Google Calendar itself: it only READS the ValtrimBilling events there, to compare the
+// app's lines with what each event shows today. The Google sync writes the lines, and only once
+// purchasing_settings.calendar_writes_enabled is on (the cut-over). It sends no email and never changes the
+// spreadsheet. If the spreadsheet cannot be read or does not look as expected, the run is saved as FAILED
+// and nothing is calculated. If Google cannot be read, the run is saved without the comparison.
 //
-// Trust boundary: everything runs with the caller's own JWT; the database decides who may run it (Admins).
+// Trust boundary: the run is started and saved with the caller's own JWT; the database decides who may run
+// it (Admins). Only the read of the Google calendar uses the service role, after that check passed.
 
 import { handlePreflight, json } from '../_shared/cors.ts'
-import { userClient } from '../_shared/supabase.ts'
-import { googleEventSummary, type GoogleCalendarSchedule } from '../_shared/googleCalendarSync.ts'
+import { serviceClient, userClient } from '../_shared/supabase.ts'
+import {
+  googleEventSummary,
+  googlePurchasingLines,
+  listManagedGoogleEvents,
+  refreshGoogleAccessToken,
+  type GoogleCalendarSchedule,
+} from '../_shared/googleCalendarSync.ts'
+import { withGoogleComparison, withoutGoogleComparison } from '../_shared/purchasingCalendar.ts'
 import { backOrdersByPo, parseBackOrderRows, parsePurchasingRows, PurchasingLogError } from '../_shared/purchasingLog.ts'
 import { runPurchasingCheck, type PurchasingAlias, type PurchasingEvent } from '../_shared/purchasingCheck.ts'
 import { purchasingSheetConfig, PurchasingSourceError, readPurchasingSheet } from '../_shared/purchasingSheets.ts'
@@ -50,6 +62,46 @@ function eventTitle(event: SnapshotEvent) {
     building: event.building,
     lotNumbers: event.lotNumbers,
   } as GoogleCalendarSchedule)
+}
+
+interface GoogleSource {
+  calendarId: string
+  refreshToken: string
+  writesEnabled: boolean
+}
+
+type GoogleRead =
+  | { status: 'READ'; linesBySchedule: Map<string, string[]>; writesEnabled: boolean }
+  | { status: 'NOT_CONNECTED' | 'UNAVAILABLE'; writesEnabled: boolean; error?: string }
+
+// The purchasing lines each ValtrimBilling event shows in Google today. Read only.
+async function readGoogleSections(): Promise<GoogleRead> {
+  const { data, error } = await serviceClient().rpc('purchasing_google_source')
+  if (error) {
+    console.error('purchasing-check Google source failed:', error.code ?? 'unknown')
+    return { status: 'UNAVAILABLE', writesEnabled: false, error: 'The Google calendar could not be found.' }
+  }
+  const source = data as GoogleSource | null
+  if (!source?.calendarId || !source.refreshToken) {
+    return { status: 'NOT_CONNECTED', writesEnabled: Boolean(source?.writesEnabled) }
+  }
+  const clientId = Deno.env.get('GOOGLE_CALENDAR_CLIENT_ID')?.trim()
+  const clientSecret = Deno.env.get('GOOGLE_CALENDAR_CLIENT_SECRET')?.trim()
+  if (!clientId || !clientSecret) {
+    return { status: 'UNAVAILABLE', writesEnabled: source.writesEnabled, error: 'Google Calendar is not set up for this function.' }
+  }
+  try {
+    const accessToken = await refreshGoogleAccessToken(clientId, clientSecret, source.refreshToken)
+    const events = await listManagedGoogleEvents(accessToken, source.calendarId)
+    const linesBySchedule = new Map<string, string[]>()
+    for (const event of events) {
+      linesBySchedule.set(event.scheduleId, googlePurchasingLines(event.resource.description) ?? [])
+    }
+    return { status: 'READ', linesBySchedule, writesEnabled: source.writesEnabled }
+  } catch (error) {
+    console.error('purchasing-check Google read failed:', error instanceof Error ? error.name : 'unknown')
+    return { status: 'UNAVAILABLE', writesEnabled: source.writesEnabled, error: 'Google Calendar could not be read. Try again later.' }
+  }
 }
 
 Deno.serve(async (req) => {
@@ -102,7 +154,11 @@ Deno.serve(async (req) => {
       building: event.building,
       lotNumbers: event.lotNumbers,
     }))
-    const result = runPurchasingCheck({ today, events: purchasingEvents, records, aliases })
+    const checked = runPurchasingCheck({ today, events: purchasingEvents, records, aliases })
+    const google = await readGoogleSections()
+    const result = google.status === 'READ'
+      ? withGoogleComparison(checked, google.linesBySchedule, google.writesEnabled)
+      : withoutGoogleComparison(checked, google.status, google.writesEnabled, google.error)
     const { error: finishError } = await finish({
       p_status: 'SUCCESS',
       p_source: sheet.source,

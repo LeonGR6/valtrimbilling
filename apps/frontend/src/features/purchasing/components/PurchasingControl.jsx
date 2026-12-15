@@ -36,6 +36,7 @@ import {
 } from '../../../components/common/CatalogPage'
 import {
   EVENT_STATUS,
+  GOOGLE_COMPARISON,
   REPORTS,
   REVIEW_KIND,
   dash,
@@ -43,6 +44,8 @@ import {
   describeSuggestion,
   eventCounts,
   formatDay,
+  calendarAction,
+  googleNotice,
   pickRuns,
   reportCount,
   reviewEntries,
@@ -69,8 +72,10 @@ function EventsTab({ result, onOpen }) {
   const [status, setStatus] = useState('all')
   const [search, setSearch] = useState('')
   const [includeLaterDm, setIncludeLaterDm] = useState(false)
+  const [onlyDiffering, setOnlyDiffering] = useState(false)
+  const compared = result.google?.status === 'READ'
   const counts = eventCounts(result, { includeLaterDm })
-  const events = visibleEvents(result, { includeLaterDm, status, search })
+  const events = visibleEvents(result, { includeLaterDm, status, search, onlyDiffering: compared && onlyDiffering })
 
   return (
     <Box>
@@ -87,6 +92,12 @@ function EventsTab({ result, onOpen }) {
           ]}
         />
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ alignItems: { sm: 'center' } }}>
+          {compared && (
+            <FormControlLabel
+              control={<Switch checked={onlyDiffering} onChange={(event) => setOnlyDiffering(event.target.checked)} />}
+              label="Only differing from Google"
+            />
+          )}
           <FormControlLabel
             control={<Switch checked={includeLaterDm} onChange={(event) => setIncludeLaterDm(event.target.checked)} />}
             label="DM events after 21 days"
@@ -109,12 +120,13 @@ function EventsTab({ result, onOpen }) {
               <TableCell>Event</TableCell>
               <TableCell>Match</TableCell>
               <TableCell>Calendar purchasing lines (preview)</TableCell>
+              {compared && <TableCell>Google today</TableCell>}
             </TableRow>
           </TableHead>
           <TableBody>
             {events.length === 0 && (
               <TableRow>
-                <TableCell colSpan={4}>
+                <TableCell colSpan={compared ? 5 : 4}>
                   <CatalogEmptyState
                     icon={<EventBusyRoundedIcon color="disabled" sx={{ fontSize: 36 }} aria-hidden="true" />}
                     title="No events"
@@ -147,6 +159,23 @@ function EventsTab({ result, onOpen }) {
                       ))
                       : <Typography variant="body2" color="text.secondary">No line</Typography>}
                   </TableCell>
+                  {compared && (
+                    <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                      {event.google ? (
+                        <Chip
+                          size="small"
+                          variant="outlined"
+                          color={GOOGLE_COMPARISON[event.google.comparison]?.color ?? 'default'}
+                          label={GOOGLE_COMPARISON[event.google.comparison]?.label ?? event.google.comparison}
+                        />
+                      ) : <Typography variant="body2" color="text.secondary">—</Typography>}
+                      {calendarAction(event) === 'KEEP' && event.inWindow && (
+                        <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>
+                          Google kept until reviewed
+                        </Typography>
+                      )}
+                    </TableCell>
+                  )}
                 </TableRow>
               )
             })}
@@ -302,13 +331,16 @@ export default function PurchasingControl() {
   const { latestSuccess, failedAfter } = useMemo(() => pickRuns(runs), [runs])
   const openEvent = result?.events?.find((event) => event.scheduleId === openId) ?? null
   const counts = result?.counts ?? {}
+  const googleAlert = googleNotice(result?.google)
 
   const runNow = async () => {
     setRunning(true)
     setNotice(null)
     try {
       const answer = await runPurchasingCheck()
-      setNotice(answer.status === 'SUCCESS' ? 'PO Check finished. Nothing was written to Google and no email was sent.' : null)
+      setNotice(answer.status === 'SUCCESS'
+        ? 'PO Check finished. Google Calendar was only read, nothing was written there by this run, and no email was sent.'
+        : null)
     } catch (runError) {
       setError(runError.message)
     } finally {
@@ -359,7 +391,7 @@ export default function PurchasingControl() {
     <Box>
       <CatalogPageHeader
         title="Purchasing (PO Check)"
-        subtitle="Matches the Purchasing Log with the DM, HW and WS events. Preview only: nothing is written to Google Calendar, no email is sent and the Purchasing Log is only read."
+        subtitle="Matches the Purchasing Log with the DM, HW and WS events and compares the purchasing lines with Google Calendar. A run only reads Google and the Purchasing Log, and sends no email."
         actions={(
           <Button
             variant="contained"
@@ -390,6 +422,7 @@ export default function PurchasingControl() {
         )}
       />
       <Box sx={{ px: { xs: 2.5, md: 4 }, py: 2 }}>
+        {googleAlert && <Alert severity={googleAlert.severity} sx={{ mb: 2 }}>{googleAlert.text}</Alert>}
         {latestSuccess?.source === 'LOCAL_TEST' && (
           <Alert severity="info" sx={{ mb: 2 }}>Local test: this run read a local copy of the Purchasing Log, not the live Google spreadsheet.</Alert>
         )}
@@ -431,6 +464,7 @@ export default function PurchasingControl() {
         <PurchasingEventDrawer
           key={openEvent.scheduleId}
           event={openEvent}
+          writesEnabled={Boolean(result?.google?.writesEnabled)}
           onClose={() => setOpenId(null)}
           onApprove={(suggestion, event) => setApproval({ suggestion, event })}
         />

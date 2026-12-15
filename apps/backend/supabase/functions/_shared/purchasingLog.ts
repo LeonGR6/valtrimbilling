@@ -219,7 +219,14 @@ export function isConfirmedPoNumber(value: string): boolean {
   return text !== '' && /\d{3,}/u.test(text) && !/PENDING|TBD/iu.test(text)
 }
 
-export type MaterialDisplay = 'INT DOORS' | 'EXT DOORS' | 'EXT + INT DOORS' | 'HW' | 'HW / BATH ACC' | 'MEDICINE CABINETS'
+export type MaterialDisplay =
+  | 'INT DOORS'
+  | 'EXT DOORS'
+  | 'EXT + INT DOORS'
+  | 'HW'
+  | 'BATH ACC'
+  | 'HW / BATH ACC'
+  | 'MEDICINE CABINETS'
 
 function materialParts(material: string) {
   return material.toUpperCase().split(/\s*\+\s*/u).map((part) => part.trim()).filter(Boolean)
@@ -245,19 +252,20 @@ const HW_FINISH_WORDS = /\b(?:BLACK|MATTE|SATIN|BRUSHED|NICKEL|CHROME|BRONZE|REV
 
 /**
  * The hardware category of a material for HW and WS events. Bath accessories are any material containing
- * BATH ACC or BATH ACCESSORIES; medicine cabinets any containing MEDICINE CABINET; hardware a part that is
- * HW or HARDWARE once finish words and notes in brackets are set aside ("BLACK HW", "HW (INT)").
- * Pocket, barn-door, track and other specialty hardware is not the HW order.
+ * BATH ACC or BATH ACCESSORIES, shown as BATH ACC like the outside automation writes them, or HW / BATH ACC
+ * when the same PO also holds the hardware ("HW + BATH ACC"); medicine cabinets any containing MEDICINE
+ * CABINET; hardware a part that is HW or HARDWARE once finish words and notes in brackets are set aside
+ * ("BLACK HW", "HW (INT)"). Pocket, barn-door, track and other specialty hardware is not the HW order.
  */
 export function hwMaterialDisplay(material: string): MaterialDisplay | null {
   const text = material.toUpperCase()
   if (/MEDICINE\s+CABINET/u.test(text)) return 'MEDICINE CABINETS'
-  if (/BATH\s+ACC(?:ESSORIES)?\b/u.test(text)) return 'HW / BATH ACC'
   const isHw = materialParts(text).some((part) => {
     const core = part.replace(/\([^)]*\)/gu, ' ').replace(HW_FINISH_WORDS, ' ').replace(/[-–]/gu, ' ')
       .replace(/\s+/gu, ' ').trim()
     return core === 'HW' || core === 'HARDWARE'
   })
+  if (/BATH\s+ACC(?:ESSORIES)?\b/u.test(text)) return isHw ? 'HW / BATH ACC' : 'BATH ACC'
   return isHw ? 'HW' : null
 }
 

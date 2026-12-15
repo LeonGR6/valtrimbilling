@@ -83,7 +83,13 @@ export interface EventMatch {
   aliasId: string | null
 }
 
-export type ReviewKind = 'PHASE_NOT_FOUND' | 'JOB_NOT_FOUND' | 'COMMUNITY_DIFFERS' | 'UNREAD_JOB_NUMBER' | 'PO_NOT_CONFIRMED'
+export type ReviewKind =
+  | 'PHASE_NOT_FOUND'
+  | 'PHASE_DIFFERS'
+  | 'JOB_NOT_FOUND'
+  | 'COMMUNITY_DIFFERS'
+  | 'UNREAD_JOB_NUMBER'
+  | 'PO_NOT_CONFIRMED'
 
 export interface ReviewItem {
   kind: ReviewKind
@@ -272,6 +278,33 @@ export function matchEvent(
     }
   }
 
+  // Rows of the same job that name another phase but hold this event's lots, for a material this event
+  // shows ("1329-1" with Lots 1-3, which the app has in Phase 2). They are not taken on their own: the event
+  // waits for review, so its lines are never written without them, and an approved correction (lots still
+  // have to match) takes them from then on. When nothing matched, PHASE_NOT_FOUND above already says it.
+  if (matches.length) {
+    const matched = new Set(matches.map((match) => match.record))
+    const eventLots = eventLotSet(event)
+    const eventPhase = normalizePhase(event.phaseCode)
+    const otherPhase = [...(byBase.get(base) ?? [])].filter((record) => {
+      if (matched.has(record) || !record.jobNumber.ok || !record.jobNumber.phases.length) return false
+      if (record.jobNumber.phases.includes(eventPhase) || record.status === 'CANCELLED') return false
+      if (!materialDisplay(event, record.material)) return false
+      const relation = lotRelation(eventLots, record)
+      return relation !== 'NONE' && relation !== 'WHOLE_GROUP' && communityMatches(event, record, eventAliases)
+    })
+    if (otherPhase.length) {
+      const jobNumber = mostCommon(otherPhase.map((record) => record.jobNumber.raw))
+      review.push({
+        kind: 'PHASE_DIFFERS',
+        message: `Rows for "${jobNumber}" name another phase but hold lots of this event ` +
+          `(PO ${otherPhase.map((record) => record.poNumber || 'blank').join(', ')}).`,
+        rows: otherPhase.map((record) => record.row),
+        suggestion: { aliasType: 'PHASE', jobId: event.jobId, phaseId: event.phaseId, sheetValue: jobNumber },
+      })
+    }
+  }
+
   const unconfirmed = matches.filter((match) => !match.record.poConfirmed)
   if (unconfirmed.length) {
     review.push({
@@ -293,7 +326,15 @@ export function materialDisplay(event: Pick<PurchasingEvent, 'stageType'>, mater
   return event.stageType === 'DM' ? dmMaterialDisplay(material) : hwMaterialDisplay(material)
 }
 
-const DISPLAY_ORDER: MaterialDisplay[] = ['INT DOORS', 'EXT DOORS', 'EXT + INT DOORS', 'HW', 'HW / BATH ACC', 'MEDICINE CABINETS']
+const DISPLAY_ORDER: MaterialDisplay[] = [
+  'INT DOORS',
+  'EXT DOORS',
+  'EXT + INT DOORS',
+  'HW',
+  'BATH ACC',
+  'HW / BATH ACC',
+  'MEDICINE CABINETS',
+]
 
 function dateText(value: PurchasingRecord['vendorDate']) {
   return value.kind === 'date' ? formatUsDate(value.date) : '—'

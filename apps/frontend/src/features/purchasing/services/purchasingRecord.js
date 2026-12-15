@@ -39,10 +39,61 @@ export const LATE_ISSUE = {
 
 export const REVIEW_KIND = {
   PHASE_NOT_FOUND: 'Phase written differently',
+  PHASE_DIFFERS: 'Lots under another phase',
   JOB_NOT_FOUND: 'Job # written differently',
   COMMUNITY_DIFFERS: 'Community written differently',
   UNREAD_JOB_NUMBER: 'Job # not readable',
   PO_NOT_CONFIRMED: 'PO number not confirmed',
+}
+
+// How the lines of an event compare with what it shows in Google today (stage 2). Before the cut-over the
+// lines in Google are written by the outside PO Check automation.
+export const GOOGLE_COMPARISON = {
+  SAME: { label: 'Same as Google', color: 'success' },
+  DIFFERENT: { label: 'Differs from Google', color: 'warning' },
+  APP_ONLY: { label: 'Not in Google yet', color: 'info' },
+  GOOGLE_ONLY: { label: 'Only in Google', color: 'warning' },
+  NONE: { label: 'No lines', color: 'default' },
+  NOT_IN_GOOGLE: { label: 'Event not in Google', color: 'default' },
+}
+
+/**
+ * Whether the event waits for review before its lines may be written: nothing matched yet, or a row that may
+ * belong to it is still open. A PO number not confirmed yet does not hold the lines back. The same rule as
+ * finish_purchasing_run (migration 20270107120700).
+ */
+export function waitsForReview(event) {
+  return event.status === 'REVIEW' || (event.review ?? []).some((item) => item.kind !== 'PO_NOT_CONFIRMED')
+}
+
+/**
+ * What the Google sync does with the event's purchasing section once the app writes it: WRITE its lines
+ * (an empty list removes the section), or KEEP what Google has (beyond the 21 days, or waiting for review).
+ */
+export function calendarAction(event) {
+  if (!event.inWindow) return 'KEEP'
+  return waitsForReview(event) ? 'KEEP' : 'WRITE'
+}
+
+/** The notice above the results about Google: who writes the lines and whether Google could be read. */
+export function googleNotice(google) {
+  if (!google) return null
+  const writer = google.writesEnabled
+    ? 'The app writes the purchasing lines in Google Calendar.'
+    : 'Calendar writes are off: the outside PO Check automation still writes the purchasing lines. This page only compares them with Google.'
+  if (google.status === 'NOT_CONNECTED') {
+    return { severity: 'info', text: `${writer} Google Calendar is not connected, so nothing was compared.` }
+  }
+  if (google.status === 'UNAVAILABLE') {
+    return { severity: 'warning', text: `${writer} ${google.error ?? 'Google Calendar could not be read.'} The lines were not compared.` }
+  }
+  const counts = google.counts ?? {}
+  const differ = (counts.DIFFERENT ?? 0) + (counts.APP_ONLY ?? 0) + (counts.GOOGLE_ONLY ?? 0)
+  return {
+    severity: google.writesEnabled ? 'success' : 'info',
+    text: `${writer} Compared with Google: ${counts.SAME ?? 0} the same, ${differ} different, ` +
+      `${counts.NONE ?? 0} with no lines on either side.`,
+  }
 }
 
 // The six purchasing reports, with the subject they will have once stage 3 sends them.
@@ -92,11 +143,19 @@ function searchable(event) {
 }
 
 /** Events of the run for the Events tab: the 21-day window, optionally the later DM events too. */
-export function visibleEvents(result, { includeLaterDm = false, status = 'all', search = '' } = {}) {
+const DIFFERS_FROM_GOOGLE = new Set(['DIFFERENT', 'APP_ONLY', 'GOOGLE_ONLY'])
+
+/** Whether the event's lines are not the ones Google shows today. */
+export function differsFromGoogle(event) {
+  return DIFFERS_FROM_GOOGLE.has(event.google?.comparison)
+}
+
+export function visibleEvents(result, { includeLaterDm = false, status = 'all', search = '', onlyDiffering = false } = {}) {
   const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean)
   return (result?.events ?? []).filter((event) => {
     if (!event.inWindow && !includeLaterDm) return false
     if (status !== 'all' && event.status !== status) return false
+    if (onlyDiffering && !differsFromGoogle(event)) return false
     if (!words.length) return true
     const text = searchable(event)
     return words.every((word) => text.includes(word))

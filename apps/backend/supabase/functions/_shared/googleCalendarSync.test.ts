@@ -3,8 +3,11 @@ import {
   buildGoogleCalendarEvent,
   EXT_ALWAYS_YELLOW,
   googleEventColorId,
+  googlePurchasingLines,
   hashGoogleCalendarEvent,
   keptGoogleDescription,
+  localGoogleApiBase,
+  purchasingSection,
   refreshGoogleAccessToken,
   requiresGoogleReconnect,
   synchronizeGoogleCalendar,
@@ -634,4 +637,132 @@ Deno.test('a note with blank lines made of invisible marks is never taken for th
   const noisy = { ...schedule, scheduleNote: 'On 10/1 to 11/19\n\u200e  \n\u200e  \n\u200e  \nOn 12/9 to 12/29' }
   const description = buildGoogleCalendarEvent(noisy).description
   assertEquals(keptGoogleDescription(description), '')
+})
+
+// Stage 2 of the PO Check: once the app owns the purchasing section, it writes its own lines there.
+const appLines = [
+  '✓ HW - PO# 10010 - VENDOR DATE: 11/30/2026 - REC. DATE: 11/30/2026 - NOTE: C',
+  'BATH ACC - PO# 10013 - VENDOR DATE: 12/22/2026 - REC. DATE: — - NOTE: —',
+]
+
+Deno.test('the app writes its purchasing section like the automation: five marked separators, then the lines', () => {
+  const section = purchasingSection(appLines)
+  assertEquals(section, markedSeparator + '\n' + appLines.join('\n'))
+  const details = buildGoogleCalendarEvent(schedule).description
+  // Read back, it is the section added under the details, with the same lines.
+  assertEquals(keptGoogleDescription(details + section), section)
+  assertEquals(googlePurchasingLines(details + section), appLines)
+  assertEquals(purchasingSection([]), '')
+  assertEquals(purchasingSection(['  ', '']), '')
+})
+
+Deno.test('without purchasingLines the section added in Google is kept, as before', async () => {
+  const desired = buildGoogleCalendarEvent(schedule)
+  const methods: string[] = []
+  const fetcher = ((_input: string | URL | Request, init?: RequestInit) => {
+    methods.push(init?.method ?? 'GET')
+    return Promise.resolve(Response.json({
+      items: [{ id: 'google-event-101', ...desired, description: desired.description + markedLog }],
+    }))
+  }) as typeof fetch
+
+  const outcome = await synchronizeGoogleCalendar(
+    snapshot([{ ...schedule, purchasingLines: null }]),
+    'access-token',
+    fetcher,
+  )
+  assertEquals(methods, ['GET'])
+  assertEquals(outcome.unchanged, 1)
+})
+
+Deno.test('with purchasingLines the app replaces what Google had there with its own lines', async () => {
+  const details = buildGoogleCalendarEvent(schedule)
+  const bodies: Array<Record<string, unknown>> = []
+  const fetcher = ((_input: string | URL | Request, init?: RequestInit) => {
+    if (!init?.method) {
+      return Promise.resolve(Response.json({
+        items: [{ id: 'google-event-101', ...details, description: details.description + markedLog }],
+      }))
+    }
+    assertEquals(init.method, 'PUT')
+    bodies.push(JSON.parse(String(init.body)))
+    return Promise.resolve(Response.json({ id: 'google-event-101' }))
+  }) as typeof fetch
+
+  const owned = { ...schedule, purchasingLines: appLines }
+  const outcome = await synchronizeGoogleCalendar(snapshot([owned]), 'access-token', fetcher)
+
+  assertEquals(outcome.updated, 1)
+  const written = details.description + purchasingSection(appLines)
+  assertEquals(bodies[0].description, written)
+  // The link records the event as written, lines included.
+  assertEquals(
+    outcome.results[0].payloadHash,
+    await hashGoogleCalendarEvent({ ...details, description: written }),
+  )
+})
+
+Deno.test('an event that already shows the app lines costs no Google write', async () => {
+  const details = buildGoogleCalendarEvent(schedule)
+  const methods: string[] = []
+  const fetcher = ((_input: string | URL | Request, init?: RequestInit) => {
+    methods.push(init?.method ?? 'GET')
+    return Promise.resolve(Response.json({
+      items: [{
+        id: 'google-event-101',
+        ...details,
+        description: details.description + purchasingSection(appLines),
+      }],
+    }))
+  }) as typeof fetch
+
+  const outcome = await synchronizeGoogleCalendar(
+    snapshot([{ ...schedule, purchasingLines: appLines }]),
+    'access-token',
+    fetcher,
+  )
+  assertEquals(methods, ['GET'])
+  assertEquals(outcome.unchanged, 1)
+})
+
+Deno.test('an empty list removes the purchasing section the event had', async () => {
+  const details = buildGoogleCalendarEvent(schedule)
+  const bodies: Array<Record<string, unknown>> = []
+  const fetcher = ((_input: string | URL | Request, init?: RequestInit) => {
+    if (!init?.method) {
+      return Promise.resolve(Response.json({
+        items: [{ id: 'google-event-101', ...details, description: details.description + markedLog }],
+      }))
+    }
+    bodies.push(JSON.parse(String(init.body)))
+    return Promise.resolve(Response.json({ id: 'google-event-101' }))
+  }) as typeof fetch
+
+  await synchronizeGoogleCalendar(
+    snapshot([{ ...schedule, purchasingLines: [] }]),
+    'access-token',
+    fetcher,
+  )
+  assertEquals(bodies[0].description, details.description)
+})
+
+Deno.test('purchasing lines are read from a description Google gives as HTML', () => {
+  const html = '<p>Per Juan on 10/21 to 10/27</p><p>‎<br />‎<br />‎<br />‎<br />‎<br />'
+    + '✓ INT DOORS - PO# 10020 - VENDOR DATE: 3/3/2026 - REC. DATE: 3/3/2026 - NOTE: C 3/11/2026</p>'
+  assertEquals(googlePurchasingLines(html), [
+    '✓ INT DOORS - PO# 10020 - VENDOR DATE: 3/3/2026 - REC. DATE: 3/3/2026 - NOTE: C 3/11/2026',
+  ])
+  assertEquals(googlePurchasingLines(buildGoogleCalendarEvent(schedule).description), null)
+  assertEquals(googlePurchasingLines('A &amp; B<br><br><br>HW - PO# 10021 - NOTE: A&amp;B'), ['HW - PO# 10021 - NOTE: A&B'])
+})
+
+Deno.test('only a plain-http address on this machine replaces the Google address', () => {
+  assertEquals(localGoogleApiBase('http://host.docker.internal:8788'), 'http://host.docker.internal:8788')
+  assertEquals(localGoogleApiBase('http://127.0.0.1:8788/x'), 'http://127.0.0.1:8788')
+  assertEquals(localGoogleApiBase('http://localhost:8788'), 'http://localhost:8788')
+  assertEquals(localGoogleApiBase('https://www.googleapis.com'), null)
+  assertEquals(localGoogleApiBase('http://example.com:8788'), null)
+  assertEquals(localGoogleApiBase('https://localhost:8788'), null)
+  assertEquals(localGoogleApiBase(''), null)
+  assertEquals(localGoogleApiBase(undefined), null)
 })

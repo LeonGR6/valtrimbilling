@@ -20,8 +20,8 @@ import {
 } from '../services/customerServiceAppointmentsRepository.js'
 import { failedEmailsOfRequest } from '../utils/automationHealth.js'
 import {
-  alternativeButtonLabel, emailPreviewText, formatEmailDate, formatEmailDateTime, groupEmailsByTopic, latestEmailOf,
-  resendUnavailableNote, resendWording, sentByLabel,
+  alternativeButtonLabel, emailPreviewText, formatEmailDate, formatEmailDateTime, formatEmailTime, groupEmailsByTopic, initialEmailChoice,
+  resendUnavailableNote, resendWording, resolveEmailChoice, sentByLabel,
 } from '../utils/customerServiceEmailResend.js'
 import { normalizeCustomerEmail } from '../utils/proposalDraft.js'
 import Pill from './Pill.jsx'
@@ -164,7 +164,8 @@ function DeliverySummary({ sent, line, to, from, message, help }) {
   )
 }
 
-function EmailRow({ selected, failed, name, date, note, onClick }) {
+// date and time: when it went out (or failed), so two emails of one day read apart (14 Dec 2026).
+function EmailRow({ selected, failed, name, date, time, note, onClick }) {
   return (
     <ListItemButton selected={selected} onClick={onClick}
       sx={{ borderRadius: 1, py: 0.75, px: 1, gap: 1, alignItems: 'flex-start' }}>
@@ -175,7 +176,10 @@ function EmailRow({ selected, failed, name, date, note, onClick }) {
         <Typography variant="body2" sx={{ fontWeight: selected ? 700 : 500 }}>{name}</Typography>
         {note && <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>{note}</Typography>}
       </Box>
-      <Typography variant="body2" sx={{ color: 'text.secondary', whiteSpace: 'nowrap' }}>{date}</Typography>
+      <Box sx={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+        <Typography variant="body2" sx={{ color: 'text.secondary' }}>{date}</Typography>
+        {time && <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>{time}</Typography>}
+      </Box>
     </ListItemButton>
   )
 }
@@ -202,9 +206,10 @@ function GroupHeader({ icon, title, subtitle = '', status = '', tone = 'neutral'
 // first and earlier ones folded; on the right, whether the chosen one went out and to whom,
 // the email as sent, and a bar always in view with Resend, which can correct the customer's
 // email first. A fixed height keeps it from jumping between emails. Opened from the request
-// row, the request window, the Calendar visit and the waiting proposal. focus: { kind,
-// targetId } of the email to open on, or { failedId } of a failed one to try again (H-17);
-// otherwise one that did not go out, or the first that can go out again. request: { id, requestNumber, contactEmail }. onChanged runs after a resend.
+// row, the request window, the Calendar visit, the waiting proposal and "Emails today". focus:
+// { emailId } of one email (Emails today), { kind, targetId } of the email to open on, or
+// { failedId } of a failed one to try again (H-17); otherwise one that did not go out, or the
+// first that can go out again. request: { id, requestNumber, contactEmail }. onChanged runs after a resend.
 export default function RequestEmailsDialog({ request, focus = null, onClose, onChanged }) {
   const { automationHealth, refreshEmailAutomation, reloadRequests, testMode } = useCustomerServicePrototype()
   const { ready, emails, error, reload } = useRequestEmails(request.id)
@@ -212,23 +217,11 @@ export default function RequestEmailsDialog({ request, focus = null, onClose, on
   const [showNotices, setShowNotices] = useState(false)
   const [earlierOpen, setEarlierOpen] = useState(null)
   const { latest, earlier, notices } = groupEmailsByTopic(emails, { showNotices })
-  const [chosen, setChosen] = useState(focus?.failedId ? { failedId: focus.failedId } : focus ? { target: focus } : null)
+  const [chosen, setChosen] = useState(() => initialEmailChoice(focus))
   const [notice, setNotice] = useState(null)
   const [savedEmail, setSavedEmail] = useState('')
 
-  const resolve = (choice) => {
-    if (!choice) return null
-    if (choice.target) {
-      const email = latestEmailOf(emails, choice.target.kind, choice.target.targetId)
-      return email ? { email } : null
-    }
-    if (choice.failedId) {
-      const item = failed.find((entry) => entry.id === choice.failedId)
-      return item ? { failed: item } : null
-    }
-    const email = emails.find((entry) => entry.id === choice.emailId)
-    return email ? { email } : null
-  }
+  const resolve = (choice) => resolveEmailChoice(choice, emails, failed)
   const firstEmail = emails.find((email) => email.resend?.applies) ?? latest[0]?.emails[0] ?? emails.find((email) => !isNotice(email))
   const fallback = failed[0] ? { failed: failed[0] } : firstEmail ? { email: firstEmail } : null
   const selected = resolve(chosen) ?? fallback
@@ -272,7 +265,7 @@ export default function RequestEmailsDialog({ request, focus = null, onClose, on
 
   const emailRow = (email) => (
     <EmailRow key={email.id} selected={selected?.email?.id === email.id} failed={!email.sent}
-      name={email.shortLabel ?? email.label} date={formatEmailDate(email.at)}
+      name={email.shortLabel ?? email.label} date={formatEmailDate(email.at)} time={formatEmailTime(email.at)}
       note={isNotice(email) ? 'To the coordinator' : sentByLabel(email)}
       onClick={() => choose({ emailId: email.id })} />
   )
@@ -347,7 +340,7 @@ export default function RequestEmailsDialog({ request, focus = null, onClose, on
                   <List dense disablePadding>
                     {failed.map((item) => (
                       <EmailRow key={item.id} selected={selected?.failed?.id === item.id} failed
-                        name={item.shortLabel ?? item.label} date={formatEmailDate(item.at)}
+                        name={item.shortLabel ?? item.label} date={formatEmailDate(item.at)} time={formatEmailTime(item.at)}
                         onClick={() => choose({ failedId: item.id })} />
                     ))}
                   </List>
@@ -403,7 +396,7 @@ export default function RequestEmailsDialog({ request, focus = null, onClose, on
                           : ''} />
                       <Box>
                         <Typography variant="body2" sx={{ color: 'text.secondary', mb: 0.75 }}>
-                          Email as sent on {formatEmailDate(email.at)}
+                          Email as sent on {formatEmailDateTime(email.at)}
                           {email.resend?.applies ? " · a resend uses today's details" : ''}
                         </Typography>
                         <Box sx={{ bgcolor: 'action.hover', borderRadius: 1, p: 1.5 }}>

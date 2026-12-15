@@ -482,11 +482,9 @@ export default function CustomerServiceCatalog() {
                 setEmailRequestId(request.id)
                 setViewRequest(null)
               }} />
-              {/* What went out to customers on its own today (email review, 10 Dec 2026). */}
-              <SentToday requests={requests} onOpenRequest={(request) => {
-                setEmailRequestId(request.id)
-                setViewRequest(null)
-              }} />
+              {/* What went out to customers today (email review, 10 Dec 2026). Open shows the email
+                  in the request's Emails window (14 Dec 2026). */}
+              <SentToday requests={requests} />
             </Stack>
             <Typography variant="body2" sx={{ color: 'text.secondary', mt: 0.5 }}>
               {viewCopy[activeView].description}

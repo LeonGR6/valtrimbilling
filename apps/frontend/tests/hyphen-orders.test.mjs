@@ -9,10 +9,12 @@ import {
   centralNow,
   factsOf,
   filterInbox,
+  filterOrders,
   hasReversalLines,
   linesOf,
   responsesFor,
   toInboxRow,
+  toOrderRow,
 } from '../src/features/hyphen-orders/services/hyphenOrderRecord.js'
 
 // A Hyphen Order as valtrim.spconnect_message() returns it (sample values, no homeowner).
@@ -193,4 +195,27 @@ test('the list carries the Valtrim Builder of the Hyphen account and filters by 
   assert.deepEqual(ids(NO_BUILDER), [3])
   assert.deepEqual(filterInbox(rows, { status: 'all', search: 'acc-9' }).map((row) => row.id), [3])
   assert.deepEqual(filterInbox(rows, { status: 'all', search: 'another homes' }).map((row) => row.id), [4])
+})
+
+test('orders: status tabs, review, receipt-only orders and Builder filter', () => {
+  const base = { environment: 'PROD', message_count: 2, pending_messages: 1, review_reasons: [] }
+  const rows = [
+    toOrderRow({ ...base, order_id: 1, status: 'OPEN', has_original: true, subdivision: 'Sample Park', lot: '0074', order_total: '29.30', builder_id: 4, valtrim_builder_name: 'SAMPLE HOMES', account_number: 'ACC-1' }),
+    toOrderRow({ ...base, order_id: 2, status: 'COMPLETE', has_original: true, order_total: '-260.00', builder_id: 4, valtrim_builder_name: 'SAMPLE HOMES', needs_review: true, review_reasons: ['Changed after it was received complete.'] }),
+    toOrderRow({ ...base, order_id: 3, status: 'COMPLETE', has_original: false, po_number: 'PO-OLD', order_total: null, builder_id: null }),
+    toOrderRow({ ...base, order_id: 4, status: 'CANCELLED', has_original: true, builder_id: 7, valtrim_builder_name: 'OTHER HOMES' }),
+  ]
+  assert.equal(rows[0].orderTotal, 29.3)
+  assert.equal(rows[1].orderTotal, -260)
+  assert.equal(rows[2].hasOriginal, false)
+  assert.equal(rows[0].statusLabel, 'Open')
+  const ids = (options) => filterOrders(rows, options).map((row) => row.id)
+  assert.deepEqual(ids({ status: 'open' }), [1])
+  assert.deepEqual(ids({ status: 'complete' }), [2, 3])
+  assert.deepEqual(ids({ status: 'cancelled' }), [4])
+  assert.deepEqual(ids({ status: 'review' }), [2])
+  assert.deepEqual(ids({ status: 'all', builder: '4' }), [1, 2])
+  assert.deepEqual(ids({ status: 'all', builder: NO_BUILDER }), [3])
+  assert.deepEqual(ids({ status: 'all', search: 'po-old' }), [3])
+  assert.deepEqual(ids({ status: 'all', search: 'sample park 0074' }), [1])
 })

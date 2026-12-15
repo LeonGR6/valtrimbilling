@@ -1,5 +1,5 @@
 import { requireSupabase } from '../../../services/api.js'
-import { toInboxRow } from './hyphenOrderRecord.js'
+import { toInboxRow, toOrderRow } from './hyphenOrderRecord.js'
 
 // The Hyphen messages are read only through the Admin functions of migration
 // 20270107120300 and 20270107120400 (the tables themselves are closed); they leave out the homeowner.
@@ -36,4 +36,20 @@ export async function assignHyphenAccount(accountNumber, builderId) {
     p_builder_id: builderId ?? null,
   })
   if (error) throw new Error(error.message || 'The Builder could not be saved.')
+}
+
+/** The Hyphen orders, one row each, rebuilt from their messages (migration 20270107120550). */
+export async function listHyphenOrders({ environment = 'PROD' } = {}) {
+  const client = await requireSupabase()
+  const { data, error } = await client.rpc('spconnect_order_list', { p_environment: environment, p_limit: 2000 })
+  if (error) throw new Error(error.message || 'The Hyphen orders could not be loaded.')
+  return (data ?? []).map(toOrderRow)
+}
+
+/** One order with its lines and messages. */
+export async function getHyphenOrder(orderId, { environment = 'PROD' } = {}) {
+  const client = await requireSupabase()
+  const { data, error } = await client.rpc('spconnect_order', { p_environment: environment, p_order_id: orderId })
+  if (error) throw new Error(error.message || 'The Hyphen order could not be loaded.')
+  return data
 }

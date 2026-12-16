@@ -79,7 +79,7 @@ export function toInboxRow(row) {
 export function searchText(row) {
   return [
     row.orderId, row.poNumber, row.builderName, row.valtrimBuilderName, row.accountNumber, row.subdivision, row.lot, row.plan,
-    row.taskName, row.kindLabel, row.changeType, row.reviewNote,
+    row.taskName, row.kindLabel, row.changeType, row.reviewNote, row.jobCode, row.jobCommunity, row.address?.street,
   ].filter((value) => value !== null && value !== undefined).join(' ').toLowerCase()
 }
 
@@ -104,6 +104,30 @@ export const ORDER_STATUS_LABELS = {
   OPEN: 'Open',
   COMPLETE: 'Complete',
   CANCELLED: 'Cancelled',
+}
+
+/** How an order is tied to a Valtrim Job and Lot (migration 20270107121000). */
+export const LINK_STATUS_LABELS = {
+  LINKED: 'Linked',
+  NO_DATA: 'No community or Lot',
+  NO_JOB: 'No Valtrim Job',
+  NO_LOT: 'Lot not in the Job',
+  SEVERAL_LOTS: 'Several Lots match',
+}
+
+function idOf(value) {
+  return value === null || value === undefined ? null : Number(value)
+}
+
+/** The house address Hyphen sent for the order; null when it sent none. */
+export function orderAddressOf(row) {
+  if (!row?.address_street) return null
+  return {
+    street: row.address_street,
+    city: row.address_city ?? '',
+    state: row.address_state ?? '',
+    postalCode: row.address_postal_code ?? '',
+  }
 }
 
 /** What the Orders list shows for a row of valtrim.spconnect_order_list(). */
@@ -137,6 +161,13 @@ export function toOrderRow(row) {
     messageCount: Number(row.message_count ?? 0),
     pendingMessages: Number(row.pending_messages ?? 0),
     lastMessageAt: row.last_message_at ?? null,
+    linkStatus: row.link_status ?? null,
+    jobId: idOf(row.job_id),
+    jobCode: row.job_code ?? null,
+    jobCommunity: row.job_community ?? null,
+    lotId: idOf(row.lot_id),
+    lotNumber: row.lot_number ?? null,
+    address: orderAddressOf(row),
     // For searchText and the shared filters.
     kindLabel: ORDER_STATUS_LABELS[row.status] ?? row.status,
     changeType: null,

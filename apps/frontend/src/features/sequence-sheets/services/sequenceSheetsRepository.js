@@ -1,5 +1,6 @@
 import { requireSupabase } from '../../../services/api.js'
 import {
+  toLotAddress,
   toLotOptionPrice,
   toLotPlanPrice,
   toSequenceSheetLot,
@@ -26,6 +27,11 @@ const LOT_COLUMNS = [
   'utility_name',
   'is_reverse',
   'elevation',
+  'address_street',
+  'address_city',
+  'address_state',
+  'address_postal_code',
+  'address_source',
   'is_utility_building',
   'display_order',
   'plan_price_id',
@@ -222,4 +228,24 @@ export async function deactivateSequenceSheetPhase(phaseId) {
   })
 
   throwRepositoryError(error)
+}
+
+// Admin / Scheduling: the street address of one Lot. All empty clears it.
+export async function saveLotAddress(lotId, address) {
+  const client = await requireSupabase()
+  const { data, error } = await client.rpc('set_lot_address', {
+    p_lot_id: Number(lotId),
+    p_street: address.street ?? '',
+    p_city: address.city ?? '',
+    p_state: address.state ?? '',
+    p_postal_code: address.postalCode ?? '',
+  })
+
+  if (error?.code === '42501') {
+    throw new Error('You do not have permission to change Lot addresses.', { cause: error })
+  }
+  if (error) {
+    throw new Error(error.message || 'The address could not be saved.', { cause: error })
+  }
+  return toLotAddress(data)
 }

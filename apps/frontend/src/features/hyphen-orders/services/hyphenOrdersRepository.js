@@ -53,3 +53,23 @@ export async function getHyphenOrder(orderId, { environment = 'PROD' } = {}) {
   if (error) throw new Error(error.message || 'The Hyphen order could not be loaded.')
   return data
 }
+
+/** Admin: the Valtrim Job of a Hyphen subdivision (null = none). Returns how many orders were linked again. */
+export async function assignHyphenSubdivisionJob(accountNumber, subdivision, jobId) {
+  const client = await requireSupabase()
+  const { data, error } = await client.rpc('spconnect_subdivision_job_set', {
+    p_account_number: accountNumber,
+    p_subdivision: subdivision,
+    p_job_id: jobId ?? null,
+  })
+  if (error) throw new Error(error.message || 'The Job could not be saved.')
+  return Number(data ?? 0)
+}
+
+/** Admin: link every order to its Job and Lot again (after new Lots or Jobs were added). */
+export async function relinkHyphenOrders({ environment = 'PROD' } = {}) {
+  const client = await requireSupabase()
+  const { data, error } = await client.rpc('spconnect_orders_relink', { p_environment: environment })
+  if (error) throw new Error(error.message || 'The orders could not be matched again.')
+  return Number(data ?? 0)
+}

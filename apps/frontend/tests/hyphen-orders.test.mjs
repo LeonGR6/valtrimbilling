@@ -9,6 +9,7 @@ import {
   centralNow,
   factsOf,
   filterInbox,
+  LINK_STATUS_LABELS,
   filterOrders,
   hasReversalLines,
   linesOf,
@@ -218,4 +219,36 @@ test('orders: status tabs, review, receipt-only orders and Builder filter', () =
   assert.deepEqual(ids({ status: 'all', builder: NO_BUILDER }), [3])
   assert.deepEqual(ids({ status: 'all', search: 'po-old' }), [3])
   assert.deepEqual(ids({ status: 'all', search: 'sample park 0074' }), [1])
+})
+
+test('an order row carries its Valtrim Job, Lot and the house address', () => {
+  const row = toOrderRow({
+    order_id: 9001,
+    status: 'OPEN',
+    has_original: true,
+    subdivision: '2039DP - Sample at Example',
+    lot: '0078',
+    link_status: 'LINKED',
+    job_id: 36,
+    job_code: '1324',
+    job_community: 'SAMPLE',
+    lot_id: '485',
+    lot_number: '78',
+    address_street: '100 Sample Lane',
+    address_city: 'Exampleton',
+    address_state: 'CA',
+    address_postal_code: null,
+  })
+
+  assert.equal(row.linkStatus, 'LINKED')
+  assert.equal(row.jobId, 36)
+  assert.equal(row.lotId, 485)
+  assert.equal(row.lotNumber, '78')
+  assert.deepEqual(row.address, { street: '100 Sample Lane', city: 'Exampleton', state: 'CA', postalCode: '' })
+  assert.equal(LINK_STATUS_LABELS.NO_JOB, 'No Valtrim Job')
+  assert.equal(filterOrders([row], { status: 'all', search: '1324 sample lane' }).length, 1)
+
+  const unlinked = toOrderRow({ order_id: 9002, status: 'COMPLETE', link_status: 'NO_DATA' })
+  assert.equal(unlinked.jobId, null)
+  assert.equal(unlinked.address, null)
 })

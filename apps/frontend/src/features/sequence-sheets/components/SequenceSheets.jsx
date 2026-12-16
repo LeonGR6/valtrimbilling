@@ -75,6 +75,7 @@ export default function SequenceSheets() {
     error,
     refreshJobs,
     saveSequenceSheetPhase,
+    saveLotAddress,
     deactivateSequenceSheetPhase,
   } = useJobs()
   // Sequence Sheets belong to Scheduling, not to whoever manages the Jobs.
@@ -293,6 +294,13 @@ export default function SequenceSheets() {
           onEdit={() => openEdit(focusedJob, detailPhase)}
           onDelete={() => setDeleteTarget({ jobId: focusedJob.id, phase: detailPhase })}
           onEmail={() => openEmail(focusedJob, detailPhase)}
+          onSaveLotAddress={async (lot, address) => {
+            const saved = await saveLotAddress(focusedJob.id, detailPhase.id, lot.id, address)
+            setNotice({
+              severity: 'success',
+              message: saved ? `Address of Lot ${lot.lotNumber} saved.` : `Address of Lot ${lot.lotNumber} removed.`,
+            })
+          }}
         />
         {dialogJob && (
           <PhaseDialog

@@ -38,8 +38,11 @@ import {
   StatusTabs,
 } from '../../../components/common/CatalogPage'
 import { useBuilders } from '../../builders/context/useBuilders.js'
+import { useJobs } from '../../jobs/context/useJobs.js'
+import { formatLotAddress } from '../../sequence-sheets/services/sequenceSheetRecord.js'
 import {
   KIND_LABELS,
+  LINK_STATUS_LABELS,
   NO_BUILDER,
   RESPONSE_TARGETS,
   buildResponse,
@@ -53,10 +56,12 @@ import {
 } from '../services/hyphenOrderRecord.js'
 import {
   assignHyphenAccount,
+  assignHyphenSubdivisionJob,
   getHyphenMessage,
   getHyphenOrder,
   listHyphenMessages,
   listHyphenOrders,
+  relinkHyphenOrders,
   reviewHyphenMessage,
 } from '../services/hyphenOrdersRepository.js'
 import { formatUsd } from '../../../utils/format.js'
@@ -495,7 +500,118 @@ function OrderStatusChip({ row }) {
   )
 }
 
-function OrderDrawer({ orderId, row, onClose, onOpenMessage }) {
+// The Valtrim Job and Lot an order was tied to, or why it was not.
+function LinkCell({ row }) {
+  if (row.linkStatus === 'LINKED') {
+    return (
+      <>
+        <Typography variant="body2">Job {row.jobCode} · {row.jobCommunity}</Typography>
+        <Typography variant="caption" color="text.secondary">Lot {row.lotNumber}</Typography>
+      </>
+    )
+  }
+  if (!row.linkStatus || row.linkStatus === 'NO_DATA') {
+    return <Typography variant="body2" color="text.disabled">—</Typography>
+  }
+  return (
+    <>
+      <Chip size="small" color="warning" variant="outlined" label={LINK_STATUS_LABELS[row.linkStatus] ?? row.linkStatus} />
+      {row.jobCode && (
+        <Typography variant="caption" color="text.secondary" component="div">Job {row.jobCode} · {row.jobCommunity}</Typography>
+      )}
+    </>
+  )
+}
+
+// The Valtrim Job of the order's Hyphen subdivision, and the Lot address it filled. The Job chosen
+// here applies to every order of the subdivision.
+function JobLinkPanel({ row, order, onSaved }) {
+  const { jobs } = useJobs()
+  const [jobId, setJobId] = useState(row.jobId === null ? '' : String(row.jobId))
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState(null)
+  const choices = useMemo(
+    () => jobs
+      .filter((job) => (row.builderId === null || job.builderId === row.builderId) && (job.isActive || job.id === row.jobId))
+      .sort((a, b) => String(a.community ?? '').localeCompare(String(b.community ?? '')) || String(a.code).localeCompare(String(b.code))),
+    [jobs, row.builderId, row.jobId],
+  )
+  const changed = jobId !== (row.jobId === null ? '' : String(row.jobId))
+
+  if (!row.accountNumber || !row.subdivision) return null
+
+  const save = async () => {
+    setSaving(true)
+    setError(null)
+    try {
+      await assignHyphenSubdivisionJob(row.accountNumber, row.subdivision, jobId === '' ? null : Number(jobId))
+      onSaved()
+    } catch (saveError) {
+      setError(saveError.message)
+      setSaving(false)
+    }
+  }
+
+  const lotAddress = order.lot_address_source
+    ? formatLotAddress({
+      street: order.lot_address_street,
+      city: order.lot_address_city,
+      state: order.lot_address_state,
+      postalCode: order.lot_address_postal_code,
+    })
+    : null
+
+  return (
+    <Box>
+      <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.5 }}>Valtrim Job and Lot</Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+        Hyphen community &quot;{row.subdivision}&quot;. The Job chosen here applies to every order of this community.
+      </Typography>
+      {row.linkStatus === 'LINKED' && (
+        <Alert severity="success" sx={{ mb: 1 }}>
+          Linked to Job {row.jobCode} · {row.jobCommunity}, Lot {row.lotNumber}.
+        </Alert>
+      )}
+      {row.linkStatus === 'NO_JOB' && (
+        <Alert severity="warning" sx={{ mb: 1 }}>This community is not tied to a Valtrim Job yet.</Alert>
+      )}
+      {row.linkStatus === 'NO_LOT' && (
+        <Alert severity="warning" sx={{ mb: 1 }}>
+          Job {row.jobCode} has no active Lot {row.lot}. Add it to the Sequence Sheet, then use Match Lots again.
+        </Alert>
+      )}
+      {row.linkStatus === 'SEVERAL_LOTS' && (
+        <Alert severity="warning" sx={{ mb: 1 }}>Job {row.jobCode} has more than one active Lot {row.lot}.</Alert>
+      )}
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.5, mb: 1.5 }}>
+        <Fact label="House address (Hyphen)" value={row.address ? formatLotAddress(row.address) : null} />
+        <Fact
+          label={`Lot address in Valtrim${order.lot_address_source === 'MANUAL' ? ' (entered by hand)' : order.lot_address_source === 'HYPHEN' ? ' (from Hyphen)' : ''}`}
+          value={row.lotId ? lotAddress : null}
+        />
+      </Box>
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+        <TextField
+          select
+          size="small"
+          label="Valtrim Job"
+          value={jobId}
+          onChange={(event) => setJobId(event.target.value)}
+          sx={{ minWidth: 280 }}
+        >
+          <MenuItem value=""><em>Not assigned</em></MenuItem>
+          {choices.map((job) => (
+            <MenuItem key={job.id} value={String(job.id)}>Job {job.code} · {job.community}</MenuItem>
+          ))}
+        </TextField>
+        <Button variant="contained" size="small" disabled={!changed || saving} onClick={save}>Save</Button>
+      </Stack>
+      {error && <Alert severity="error" sx={{ mt: 1 }}>{error}</Alert>}
+    </Box>
+  )
+}
+
+function OrderDrawer({ orderId, row, onClose, onOpenMessage, onChanged }) {
   const [order, setOrder] = useState(null)
   const [error, setError] = useState(null)
 
@@ -548,6 +664,8 @@ function OrderDrawer({ orderId, row, onClose, onOpenMessage }) {
               <Fact label="Completed (Central time)" value={row.completedAt?.replace('T', ' ')} />
               <Fact label="Cancelled" value={row.cancelledAt ? dateTime(row.cancelledAt) : null} />
             </Box>
+
+            <JobLinkPanel row={row} order={order} onSaved={onChanged} />
 
             {order.notes?.length > 0 && (
               <Alert severity="info">{order.notes.join(' · ')}</Alert>
@@ -723,6 +841,7 @@ function OrdersTable({ rows, openOrderId, onOpen }) {
               <TableCell>Hyphen order · PO</TableCell>
               <TableCell>Builder</TableCell>
               <TableCell>Community · Lot</TableCell>
+              <TableCell>Valtrim Job · Lot</TableCell>
               <TableCell>Task</TableCell>
               <TableCell align="right">Total</TableCell>
               <TableCell>Dates</TableCell>
@@ -730,8 +849,8 @@ function OrdersTable({ rows, openOrderId, onOpen }) {
             </TableRow>
           </TableHead>
           <TableBody>
-            {rows === null && <CatalogSkeletonRows columns={9} />}
-            {rows !== null && visible.length === 0 && <EmptyRow columns={9} hasRows={rows.length > 0} />}
+            {rows === null && <CatalogSkeletonRows columns={10} />}
+            {rows !== null && visible.length === 0 && <EmptyRow columns={10} hasRows={rows.length > 0} />}
             {visible.map((row) => (
               <TableRow key={row.id} hover onClick={() => onOpen(row.id)} sx={{ cursor: 'pointer' }} selected={row.id === openOrderId}>
                 <TableCell sx={{ whiteSpace: 'nowrap' }}>{dateTime(row.lastMessageAt)}</TableCell>
@@ -753,6 +872,7 @@ function OrdersTable({ rows, openOrderId, onOpen }) {
                     <Typography variant="caption" color="text.secondary">Receipt only (order before the integration)</Typography>
                   )}
                 </TableCell>
+                <TableCell><LinkCell row={row} /></TableCell>
                 <TableCell sx={{ maxWidth: 220 }}>
                   <Typography variant="body2" noWrap title={row.taskName ?? ''}>{row.taskName ?? '—'}</Typography>
                 </TableCell>
@@ -890,6 +1010,7 @@ export default function HyphenOrders() {
   }, [version])
 
   const reload = () => setVersion((value) => value + 1)
+  const [relinking, setRelinking] = useState(false)
 
   const setParams = (next) => {
     const params = {}
@@ -909,9 +1030,34 @@ export default function HyphenOrders() {
         title="Hyphen Orders"
         subtitle="Orders Hyphen SupplyPro sends, each rebuilt from its messages (Order, Change Orders, cancellation, Goods Receipts). Homeowner details are left out."
         actions={(
-          <Button variant="outlined" startIcon={<RefreshRoundedIcon />} onClick={() => { setOrders(null); setMessages(null); reload() }}>
-            Refresh
-          </Button>
+          <Stack direction="row" spacing={1}>
+            <Tooltip title="Ties every order to its Valtrim Job and Lot again, and fills Lot addresses. Use it after adding Lots or Jobs.">
+              <span>
+                <Button
+                  variant="outlined"
+                  color="inherit"
+                  disabled={relinking}
+                  onClick={async () => {
+                    setRelinking(true)
+                    try {
+                      await relinkHyphenOrders()
+                      setOrders(null)
+                      reload()
+                    } catch (relinkError) {
+                      setError(relinkError.message)
+                    } finally {
+                      setRelinking(false)
+                    }
+                  }}
+                >
+                  {relinking ? 'Matching…' : 'Match Lots again'}
+                </Button>
+              </span>
+            </Tooltip>
+            <Button variant="outlined" startIcon={<RefreshRoundedIcon />} onClick={() => { setOrders(null); setMessages(null); reload() }}>
+              Refresh
+            </Button>
+          </Stack>
         )}
       />
       <Box sx={{ px: { xs: 2.5, md: 4 }, py: 2 }}>
@@ -938,6 +1084,7 @@ export default function HyphenOrders() {
           row={openOrderRow}
           onClose={() => setParams({ ...current, order: null, message: null })}
           onOpenMessage={(id) => setParams({ ...current, message: id })}
+          onChanged={reload}
         />
       )}
       {openMessageId && (

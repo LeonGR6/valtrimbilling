@@ -2,10 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import customerServiceMockDatabase from '../src/features/customer-service/data/customerServiceMockDatabase.js'
 import {
-  applyAppointmentsToRequests, toPlanningTechnicians, travelEstimatesToMinutes, upcomingAppointmentRequestIds,
+  applyAppointmentsToRequests, toPlanningTechnicians, toRosterTechnicians, travelEstimatesToMinutes, upcomingAppointmentRequestIds,
 } from '../src/features/customer-service/utils/appointmentRecords.js'
 import {
-  buildAppointmentRegistration, getPrototypeTechnicianAgenda, registrationNotice, suggestProposalTimes,
+  buildAppointmentRegistration, getPrototypeTechnicianAgenda, registrationNotice, scheduledDelayMargins, suggestProposalTimes,
   validatePrototypeProposalDraft,
 } from '../src/features/customer-service/utils/proposalDraft.js'
 import {
@@ -141,6 +141,19 @@ test('the day a customer picked is held for other requests and free for its own 
   const [event] = createHeldServiceCalendarEvents(requests, roster)
   assert.equal(event.extendedProps.status, 'AWAITING_CUSTOMER')
   assert.equal(event.extendedProps.pickedByCustomer, true)
+})
+
+test('a deactivated technician keeps their name and margin on the Calendar (15 Dec 2026)', () => {
+  const everyone = toRosterTechnicians(roster)
+  assert.deepEqual(everyone.map((person) => person.name), ['Jorge Murillo', 'Helper', 'Former technician'])
+  // SR-10's visit and the day held for SR-20 are both with technician 6, deactivated later.
+  const held = { ...hold(43, 1, '2026-11-10T18:00:00Z', '2026-11-10T18:00:00Z', '2026-11-10T18:45:00Z'), request_id: 20, technician_ids: [6] }
+  const requests = applyAppointmentsToRequests([confirmed, ready], [{ ...appointment, technician_ids: [6] }], roster, [held])
+  assert.equal(createHeldServiceCalendarEvents(requests, everyone)[0].extendedProps.technician, 'Former technician')
+  // Work 8:00–8:30 and 10 minutes of pickup leave 80 in the 8:00–10:00 window.
+  assert.deepEqual(scheduledDelayMargins({ requests, technicians: everyone, date: '2026-11-09' }), { 10: 80 })
+  // The planner still offers only active technicians.
+  assert.deepEqual(technicians.map((person) => person.id), ['4', '5'])
 })
 
 test('a held day picked in the agenda opens as sent and held', () => {

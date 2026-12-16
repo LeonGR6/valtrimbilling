@@ -50,14 +50,47 @@ export function extractedFormValues(draft, {
   return { values, applyReportedOn }
 }
 
-// The form as it was before Reset to extracted data, for Undo reset. Its lists are copied so
-// later edits do not change it.
+// The form as it was before the source filled it or before Reset to extracted data, to go back
+// to it. Its lists are copied so later edits do not change it.
 export function formValuesSnapshot(values) {
   return {
     ...values,
     requestedWorkItems: values.requestedWorkItems.map((item) => ({ ...item })),
     additionalContacts: values.additionalContacts.map((contact) => ({ ...contact })),
   }
+}
+
+// What a person types or picks among the fields a source fills. The Job id and the phone country
+// follow others; Reported on keeps a typed date by itself.
+const typedFields = [
+  'builderName', 'community', 'lotNumber', 'address', 'coordinates', 'contactName', 'contactPhone', 'contactEmail',
+  'serviceKind', 'workType', 'serviceTask', 'estimatedDurationMinutes', 'crewSize', 'sourceEmailFrom', 'sourceEmailSubject',
+]
+const trimmed = (value) => String(value ?? '').trim()
+const typedLists = (values) => JSON.stringify([
+  values.requestedWorkItems.filter((item) => trimmed(item.description))
+    .map((item) => [trimmed(item.description), Boolean(item.materialRequired), Boolean(item.chargeable)]),
+  values.additionalContacts.filter((contact) => [contact.name, contact.phone, contact.email].some(trimmed))
+    .map((contact) => [trimmed(contact.name), trimmed(contact.phone), trimmed(contact.email)]),
+])
+const emptyLists = typedLists({ requestedWorkItems: [], additionalContacts: [] })
+
+// Whether something filled in `before` is missing or different in `after` (15 Dec 2026).
+export function losesTypedValues(before, after) {
+  const lists = typedLists(before)
+  return (lists !== emptyLists && lists !== typedLists(after))
+    || typedFields.some((field) => trimmed(before[field]) && trimmed(before[field]) !== trimmed(after[field]))
+}
+
+// The values that bring back what was typed before the source filled the form: only the fields a
+// source fills, so the priority and notes written since stay. A date typed since stays too.
+export function typedFormValues(snapshot, { fromEmailImport, reportedAtManuallyChanged }) {
+  const fields = [
+    ...Object.keys(extractedFieldDefaults),
+    ...(fromEmailImport ? [] : ['sourceEmailFrom', 'sourceEmailSubject']),
+    ...(reportedAtManuallyChanged ? [] : ['reportedAt']),
+  ]
+  return Object.fromEntries(fields.map((field) => [field, snapshot[field]]))
 }
 
 // The one PDF dropped or chosen, or why it cannot be used.

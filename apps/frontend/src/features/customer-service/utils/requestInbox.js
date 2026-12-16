@@ -2,6 +2,7 @@ import {
   newRequestPrototypeSchema,
   requestToPrototypeFormValues,
 } from './newRequestPrototype.js'
+import { formatPhoneNumber } from '../../../utils/phoneNumbers.js'
 import { getCustomerServiceClock } from './dates.js'
 import { proposalStartDate } from './customerServiceScheduling.js'
 import { isOpenCounterProposal } from './proposalAnswers.js'
@@ -400,6 +401,76 @@ export function summarizeRequestInbox(requests) {
   }
 }
 
+// What each tab says when the visits and proposals could not be read. Requests plans nothing, but
+// the customers' answers come with them: without one, a request whose customer answered waits here
+// as Ready to propose instead of in Proposal Workspace (15 Dec 2026). When the requests could not
+// be read either, Requests shows only that notice.
+export function scheduleErrorNotice({ view, scheduleError, scheduleReady, requestsError }) {
+  if (!scheduleError) return null
+  if (view !== 'REQUESTS') {
+    return {
+      severity: 'error',
+      text: 'Appointments and days held by sent proposals could not be loaded, so technicians may look free when they are '
+        + `not. Retry before planning. ${scheduleError}`,
+    }
+  }
+  if (requestsError) return null
+  return {
+    severity: 'warning',
+    text: `${scheduleReady
+      ? 'Customer answers could not be refreshed, so a customer who just answered'
+      : 'Customer answers could not be loaded, so a customer who already answered'} may still show here as Ready to propose. ${scheduleError}`,
+  }
+}
+
+// Where a notice shows. What was just saved in a request says so inside its window, at the top,
+// while that window is open (15 Dec 2026): at the bottom it waited until the window closed, and
+// over the window it would cover its buttons. Any other notice waits for the windows to close,
+// except an error or one about the window itself (overWindow).
+export function noticePlacement({ notice, openRequestId, windowOpen }) {
+  if (!notice) return null
+  if (notice.requestId != null && openRequestId != null && String(notice.requestId) === String(openRequestId)) return 'WINDOW'
+  return !windowOpen || notice.severity === 'error' || notice.overWindow ? 'PAGE' : null
+}
+
+const requestPhones = (request) => [request.contactPhone, ...(request.additionalContacts ?? []).map((contact) => contact.phone)]
+  .map(formatPhoneNumber).filter(Boolean)
+
+// What the search reads. The phone as the list shows it, the lot with its word, the Builder's
+// order numbers and the other customers go after the fields it already read, so nothing that was
+// found before is lost (15 Dec 2026).
+function requestSearchText(request) {
+  return [
+    request.requestNumber,
+    request.builderName,
+    request.community,
+    request.address,
+    request.lotNumber,
+    request.contactName,
+    request.contactPhone,
+    request.contactEmail,
+    request.issue,
+    request.description,
+    request.serviceKind,
+    request.sourceEmail?.subject,
+    request.latitude,
+    request.longitude,
+    request.lotNumber ? `Lot ${request.lotNumber}` : null,
+    ...(request.workOrderNumbers ?? []),
+    ...(request.additionalContacts ?? []).flatMap((contact) => [contact.name, contact.email, contact.phone]),
+    ...requestPhones(request),
+  ]
+    .filter((value) => value !== null && value !== undefined)
+    .join(' ')
+    .toLowerCase()
+}
+
+// A phone written any way, with or without the area code: 951-555-1234, (951) 555-1234 or 555-1234.
+function searchedPhoneDigits(query) {
+  const digits = query.replace(/\D/g, '')
+  return digits.length >= 7 && /^[\d\s()+.-]+$/.test(query) ? digits : ''
+}
+
 export function filterAndSortRequestInbox(
   requests,
   {
@@ -413,35 +484,16 @@ export function filterAndSortRequestInbox(
   } = {},
 ) {
   const query = search.trim().toLowerCase()
+  const phoneDigits = searchedPhoneDigits(query)
+  const matchesSearch = (request) => !query || requestSearchText(request).includes(query)
+    || (Boolean(phoneDigits) && requestPhones(request).some((phone) => phone.replace(/\D/g, '').includes(phoneDigits)))
   const scopedRequests = requestsForView(requests, view)
-  const matching = scopedRequests.filter((request) => {
-    const searchable = [
-      request.requestNumber,
-      request.builderName,
-      request.community,
-      request.address,
-      request.lotNumber,
-      request.contactName,
-      request.contactPhone,
-      request.contactEmail,
-      request.issue,
-      request.description,
-      request.serviceKind,
-      request.sourceEmail?.subject,
-      request.latitude,
-      request.longitude,
-    ]
-      .filter((value) => value !== null && value !== undefined)
-      .join(' ')
-      .toLowerCase()
-
-    return (
-      (!query || searchable.includes(query)) &&
-      matchesStageFilter(request, stage, view) &&
-      (area === 'all' || request.community === area) &&
-      (priority === 'all' || request.priority === priority)
-    )
-  })
+  const matching = scopedRequests.filter((request) => (
+    matchesSearch(request) &&
+    matchesStageFilter(request, stage, view) &&
+    (area === 'all' || request.community === area) &&
+    (priority === 'all' || request.priority === priority)
+  ))
 
   return matching.sort((left, right) => {
     if (sortBy === 'NEWEST') {

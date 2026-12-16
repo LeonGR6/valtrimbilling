@@ -38,7 +38,7 @@ export default function SourceEmailSection({
     excludedSourceItems, includedExcludedItems, isExtractingSource, isAutofillApplying, pdfAutofillReview,
     reapplyExtractedDataStatus, setResetConfirmationOpen, canUndoExtractedDataReset, undoExtractedDataReset,
     extractSourcePdf, extractSourceEmailText, changeSourceInputMode, changeSourceEmailText, acceptSourcePdf,
-    removeSourcePdf,
+    removeSourcePdf, typedFormStatus, restoreTypedForm,
   } = source
   const [isPdfDragging, setIsPdfDragging] = useState(false)
   return (
@@ -273,6 +273,32 @@ export default function SourceEmailSection({
             }}
           />
         )}
+        {typedFormStatus === 'REPLACED' && !isExtractingSource && (
+          <Alert
+            severity="warning"
+            variant="outlined"
+            action={(
+              <Button
+                type="button"
+                color="inherit"
+                size="small"
+                startIcon={<UndoRoundedIcon />}
+                disabled={isAutofillApplying}
+                onClick={restoreTypedForm}
+                sx={{ whiteSpace: 'nowrap' }}
+              >
+                Restore typed values
+              </Button>
+            )}
+          >
+            <Typography variant="body2" sx={{ fontWeight: 800 }}>
+              Filling the form replaced values that were already typed.
+            </Typography>
+            <Typography variant="body2" sx={{ mt: 0.5 }}>
+              You can bring them back. Changes made to the filled fields since then will be lost.
+            </Typography>
+          </Alert>
+        )}
         {sourceExtraction && (
           <Stack spacing={1}>
             <Alert severity="success" variant="outlined">
@@ -286,9 +312,16 @@ export default function SourceEmailSection({
                 </>
               )}
             </Alert>
-            <Alert severity="info" variant="outlined">
-              {extractionSummaryText(sourceExtraction, pdfAutofillReview)}
-            </Alert>
+            {typedFormStatus === 'RESTORED' ? (
+              <Alert severity="info" variant="outlined">
+                The typed values are back in the form. The source stays with the request; use Reset
+                to extracted data to fill the form from it again.
+              </Alert>
+            ) : (
+              <Alert severity="info" variant="outlined">
+                {extractionSummaryText(sourceExtraction, pdfAutofillReview)}
+              </Alert>
+            )}
             {pdfAutofillReview && (
               <Alert
                 severity={pdfAutofillReview.missingFields.length > 0 ? 'warning' : 'success'}
@@ -426,7 +459,7 @@ export default function SourceEmailSection({
                 </AccordionDetails>
               </Accordion>
             )}
-            {pdfAutofillReview && (
+            {(pdfAutofillReview || typedFormStatus === 'RESTORED') && (
               <Stack
                 direction={{ xs: 'column', sm: 'row' }}
                 spacing={1}

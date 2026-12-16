@@ -17,6 +17,9 @@ export default function RequestViewDialog({
   // duplicate (given only when the request can close).
   onViewRequest,
   onCloseAsDuplicate,
+  // What was just saved in this request: { severity, message }.
+  savedNotice = null,
+  onDismissSavedNotice,
 }) {
   // The automatic emails of this request that failed in the last 7 days (monitoring, M3).
   const { automationHealth } = useCustomerServicePrototype()
@@ -31,6 +34,8 @@ export default function RequestViewDialog({
       onViewSource={onViewSource}
       onOpenProposal={onOpenProposal}
       onCloseRequest={onCloseRequest}
+      savedNotice={savedNotice}
+      onDismissSavedNotice={onDismissSavedNotice}
       failedEmails={failedEmailsOfRequest(automationHealth?.failedEmails, request.id)}
       duplicateNotice={(
         <PossibleDuplicateAlert request={request} onViewRequest={onViewRequest}

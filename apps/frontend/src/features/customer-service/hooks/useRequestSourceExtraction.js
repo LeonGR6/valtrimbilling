@@ -14,11 +14,14 @@ import {
   emailTextProblem,
   extractedFormValues,
   formValuesSnapshot,
+  losesTypedValues,
   pickSourcePdf,
+  typedFormValues,
 } from '../utils/requestSourceExtraction.js'
 
 // The source of the request window: the PDF or pasted email, what Mistral read from it and the
-// form fields it filled, with Reset to extracted data and Undo reset (M9 block 3, 8 Dec 2026).
+// form fields it filled, with Reset to extracted data and Undo reset (M9 block 3, 8 Dec 2026), and
+// Restore typed values when filling the form replaced something (15 Dec 2026).
 // The window keeps the form and the work items; this hook fills them from the source.
 export default function useRequestSourceExtraction({
   request,
@@ -50,10 +53,15 @@ export default function useRequestSourceExtraction({
   const [resetConfirmationOpen, setResetConfirmationOpen] = useState(false)
   const [canUndoExtractedDataReset, setCanUndoExtractedDataReset] = useState(false)
   const [includedExcludedItems, setIncludedExcludedItems] = useState([])
+  // What the source replaced in the form: REPLACED while it can be brought back, RESTORED once it
+  // was. It outlives the PDF, so removing a wrong one does not lose it.
+  const [typedForm, setTypedForm] = useState(null)
   const extractionRequestRef = useRef(0)
   const reapplyExtractedDataTimerRef = useRef(null)
   const extractedDataResetSnapshotRef = useRef(null)
   const reportedAtManuallyChangedRef = useRef(false)
+  // The form as the last source left it, to tell whether anyone typed since.
+  const filledFormRef = useRef(null)
 
   useEffect(() => () => {
     extractionRequestRef.current += 1
@@ -80,6 +88,51 @@ export default function useRequestSourceExtraction({
     reportedAtManuallyChangedRef.current = true
   }
 
+  // Keeps the form before a source replaces it. A second PDF over an untouched first one keeps what
+  // was typed before both. Reset has its own Undo, so it only counts after Restore typed values.
+  const rememberTypedForm = (extractedValues, { isReset }) => {
+    const before = formValuesSnapshot(getValues())
+    const filled = { ...before, ...extractedValues }
+    const typedSinceFill = !filledFormRef.current || losesTypedValues(before, filledFormRef.current)
+    const replaced = losesTypedValues(before, filled) ? {
+      status: 'REPLACED',
+      values: before,
+      isDurationManuallyOverridden,
+      reportedAtSource,
+      reportedAtManuallyChanged: reportedAtManuallyChangedRef.current,
+    } : null
+    filledFormRef.current = filled
+    setTypedForm((current) => {
+      if (isReset ? current?.status !== 'RESTORED' : !typedSinceFill) return current
+      return replaced ?? (current?.status === 'REPLACED' ? current : null)
+    })
+  }
+
+  const restoreTypedForm = () => {
+    if (typedForm?.status !== 'REPLACED' || isAutofillApplying) return
+
+    cancelReapplyExtractedDataFeedback()
+    clearExtractedDataResetSnapshot()
+    const keepsReportedOn = reportedAtManuallyChangedRef.current
+    Object.entries(typedFormValues(typedForm.values, {
+      fromEmailImport: Boolean(emailImport),
+      reportedAtManuallyChanged: keepsReportedOn,
+    })).forEach(([name, value]) => {
+      setValue(name, value, { shouldDirty: true, shouldValidate: true })
+    })
+    if (!keepsReportedOn) {
+      setReportedAtSource(typedForm.reportedAtSource)
+      reportedAtManuallyChangedRef.current = typedForm.reportedAtManuallyChanged
+    }
+    replaceRequestedWorkItems(typedForm.values.requestedWorkItems)
+    setExpandedWorkItemIndex(typedForm.values.requestedWorkItems.length > 0 ? 0 : null)
+    setIsDurationManuallyOverridden(typedForm.isDurationManuallyOverridden)
+    setIncludedExcludedItems([])
+    filledFormRef.current = null
+    setTypedForm({ status: 'RESTORED' })
+    void trigger()
+  }
+
   const applyPdfStructuredData = (structuredData, { forceReportedOn = false } = {}) => {
     const draft = buildNewRequestDraftFromPdf(structuredData, {
       builderOptions,
@@ -90,6 +143,8 @@ export default function useRequestSourceExtraction({
       forceReportedOn,
       reportedAtManuallyChanged: reportedAtManuallyChangedRef.current,
     })
+    const extractedItems = customerServicePdfRequestedWorkItems(structuredData)
+    rememberTypedForm({ ...extractedValues, requestedWorkItems: extractedItems }, { isReset: forceReportedOn })
 
     Object.entries(extractedValues).forEach(([name, value]) => {
       setValue(name, value, { shouldDirty: true, shouldValidate: true })
@@ -99,7 +154,6 @@ export default function useRequestSourceExtraction({
       reportedAtManuallyChangedRef.current = false
     }
     setIsDurationManuallyOverridden(false)
-    const extractedItems = customerServicePdfRequestedWorkItems(structuredData)
     replaceRequestedWorkItems(extractedItems)
     setIncludedExcludedItems([])
     void trigger('requestedWorkItems')
@@ -129,6 +183,8 @@ export default function useRequestSourceExtraction({
       includedExcludedItems: includedExcludedItems.map((item) => ({ ...item })),
       reportedAtSource,
       reportedAtManuallyChanged: reportedAtManuallyChangedRef.current,
+      typedForm,
+      filledForm: filledFormRef.current,
     }
     setCanUndoExtractedDataReset(true)
     setResetConfirmationOpen(false)
@@ -159,6 +215,8 @@ export default function useRequestSourceExtraction({
     setIncludedExcludedItems(snapshot.includedExcludedItems)
     setReportedAtSource(snapshot.reportedAtSource)
     reportedAtManuallyChangedRef.current = snapshot.reportedAtManuallyChanged
+    setTypedForm(snapshot.typedForm)
+    filledFormRef.current = snapshot.filledForm
     extractedDataResetSnapshotRef.current = null
     setCanUndoExtractedDataReset(false)
     setReapplyExtractedDataStatus('undone')
@@ -286,13 +344,17 @@ export default function useRequestSourceExtraction({
     isExtractingSource,
     isAutofillApplying,
     hasSource,
-    pdfAutofillReview,
+    // Its notes are about the values the source filled, so they are neither shown nor saved once
+    // the typed ones are back.
+    pdfAutofillReview: typedForm?.status === 'RESTORED' ? null : pdfAutofillReview,
     reapplyExtractedDataStatus,
     resetConfirmationOpen,
     setResetConfirmationOpen,
     canUndoExtractedDataReset,
     reapplyExtractedData,
     undoExtractedDataReset,
+    typedFormStatus: typedForm?.status ?? null,
+    restoreTypedForm,
     extractSourcePdf,
     extractSourceEmailText,
     changeSourceInputMode,

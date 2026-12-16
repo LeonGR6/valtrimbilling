@@ -90,9 +90,18 @@ export default function NewRequestPrototypeDialog({
   failedEmails = [],
   // Possible duplicate warning of the saved request (2 Dec 2026), given by RequestViewDialog.
   duplicateNotice = null,
+  // What was just saved in this request, given by RequestViewDialog (15 Dec 2026).
+  savedNotice = null,
+  onDismissSavedNotice,
   // Why the edit can no longer be saved: the request changed while it was open (finding H-02).
   blockedReason = '',
   readOnly = false,
+  // The browser's Back with something not saved (16 Dec 2026): the page waits for the same question
+  // as Cancel. onUnsavedChange tells the page when there is something to lose.
+  onUnsavedChange,
+  leaving = false,
+  onStay,
+  onLeave,
 }) {
   const fullScreen = useMediaQuery((theme) => theme.breakpoints.down('sm'))
   const wideScreen = useMediaQuery((theme) => theme.breakpoints.up('lg'))
@@ -291,8 +300,10 @@ export default function NewRequestPrototypeDialog({
     const patch = missingRequestPlanningValues(getValues(),
       request.sourceDocument?.extraction?.structuredData?.serviceItems ?? [])
     if (!Object.keys(patch).length) return
+    // Not a change of the person, so closing without typing does not ask to discard it (16 Dec
+    // 2026). Save stores it, and the next Edit suggests it again.
     Object.entries(patch).forEach(([field, value]) => {
-      setValue(field, value, { shouldDirty: true, shouldValidate: true })
+      setValue(field, value, { shouldDirty: false, shouldValidate: true })
     })
   }, [getValues, isFormDataReadOnly, request, setValue, workflowStage])
   const duplicateRequestedWorkItems = useMemo(
@@ -369,6 +380,17 @@ export default function NewRequestPrototypeDialog({
     window.addEventListener('beforeunload', preventUnsavedPageExit)
     return () => window.removeEventListener('beforeunload', preventUnsavedPageExit)
   }, [hasUnsavedChanges])
+
+  // A request already saved that only lacks its PDF closes without asking, so it leaves the same way.
+  const losesChanges = hasUnsavedChanges && !savedSubmission
+  useEffect(() => {
+    onUnsavedChange?.(losesChanges)
+    return () => onUnsavedChange?.(false)
+  }, [losesChanges, onUnsavedChange])
+  // While it saves, Back does nothing, like Cancel: what was typed is already on its way.
+  useEffect(() => {
+    if (leaving && saving) onStay()
+  }, [leaving, saving, onStay])
 
   const saveEdit = async (values, aliases) => {
     try { await onSave(values, aliases) }
@@ -604,7 +626,13 @@ export default function NewRequestPrototypeDialog({
 
   const discardChangesAndClose = () => {
     setCloseConfirmationOpen(false)
-    onClose()
+    if (leaving) onLeave()
+    else onClose()
+  }
+
+  const keepEditing = () => {
+    setCloseConfirmationOpen(false)
+    if (leaving) onStay()
   }
 
   return (
@@ -646,6 +674,8 @@ export default function NewRequestPrototypeDialog({
       }}>
         <Box sx={{ minWidth: 0 }}>
         <RequestSaveNotices
+          savedNotice={savedNotice}
+          onDismissSavedNotice={onDismissSavedNotice}
           emailImport={emailImport}
           isRecoveryUpload={isRecoveryUpload}
           recoveryRequest={recoveryRequest}
@@ -847,14 +877,14 @@ export default function NewRequestPrototypeDialog({
       />
 
       <ConfirmationDialog
-        open={closeConfirmationOpen}
+        open={closeConfirmationOpen || (leaving && !saving)}
         titleId="confirm-new-request-close-title"
         title={formMode.discard.title}
         text={formMode.discard.text}
         cancelLabel="Keep editing"
         confirmLabel="Discard changes"
         confirmColor="error"
-        onCancel={() => setCloseConfirmationOpen(false)}
+        onCancel={keepEditing}
         onConfirm={discardChangesAndClose}
       />
 

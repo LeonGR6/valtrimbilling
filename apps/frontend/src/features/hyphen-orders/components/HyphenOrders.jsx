@@ -39,7 +39,6 @@ import {
 } from '../../../components/common/CatalogPage'
 import { useBuilders } from '../../builders/context/useBuilders.js'
 import { useJobs } from '../../jobs/context/useJobs.js'
-import { formatLotAddress } from '../../sequence-sheets/services/sequenceSheetRecord.js'
 import {
   KIND_LABELS,
   LINK_STATUS_LABELS,
@@ -552,15 +551,6 @@ function JobLinkPanel({ row, order, onSaved }) {
     }
   }
 
-  const lotAddress = order.lot_address_source
-    ? formatLotAddress({
-      street: order.lot_address_street,
-      city: order.lot_address_city,
-      state: order.lot_address_state,
-      postalCode: order.lot_address_postal_code,
-    })
-    : null
-
   return (
     <Box>
       <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.5 }}>Valtrim Job and Lot</Typography>
@@ -584,10 +574,10 @@ function JobLinkPanel({ row, order, onSaved }) {
         <Alert severity="warning" sx={{ mb: 1 }}>Job {row.jobCode} has more than one active Lot {row.lot}.</Alert>
       )}
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.5, mb: 1.5 }}>
-        <Fact label="House address (Hyphen)" value={row.address ? formatLotAddress(row.address) : null} />
+        <Fact label="House address (Hyphen)" value={row.address} />
         <Fact
           label={`Lot address in Valtrim${order.lot_address_source === 'MANUAL' ? ' (entered by hand)' : order.lot_address_source === 'HYPHEN' ? ' (from Hyphen)' : ''}`}
-          value={row.lotId ? lotAddress : null}
+          value={row.lotId ? order.lot_address ?? null : null}
         />
       </Box>
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>

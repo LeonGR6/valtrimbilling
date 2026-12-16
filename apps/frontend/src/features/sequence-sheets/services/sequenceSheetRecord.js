@@ -32,23 +32,10 @@ export function toLotOptionPrice(row) {
  * `prices.optionDetails` has the quantity and locations of the Options that are more than one unit
  * or have a place (by Option id); the others are one unit with no place and are left out.
  */
-// The street address of the house: by hand (MANUAL) or from a Hyphen order (HYPHEN). null = none.
+// The address of the house in one line, by hand (MANUAL) or from a Hyphen order (HYPHEN). null = none.
 export function toLotAddress(row) {
-  if (!row?.address_source) return null
-  return {
-    street: row.address_street ?? '',
-    city: row.address_city ?? '',
-    state: row.address_state ?? '',
-    postalCode: row.address_postal_code ?? '',
-    source: row.address_source,
-  }
-}
-
-// "32311 STARFISH LANE, BONSALL, CA 92003"
-export function formatLotAddress(address) {
-  if (!address) return ''
-  const place = [address.state, address.postalCode].filter(Boolean).join(' ')
-  return [address.street, address.city, place].filter(Boolean).join(', ')
+  if (!row?.address_source || !row.address) return null
+  return { text: row.address, source: row.address_source }
 }
 
 export function toSequenceSheetLot(row, optionIds = [], prices = {}) {

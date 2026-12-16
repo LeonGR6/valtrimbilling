@@ -79,7 +79,7 @@ export function toInboxRow(row) {
 export function searchText(row) {
   return [
     row.orderId, row.poNumber, row.builderName, row.valtrimBuilderName, row.accountNumber, row.subdivision, row.lot, row.plan,
-    row.taskName, row.kindLabel, row.changeType, row.reviewNote, row.jobCode, row.jobCommunity, row.address?.street,
+    row.taskName, row.kindLabel, row.changeType, row.reviewNote, row.jobCode, row.jobCommunity, row.address,
   ].filter((value) => value !== null && value !== undefined).join(' ').toLowerCase()
 }
 
@@ -119,17 +119,6 @@ function idOf(value) {
   return value === null || value === undefined ? null : Number(value)
 }
 
-/** The house address Hyphen sent for the order; null when it sent none. */
-export function orderAddressOf(row) {
-  if (!row?.address_street) return null
-  return {
-    street: row.address_street,
-    city: row.address_city ?? '',
-    state: row.address_state ?? '',
-    postalCode: row.address_postal_code ?? '',
-  }
-}
-
 /** What the Orders list shows for a row of valtrim.spconnect_order_list(). */
 export function toOrderRow(row) {
   return {
@@ -167,7 +156,8 @@ export function toOrderRow(row) {
     jobCommunity: row.job_community ?? null,
     lotId: idOf(row.lot_id),
     lotNumber: row.lot_number ?? null,
-    address: orderAddressOf(row),
+    // The house address Hyphen sent, in one line; null when it sent none.
+    address: row.address ?? null,
     // For searchText and the shared filters.
     kindLabel: ORDER_STATUS_LABELS[row.status] ?? row.status,
     changeType: null,

@@ -36,7 +36,6 @@ import OptionsBillingNotice from '../../jobs/components/OptionsBillingNotice.jsx
 import { usePurchaseOrderOptionLinks } from '../../purchase-orders/hooks/usePurchaseOrders.js'
 import { countOptionsWithOrder } from '../../purchase-orders/services/purchaseOrderRecord.js'
 import { getPlan } from '../utils/sequenceSheetPlans.js'
-import { formatLotAddress } from '../services/sequenceSheetRecord.js'
 import LotAddressDialog from './LotAddressDialog.jsx'
 
 export default function PhaseDetails({
@@ -249,7 +248,7 @@ export default function PhaseDetails({
                               {lot.address ? (
                                 <>
                                   <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
-                                    {formatLotAddress(lot.address)}
+                                    {lot.address.text}
                                   </Typography>
                                   <Typography variant="caption" color="text.secondary">
                                     {lot.address.source === 'HYPHEN' ? 'From Hyphen' : 'Entered by hand'}

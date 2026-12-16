@@ -234,17 +234,14 @@ test('an order row carries its Valtrim Job, Lot and the house address', () => {
     job_community: 'SAMPLE',
     lot_id: '485',
     lot_number: '78',
-    address_street: '100 Sample Lane',
-    address_city: 'Exampleton',
-    address_state: 'CA',
-    address_postal_code: null,
+    address: '100 Sample Lane, Exampleton, CA',
   })
 
   assert.equal(row.linkStatus, 'LINKED')
   assert.equal(row.jobId, 36)
   assert.equal(row.lotId, 485)
   assert.equal(row.lotNumber, '78')
-  assert.deepEqual(row.address, { street: '100 Sample Lane', city: 'Exampleton', state: 'CA', postalCode: '' })
+  assert.equal(row.address, '100 Sample Lane, Exampleton, CA')
   assert.equal(LINK_STATUS_LABELS.NO_JOB, 'No Valtrim Job')
   assert.equal(filterOrders([row], { status: 'all', search: '1324 sample lane' }).length, 1)
 

@@ -27,10 +27,7 @@ const LOT_COLUMNS = [
   'utility_name',
   'is_reverse',
   'elevation',
-  'address_street',
-  'address_city',
-  'address_state',
-  'address_postal_code',
+  'address',
   'address_source',
   'is_utility_building',
   'display_order',
@@ -230,15 +227,12 @@ export async function deactivateSequenceSheetPhase(phaseId) {
   throwRepositoryError(error)
 }
 
-// Admin / Scheduling: the street address of one Lot. All empty clears it.
+// Admin / Scheduling: the address of one Lot, in one line. Empty clears it.
 export async function saveLotAddress(lotId, address) {
   const client = await requireSupabase()
   const { data, error } = await client.rpc('set_lot_address', {
     p_lot_id: Number(lotId),
-    p_street: address.street ?? '',
-    p_city: address.city ?? '',
-    p_state: address.state ?? '',
-    p_postal_code: address.postalCode ?? '',
+    p_address: address ?? '',
   })
 
   if (error?.code === '42501') {

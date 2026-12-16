@@ -7,7 +7,7 @@ import { useAuth } from '../../auth/context/useAuth.js'
 import { useCustomerServicePrototype } from '../context/customerServicePrototypeContext.js'
 import { emailAutomationMessage } from '../services/customerServiceEmailAutomation.js'
 import {
-  automationRunLines, failedEmailDays, failedEmailsShown, failedEmailText, lateTaskImpact, lateTaskText, microsoftKeyText, systemStatus,
+  failedEmailDays, failedEmailsShown, failedEmailText, lateTaskImpact, lateTaskText, microsoftKeyText, systemStatus,
 } from '../utils/automationHealth.js'
 import { formatLongDate } from '../utils/dates.js'
 import EmailAutomationStatus from './EmailAutomationStatus.jsx'
@@ -31,9 +31,11 @@ function Section({ title, children }) {
 }
 
 // The system status in the header, on the four tabs (decided 30 Nov 2026, in place of the
-// notices above the tabs). A small chip ("All systems OK", "2 issues") opens the detail:
-// the automatic processes (monitoring M3), the Outlook connection and the automatic emails
-// that failed in the last 7 days, each one opening its request. SCHEDULING sees only the
+// notices above the tabs). A small chip ("Connect Outlook" in green, "All systems OK" until
+// 15 Dec 2026; "2 issues") opens the detail: the Outlook connection, the Microsoft 365 key and
+// the automatic emails that failed in the last 7 days, each one opening its request; the late
+// automatic processes (monitoring M3) and
+// the holiday list only while they need attention (15 Dec 2026). SCHEDULING sees only the
 // failed emails, and only while there are some.
 export default function SystemStatus({ requests, onOpenRequest }) {
   const {
@@ -86,53 +88,37 @@ export default function SystemStatus({ requests, onOpenRequest }) {
       >
         <Stack spacing={1.5} divider={<Divider flexItem />} sx={{ p: 2 }} role="dialog" aria-label="System status">
           <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>System status</Typography>
-          {status.admin && (
+          {/* Shown only while a task is late (15 Dec 2026): with every task on time the panel
+              leaves it out, and the last runs are read in Supabase (service_automation_runs). */}
+          {status.admin && status.late.length > 0 && (
             <Section title="Automatic processes">
-              {status.late.length ? (
-                <>
-                  <Box component="ul" sx={{ my: 0, pl: 2.5 }}>
-                    {status.late.map((task) => (
-                      <Typography component="li" variant="body2" sx={{ color: 'error.main' }} key={task.job}>{lateTaskImpact(task)}</Typography>
-                    ))}
-                  </Box>
-                  <Box component="details" sx={{ mt: 0.5 }}>
-                    <Typography component="summary" variant="caption" sx={{ cursor: 'pointer' }}>Details</Typography>
-                    <Box component="ul" sx={{ my: 0.5, pl: 2.5 }}>
-                      {status.late.map((task) => (
-                        <Typography component="li" variant="caption" key={task.job}>{lateTaskText(task)}</Typography>
-                      ))}
-                    </Box>
-                    <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-                      Check the function logs in Supabase.
-                    </Typography>
-                  </Box>
-                </>
-              ) : (
-                <Typography variant="body2" sx={{ color: 'text.secondary' }}>All automatic processes ran on time.</Typography>
-              )}
+              <Box component="ul" sx={{ my: 0, pl: 2.5 }}>
+                {status.late.map((task) => (
+                  <Typography component="li" variant="body2" sx={{ color: 'error.main' }} key={task.job}>{lateTaskImpact(task)}</Typography>
+                ))}
+              </Box>
               <Box component="details" sx={{ mt: 0.5 }}>
-                <Typography component="summary" variant="caption" sx={{ cursor: 'pointer' }}>Last runs</Typography>
+                <Typography component="summary" variant="caption" sx={{ cursor: 'pointer' }}>Details</Typography>
                 <Box component="ul" sx={{ my: 0.5, pl: 2.5 }}>
-                  {automationRunLines(automationHealth.runs).map((line) => (
-                    <Typography component="li" variant="caption" key={line.job}>{line.text}</Typography>
+                  {status.late.map((task) => (
+                    <Typography component="li" variant="caption" key={task.job}>{lateTaskText(task)}</Typography>
                   ))}
                 </Box>
+                <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+                  Check the function logs in Supabase.
+                </Typography>
               </Box>
             </Section>
           )}
-          {status.admin && status.holidayList && (
+          {/* Shown only once less than a year of holidays is left (15 Dec 2026): until then it
+              would read the same line for years. */}
+          {status.admin && status.holidayList?.endsSoon && (
             <Section title="Holidays">
-              {status.holidayList.endsSoon ? (
-                <Typography variant="body2" sx={{ color: 'warning.main' }}>
-                  The holiday list ends on {formatLongDate(status.holidayList.lastDate)}. Add the next year&apos;s
-                  holidays to service_holidays: after the last one, due dates, proposals and reminders count every
-                  weekday as a business day.
-                </Typography>
-              ) : (
-                <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-                  Holidays are listed through {formatLongDate(status.holidayList.lastDate)}.
-                </Typography>
-              )}
+              <Typography variant="body2" sx={{ color: 'warning.main' }}>
+                The holiday list ends on {formatLongDate(status.holidayList.lastDate)}. Add the next year&apos;s
+                holidays to service_holidays: after the last one, due dates, proposals and reminders count every
+                weekday as a business day.
+              </Typography>
             </Section>
           )}
           {status.admin && (

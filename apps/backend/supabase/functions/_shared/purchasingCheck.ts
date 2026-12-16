@@ -86,6 +86,7 @@ export interface EventMatch {
 export type ReviewKind =
   | 'PHASE_NOT_FOUND'
   | 'PHASE_DIFFERS'
+  | 'LOTS_ELSEWHERE'
   | 'JOB_NOT_FOUND'
   | 'COMMUNITY_DIFFERS'
   | 'UNREAD_JOB_NUMBER'
@@ -682,6 +683,62 @@ function awaitingDelivery(record: PurchasingRecord) {
   return (record.status === 'PENDING' || record.status === 'BACK_ORDER') && record.receivedDate.kind !== 'date'
 }
 
+/**
+ * A PO that only partly shares its lots with the event (OVERLAP) while another event of the same job and
+ * kind holds more of them belongs to that other event: "9, 10, 10 ADU, 11, 1 ADU, 9 ADU" reaches Lots 1-5
+ * through "1 ADU" alone (most likely a typo for 11 ADU), and the other five are another phase's. It is not
+ * taken here; the event waits for review instead, so its lines are never written with it. A PO that covers
+ * this event's lots and more (LARGER) or lies within them (SPLIT) is not affected.
+ */
+function withoutLotsElsewhere(
+  event: PurchasingEvent,
+  result: EventMatchResult,
+  allEvents: readonly PurchasingEvent[],
+  aliases: PurchasingAlias[],
+): EventMatchResult {
+  const base = jobBase(event.jobCode)
+  const others = allEvents.filter((other) =>
+    other.scheduleId !== event.scheduleId && other.stageType === event.stageType && jobBase(other.jobCode) === base
+  )
+  if (!others.length) return result
+  const shared = (lots: Set<string>, record: PurchasingRecord) => record.lots.lots.filter((lot) => lots.has(lot)).length
+  const here = eventLotSet(event)
+  const kept: EventMatch[] = []
+  const moved: Array<{ match: EventMatch; sharedHere: number; other: PurchasingEvent; sharedThere: number }> = []
+  for (const match of result.matches) {
+    if (match.lotRelation !== 'OVERLAP') {
+      kept.push(match)
+      continue
+    }
+    const sharedHere = shared(here, match.record)
+    let best: { other: PurchasingEvent; sharedThere: number } | null = null
+    for (const other of others) {
+      const sharedThere = shared(eventLotSet(other), match.record)
+      if (sharedThere > sharedHere && (!best || sharedThere > best.sharedThere)) best = { other, sharedThere }
+    }
+    if (best) moved.push({ match, sharedHere, ...best })
+    else kept.push(match)
+  }
+  if (!moved.length) return result
+  const eventAliases = aliases.filter((alias) => alias.jobId === event.jobId)
+  const review: ReviewItem[] = [
+    ...result.review,
+    {
+      kind: 'LOTS_ELSEWHERE',
+      message: moved
+        .map(({ match, sharedHere, other, sharedThere }) =>
+          `PO ${match.record.poNumber || 'blank'} has ${sharedHere} of its ${match.record.lots.lots.length} lots in this event ` +
+          `and ${sharedThere} in ${other.title}: check its lots in the Purchasing Log ("${match.record.lots.raw}").`
+        )
+        .join(' '),
+      rows: moved.map(({ match }) => match.record.row),
+      suggestion: null,
+      records: reviewRecords(event, moved.map(({ match }) => match.record), eventAliases),
+    },
+  ]
+  return { matches: kept, review }
+}
+
 export function runPurchasingCheck(input: PurchasingCheckInput): PurchasingCheckResult {
   const { today } = input
   const windowEnd = addDays(today, WINDOW_DAYS)
@@ -707,7 +764,8 @@ export function runPurchasingCheck(input: PurchasingCheckInput): PurchasingCheck
     const inWindow = event.scheduledDate <= windowEnd
     // Beyond the 21-day window only DM events are read, for the DM Vendor-Date Gaps report.
     if (!inWindow && event.stageType !== 'DM') continue
-    const { matches, review } = matchEvent(event, input.records, aliases, byBase)
+    const matched = matchEvent(event, input.records, aliases, byBase)
+    const { matches, review } = withoutLotsElsewhere(event, matched, input.events, aliases)
     const hwReportExcluded = event.stageType === 'HW' && isHwReportExcludedBuilder(event.builderName)
     const status: EventResult['status'] = matches.length ? 'MATCHED' : review.length ? 'REVIEW' : 'MISSING'
     events.push({

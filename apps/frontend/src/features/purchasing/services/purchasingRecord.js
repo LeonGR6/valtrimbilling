@@ -40,6 +40,7 @@ export const LATE_ISSUE = {
 export const REVIEW_KIND = {
   PHASE_NOT_FOUND: 'Phase written differently',
   PHASE_DIFFERS: 'Lots under another phase',
+  LOTS_ELSEWHERE: 'Lots mostly in another event',
   JOB_NOT_FOUND: 'Job # written differently',
   COMMUNITY_DIFFERS: 'Community written differently',
   UNREAD_JOB_NUMBER: 'Job # not readable',

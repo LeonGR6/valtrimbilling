@@ -17,6 +17,7 @@ const warningText = (theme) => (theme.palette.mode === 'dark' ? theme.palette.wa
 
 function verdict(kind, fields) {
   if (kind === 'PO_NOT_CONFIRMED') return 'These rows match this event; their PO number is not confirmed yet.'
+  if (kind === 'LOTS_ELSEWHERE') return 'Most of the lots of this PO belong to another event.'
   const differing = fields.filter((field) => field.state === 'differs').map((field) => field.label.toLowerCase())
   if (!differing.length) return 'Every field matches this event.'
   if (differing.length === 1) return `Everything matches except the ${differing[0]}.`

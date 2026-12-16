@@ -324,3 +324,43 @@ Deno.test('the same input gives the same result', () => {
   const rows = [{ po: '90001' }, { po: '90002', material: 'BATH ACC' }]
   assertEquals(check([event()], rows), check([event()], rows))
 })
+
+Deno.test('a PO whose lots are mostly another event of the job is not taken: the event waits for review', () => {
+  const p2 = event({
+    scheduleId: 'p2',
+    stageType: 'DM',
+    phaseId: 'phase-2',
+    phaseCode: '2',
+    building: '',
+    lotNumbers: ['1', '1.1', '2', '2.1', '3'],
+  })
+  const p21 = event({
+    scheduleId: 'p21',
+    stageType: 'DM',
+    phaseId: 'phase-2-1',
+    phaseCode: '2.1',
+    building: '',
+    lotNumbers: ['9', '9.1', '10', '10.1', '11', '11.1'],
+  })
+  // "1 ADU" is the only lot this PO shares with Phase 2; the other five are Phase 2.1's.
+  const result = check([p2, p21], [
+    { po: '50030', jobNumber: '9001-2', lots: '1, 1 ADU, 2, 2 ADU, 3', material: 'INT' },
+    { po: '50031', jobNumber: '9001-2', lots: '9, 10, 10 ADU, 11, 1 ADU, 9 ADU', material: 'INT' },
+  ])
+  const phase2 = result.events.find((item) => item.scheduleId === 'p2')!
+  assertEquals(phase2.pos.map((po) => po.poNumber), ['50030'])
+  assertEquals(phase2.status, 'MATCHED')
+  const elsewhere = phase2.review.find((item) => item.kind === 'LOTS_ELSEWHERE')!
+  assertEquals(elsewhere.records?.map((record) => record.poNumber), ['50031'])
+  assert(elsewhere.message.includes('PO 50031 has 1 of its 6 lots in this event and 5 in'))
+})
+
+Deno.test('a PO that covers this event and more, or lies within it, is still taken', () => {
+  const a = event({ scheduleId: 'a', stageType: 'DM', lotNumbers: ['43', '44', '45'] })
+  const b = event({ scheduleId: 'b', stageType: 'DM', lotNumbers: ['46', '47', '48'] })
+  const result = check([a, b], [{ po: '50040', lots: '43, 44, 45, 46, 47, 48', material: 'INT' }])
+  for (const item of result.events) {
+    assertEquals(item.pos.map((po) => po.poNumber), ['50040'], item.scheduleId)
+    assertEquals(item.review, [], item.scheduleId)
+  }
+})

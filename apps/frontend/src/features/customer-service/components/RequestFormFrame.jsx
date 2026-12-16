@@ -21,7 +21,7 @@ import FactCheckRoundedIcon from '@mui/icons-material/FactCheckRounded'
 import PictureAsPdfRoundedIcon from '@mui/icons-material/PictureAsPdfRounded'
 import { customerServiceTimeZone } from '../utils/dates.js'
 import { failedEmailText } from '../utils/automationHealth.js'
-import { failedEmailsHeading, readyToProposeNotice } from '../utils/requestFormStatus.js'
+import { failedEmailsHeading, planningLockedText, readyToProposeNotice } from '../utils/requestFormStatus.js'
 import { isRequestOverdue } from '../utils/requestInbox.js'
 import { reviewResetNotice } from '../utils/requestReviewReset.js'
 import Pill from './Pill.jsx'
@@ -80,12 +80,18 @@ export function RequestFormTitle({
   )
 }
 
-// Above the form and outside it: the recovery of an email import and the save error.
+// Above the form and outside it: what was just saved, the recovery of an email import and the save
+// error.
 export function RequestSaveNotices({
-  emailImport, isRecoveryUpload, recoveryRequest, saveError, saveErrorRef, savedSubmission,
+  savedNotice, onDismissSavedNotice, emailImport, isRecoveryUpload, recoveryRequest, saveError, saveErrorRef, savedSubmission,
 }) {
   return (
     <>
+    {savedNotice && (
+      <Alert severity={savedNotice.severity} variant="filled" onClose={onDismissSavedNotice} sx={{ mb: 2 }}>
+        {savedNotice.message}
+      </Alert>
+    )}
     {emailImport && (
       <Alert severity="info" variant="outlined" sx={{ mb: 2 }}>
         {isRecoveryUpload
@@ -249,12 +255,7 @@ export function RequestFormNotices({
     )}
     {planningLocked && (
       <Alert severity="info" variant="outlined">
-        This request already has a proposal or confirmed appointment. Its property,
-        customer, work items, duration, crew and source are locked to preserve the planning.
-        {!isReadOnlyMode && (isCompleted
-          ? ' Only Internal notes can be edited.'
-          : ' Only Priority and Internal notes can be edited.')}
-        {' '}Operational changes require a replan workflow, which is not implemented yet.
+        {planningLockedText(request, { readOnly: isReadOnlyMode, completed: isCompleted })}
       </Alert>
     )}
     </>

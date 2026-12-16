@@ -34,6 +34,7 @@ import {
 } from '../utils/requestInbox.js'
 import { useCustomerServicePrototype } from '../context/customerServicePrototypeContext.js'
 import { possibleDuplicateText } from '../utils/possibleDuplicates.js'
+import { hasSourcePdf, requestWorkDetails, requestWorkFullText, requestWorkTitle } from '../utils/requestListRow.js'
 import Pill from './Pill.jsx'
 import PriorityIndicator from './PriorityIndicator.jsx'
 
@@ -75,23 +76,6 @@ function PossibleDuplicateChip({ request }) {
 function customerWindowLabel(window) {
   if (!window) return ''
   return `${formatLongDate(window.date)} · ${formatTime(window.start)}–${formatTime(window.end)}`
-}
-
-function hasSourcePdf(request) {
-  const sourceEmail = request.sourceEmail ?? {}
-  return Number(sourceEmail.attachmentCount) > 0
-    || sourceEmail.attachmentNames?.some((name) => name.toLowerCase().endsWith('.pdf'))
-}
-
-function workSummary(request) {
-  const itemCount = request.requestedWorkItems?.length ?? 0
-  const details = [
-    itemCount > 0 ? `${itemCount} ${itemCount === 1 ? 'item' : 'items'}` : null,
-    request.estimatedDurationMinutes ? `${request.estimatedDurationMinutes} min` : null,
-    request.crewSize ? `${request.crewSize} ${request.crewSize === 1 ? 'person' : 'people'}` : null,
-  ].filter(Boolean)
-
-  return details.join(' · ')
 }
 
 // "Sent 26 hours ago" under a request waiting on a proposal (block B, step B6), and a
@@ -168,10 +152,12 @@ function RequestActions({ request, onView, onEdit, onViewPdf, onOpenProposal, co
 }
 
 // canEdit(request): whether a row offers Edit; every row does when it is not given.
+// The minimum widths add up to less than what a 1366 px laptop shows with the menu open (1,011 px),
+// so the buttons are never hidden on the right (16 Dec 2026). Wider screens share the rest.
 function DesktopRequestTable({ requests, technicians, onView, onEdit, canEdit, onViewPdf, onOpenProposal }) {
   return (
     <TableContainer sx={{ display: { xs: 'none', md: 'block' } }}>
-      <Table aria-label="Customer Service requests">
+      <Table aria-label="Customer Service requests" sx={{ '& .MuiTableCell-root': { px: 1.5 } }}>
         <TableHead>
           <TableRow>
             <TableCell>Request</TableCell>
@@ -189,7 +175,7 @@ function DesktopRequestTable({ requests, technicians, onView, onEdit, canEdit, o
 
             return (
               <TableRow key={request.id} hover>
-                <TableCell sx={{ minWidth: 150, verticalAlign: 'top' }}>
+                <TableCell sx={{ minWidth: 148, verticalAlign: 'top' }}>
                   <Typography variant="body2" sx={{ fontWeight: 800 }}>
                     {request.requestNumber}
                   </Typography>
@@ -204,7 +190,7 @@ function DesktopRequestTable({ requests, technicians, onView, onEdit, canEdit, o
                     <PriorityIndicator priority={request.priority} />
                   </Box>
                 </TableCell>
-                <TableCell sx={{ minWidth: 190, maxWidth: 260, verticalAlign: 'top' }}>
+                <TableCell sx={{ minWidth: 145, maxWidth: 260, verticalAlign: 'top', overflowWrap: 'anywhere' }}>
                   <Typography variant="body2" sx={{ fontWeight: 700 }}>
                     {requestLocationLabel(request) || 'Location not provided'}
                   </Typography>
@@ -214,7 +200,7 @@ function DesktopRequestTable({ requests, technicians, onView, onEdit, canEdit, o
                     </Typography>
                   )}
                 </TableCell>
-                <TableCell sx={{ minWidth: 180, verticalAlign: 'top' }}>
+                <TableCell sx={{ minWidth: 140, verticalAlign: 'top', overflowWrap: 'anywhere' }}>
                   <Typography variant="body2" sx={{ fontWeight: 700 }}>
                     {request.contactName || 'Customer not provided'}
                   </Typography>
@@ -222,15 +208,15 @@ function DesktopRequestTable({ requests, technicians, onView, onEdit, canEdit, o
                     {formatPhoneNumber(request.contactPhone) || 'No phone'}
                   </Typography>
                 </TableCell>
-                <TableCell sx={{ minWidth: 220, maxWidth: 330, verticalAlign: 'top' }}>
-                  <Typography variant="body2" sx={{ fontWeight: 700 }}>
-                    {request.issue || request.description || 'Work not described'}
+                <TableCell sx={{ minWidth: 168, maxWidth: 330, verticalAlign: 'top', overflowWrap: 'anywhere' }}>
+                  <Typography variant="body2" title={requestWorkFullText(request)} sx={{ fontWeight: 700 }}>
+                    {requestWorkTitle(request)}
                   </Typography>
                   <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-                    {[request.serviceKind, workSummary(request)].filter(Boolean).join(' · ')}
+                    {requestWorkDetails(request)}
                   </Typography>
                 </TableCell>
-                <TableCell sx={{ minWidth: 210, verticalAlign: 'top' }}>
+                <TableCell sx={{ minWidth: 140, verticalAlign: 'top' }}>
                   <Typography variant="body2" sx={{ fontWeight: 700 }}>
                     {request.customerWindow
                       ? customerWindowLabel(request.customerWindow)
@@ -245,7 +231,7 @@ function DesktopRequestTable({ requests, technicians, onView, onEdit, canEdit, o
                     </Typography>
                   )}
                 </TableCell>
-                <TableCell align="right" sx={{ minWidth: 300, verticalAlign: 'top' }}>
+                <TableCell align="right" sx={{ minWidth: 265, verticalAlign: 'top' }}>
                   <RequestActions
                     request={request}
                     onView={onView}
@@ -289,10 +275,10 @@ function MobileRequestCards({ requests, technicians, onView, onEdit, canEdit, on
                 {requestLocationLabel(request) || 'Location not provided'}
               </Typography>
               <Typography variant="body2" sx={{ mt: 0.75 }}>
-                {request.issue || request.description || 'Work not described'}
+                {requestWorkTitle(request)}
               </Typography>
               <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block', mt: 0.5 }}>
-                {[request.contactName, workSummary(request)].filter(Boolean).join(' · ')}
+                {[request.contactName, requestWorkDetails(request, { withKind: false })].filter(Boolean).join(' · ')}
               </Typography>
               <Stack direction="row" spacing={2} sx={{ mt: 1 }}>
                 <Typography variant="caption" sx={{ color: 'text.secondary' }}>

@@ -9,8 +9,8 @@ import { travelLegKey } from './customerServiceScheduling.js'
 // The map follows the Calendar's filters, so choosing one technician shows their route.
 
 // Theme palette keys, one per technician of the day (by name), so a technician keeps their
-// color on every day they share with the same people. Red and purple stay for Overdue and
-// Awaiting customer.
+// color on every day they share with the same people, and when the Calendar is filtered
+// (15 Dec 2026). Red and purple stay for Overdue and Awaiting customer.
 export const dayMapTechnicianColors = ['primary', 'answered', 'warning', 'success', 'info', 'atRisk']
 
 // Google Maps takes about 11 stops in a link on a computer; the first 10 keep a margin.
@@ -25,26 +25,16 @@ const startOf = (event) => event.extendedProps?.internalSlot?.start ?? String(ev
 // visits with a location, numbered 1, 2, 3… in the order of the day; missing: the ones without
 // one (they keep their number); technicians: who works that day, with their color and number
 // of visits; routes: for each technician with two or more pins, the segments between them in
-// order ({ byRoad, path }). travelRoutes: saved encoded polylines by travel leg key.
-export function dayMapVisits(events, date, travelRoutes = {}) {
-  const visits = (events ?? [])
-    .filter((event) => event.extendedProps?.calendarType === 'CUSTOMER_SERVICE'
-      && !notOnTheRoad.includes(event.extendedProps.status)
-      && String(event.start ?? '').slice(0, 10) === date)
+// order ({ byRoad, path }). travelRoutes: saved encoded polylines by travel leg key. allEvents:
+// the Calendar's events before its filters, which give each technician their color.
+export function dayMapVisits(events, date, travelRoutes = {}, allEvents = events) {
+  const visits = visitsOn(events, date)
     .sort((left, right) => startOf(left).localeCompare(startOf(right))
       || String(left.extendedProps.requestNumber ?? '').localeCompare(String(right.extendedProps.requestNumber ?? '')))
 
-  const names = new Map()
-  for (const event of visits) {
-    for (const person of event.extendedProps.assignedTechnicians ?? []) {
-      if (person?.id) names.set(String(person.id), person.name || 'Technician')
-    }
-  }
-  const technicians = [...names]
-    .map(([id, name]) => ({ id, name }))
-    .sort((left, right) => left.name.localeCompare(right.name) || left.id.localeCompare(right.id))
-    .map((person, index) => ({ ...person, color: dayMapTechnicianColors[index % dayMapTechnicianColors.length] }))
-  const colorOf = new Map(technicians.map((person) => [person.id, person.color]))
+  const colorOf = new Map(techniciansOf(visitsOn(allEvents, date))
+    .map((person, index) => [person.id, dayMapTechnicianColors[index % dayMapTechnicianColors.length]]))
+  const technicians = techniciansOf(visits).map((person) => ({ ...person, color: colorOf.get(person.id) }))
 
   const all = visits.map((event, index) => {
     const props = event.extendedProps
@@ -90,6 +80,26 @@ export function dayMapVisits(events, date, travelRoutes = {}) {
       .map((person) => ({ ...person, segments: routeSegments(pins.filter((visit) => visit.technicianIds.includes(person.id)), travelRoutes) }))
       .filter((route) => route.segments.length),
   }
+}
+
+// The visits of date someone drives to, in no order.
+function visitsOn(events, date) {
+  return (events ?? []).filter((event) => event.extendedProps?.calendarType === 'CUSTOMER_SERVICE'
+    && !notOnTheRoad.includes(event.extendedProps.status)
+    && String(event.start ?? '').slice(0, 10) === date)
+}
+
+// Who works those visits: [{ id, name }] by name.
+function techniciansOf(visits) {
+  const names = new Map()
+  for (const event of visits) {
+    for (const person of event.extendedProps.assignedTechnicians ?? []) {
+      if (person?.id) names.set(String(person.id), person.name || 'Technician')
+    }
+  }
+  return [...names]
+    .map(([id, name]) => ({ id, name }))
+    .sort((left, right) => left.name.localeCompare(right.name) || left.id.localeCompare(right.id))
 }
 
 // Between two visits in a row at different points: Google's road route when saved, starting and

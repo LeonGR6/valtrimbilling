@@ -19,6 +19,24 @@ export function getServiceWorkTypeFilterOptions(events) {
   return [...options.values()]
 }
 
+// The Calendar's Technician filter: who has a visit or a held day, by name. The technician
+// chosen stays an option when their last visit leaves the Calendar, so the filter never goes
+// blank over an empty calendar (15 Dec 2026). roster: [{ id, name }]; selected: an id or 'all'.
+export function getServiceTechnicianFilterOptions(events, roster = [], selected = 'all') {
+  const names = new Map()
+  for (const event of events) {
+    const { technicianId, technician, assignedTechnicians } = event.extendedProps ?? {}
+    for (const person of assignedTechnicians ?? [{ id: technicianId, name: technician }]) {
+      if (person.id && person.name) names.set(String(person.id), person.name)
+    }
+  }
+  if (selected !== 'all' && !names.has(String(selected))) {
+    names.set(String(selected), roster.find((person) => String(person.id) === String(selected))?.name ?? 'Unknown technician')
+  }
+  return [...names].map(([value, label]) => ({ value, label }))
+    .sort((left, right) => left.label.localeCompare(right.label))
+}
+
 export function filterServiceCalendarEvents(events, {
   technician = 'all',
   status = 'all',
@@ -239,7 +257,6 @@ function createPrototypeCalendarEvent(request) {
       coordinates: requestCoordinates(request),
       issue: request.issue,
       notes: request.customerAvailabilityNotes ?? '',
-      lastVisit: null,
       customerWindow,
       internalSlot: request.internalSlot ?? null,
       // Present only for appointments saved in Supabase; enables cancelling.
@@ -300,7 +317,6 @@ export function proposedServiceCalendarEvent(request, visit, status = 'PROPOSED'
       coordinates: requestCoordinates(request),
       issue: request.issue || request.description || '',
       notes: request.customerAvailabilityNotes ?? '',
-      lastVisit: null,
       customerWindow: { ...customerWindow, derived: false },
       internalSlot: { start: visit.start, end: visit.end },
       appointment: null,
@@ -313,7 +329,8 @@ export function proposedServiceCalendarEvent(request, visit, status = 'PROPOSED'
 // service_proposal_holds, which lists only proposals still waiting: when the customer
 // answers or the proposal closes, they leave Calendar. The other day a customer picked stays
 // as "picked by the customer" until the coordinator approves or replaces it (2 Dec 2026).
-// technicians: [{ id, name }]
+// technicians: [{ id, name }], everyone on the roster: a day can be held for a technician who
+// was deactivated after the proposal was sent, and it keeps their name (15 Dec 2026).
 export function createHeldServiceCalendarEvents(requests, technicians = []) {
   const nameOf = (id) => technicians.find((person) => String(person.id) === String(id))?.name ?? 'Unknown technician'
   return requests.flatMap((request) => {
@@ -369,7 +386,6 @@ function createServiceEvent({
   address,
   issue,
   notes = '',
-  lastVisit = null,
 }) {
   const customerWindow = resolveServiceCustomerWindow(start, end)
   if (!customerWindow) return null
@@ -395,10 +411,6 @@ function createServiceEvent({
       address,
       issue,
       notes,
-      lastVisit: lastVisit ? {
-        ...lastVisit,
-        workTypes: normalizeServiceWorkTypes(lastVisit.workTypes),
-      } : null,
       customerWindow,
       internalSlot: { start, end },
     },
@@ -426,10 +438,6 @@ export function createInitialServiceCalendarEvents(referenceDate = new Date()) {
       address: '123 Main Street, Murrieta, CA 92562',
       issue: 'Interior door rubbing and will not close',
       notes: 'Call the homeowner 15 minutes before arrival.',
-      lastVisit: {
-        date: toDateString(addDays(monday, -13)),
-        workTypes: ['HW'],
-      },
     }),
     createServiceEvent({
       id: 'service-cs-1049',
@@ -465,10 +473,6 @@ export function createInitialServiceCalendarEvents(referenceDate = new Date()) {
       lotNumber: '7',
       address: '789 Pine Street, Murrieta, CA 92563',
       issue: 'Missing closet pole',
-      lastVisit: {
-        date: toDateString(addDays(monday, -18)),
-        workTypes: ['WS'],
-      },
     }),
     createServiceEvent({
       id: 'service-cs-1052',
@@ -486,10 +490,6 @@ export function createInitialServiceCalendarEvents(referenceDate = new Date()) {
       lotNumber: '14',
       address: '212 Willow Bend, Murrieta, CA 92563',
       issue: 'Pocket door off track',
-      lastVisit: {
-        date: toDateString(addDays(monday, -11)),
-        workTypes: ['HW', 'WS'],
-      },
     }),
     createServiceEvent({
       id: 'service-cs-1056',
@@ -507,10 +507,6 @@ export function createInitialServiceCalendarEvents(referenceDate = new Date()) {
       lotNumber: '11',
       address: '605 Amberwood Road, Temecula, CA 92592',
       issue: 'Weather strip on the garage entry door',
-      lastVisit: {
-        date: toDateString(addDays(monday, -7)),
-        workTypes: ['HW'],
-      },
     }),
     createServiceEvent({
       id: 'service-cs-1055-completed',
@@ -572,7 +568,6 @@ export function createServiceCalendarEvent({
       address: `${request.street}, ${request.city}, ${request.state} ${request.postalCode}`,
       issue: request.issue,
       notes,
-      lastVisit: null,
       customerWindow,
       internalSlot: { start, end },
     },

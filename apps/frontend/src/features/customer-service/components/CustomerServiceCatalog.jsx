@@ -52,10 +52,13 @@ import {
   inboxSortOptions,
   paginateRequestInbox,
   proposalWorkspacePath,
+  noticePlacement,
   requestHomeView,
   requestsForView,
+  scheduleErrorNotice,
   waitingOnValtrimText,
 } from '../utils/requestInbox.js'
+import { blocksLeaving, leaveQuestion } from '../utils/leaveGuard.js'
 import { reviewResetStages } from '../utils/requestReviewReset.js'
 import {
   buildRequestClose, canCloseRequest, changedSinceOpened, requestClosedNotice,
@@ -116,17 +119,21 @@ export default function CustomerServiceCatalog() {
     recoverRequest: persistRecovery,
     completeRecovery,
     markRequestReady: persistApproval,
-    proposalDrafts, setProposalDrafts, technicians, scheduleError, closeRequest, loadRequestDetail,
+    proposalDrafts, setProposalDrafts, technicians, scheduleError, scheduleReady, closeRequest, loadRequestDetail,
   } = useCustomerServicePrototype()
   const { addCommunityAlias } = useJobs()
   const { addBuilderAlias } = useBuilders()
   const draftDirty = useRef(false)
   const [pendingDraftNavigation, setPendingDraftNavigation] = useState(null)
   const reportDraftDirty = useCallback((dirty) => { draftDirty.current = dirty }, [])
-  const blocker = useBlocker(useCallback(({ currentLocation, nextLocation }) => (
-    draftDirty.current && (currentLocation.pathname !== nextLocation.pathname
-      || currentLocation.search !== nextLocation.search)
-  ), []))
+  // New request or Edit has something not saved: the browser's Back asks too (16 Dec 2026).
+  const [formUnsaved, setFormUnsaved] = useState(false)
+  const blocker = useBlocker(useCallback((locations) => (
+    blocksLeaving({ draftDirty: draftDirty.current, formUnsaved, ...locations })
+  ), [formUnsaved]))
+  const leaving = leaveQuestion({
+    blocked: blocker.state === 'blocked', formUnsaved, draftNavigationPending: Boolean(pendingDraftNavigation),
+  })
   useBeforeUnload(useCallback((event) => {
     if (!draftDirty.current) return
     event.preventDefault()
@@ -178,6 +185,15 @@ export default function CustomerServiceCatalog() {
     if (strandedViewId != null) setViewRequest(null)
   }, [strandedViewId])
   const requestWindowOpen = viewRequest != null && Boolean(visibleRequest)
+  const noticePlace = noticePlacement({
+    notice, openRequestId: visibleRequest?.id, windowOpen: requestWindowOpen || Boolean(requestDialog),
+  })
+  // Its own notice was read inside the window, so it does not show again at the bottom.
+  const closeRequestWindow = () => {
+    setViewRequest(null)
+    setEmailRequestId(null)
+    setNotice((current) => (current?.requestId == null ? current : null))
+  }
   const editCandidate = findRequestForView(requests, requestDialog?.request?.id, activeView)
   // Keep the record/version opened by the user. A later provider refresh must
   // not turn stale form values into a write using the newest concurrency token.
@@ -219,11 +235,16 @@ export default function CustomerServiceCatalog() {
     if (editingLight) setRequestDialog(null)
   }
 
+  const scheduleNotice = scheduleErrorNotice({ view: activeView, scheduleError, scheduleReady, requestsError: error })
   const reviewRequests = useMemo(() => requestsForView(requests), [requests])
   const waitingOnValtrim = useMemo(() => countWaitingOnValtrim(requests), [requests])
+  // The community chosen stays in the list even when its last request leaves it.
   const areaOptions = useMemo(
-    () => [...new Set(reviewRequests.map((request) => request.community).filter(Boolean))].sort(),
-    [reviewRequests],
+    () => [...new Set([
+      ...reviewRequests.map((request) => request.community).filter(Boolean),
+      ...(areaFilter === 'all' ? [] : [areaFilter]),
+    ])].sort(),
+    [reviewRequests, areaFilter],
   )
 
   const visibleRequests = useMemo(
@@ -257,8 +278,7 @@ export default function CustomerServiceCatalog() {
   const changeView = (view, requestId) => {
     setFiltersAnchor(null)
     setRequestDialog(null)
-    setViewRequest(null)
-    setEmailRequestId(null)
+    closeRequestWindow()
     setPdfPreviewRequest(null)
     navigate(view === 'PROPOSALS' && requestId
       ? proposalWorkspacePath(requestId)
@@ -311,17 +331,17 @@ export default function CustomerServiceCatalog() {
     const builderNote = await rememberBuilderAlias(builderAlias)
     const alias = await rememberCommunityAlias(communityAlias)
     if (requestDialog?.mode === 'recover') setImportPanelRevision((value) => value + 1)
-    setSearch('')
-    setStageFilter('all')
-    setAreaFilter('all')
-    setPriorityFilter('all')
-    setSortBy('NEWEST')
-    setPage(0)
+    // The default order puts a request just created first. Newest first goes by Reported on, so
+    // one reported days ago, and the overdue ones, ended on another page (15 Dec 2026).
+    clearFilters()
     setRequestDialog(null)
     setViewRequest(request)
-    setNotice(noticeWithAlias(request.sourceDocument?.storage
-      ? `${request.requestNumber} was saved in Supabase and its private PDF was retained.`
-      : `${request.requestNumber} was saved in Supabase.`, builderNote, alias))
+    setNotice({
+      ...noticeWithAlias(request.sourceDocument?.storage
+        ? `${request.requestNumber} was saved in Supabase and its private PDF was retained.`
+        : `${request.requestNumber} was saved in Supabase.`, builderNote, alias),
+      requestId: request.id,
+    })
   }
 
   const openImportRecovery = async (receipt) => {
@@ -357,6 +377,12 @@ export default function CustomerServiceCatalog() {
     setViewRequest(null)
   }
 
+  const leaveRequestForm = () => {
+    setRequestDialog(null)
+    // A proposal without saving behind the form asks next, with its own question.
+    if (!draftDirty.current) blocker.proceed()
+  }
+
   const updateRequest = async (values, { communityAlias = null, builderAlias = null } = {}) => {
     const originalRequest = requestDialog?.request
     const current = findRequestForView(requests, originalRequest?.id, activeView)
@@ -371,11 +397,8 @@ export default function CustomerServiceCatalog() {
     })
     const builderNote = await rememberBuilderAlias(builderAlias)
     const alias = await rememberCommunityAlias(communityAlias)
-    setSearch('')
-    setStageFilter('all')
-    setAreaFilter('all')
-    setPriorityFilter('all')
-    setPage(0)
+    // The search, the filters and the page stay, to go on with the next request of the same
+    // community (16 Dec 2026). If this one no longer matches them, its window still shows it.
     setRequestDialog(null)
     const saved = noticeWithAlias(reviewResetStages.includes(originalRequest.workflowStage)
       && updatedRequest.workflowStage === 'NEEDS_REVIEW'
@@ -385,7 +408,7 @@ export default function CustomerServiceCatalog() {
     // the coordinator stays here, and the notice opens it where it waits now.
     if (findRequestForView([updatedRequest], updatedRequest.id, activeView)) {
       setViewRequest(updatedRequest)
-      setNotice(saved)
+      setNotice({ ...saved, requestId: updatedRequest.id })
       return
     }
     setViewRequest(null)
@@ -418,10 +441,10 @@ export default function CustomerServiceCatalog() {
       throw error
     })
     // Approved from a request opened in another tab (Calendar, History): its window stays open
-    // by id and the notice shows (finding H-02).
+    // by id and the notice shows in it (finding H-02).
     if (findRequestForView([updatedRequest], updatedRequest.id, activeView)) setViewRequest(updatedRequest)
     setNotice({
-      severity: 'success',
+      severity: 'success', requestId: updatedRequest.id,
       message: `${updatedRequest.requestNumber} was reviewed and saved as Ready to propose.`,
     })
     return updatedRequest
@@ -553,10 +576,9 @@ export default function CustomerServiceCatalog() {
       <Box sx={{ p: { xs: 2.5, md: 4 } }}>
         <TravelCheckAlert requests={requests} />
         {/* Without the schedule every technician looks free, so planning must not look normal. */}
-        {scheduleError && activeView !== 'REQUESTS' && (
-          <Alert severity="error" sx={{ mb: 2 }} action={<Button color="inherit" onClick={reloadRequests}>Retry</Button>}>
-            Appointments and days held by sent proposals could not be loaded, so technicians may look free when they are
-            not. Retry before planning. {scheduleError}
+        {scheduleNotice && (
+          <Alert severity={scheduleNotice.severity} sx={{ mb: 2 }} action={<Button color="inherit" onClick={reloadRequests}>Retry</Button>}>
+            {scheduleNotice.text}
           </Alert>
         )}
         {activeView === 'REQUESTS' && canReviewEmails && (
@@ -848,7 +870,9 @@ export default function CustomerServiceCatalog() {
           request={visibleRequest}
           requests={requests}
           currentUserName={currentUserName}
-          onClose={() => { setViewRequest(null); setEmailRequestId(null) }}
+          savedNotice={noticePlace === 'WINDOW' ? notice : null}
+          onDismissSavedNotice={() => setNotice(null)}
+          onClose={closeRequestWindow}
           onMarkReady={markReadyToPropose}
           onViewSource={setPdfPreviewRequest}
           onOpenProposal={openProposalWorkspace}
@@ -858,7 +882,7 @@ export default function CustomerServiceCatalog() {
           } : undefined}
           // The other request may be in another tab, so it opens by id like an email's request.
           onViewRequest={(other) => {
-            setViewRequest(null)
+            closeRequestWindow()
             setEmailRequestId(other.id)
           }}
           onCloseAsDuplicate={(request, other) => {
@@ -866,8 +890,7 @@ export default function CustomerServiceCatalog() {
             setClosingRequest(request)
           }}
           onEdit={canEditRequestInView(visibleRequest, activeView) ? (request) => {
-            setViewRequest(null)
-            setEmailRequestId(null)
+            closeRequestWindow()
             setRequestDialog({ mode: 'edit', request })
           } : undefined}
         />
@@ -915,6 +938,10 @@ export default function CustomerServiceCatalog() {
           recoveryRequest={requestDialog.recoveryRequest}
           currentUserName={currentUserName}
           onClose={() => setRequestDialog(null)}
+          onUnsavedChange={setFormUnsaved}
+          leaving={leaving === 'FORM'}
+          onStay={keepDraftEditing}
+          onLeave={leaveRequestForm}
           onCreate={createRequest}
           onSave={updateRequest}
           onViewSource={setPdfPreviewRequest}
@@ -922,7 +949,7 @@ export default function CustomerServiceCatalog() {
       )}
 
       <Dialog
-        open={Boolean(pendingDraftNavigation) || blocker.state === 'blocked'}
+        open={leaving === 'DRAFT'}
         onClose={keepDraftEditing}
         aria-labelledby="unsaved-proposal-title"
         aria-describedby="unsaved-proposal-description"
@@ -943,7 +970,7 @@ export default function CustomerServiceCatalog() {
 
       <Snackbar
         // overWindow: about the request window that is open (a refused approval, finding H-08).
-        open={Boolean(notice) && ((!requestWindowOpen && !requestDialog) || notice.severity === 'error' || notice.overWindow)}
+        open={noticePlace === 'PAGE'}
         // A warning (for example a confirmation email that failed) or a notice with a button
         // stays long enough to read.
         autoHideDuration={notice?.severity === 'success' && !notice.open ? 3500 : 10000}

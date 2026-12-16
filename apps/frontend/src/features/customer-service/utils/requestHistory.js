@@ -28,8 +28,8 @@ export function historyDate(request) {
 
 // The History tab (decided 25 Nov 2026): completed requests and, since the Reschedule block,
 // requests closed without a visit, the most recent first.
-// The search is the Requests inbox search (folio, builder, community, address, lot,
-// customer, phone, email, issue); the technician and the dates narrow it further.
+// The search is the Requests inbox search (folio, builder, community, address, lot, order
+// number, customers, phone, email, issue); the technician and the dates narrow it further.
 export function completedRequestHistory(requests, { search = '', technicianId = 'all', from = '', to = '' } = {}) {
   return filterAndSortRequestInbox(requests, { search, view: 'HISTORY' })
     .filter((request) => {

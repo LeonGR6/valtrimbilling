@@ -17,7 +17,8 @@ import {
   registerCustomerServiceAppointment, rescheduleCustomerServiceVisit, sendCustomerServiceProposal,
 } from '../services/customerServiceAppointmentsRepository.js'
 import {
-  applyAppointmentsToRequests, manualTravelChecks, toPlanningTechnicians, travelEstimateDetails, travelEstimateRoutes, travelEstimatesToMinutes,
+  applyAppointmentsToRequests, manualTravelChecks, toPlanningTechnicians, toRosterTechnicians, travelEstimateDetails,
+  travelEstimateRoutes, travelEstimatesToMinutes,
 } from '../utils/appointmentRecords.js'
 import { reloadedConflictError } from '../utils/versionConflicts.js'
 
@@ -194,6 +195,8 @@ export default function CustomerServicePrototypeProvider({ children }) {
       loadRequestDetail: store.loadRequestDetail,
       proposalDrafts, setProposalDrafts,
       technicians: toPlanningTechnicians(schedule.roster),
+      // Deactivated technicians too, for the Calendar (15 Dec 2026).
+      technicianRoster: toRosterTechnicians(schedule.roster),
       storedTravelMinutes: travelEstimatesToMinutes(schedule.travelEstimates),
       storedRoutesMinutes: travelEstimatesToMinutes(schedule.travelEstimates.filter((row) => row.source === 'ROUTES_API')),
       storedTravelDetails: travelEstimateDetails(schedule.travelEstimates),
@@ -211,6 +214,9 @@ export default function CustomerServicePrototypeProvider({ children }) {
       estimateTravel: estimateCustomerServiceTravel,
       estimateNearby: estimateCustomerServiceNearby,
       scheduleError,
+      // False until the visits and held days load for the first time: until then the Calendar
+      // cannot say there are none (15 Dec 2026).
+      scheduleReady: schedule !== emptySchedule,
       // Registering may close a proposal whose days all passed before failing, and a refused
       // invitation closes its proposal on the server, so they reload after a failure too.
       registerAppointment: reloadingOnFailure(registerCustomerServiceAppointment),

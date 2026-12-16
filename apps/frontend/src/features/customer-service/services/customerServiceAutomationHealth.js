@@ -16,8 +16,7 @@ export async function loadAutomationHealth(client, now = new Date()) {
   // Today in California, for the "Emails today" chip (email review, 10 Dec 2026).
   const today = californiaInstant(getCustomerServiceClock(now).date, '00:00')?.toISOString() ?? now.toISOString()
   const [runs, reminders, sentToday] = await Promise.all([
-    // last_result: what the last good run did, shown for the file cleanup (finding 4).
-    client.from('service_automation_runs').select('job, last_success_at, last_failure_at, last_error, last_result, created_at'),
+    client.from('service_automation_runs').select('job, last_success_at, last_failure_at, last_error, created_at'),
     client.from('service_reminder_deliveries')
       .select('id, kind, target_id, request_id, failed_at, last_error')
       .eq('status', 'FAILED')

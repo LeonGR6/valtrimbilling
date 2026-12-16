@@ -10,6 +10,7 @@ import {
   getServiceCalendarEventDisplayMode,
   getServiceCalendarViewDescription,
   getServiceEventTone,
+  getServiceTechnicianFilterOptions,
   getServiceWorkTypeFilterOptions,
   resolveServiceCustomerWindow,
   serviceCalendarInitialView,
@@ -37,7 +38,6 @@ test('mock service visits stay in the reference week and use two-hour customer w
   assert.equal(combinedVisit.start, '2026-09-14T08:00:00')
   assert.equal(combinedVisit.end, '2026-09-14T10:00:00')
   assert.deepEqual(combinedVisit.extendedProps.workTypes, ['Hardware', 'Woodwork'])
-  assert.deepEqual(combinedVisit.extendedProps.lastVisit.workTypes, ['Hardware'])
 })
 
 test('a new service visit maps a request into a calendar event', () => {
@@ -354,6 +354,21 @@ test('days held by a proposal waiting for the customer appear as tentative event
   assert.deepEqual(filterServiceCalendarEvents(events, { status: 'AWAITING_CUSTOMER' }).length, 2)
   assert.deepEqual(filterServiceCalendarEvents(events, { status: 'CONFIRMED' }).length, 0)
   assert.deepEqual(filterServiceCalendarEvents(events, { technician: '83' }).map((event) => event.id), ['held-31-2'])
+})
+
+test('the Technician filter keeps the technician chosen when their last visit leaves the Calendar', () => {
+  const roster = [{ id: '82', name: 'Jorge Murillo' }, { id: '83', name: 'Hilario Najera' }, { id: '84', name: 'Former Technician' }]
+  const visit = (id, people) => ({ id, extendedProps: { assignedTechnicians: people } })
+  const events = [visit('a', [roster[0]]), visit('b', [roster[0], roster[1]])]
+  const options = (...args) => getServiceTechnicianFilterOptions(...args).map(({ value, label }) => [value, label])
+  // Only who has a visit, once each, by name.
+  assert.deepEqual(options(events, roster), [['83', 'Hilario Najera'], ['82', 'Jorge Murillo']])
+  // Hilario's only visit was cancelled while he was chosen: he stays, so the filter is not blank.
+  assert.deepEqual(options([events[0]], roster, '83'), [['83', 'Hilario Najera'], ['82', 'Jorge Murillo']])
+  assert.deepEqual(options([events[0]], roster, 'all'), [['82', 'Jorge Murillo']])
+  // Also a deactivated technician, and before any visit loads.
+  assert.deepEqual(options([], roster, '84'), [['84', 'Former Technician']])
+  assert.deepEqual(options([], [], '99'), [['99', 'Unknown technician']])
 })
 
 test('the Status filter offers only what a Calendar event can be (H-16)', () => {

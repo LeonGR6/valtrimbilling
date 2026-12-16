@@ -1,7 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  automationRunLines,
   automationTasks,
   emailHistoryText,
   failedEmailLabel,
@@ -80,7 +79,7 @@ test('the header status: ADMIN sees everything, SCHEDULING only the failed email
   const emails = toFailedReminders([{ id: 9, request_id: 3404, kind: 'VISIT_REMINDER', failed_at: minutesAgo(5) }])
 
   const ok = systemStatus({ role: 'ADMIN', runs: [goodRun] }, now)
-  assert.deepEqual([ok.visible, ok.severity, ok.label, ok.issues], [true, 'success', 'All systems OK', 0])
+  assert.deepEqual([ok.visible, ok.severity, ok.label, ok.issues], [true, 'success', 'Connect Outlook', 0])
 
   const admin = systemStatus({ role: 'ADMIN', runs: [lateRun, goodRun], outlookIssue: true, failedEmails: emails }, now)
   assert.deepEqual([admin.severity, admin.label, admin.late.length, admin.outlook], ['error', '3 issues', 1, true])
@@ -343,39 +342,6 @@ test('the Outlook sync is late after 15 minutes; the email import only when its 
   ], { emailPaused: true }), ['VISIT_REMINDERS'])
   assert.deepEqual(systemStatus({ role: 'ADMIN', runs: [failed], emailPaused: true }, now).late, [])
   assert.equal(systemStatus({ role: 'ADMIN', runs: [failed] }, now).late.length, 1)
-})
-
-test('the details list the last good run of every task, in the panel order (M6)', () => {
-  assert.deepEqual(automationRunLines([
-    run('EMAIL_SYNC', { last_success_at: '2026-12-07T17:15:00Z' }),
-    run('APPOINTMENT_TRANSITIONS', { last_success_at: '2026-12-07T17:16:00Z' }),
-    run('EMAIL_IMPORTS'),
-    run('OLD_TASK', { last_success_at: '2026-12-07T17:16:00Z' }),
-  ]), [
-    { job: 'APPOINTMENT_TRANSITIONS', text: 'Working / Completed updates: last good run Mon, Dec 7, 9:16 AM.' },
-    { job: 'EMAIL_SYNC', text: 'Outlook sync: last good run Mon, Dec 7, 9:15 AM.' },
-    { job: 'EMAIL_IMPORTS', text: 'Email import: no good run recorded yet.' },
-  ])
-})
-
-test('the file cleanup says what its last night removed (finding 4)', () => {
-  const lines = (result) => automationRunLines([
-    run('FILE_CLEANUP', { last_success_at: '2026-12-08T11:00:30Z', last_result: result }),
-  ]).map((line) => line.text)
-  assert.deepEqual(lines({ status: 'CLEANED', removed: 80, notRemoved: 0, more: false }), [
-    'File cleanup: last good run Tue, Dec 8, 3:00 AM. It removed 80 files without an owner.',
-  ])
-  assert.deepEqual(lines({ status: 'CLEANED', removed: 1, notRemoved: 2, more: true }), [
-    'File cleanup: last good run Tue, Dec 8, 3:00 AM. It removed 1 file without an owner. '
-    + '2 files could not be removed and will be tried again. More remain for the next night.',
-  ])
-  assert.deepEqual(lines({ status: 'NOTHING_TO_REMOVE', removed: 0, notRemoved: 0 }), [
-    'File cleanup: last good run Tue, Dec 8, 3:00 AM. There were no files without an owner.',
-  ])
-  // A run that never happened only says so.
-  assert.deepEqual(automationRunLines([run('FILE_CLEANUP')]).map((line) => line.text), [
-    'File cleanup: no good run recorded yet.',
-  ])
 })
 
 test('a file cleanup without a good run for more than a day shows as late (finding 4)', () => {

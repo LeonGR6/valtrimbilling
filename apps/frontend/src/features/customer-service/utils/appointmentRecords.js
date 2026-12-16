@@ -6,6 +6,12 @@ export function toPlanningTechnicians(rows) {
   return rows.filter((row) => row.isActive).map((row) => ({ id: String(row.id), name: row.name }))
 }
 
+// Everyone on the roster, for the names on the Calendar: a technician deactivated after a visit
+// was booked or a day was held keeps their name there (15 Dec 2026).
+export function toRosterTechnicians(rows) {
+  return rows.map((row) => ({ id: String(row.id), name: row.name }))
+}
+
 // The planner only needs travel to or from a neighbouring visit on the planned day,
 // and visits cannot be planned in the past: estimates touching appointments from
 // today (California) onward are enough.

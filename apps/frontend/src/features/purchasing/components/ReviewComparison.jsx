@@ -162,15 +162,15 @@ function RowsTable({ records }) {
   const others = records.filter((record) => !forThisEvent(record))
   return (
     <Box sx={{ borderTop: 1, borderColor: 'divider', overflowX: 'auto' }}>
-      <Table size="small" sx={{ '& td, & th': { borderColor: 'divider' }, '& th': { whiteSpace: 'nowrap' } }}>
+      <Table size="small" sx={{ minWidth: 720, '& td, & th': { borderColor: 'divider' }, '& th': { whiteSpace: 'nowrap' } }}>
         <TableHead>
           <TableRow>
             <TableCell>PO#</TableCell>
-            <TableCell>Material</TableCell>
-            <TableCell>Vendor</TableCell>
+            <TableCell sx={{ minWidth: 140 }}>Material</TableCell>
+            <TableCell sx={{ minWidth: 130 }}>Vendor</TableCell>
             <TableCell>Vendor date</TableCell>
             <TableCell>Job #</TableCell>
-            <TableCell>Lots in the log</TableCell>
+            <TableCell sx={{ minWidth: 170 }}>Lots in the log</TableCell>
           </TableRow>
         </TableHead>
         <TableBody>

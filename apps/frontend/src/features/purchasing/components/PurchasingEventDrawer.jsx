@@ -101,7 +101,7 @@ function Fact({ label, value }) {
 export default function PurchasingEventDrawer({ event, writesEnabled = false, onClose, onApprove }) {
   const status = EVENT_STATUS[event.status]
   return (
-    <Drawer anchor="right" open onClose={onClose} slotProps={{ paper: { sx: { width: { xs: '100%', md: 860 } } } }}>
+    <Drawer anchor="right" open onClose={onClose} slotProps={{ paper: { sx: { width: { xs: '100%', md: 'min(1040px, 94vw)' } } } }}>
       <Box sx={{ p: 3 }}>
         <Stack direction="row" spacing={2} sx={{ alignItems: 'flex-start', justifyContent: 'space-between', mb: 2 }}>
           <Box>
@@ -168,17 +168,18 @@ export default function PurchasingEventDrawer({ event, writesEnabled = false, on
         </Typography>
         {event.pos.length ? (
           <TableContainer sx={{ border: 1, borderColor: 'divider', borderRadius: 1 }}>
-            <Table size="small">
+            {/* Wide enough for every column to read; it scrolls sideways on a narrow screen instead of squeezing. */}
+            <Table size="small" sx={{ minWidth: 760, '& th': { whiteSpace: 'nowrap' }, '& td, & th': { px: 1.25 } }}>
               <TableHead>
                 <TableRow>
                   <TableCell>PO#</TableCell>
-                  <TableCell>Material</TableCell>
-                  <TableCell>Vendor</TableCell>
-                  <TableCell>Vendor date</TableCell>
-                  <TableCell>Received</TableCell>
+                  <TableCell sx={{ minWidth: 120 }}>Material</TableCell>
+                  <TableCell sx={{ minWidth: 110 }}>Vendor</TableCell>
+                  <TableCell>Vendor date · Received</TableCell>
                   <TableCell>Note</TableCell>
                   <TableCell>Status</TableCell>
-                  <TableCell>Job # · Lots</TableCell>
+                  <TableCell>Job #</TableCell>
+                  <TableCell sx={{ minWidth: 150 }}>Lots</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -195,10 +196,14 @@ export default function PurchasingEventDrawer({ event, writesEnabled = false, on
                         {po.display && <Typography variant="caption" color="text.secondary" component="div">{po.display}</Typography>}
                       </TableCell>
                       <TableCell>{dash(po.vendor)}</TableCell>
-                      <TableCell sx={{ whiteSpace: 'nowrap', ...(!po.vendorDateValid && po.vendorDate && { color: 'error.main' }) }}>
-                        {dash(po.vendorDate)}
+                      <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                        <Typography variant="body2" sx={!po.vendorDateValid && po.vendorDate ? { color: 'error.main' } : undefined}>
+                          {dash(po.vendorDate)}
+                        </Typography>
+                        <Typography variant="caption" color="text.secondary" component="div">
+                          {po.receivedDate ? `Received ${po.receivedDate}` : 'Not received'}
+                        </Typography>
                       </TableCell>
-                      <TableCell sx={{ whiteSpace: 'nowrap' }}>{dash(po.receivedDate)}</TableCell>
                       <TableCell>{dash(po.note)}</TableCell>
                       <TableCell>
                         <Chip size="small" variant={po.status === 'COMPLETE' ? 'filled' : 'outlined'} color={poStatus.color} label={poStatus.label} />
@@ -206,12 +211,13 @@ export default function PurchasingEventDrawer({ event, writesEnabled = false, on
                           <Typography variant="caption" color="error" component="div">BO details missing</Typography>
                         )}
                       </TableCell>
+                      <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                        <Typography variant="body2">{dash(po.jobNumber)}</Typography>
+                        <Typography variant="caption" color="text.secondary" component="div">{MATCH_BASIS[po.basis]}</Typography>
+                      </TableCell>
                       <TableCell>
-                        <Typography variant="body2">{po.jobNumber}</Typography>
-                        <Typography variant="caption" color="text.secondary" component="div">{dash(po.lots)}</Typography>
-                        <Typography variant="caption" color="text.secondary" component="div">
-                          {MATCH_BASIS[po.basis]} · {LOT_RELATION[po.lotRelation]}
-                        </Typography>
+                        <Typography variant="body2">{dash(po.lots)}</Typography>
+                        <Typography variant="caption" color="text.secondary" component="div">{LOT_RELATION[po.lotRelation]}</Typography>
                       </TableCell>
                     </TableRow>
                   )

@@ -51,7 +51,7 @@ export const REVIEW_KIND = {
 export const GOOGLE_COMPARISON = {
   SAME: { label: 'Same as Google', color: 'success' },
   DIFFERENT: { label: 'Differs from Google', color: 'warning' },
-  APP_ONLY: { label: 'Not in Google yet', color: 'info' },
+  APP_ONLY: { label: 'No lines in Google', color: 'info' },
   GOOGLE_ONLY: { label: 'Only in Google', color: 'warning' },
   NONE: { label: 'No lines', color: 'default' },
   NOT_IN_GOOGLE: { label: 'Event not in Google', color: 'default' },

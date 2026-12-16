@@ -224,7 +224,6 @@ export type MaterialDisplay =
   | 'EXT DOORS'
   | 'EXT + INT DOORS'
   | 'HW'
-  | 'BATH ACC'
   | 'HW / BATH ACC'
   | 'MEDICINE CABINETS'
 
@@ -251,21 +250,23 @@ export function dmMaterialDisplay(material: string): MaterialDisplay | null {
 const HW_FINISH_WORDS = /\b(?:BLACK|MATTE|SATIN|BRUSHED|NICKEL|CHROME|BRONZE|REVISED)\b/gu
 
 /**
- * The hardware category of a material for HW and WS events. Bath accessories are any material containing
- * BATH ACC or BATH ACCESSORIES, shown as BATH ACC like the outside automation writes them, or HW / BATH ACC
- * when the same PO also holds the hardware ("HW + BATH ACC"); medicine cabinets any containing MEDICINE
- * CABINET; hardware a part that is HW or HARDWARE once finish words and notes in brackets are set aside
- * ("BLACK HW", "HW (INT)"). Pocket, barn-door, track and other specialty hardware is not the HW order.
+ * The hardware category of a material for HW and WS events (section 14 of the PO Check spec). Bath
+ * accessories are any material containing BATH ACC or BATH ACCESSORIES, whatever the case or spacing, and are
+ * always shown as HW / BATH ACC ("BATH ACC", " BATH ACC", "HW + BATH ACC", "PASSAGE + BATH ACC"). The outside
+ * automation does not follow this the same way every time (BATH ACC on one event, HW on another): the spec
+ * is the rule. Medicine cabinets are any material containing MEDICINE CABINET; hardware a part that is HW or
+ * HARDWARE once finish words and notes in brackets are set aside ("BLACK HW", "HW (INT)"). Pocket, barn-door,
+ * track and other specialty hardware is not the HW order.
  */
 export function hwMaterialDisplay(material: string): MaterialDisplay | null {
   const text = material.toUpperCase()
   if (/MEDICINE\s+CABINET/u.test(text)) return 'MEDICINE CABINETS'
+  if (/BATH\s+ACC(?:ESSORIES)?\b/u.test(text)) return 'HW / BATH ACC'
   const isHw = materialParts(text).some((part) => {
     const core = part.replace(/\([^)]*\)/gu, ' ').replace(HW_FINISH_WORDS, ' ').replace(/[-–]/gu, ' ')
       .replace(/\s+/gu, ' ').trim()
     return core === 'HW' || core === 'HARDWARE'
   })
-  if (/BATH\s+ACC(?:ESSORIES)?\b/u.test(text)) return isHw ? 'HW / BATH ACC' : 'BATH ACC'
   return isHw ? 'HW' : null
 }
 

@@ -101,10 +101,18 @@ Deno.test('HW categories find bath accessories and medicine cabinets anywhere in
   assertEquals(hwMaterialDisplay('HW'), 'HW')
   assertEquals(hwMaterialDisplay('BLACK HW'), 'HW')
   assertEquals(hwMaterialDisplay('HW (INT)'), 'HW')
-  for (const value of ['BATH ACC', 'BLACK BATH ACC', 'PASSAGE + BATH ACC', 'BATH ACC + STRIKES', 'FRANKLIN BRASS ADD BATH ACC', 'BATH ACCESSORIES', ' BATH ACC']) {
-    assertEquals(hwMaterialDisplay(value), 'BATH ACC', value)
-  }
-  for (const value of ['HW + BATH ACC', 'BLACK HW + BATH ACC']) {
+  // Section 14 of the spec: every bath accessories material is HW / BATH ACC.
+  for (const value of [
+    'BATH ACC',
+    ' BATH ACC',
+    'bath acc',
+    'BLACK BATH ACC',
+    'PASSAGE + BATH ACC',
+    'HW + BATH ACC',
+    'BATH ACC + STRIKES',
+    'FRANKLIN BRASS ADD BATH ACC',
+    'BATH ACCESSORIES',
+  ]) {
     assertEquals(hwMaterialDisplay(value), 'HW / BATH ACC', value)
   }
   assertEquals(hwMaterialDisplay('MEDICINE CABINET'), 'MEDICINE CABINETS')

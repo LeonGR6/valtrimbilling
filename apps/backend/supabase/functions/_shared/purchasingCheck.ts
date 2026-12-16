@@ -400,7 +400,6 @@ const DISPLAY_ORDER: MaterialDisplay[] = [
   'EXT DOORS',
   'EXT + INT DOORS',
   'HW',
-  'BATH ACC',
   'HW / BATH ACC',
   'MEDICINE CABINETS',
 ]

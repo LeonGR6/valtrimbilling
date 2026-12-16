@@ -91,12 +91,44 @@ export type ReviewKind =
   | 'UNREAD_JOB_NUMBER'
   | 'PO_NOT_CONFIRMED'
 
+/** One Purchasing Log row of a review, with how each of its fields compares with the event. */
+export interface ReviewRecord {
+  row: number
+  poNumber: string
+  poConfirmed: boolean
+  jobName: string
+  jobNumber: string
+  lots: string
+  material: string
+  vendor: string
+  vendorDate: string
+  status: PoStatus
+  /** The line category the row gives this event (INT DOORS, HW...); null for a material it does not show. */
+  display: MaterialDisplay | null
+  compare: {
+    /** Same community name (or an approved community correction). */
+    community: boolean
+    /** Same job number (its digits). */
+    job: boolean
+    /** Same phase; null when the row names no phase. */
+    phase: boolean | null
+    /** Same building; null when the row or the event names none. */
+    building: boolean | null
+    /** The event's lots the row also holds, as the app writes them ("12.1"). */
+    sharedLots: string[]
+  }
+}
+
 export interface ReviewItem {
   kind: ReviewKind
   message: string
   rows: number[]
   suggestion: { aliasType: 'COMMUNITY' | 'PHASE'; jobId: string; phaseId: string | null; sheetValue: string } | null
+  /** The rows behind the review (at most 20), for the side-by-side comparison. */
+  records?: ReviewRecord[]
 }
+
+const REVIEW_RECORD_LIMIT = 20
 
 function eventLotSet(event: PurchasingEvent) {
   return new Set(event.lotNumbers.map((lot) => lotKey(lot) ?? lot.trim().toUpperCase()))
@@ -167,6 +199,37 @@ function candidate(event: PurchasingEvent, record: PurchasingRecord, aliases: Pu
   return { record, basis, relation, aliasId: null }
 }
 
+function reviewRecords(event: PurchasingEvent, records: PurchasingRecord[], aliases: PurchasingAlias[]): ReviewRecord[] {
+  const eventLots = eventLotSet(event)
+  const eventPhase = normalizePhase(event.phaseCode)
+  const building = normalizeBuilding(event.building)
+  const shown = (record: PurchasingRecord) => (materialDisplay(event, record.material) ? 0 : 1)
+  const ordered = [...records].sort((a, b) => shown(a) - shown(b) || a.row - b.row)
+  return ordered.slice(0, REVIEW_RECORD_LIMIT).map((record) => {
+    const buildings = rowBuildings(record)
+    return {
+      row: record.row,
+      poNumber: record.poNumber,
+      poConfirmed: record.poConfirmed,
+      jobName: record.jobName,
+      jobNumber: record.jobNumber.raw,
+      lots: record.lots.raw,
+      material: record.material,
+      vendor: record.vendor,
+      vendorDate: record.vendorDate.raw,
+      status: record.status,
+      display: materialDisplay(event, record.material),
+      compare: {
+        community: communityMatches(event, record, aliases),
+        job: record.jobNumber.ok && record.jobNumber.base === jobBase(event.jobCode),
+        phase: record.jobNumber.phases.length ? record.jobNumber.phases.includes(eventPhase) : null,
+        building: building && buildings.length ? buildings.includes(building) : null,
+        sharedLots: record.lots.lots.filter((lot) => eventLots.has(lot)),
+      },
+    }
+  })
+}
+
 function communityMatches(event: PurchasingEvent, record: PurchasingRecord, aliases: PurchasingAlias[]) {
   const names = communityNames(record.jobName)
   if (names.includes(normalizeName(event.community))) return true
@@ -232,6 +295,7 @@ export function matchEvent(
       message: `The Purchasing Log calls this community "${sheetName}"; the app calls it "${event.community}".`,
       rows: communityMisses.map((record) => record.row),
       suggestion: { aliasType: 'COMMUNITY', jobId: event.jobId, phaseId: null, sheetValue: sheetName },
+      records: reviewRecords(event, communityMisses, eventAliases),
     })
   }
 
@@ -252,6 +316,7 @@ export function matchEvent(
           `rows for "${jobNumber}" share its lots.`,
         rows: otherPhase.map((record) => record.row),
         suggestion: { aliasType: 'PHASE', jobId: event.jobId, phaseId: event.phaseId, sheetValue: jobNumber },
+        records: reviewRecords(event, otherPhase, eventAliases),
       })
     } else if (unread.length) {
       const jobNumber = mostCommon(unread.map((record) => record.jobNumber.raw))
@@ -260,6 +325,7 @@ export function matchEvent(
         message: `Rows with job number "${jobNumber}" share this event's lots, but that job number cannot be read with certainty.`,
         rows: unread.map((record) => record.row),
         suggestion: { aliasType: 'PHASE', jobId: event.jobId, phaseId: event.phaseId, sheetValue: jobNumber },
+        records: reviewRecords(event, unread, eventAliases),
       })
     } else if (!(byBase.get(base) ?? []).length) {
       const community = normalizeName(event.community)
@@ -273,6 +339,7 @@ export function matchEvent(
           message: `No row has job ${base}; rows for ${event.community} with job number "${jobNumber}" share its lots.`,
           rows: sameName.map((record) => record.row),
           suggestion: { aliasType: 'PHASE', jobId: event.jobId, phaseId: event.phaseId, sheetValue: jobNumber },
+          records: reviewRecords(event, sameName, eventAliases),
         })
       }
     }
@@ -301,6 +368,7 @@ export function matchEvent(
           `(PO ${otherPhase.map((record) => record.poNumber || 'blank').join(', ')}).`,
         rows: otherPhase.map((record) => record.row),
         suggestion: { aliasType: 'PHASE', jobId: event.jobId, phaseId: event.phaseId, sheetValue: jobNumber },
+        records: reviewRecords(event, otherPhase, eventAliases),
       })
     }
   }
@@ -312,6 +380,7 @@ export function matchEvent(
       message: `PO number not confirmed yet: ${unconfirmed.map((match) => `"${match.record.poNumber || 'blank'}" (${match.record.material})`).join(', ')}.`,
       rows: unconfirmed.map((match) => match.record.row),
       suggestion: null,
+      records: reviewRecords(event, unconfirmed.map((match) => match.record), eventAliases),
     })
   }
 

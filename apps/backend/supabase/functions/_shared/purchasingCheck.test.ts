@@ -156,6 +156,27 @@ Deno.test('a row naming another phase but holding lots of a matched event holds 
   assertEquals(approved.review, [])
 })
 
+Deno.test('each review carries its rows, with how every field compares with the event', () => {
+  const community = matchEvent(event({ community: 'SAMPLE PARK 2' }), records([{ job: 'SAMPLE PARK', po: '50020' }]), [])
+  const [record] = community.review[0].records ?? []
+  assertEquals(record.poNumber, '50020')
+  assertEquals(record.jobName, 'SAMPLE PARK')
+  assertEquals(record.compare, {
+    community: false,
+    job: true,
+    phase: true,
+    building: null,
+    sharedLots: ['43', '44', '45', '46', '47', '48'],
+  })
+
+  const target = event({ phaseId: 'phase-1-1', phaseCode: '1.1', building: '', lotNumbers: ['17', '17.1', '18', '18.1'] })
+  const phase = matchEvent(target, records([{ jobNumber: '9001-1', lots: '17, 17 ADU, 18' }]), [])
+  const [phaseRecord] = phase.review[0].records ?? []
+  assertEquals(phaseRecord.compare.phase, false)
+  assertEquals(phaseRecord.compare.job, true)
+  assertEquals(phaseRecord.compare.sharedLots, ['17', '17.1', '18'])
+})
+
 Deno.test('a job number used under another number is suggested from the community and lots', () => {
   const target = event({ jobCode: '9002', phaseCode: 'M', building: '', lotNumbers: ['274', '275'] })
   const result = matchEvent(target, records([{ jobNumber: '9003-M', lots: '274-277' }]), [])

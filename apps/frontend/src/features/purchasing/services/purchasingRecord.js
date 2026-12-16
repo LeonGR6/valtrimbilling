@@ -285,6 +285,67 @@ export function reviewEntries(result) {
   return entries
 }
 
+function unique(values) {
+  return [...new Set(values.map((value) => String(value ?? '').trim()).filter(Boolean))]
+}
+
+/** Several rows compared on one field: same on all of them, different on some, or nothing to compare. */
+function fieldState(values) {
+  const known = values.filter((value) => value !== null && value !== undefined)
+  if (!known.length) return 'none'
+  return known.every(Boolean) ? 'same' : 'differs'
+}
+
+/**
+ * A review side by side: the event and the Purchasing Log rows behind it, field by field, so the field that
+ * holds the match back stands out. null for a run saved before the rows were kept with the review.
+ */
+export function reviewComparison(event, item) {
+  const records = item?.records ?? []
+  if (!records.length) return null
+  const eventLots = event.lots ?? []
+  const shared = new Set(records.flatMap((record) => record.compare?.sharedLots ?? []))
+  const phase = [event.phaseCode ? `P${event.phaseCode}` : '', event.building ? `B${event.building}` : ''].filter(Boolean).join(' ')
+  const jobState = fieldState(records.map((record) => record.compare?.job))
+  const phaseState = fieldState(records.flatMap((record) => [record.compare?.phase, record.compare?.building]))
+  const fields = [
+    {
+      key: 'community',
+      label: 'Community',
+      event: event.community,
+      sheet: unique(records.map((record) => record.jobName)).join(' / ') || '—',
+      state: fieldState(records.map((record) => record.compare?.community)),
+    },
+    {
+      key: 'job',
+      label: 'Job # and phase',
+      event: `${event.jobCode}${phase ? ` · ${phase}` : ''}`,
+      sheet: unique(records.map((record) => record.jobNumber)).join(' / ') || '—',
+      state: jobState === 'differs' || phaseState === 'differs' ? 'differs' : jobState === 'none' && phaseState === 'none' ? 'none' : 'same',
+    },
+    {
+      key: 'lots',
+      label: 'Lots',
+      event: eventLots.join(', '),
+      sheet: unique(records.map((record) => record.lots)).join(' / ') || '—',
+      state: shared.size ? 'same' : 'differs',
+    },
+  ]
+  const googleLines = event.google?.googleLines ?? null
+  const inGoogle = googleLines
+    ? unique(records.map((record) => record.poNumber)).filter((po) => googleLines.some((line) => line.includes(`PO# ${po} `)))
+    : null
+  return {
+    fields,
+    sharedLots: eventLots.filter((lot) => shared.has(lot)),
+    eventLots,
+    records,
+    /** PO numbers of these rows that Google already shows on the event; null when Google was not read. */
+    inGoogle,
+    poNumbers: unique(records.map((record) => record.poNumber)),
+  }
+}
+
 /** What approving a suggestion means, in words, for the confirmation dialog. */
 export function describeSuggestion(suggestion, event) {
   const where = event ? `${event.community} · job ${event.jobCode}` : 'this Job'

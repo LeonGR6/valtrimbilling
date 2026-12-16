@@ -18,6 +18,7 @@ import {
   parseRecipients,
   isSunday,
   pickRuns,
+  reviewComparison,
   reviewEntries,
   visibleEvents,
   waitsForReview,
@@ -189,4 +190,43 @@ test('the run time reads as a morning time and each change in words', () => {
   assert.equal(describeSettingChange({ setting: 'report_emails_enabled', new_value: 'false' }), 'Report emails off')
   assert.equal(describeSettingChange({ setting: 'scheduled_run_time', old_value: '08:15', new_value: '08:00' }), 'Run time 8:15 AM → 8:00 AM')
   assert.deepEqual(AUTOMATION_SWITCHES.map((item) => item.key), ['scheduled_runs_enabled', 'calendar_writes_enabled', 'report_emails_enabled'])
+})
+
+// The review side by side in the event panel.
+test('a review compares the event and its Purchasing Log rows field by field', () => {
+  const target = event({
+    community: 'SAMPLE PARK 2',
+    jobCode: '9001',
+    phaseCode: '2',
+    building: '4',
+    lots: ['19', '20', '21'],
+    google: { comparison: 'GOOGLE_ONLY', googleLines: ['INT DOORS - PO# 90098 - VENDOR DATE: 12/29/2026 - REC. DATE: — - NOTE: —'] },
+  })
+  const record = (po, overrides = {}) => ({
+    row: 10,
+    poNumber: po,
+    jobName: 'SAMPLE PARK',
+    jobNumber: '9001-2 B4',
+    lots: '19, 20, 21',
+    compare: { community: false, job: true, phase: true, building: true, sharedLots: ['19', '20', '21'] },
+    ...overrides,
+  })
+  const comparison = reviewComparison(target, { kind: 'COMMUNITY_DIFFERS', records: [record('90098'), record('90099')] })
+  assert.deepEqual(comparison.fields.map((field) => [field.key, field.state]), [['community', 'differs'], ['job', 'same'], ['lots', 'same']])
+  assert.equal(comparison.fields[0].sheet, 'SAMPLE PARK')
+  assert.equal(comparison.fields[1].event, '9001 · P2 B4')
+  assert.deepEqual(comparison.inGoogle, ['90098'])
+  assert.deepEqual(comparison.sharedLots, ['19', '20', '21'])
+
+  const otherPhase = reviewComparison(target, {
+    kind: 'PHASE_NOT_FOUND',
+    records: [record('90100', { jobNumber: '9001-1', compare: { community: true, job: true, phase: false, building: null, sharedLots: ['19'] } })],
+  })
+  assert.equal(otherPhase.fields[1].state, 'differs')
+  assert.equal(otherPhase.fields[0].state, 'same')
+  assert.deepEqual(otherPhase.inGoogle, [])
+  assert.deepEqual(otherPhase.sharedLots, ['19'])
+
+  assert.equal(reviewComparison(target, { kind: 'PHASE_NOT_FOUND', records: [] }), null)
+  assert.equal(reviewComparison({ ...target, google: undefined }, { records: [record('1')] }).inGoogle, null)
 })

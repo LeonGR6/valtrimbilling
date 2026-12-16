@@ -1,7 +1,6 @@
 import {
   Alert,
   Box,
-  Button,
   Chip,
   Divider,
   Drawer,
@@ -18,13 +17,14 @@ import {
 } from '@mui/material'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 
+import ReviewComparison from './ReviewComparison.jsx'
+
 import {
   EVENT_STATUS,
   GOOGLE_COMPARISON,
   LOT_RELATION,
   MATCH_BASIS,
   PO_STATUS,
-  REVIEW_KIND,
   calendarAction,
   dash,
   formatDay,
@@ -146,20 +146,17 @@ export default function PurchasingEventDrawer({ event, writesEnabled = false, on
 
         {event.review.length > 0 && (
           <Box sx={{ mb: 3 }}>
-            <Typography variant="subtitle2" sx={{ fontWeight: 800, mb: 1 }}>Needs review</Typography>
-            <Stack spacing={1}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 800, mb: 1 }}>
+              Needs review ({event.review.length})
+            </Typography>
+            <Stack spacing={1.5}>
               {event.review.map((item) => (
-                <Alert
+                <ReviewComparison
                   key={`${item.kind}-${item.rows.join(',')}`}
-                  severity="warning"
-                  action={item.suggestion && (
-                    <Button color="inherit" size="small" onClick={() => onApprove(item.suggestion, event)}>Approve</Button>
-                  )}
-                >
-                  <Typography variant="body2" sx={{ fontWeight: 700 }}>{REVIEW_KIND[item.kind] ?? item.kind}</Typography>
-                  <Typography variant="body2">{item.message}</Typography>
-                  <Typography variant="caption" color="text.secondary">Purchasing Log rows {item.rows.join(', ')}</Typography>
-                </Alert>
+                  event={event}
+                  item={item}
+                  onApprove={onApprove}
+                />
               ))}
             </Stack>
           </Box>

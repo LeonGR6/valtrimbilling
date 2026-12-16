@@ -560,6 +560,13 @@ verify_jwt = true
 [functions.purchasing-check]
 verify_jwt = true
 
+# Purchasing Control (PO Check) stage 3: previews the purchasing exception reports and sends them (a test
+# copy to the caller, or the report to the recipients in purchasing_settings while report emails are on).
+# Admins only; it leaves from the company mailbox through Microsoft 365 (the MS365 secrets and
+# PURCHASING_REPORT_MAILBOX, or PACKAGE_SUBMISSION_MAILBOX when that one is not set).
+[functions.purchasing-report-email]
+verify_jwt = true
+
 [analytics]
 enabled = true
 port = 54327

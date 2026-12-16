@@ -3,7 +3,7 @@ import { Box, Chip, Stack, Table, TableBody, TableCell, TableContainer, TableHea
 import { CatalogEmptyState } from '../../../components/common/CatalogPage'
 import { LATE_ISSUE, dash, formatDay, gapsByVendor, isSunday } from '../services/purchasingRecord.js'
 
-// The six purchasing reports as they will be emailed in stage 3: the common columns of every report that
+// The six purchasing reports as the emails show them (built by the purchasing-report-email function): the common columns of every report that
 // references a PO, plus each report's own. PO numbers in blue, recommended delivery dates in bold red, and
 // the ordinary cells of a Sunday DM in blue.
 
@@ -137,7 +137,7 @@ export default function PurchasingReport({ report, rows, onOpenEvent }) {
   return (
     <Stack spacing={2}>
       <Typography variant="body2" color="text.secondary">
-        Would be emailed as “{report.subject} — MM/DD/YYYY” once reports are turned on (stage 3). Click a row to see its event.
+        Emailed as “{report.subject} — MM/DD/YYYY” (see the Emails tab for its preview and a test copy). Click a row to see its event.
       </Typography>
       {report.key === 'dmVendorDateGaps'
         ? gapsByVendor(rows).map((group) => (

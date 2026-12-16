@@ -60,6 +60,7 @@ import {
   runPurchasingCheck,
 } from '../services/purchasingRepository.js'
 import PurchasingEventDrawer from './PurchasingEventDrawer.jsx'
+import PurchasingEmails from './PurchasingEmails.jsx'
 import PurchasingReport from './PurchasingReports.jsx'
 
 const dateTime = (value) => (value
@@ -333,14 +334,14 @@ export default function PurchasingControl() {
   const counts = result?.counts ?? {}
   const googleAlert = googleNotice(result?.google)
 
-  const runNow = async () => {
+  // Runs the PO Check and reloads the page. `done` is the notice once it finished: a correction approved or
+  // removed is applied at once by this run (it only reads the Purchasing Log and Google).
+  const runCheck = async (done) => {
     setRunning(true)
     setNotice(null)
     try {
       const answer = await runPurchasingCheck()
-      setNotice(answer.status === 'SUCCESS'
-        ? 'PO Check finished. Google Calendar was only read, nothing was written there by this run, and no email was sent.'
-        : null)
+      setNotice(answer.status === 'SUCCESS' ? done : null)
     } catch (runError) {
       setError(runError.message)
     } finally {
@@ -349,18 +350,22 @@ export default function PurchasingControl() {
     }
   }
 
+  const runNow = () => runCheck(
+    'PO Check finished. Google Calendar was only read, nothing was written there by this run, and no email was sent.',
+  )
+
   const approve = async () => {
     setSaving(true)
     try {
       await approvePurchasingAlias(approval.suggestion)
       setApproval(null)
-      setNotice('Correction approved. Run the PO Check again to apply it.')
-      setAliases(await listPurchasingAliases())
     } catch (saveError) {
       setError(saveError.message)
+      return
     } finally {
       setSaving(false)
     }
+    await runCheck('Correction approved and applied: the PO Check ran again with it.')
   }
 
   const remove = async () => {
@@ -368,13 +373,13 @@ export default function PurchasingControl() {
     try {
       await removePurchasingAlias(removal.id)
       setRemoval(null)
-      setNotice('Correction removed. Run the PO Check again to apply it.')
-      setAliases(await listPurchasingAliases())
     } catch (saveError) {
       setError(saveError.message)
+      return
     } finally {
       setSaving(false)
     }
+    await runCheck('Correction removed: the PO Check ran again without it.')
   }
 
   const reviewCount = reviewEntries(result).length
@@ -382,6 +387,7 @@ export default function PurchasingControl() {
     { value: 'events', label: 'Events', count: counts.events ?? 0 },
     { value: 'review', label: 'Review', count: reviewCount },
     ...REPORTS.map((report) => ({ value: report.key, label: report.label, count: reportCount(result, report.key) })),
+    { value: 'emails', label: 'Emails', count: REPORTS.filter((item) => reportCount(result, item.key) > 0).length },
     { value: 'corrections', label: 'Corrections', count: aliases?.length ?? 0 },
     { value: 'history', label: 'Run history', count: runs?.length ?? 0 },
   ]
@@ -391,7 +397,7 @@ export default function PurchasingControl() {
     <Box>
       <CatalogPageHeader
         title="Purchasing (PO Check)"
-        subtitle="Matches the Purchasing Log with the DM, HW and WS events and compares the purchasing lines with Google Calendar. A run only reads Google and the Purchasing Log, and sends no email."
+        subtitle="Matches the Purchasing Log with the DM, HW and WS events, compares the purchasing lines with Google Calendar and prepares the purchasing report emails. A run only reads Google and the Purchasing Log, and sends no email."
         actions={(
           <Button
             variant="contained"
@@ -454,6 +460,9 @@ export default function PurchasingControl() {
             {result && tab === 'events' && <EventsTab result={result} onOpen={setOpenId} />}
             {result && tab === 'review' && <ReviewTab result={result} onOpen={setOpenId} onApprove={(suggestion, event) => setApproval({ suggestion, event })} />}
             {result && report && <PurchasingReport report={report} rows={result.exceptions[report.key] ?? []} onOpenEvent={setOpenId} />}
+            {result && latestSuccess && tab === 'emails' && (
+              <PurchasingEmails runId={latestSuccess.id} runDay={latestSuccess.run_date} result={result} />
+            )}
           </>
         )}
         {tab === 'corrections' && <CorrectionsTab aliases={aliases} onRemove={setRemoval} />}

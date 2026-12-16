@@ -1,28 +1,15 @@
+import { localStandInBase, localStandInFromEnv } from './localStandIn.ts'
+
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token'
 const GOOGLE_CALENDAR_API_URL = 'https://www.googleapis.com/calendar/v3'
 const VALTRIM_SOURCE = 'ValtrimBilling'
 
 // A local copy may send the Google calls to a stand-in server instead (GOOGLE_API_LOCAL_URL, for tests in
-// Docker). Only a plain-http address on this machine is taken (localhost, 127.0.0.1, host.docker.internal);
-// anything else is ignored, so a deployed function always talks to Google.
-const LOCAL_GOOGLE_HOSTS = new Set(['localhost', '127.0.0.1', 'host.docker.internal'])
-
-export function localGoogleApiBase(value: string | undefined | null): string | null {
-  if (!value?.trim()) return null
-  try {
-    const url = new URL(value.trim())
-    return url.protocol === 'http:' && LOCAL_GOOGLE_HOSTS.has(url.hostname) ? url.origin : null
-  } catch {
-    return null
-  }
-}
+// Docker); see localStandIn.ts. A deployed function always talks to Google.
+export const localGoogleApiBase = localStandInBase
 
 function localGoogleBase() {
-  try {
-    return localGoogleApiBase(Deno.env.get('GOOGLE_API_LOCAL_URL'))
-  } catch {
-    return null
-  }
+  return localStandInFromEnv('GOOGLE_API_LOCAL_URL')
 }
 
 function googleTokenUrl() {

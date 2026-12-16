@@ -10,6 +10,9 @@ import {
   formatDay,
   gapsByVendor,
   googleNotice,
+  invalidRecipients,
+  lastReportEmails,
+  parseRecipients,
   isSunday,
   pickRuns,
   reviewEntries,
@@ -148,4 +151,27 @@ test('the Google notice says who writes the lines and how they compare', () => {
   assert.equal(failed.severity, 'warning')
   assert.match(failed.text, /not compared/)
   assert.match(googleNotice({ status: 'NOT_CONNECTED', writesEnabled: false, counts: {} }).text, /not connected/)
+})
+
+// Stage 3: the purchasing reports by email.
+test('recipients are read one per line, also split by commas or semicolons, without repeats', () => {
+  assert.deepEqual(
+    parseRecipients(' Purchasing@Example.com\noffice@example.com, purchasing@example.com;\n\n'),
+    ['purchasing@example.com', 'office@example.com'],
+  )
+  assert.deepEqual(parseRecipients(''), [])
+  assert.deepEqual(invalidRecipients(['purchasing@example.com', 'not an email', 'a@b', 'x@y.z']), ['not an email', 'a@b'])
+})
+
+test('the last real email of each report that day, test copies left out', () => {
+  const emails = [
+    { kind: 'TEST', report_key: 'lateMaterial', report_date: '2026-12-16', status: 'SENT' },
+    { kind: 'REPORT', report_key: 'lateMaterial', report_date: '2026-12-16', status: 'FAILED' },
+    { kind: 'REPORT', report_key: 'lateMaterial', report_date: '2026-12-16', status: 'SENT' },
+    { kind: 'REPORT', report_key: 'activeBackOrders', report_date: '2026-12-15', status: 'SENT' },
+  ]
+  const last = lastReportEmails(emails, '2026-12-16')
+  assert.equal(last.lateMaterial.status, 'FAILED')
+  assert.equal(last.activeBackOrders, undefined)
+  assert.deepEqual(lastReportEmails(null, '2026-12-16'), {})
 })

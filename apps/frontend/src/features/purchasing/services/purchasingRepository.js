@@ -65,3 +65,58 @@ export async function removePurchasingAlias(aliasId) {
   const { error } = await client.rpc('deactivate_purchasing_alias', { p_alias_id: aliasId })
   if (error) throw new Error(error.message || 'The correction could not be removed.')
 }
+
+// Stage 3: the purchasing reports by email (migration 20270107120800, function purchasing-report-email).
+
+/** The PO Check switches and the report recipients. */
+export async function getPurchasingSettings() {
+  const client = await requireSupabase()
+  const { data, error } = await client
+    .from('purchasing_settings')
+    .select('calendar_writes_enabled, report_emails_enabled, report_recipients')
+    .maybeSingle()
+  if (error) throw new Error(error.message || 'The PO Check settings could not be loaded.')
+  return data
+}
+
+/** Saves the report recipients; resolves to the list as saved. */
+export async function setReportRecipients(recipients) {
+  const client = await requireSupabase()
+  const { data, error } = await client.rpc('set_purchasing_report_recipients', { p_recipients: recipients })
+  if (error) throw new Error(error.message || 'The recipients could not be saved.')
+  return data ?? []
+}
+
+/** The latest report emails and test copies, newest first. */
+export async function listReportEmails(limit = 40) {
+  const client = await requireSupabase()
+  const { data, error } = await client
+    .from('purchasing_report_emails')
+    .select('id, run_id, report_key, report_date, kind, recipients, subject, row_count, status, attempts, error, created_at, finished_at, requested_by_user:app_users!purchasing_report_emails_requested_by_fkey(name)')
+    .order('created_at', { ascending: false })
+    .limit(limit)
+  if (error) throw new Error(error.message || 'The report emails could not be loaded.')
+  return data ?? []
+}
+
+async function reportEmailAction(body, fallback) {
+  const client = await requireSupabase()
+  const { data, error } = await client.functions.invoke('purchasing-report-email', { body })
+  if (error || data?.error) throw new Error(await functionErrorMessage(error, data, fallback))
+  return data
+}
+
+/** The report as it would be emailed: { subject, html, rowCount, recipients, emailsEnabled }. */
+export function previewReportEmail(runId, report) {
+  return reportEmailAction({ action: 'preview', runId, report }, 'The email preview could not be made.')
+}
+
+/** A test copy to the signed-in Admin alone. */
+export function sendReportTest(runId, report) {
+  return reportEmailAction({ action: 'test', runId, report }, 'The test copy could not be sent.')
+}
+
+/** The report to the recipients (only while report emails are on); `again` sends it twice the same day. */
+export function sendReport(runId, report, { again = false } = {}) {
+  return reportEmailAction({ action: 'send', runId, report, again }, 'The report could not be sent.')
+}

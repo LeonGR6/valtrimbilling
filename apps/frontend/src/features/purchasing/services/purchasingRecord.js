@@ -96,6 +96,44 @@ export function googleNotice(google) {
   }
 }
 
+// How each report email ended (valtrim.purchasing_report_emails.status).
+export const EMAIL_STATUS = {
+  SENDING: { label: 'Sending', color: 'info' },
+  SENT: { label: 'Sent', color: 'success' },
+  FAILED: { label: 'Failed', color: 'error' },
+  UNCERTAIN: { label: 'Not confirmed', color: 'warning' },
+  SKIPPED_EMPTY: { label: 'Nothing to send', color: 'default' },
+  ALREADY_SENT: { label: 'Already sent today', color: 'default' },
+}
+
+/** The recipients written in a box, one email per line (commas and semicolons too), without repeats. */
+export function parseRecipients(text) {
+  const seen = new Set()
+  const recipients = []
+  for (const part of String(text ?? '').split(/[\n,;]+/)) {
+    const address = part.trim().toLowerCase()
+    if (!address || seen.has(address)) continue
+    seen.add(address)
+    recipients.push(address)
+  }
+  return recipients
+}
+
+/** The addresses that are not one plain email address. */
+export function invalidRecipients(recipients) {
+  return recipients.filter((address) => !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(address))
+}
+
+/** The last real report email of each report for a day (test copies left out). */
+export function lastReportEmails(emails, day) {
+  const byReport = {}
+  for (const email of emails ?? []) {
+    if (email.kind !== 'REPORT' || email.report_date !== day || byReport[email.report_key]) continue
+    byReport[email.report_key] = email
+  }
+  return byReport
+}
+
 // The six purchasing reports, with the subject they will have once stage 3 sends them.
 export const REPORTS = [
   { key: 'dmVendorDateGaps', label: 'DM Vendor-Date Gaps', subject: 'ValTrim DM Vendor-Date Gaps' },

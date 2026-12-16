@@ -2,12 +2,15 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import {
+  AUTOMATION_SWITCHES,
   calendarAction,
   describeAlias,
+  describeSettingChange,
   describeSuggestion,
   eventCounts,
   differsFromGoogle,
   formatDay,
+  formatRunTime,
   gapsByVendor,
   googleNotice,
   invalidRecipients,
@@ -174,4 +177,16 @@ test('the last real email of each report that day, test copies left out', () => 
   assert.equal(last.lateMaterial.status, 'FAILED')
   assert.equal(last.activeBackOrders, undefined)
   assert.deepEqual(lastReportEmails(null, '2026-12-16'), {})
+})
+
+// Stage 4: the PO Check automation.
+test('the run time reads as a morning time and each change in words', () => {
+  assert.equal(formatRunTime('08:00:00'), '8:00 AM')
+  assert.equal(formatRunTime('08:15'), '8:15 AM')
+  assert.equal(formatRunTime('12:05'), '12:05 PM')
+  assert.equal(formatRunTime(null), '—')
+  assert.equal(describeSettingChange({ setting: 'calendar_writes_enabled', new_value: 'true' }), 'Calendar writes on')
+  assert.equal(describeSettingChange({ setting: 'report_emails_enabled', new_value: 'false' }), 'Report emails off')
+  assert.equal(describeSettingChange({ setting: 'scheduled_run_time', old_value: '08:15', new_value: '08:00' }), 'Run time 8:15 AM → 8:00 AM')
+  assert.deepEqual(AUTOMATION_SWITCHES.map((item) => item.key), ['scheduled_runs_enabled', 'calendar_writes_enabled', 'report_emails_enabled'])
 })

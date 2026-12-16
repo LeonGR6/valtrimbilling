@@ -134,6 +134,50 @@ export function lastReportEmails(emails, day) {
   return byReport
 }
 
+// The three switches of the PO Check automation, in the order of the cut-over, with what each one does.
+export const AUTOMATION_SWITCHES = [
+  {
+    key: 'scheduled_runs_enabled',
+    label: 'Scheduled runs',
+    on: 'The PO Check runs by itself Monday to Friday at the time below (California), not on US federal holidays.',
+    off: 'The PO Check only runs when someone presses Run PO check.',
+    confirmOn: 'The PO Check will run by itself every business morning. On its own it only reads the Purchasing Log and Google: it writes or sends something only if the switches below are on.',
+    confirmOff: 'The PO Check will stop running by itself. Calendar lines and report emails stop with it.',
+  },
+  {
+    key: 'calendar_writes_enabled',
+    label: 'Calendar writes',
+    on: 'The Google sync writes the app’s purchasing lines in the DM, HW and WS events.',
+    off: 'The outside PO Check automation writes the purchasing lines; the app keeps them as they are.',
+    confirmOn: 'Turn the outside PO Check automation off first. From now on the app writes the purchasing lines of every event it has checked, replacing what is there; events waiting for review keep what Google has.',
+    confirmOff: 'The app stops writing purchasing lines. What Google shows stays as it is; turn the outside automation back on if it should write them again.',
+  },
+  {
+    key: 'report_emails_enabled',
+    label: 'Report emails',
+    on: 'Each scheduled run emails the purchasing reports to the recipients, once a day.',
+    off: 'The outside PO Check automation sends the reports; the app only sends test copies.',
+    confirmOn: 'Turn the outside PO Check automation off first, or the recipients get every report twice. From the next scheduled run on, the app emails the reports.',
+    confirmOff: 'The app stops emailing the reports. Turn the outside automation back on if they should keep going out.',
+  },
+]
+
+/** "08:00:00" -> "8:00 AM". */
+export function formatRunTime(value) {
+  const [hours, minutes] = String(value ?? '').split(':').map(Number)
+  if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return '—'
+  const suffix = hours >= 12 ? 'PM' : 'AM'
+  return `${hours % 12 || 12}:${String(minutes).padStart(2, '0')} ${suffix}`
+}
+
+/** A change of the log in words: "Calendar writes on", "Run time 8:15 AM". */
+export function describeSettingChange(change) {
+  const known = AUTOMATION_SWITCHES.find((item) => item.key === change.setting)
+  if (known) return `${known.label} ${change.new_value === 'true' ? 'on' : 'off'}`
+  if (change.setting === 'scheduled_run_time') return `Run time ${formatRunTime(change.old_value)} → ${formatRunTime(change.new_value)}`
+  return `${change.setting}: ${change.new_value}`
+}
+
 // The six purchasing reports, with the subject they will have once stage 3 sends them.
 export const REPORTS = [
   { key: 'dmVendorDateGaps', label: 'DM Vendor-Date Gaps', subject: 'ValTrim DM Vendor-Date Gaps' },

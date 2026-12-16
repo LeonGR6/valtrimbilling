@@ -23,6 +23,7 @@ export const REPORT_KEYS = [
   'possibleLatePos',
   'lateMaterial',
   'missingRecords',
+  'calendarMaintenance',
 ] as const
 
 export type ReportKey = typeof REPORT_KEYS[number]
@@ -34,6 +35,7 @@ export const REPORT_SUBJECTS: Record<ReportKey, string> = {
   possibleLatePos: 'ValTrim Possible Late POs',
   lateMaterial: 'ValTrim Late Material',
   missingRecords: 'ValTrim Purchasing Log Missing Records',
+  calendarMaintenance: 'ValTrim Calendar Note Maintenance Exceptions',
 }
 
 const REPORT_TITLES: Record<ReportKey, string> = {
@@ -43,6 +45,7 @@ const REPORT_TITLES: Record<ReportKey, string> = {
   possibleLatePos: 'Possible Late POs',
   lateMaterial: 'Late Material',
   missingRecords: 'Purchasing Log Missing Records',
+  calendarMaintenance: 'Calendar Note Maintenance Exceptions',
 }
 
 const REPORT_INTROS: Record<ReportKey, string> = {
@@ -52,6 +55,7 @@ const REPORT_INTROS: Record<ReportKey, string> = {
   possibleLatePos: 'Open purchase orders delivered 1 or 2 days before their installation, for events of the next 7 days.',
   lateMaterial: 'Open purchase orders delivered after their event (late for installation), or whose Vendor Date passed without a Received Date (overdue vendor delivery).',
   missingRecords: 'Events of the next 21 days with no Purchasing Log row in any material for their job, phase, building and lots.',
+  calendarMaintenance: 'Events of the next 21 days whose purchasing lines could not be written in Google Calendar today. Google still shows their previous lines.',
 }
 
 const LATE_ISSUE: Record<DatedException['issue'], string> = {
@@ -103,10 +107,17 @@ const blank = (value: unknown) => {
   return text ? text : '—'
 }
 
-type ReportRow = DmGapException | BackOrderException | DatedException | MissingRecordException
+/** An event whose purchasing lines the Google sync could not write (stage 4). */
+export interface MaintenanceException extends MissingRecordException {
+  problem: string
+  lastAttempt: string
+}
+
+type ReportRow = DmGapException | BackOrderException | DatedException | MissingRecordException | MaintenanceException
 
 /** Any row of any report: the fields a report does not have are simply absent. */
-type Row = MissingRecordException & Partial<Omit<DmGapException & BackOrderException & DatedException, 'scheduleId'>>
+type Row = MissingRecordException &
+  Partial<Omit<DmGapException & BackOrderException & DatedException & MaintenanceException, 'scheduleId'>>
 
 interface Column {
   label: string
@@ -171,6 +182,11 @@ const COLUMNS: Record<ReportKey, Column[]> = {
     { label: 'Days', value: (row) => row.days, align: 'right' },
   ],
   missingRecords: BASE,
+  calendarMaintenance: [
+    ...BASE,
+    { label: 'Problem', value: (row) => row.problem },
+    { label: 'Last Attempt', value: (row) => row.lastAttempt, nowrap: true },
+  ],
 }
 
 export function reportRows(result: Pick<PurchasingCheckResult, 'exceptions'>, key: ReportKey): ReportRow[] {

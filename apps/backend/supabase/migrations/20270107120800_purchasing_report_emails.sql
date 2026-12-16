@@ -102,7 +102,8 @@ begin
   update valtrim.purchasing_settings
   set report_recipients = v_clean,
       updated_at = now(),
-      updated_by = (select auth.uid());
+      updated_by = (select auth.uid())
+  where id;
 
   return v_clean;
 end;

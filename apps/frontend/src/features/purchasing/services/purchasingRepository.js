@@ -73,7 +73,7 @@ export async function getPurchasingSettings() {
   const client = await requireSupabase()
   const { data, error } = await client
     .from('purchasing_settings')
-    .select('calendar_writes_enabled, report_emails_enabled, report_recipients')
+    .select('scheduled_runs_enabled, scheduled_run_time, calendar_writes_enabled, report_emails_enabled, report_recipients')
     .maybeSingle()
   if (error) throw new Error(error.message || 'The PO Check settings could not be loaded.')
   return data
@@ -119,4 +119,32 @@ export function sendReportTest(runId, report) {
 /** The report to the recipients (only while report emails are on); `again` sends it twice the same day. */
 export function sendReport(runId, report, { again = false } = {}) {
   return reportEmailAction({ action: 'send', runId, report, again }, 'The report could not be sent.')
+}
+
+// Stage 4: the PO Check automation (migration 20270107120900).
+
+/** Turns one switch on or off: scheduled_runs_enabled, calendar_writes_enabled or report_emails_enabled. */
+export async function setPurchasingSwitch(name, enabled) {
+  const client = await requireSupabase()
+  const { error } = await client.rpc('set_purchasing_switch', { p_switch: name, p_enabled: enabled })
+  if (error) throw new Error(error.message || 'The switch could not be changed.')
+}
+
+/** The time of the scheduled run, "08:00" (California time). */
+export async function setPurchasingRunTime(time) {
+  const client = await requireSupabase()
+  const { error } = await client.rpc('set_purchasing_run_time', { p_time: time })
+  if (error) throw new Error(error.message || 'The time could not be saved.')
+}
+
+/** Who changed a switch or the time, newest first. */
+export async function listPurchasingSettingChanges(limit = 30) {
+  const client = await requireSupabase()
+  const { data, error } = await client
+    .from('purchasing_setting_changes')
+    .select('id, setting, old_value, new_value, changed_at, changed_by_user:app_users!purchasing_setting_changes_changed_by_fkey(name)')
+    .order('changed_at', { ascending: false })
+    .limit(limit)
+  if (error) throw new Error(error.message || 'The changes could not be loaded.')
+  return data ?? []
 }

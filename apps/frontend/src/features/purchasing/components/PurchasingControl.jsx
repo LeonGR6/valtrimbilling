@@ -54,12 +54,14 @@ import {
 import {
   approvePurchasingAlias,
   getPurchasingRunResult,
+  getPurchasingSettings,
   listPurchasingAliases,
   listPurchasingRuns,
   removePurchasingAlias,
   runPurchasingCheck,
 } from '../services/purchasingRepository.js'
 import PurchasingEventDrawer from './PurchasingEventDrawer.jsx'
+import PurchasingAutomation from './PurchasingAutomation.jsx'
 import PurchasingEmails from './PurchasingEmails.jsx'
 import PurchasingReport from './PurchasingReports.jsx'
 
@@ -274,7 +276,7 @@ function HistoryTab({ runs }) {
             return (
               <TableRow key={run.id} sx={{ verticalAlign: 'top' }}>
                 <TableCell sx={{ whiteSpace: 'nowrap' }}>{dateTime(run.started_at)}</TableCell>
-                <TableCell>{dash(run.started_by_user?.name)}</TableCell>
+                <TableCell>{run.trigger === 'SCHEDULED' ? 'Scheduled' : dash(run.started_by_user?.name)}</TableCell>
                 <TableCell>
                   <Chip
                     size="small"
@@ -309,12 +311,14 @@ export default function PurchasingControl() {
   const [approval, setApproval] = useState(null)
   const [removal, setRemoval] = useState(null)
   const [saving, setSaving] = useState(false)
+  const [settings, setSettings] = useState(null)
 
   const load = useCallback(async () => {
     try {
-      const [list, saved] = await Promise.all([listPurchasingRuns(), listPurchasingAliases()])
+      const [list, saved, switches] = await Promise.all([listPurchasingRuns(), listPurchasingAliases(), getPurchasingSettings()])
       setRuns(list)
       setAliases(saved)
+      setSettings(switches)
       const { latestSuccess } = pickRuns(list)
       setResult(latestSuccess ? await getPurchasingRunResult(latestSuccess.id) : null)
       setError(null)
@@ -383,11 +387,15 @@ export default function PurchasingControl() {
   }
 
   const reviewCount = reviewEntries(result).length
+  const automationOn = settings
+    ? [settings.scheduled_runs_enabled, settings.calendar_writes_enabled, settings.report_emails_enabled].filter(Boolean).length
+    : 0
   const tabs = [
     { value: 'events', label: 'Events', count: counts.events ?? 0 },
     { value: 'review', label: 'Review', count: reviewCount },
     ...REPORTS.map((report) => ({ value: report.key, label: report.label, count: reportCount(result, report.key) })),
     { value: 'emails', label: 'Emails', count: REPORTS.filter((item) => reportCount(result, item.key) > 0).length },
+    { value: 'automation', label: 'Automation', count: automationOn },
     { value: 'corrections', label: 'Corrections', count: aliases?.length ?? 0 },
     { value: 'history', label: 'Run history', count: runs?.length ?? 0 },
   ]
@@ -465,6 +473,7 @@ export default function PurchasingControl() {
             )}
           </>
         )}
+        {tab === 'automation' && <PurchasingAutomation runs={runs} onChanged={setSettings} />}
         {tab === 'corrections' && <CorrectionsTab aliases={aliases} onRemove={setRemoval} />}
         {tab === 'history' && <HistoryTab runs={runs} />}
       </Box>

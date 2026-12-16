@@ -50,13 +50,45 @@ export const REVIEW_KIND = {
 // How the lines of an event compare with what it shows in Google today (stage 2). Before the cut-over the
 // lines in Google are written by the outside PO Check automation.
 export const GOOGLE_COMPARISON = {
-  SAME: { label: 'Same as Google', color: 'success' },
-  DIFFERENT: { label: 'Differs from Google', color: 'warning' },
-  APP_ONLY: { label: 'No lines in Google', color: 'info' },
-  GOOGLE_ONLY: { label: 'Only in Google', color: 'warning' },
-  NONE: { label: 'No lines', color: 'default' },
-  NOT_IN_GOOGLE: { label: 'Event not in Google', color: 'default' },
+  SAME: {
+    label: 'Same as Google',
+    color: 'success',
+    help: 'The event already shows in Google exactly the purchasing lines the app would write (the order does not count).',
+  },
+  DIFFERENT: {
+    label: 'Differs from Google',
+    color: 'warning',
+    help: 'Both have purchasing lines, but not the same ones: a PO, a date, a note or the material name differs. Open the event to see each line.',
+  },
+  APP_ONLY: {
+    label: 'No lines in Google',
+    color: 'info',
+    help: 'The app finds purchasing lines for this event, but the event shows none in Google yet.',
+  },
+  GOOGLE_ONLY: {
+    label: 'Only in Google',
+    color: 'warning',
+    help: 'Google shows purchasing lines the app does not write for this event, usually because its match waits for review.',
+  },
+  NONE: {
+    label: 'No lines',
+    color: 'default',
+    help: 'Neither the app nor Google has purchasing lines for this event.',
+  },
+  NOT_IN_GOOGLE: {
+    label: 'Event not in Google',
+    color: 'default',
+    help: 'The event is not in the Google calendar (it has not been synced yet).',
+  },
 }
+
+/** What the "Google today" column compares, for its header. */
+export const GOOGLE_TODAY_HELP =
+  'The purchasing lines each event shows in Google Calendar right now (written by the outside PO Check automation until the cut-over), compared with the lines the app would write. Read only: the PO Check never writes to Google.'
+
+/** Under the chip, when the Google sync leaves the event as Google has it. */
+export const GOOGLE_KEPT_HELP =
+  'The event waits for review, so the Google sync keeps the purchasing lines Google shows, even once the app writes them.'
 
 /**
  * Whether the event waits for review before its lines may be written: nothing matched yet, or a row that may

@@ -21,11 +21,13 @@ import {
   TableHead,
   TableRow,
   TextField,
+  Tooltip,
   Typography,
 } from '@mui/material'
 import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded'
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
 import EventBusyRoundedIcon from '@mui/icons-material/EventBusyRounded'
+import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined'
 
 import {
   CatalogEmptyState,
@@ -37,6 +39,8 @@ import {
 import {
   EVENT_STATUS,
   GOOGLE_COMPARISON,
+  GOOGLE_KEPT_HELP,
+  GOOGLE_TODAY_HELP,
   REPORTS,
   REVIEW_KIND,
   dash,
@@ -123,7 +127,16 @@ function EventsTab({ result, onOpen }) {
               <TableCell>Event</TableCell>
               <TableCell>Match</TableCell>
               <TableCell>Calendar purchasing lines (preview)</TableCell>
-              {compared && <TableCell>Google today</TableCell>}
+              {compared && (
+                <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                  <Tooltip title={GOOGLE_TODAY_HELP} arrow>
+                    <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', display: 'inline-flex' }} tabIndex={0}>
+                      <span>Google today</span>
+                      <InfoOutlinedIcon sx={{ fontSize: 16, color: 'text.secondary' }} aria-hidden="true" />
+                    </Stack>
+                  </Tooltip>
+                </TableCell>
+              )}
             </TableRow>
           </TableHead>
           <TableBody>
@@ -165,17 +178,21 @@ function EventsTab({ result, onOpen }) {
                   {compared && (
                     <TableCell sx={{ whiteSpace: 'nowrap' }}>
                       {event.google ? (
-                        <Chip
-                          size="small"
-                          variant="outlined"
-                          color={GOOGLE_COMPARISON[event.google.comparison]?.color ?? 'default'}
-                          label={GOOGLE_COMPARISON[event.google.comparison]?.label ?? event.google.comparison}
-                        />
+                        <Tooltip title={GOOGLE_COMPARISON[event.google.comparison]?.help ?? ''} arrow placement="left">
+                          <Chip
+                            size="small"
+                            variant="outlined"
+                            color={GOOGLE_COMPARISON[event.google.comparison]?.color ?? 'default'}
+                            label={GOOGLE_COMPARISON[event.google.comparison]?.label ?? event.google.comparison}
+                          />
+                        </Tooltip>
                       ) : <Typography variant="body2" color="text.secondary">—</Typography>}
                       {calendarAction(event) === 'KEEP' && event.inWindow && (
-                        <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>
-                          Google kept until reviewed
-                        </Typography>
+                        <Tooltip title={GOOGLE_KEPT_HELP} arrow placement="left">
+                          <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5, width: 'fit-content' }}>
+                            Google kept until reviewed
+                          </Typography>
+                        </Tooltip>
                       )}
                     </TableCell>
                   )}

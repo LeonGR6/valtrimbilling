@@ -55,8 +55,13 @@ function GoogleSection({ event, writesEnabled }) {
     <Box sx={{ mb: 3 }}>
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1 }}>
         <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>In Google today</Typography>
-        <Chip size="small" variant="outlined" color={comparison?.color ?? 'default'} label={comparison?.label ?? google.comparison} />
+        <Tooltip title={comparison?.help ?? ''} arrow>
+          <Chip size="small" variant="outlined" color={comparison?.color ?? 'default'} label={comparison?.label ?? google.comparison} />
+        </Tooltip>
       </Stack>
+      {comparison?.help && (
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 1, maxWidth: '72ch' }}>{comparison.help}</Typography>
+      )}
       {google.googleLines === null ? (
         <Typography variant="body2" color="text.secondary">This event is not in the Google calendar.</Typography>
       ) : google.googleLines.length ? (

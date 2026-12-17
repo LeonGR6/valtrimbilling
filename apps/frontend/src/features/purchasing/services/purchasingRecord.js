@@ -265,10 +265,11 @@ export function differsFromGoogle(event) {
   return DIFFERS_FROM_GOOGLE.has(event.google?.comparison)
 }
 
-export function visibleEvents(result, { includeLaterDm = false, status = 'all', search = '', onlyDiffering = false } = {}) {
+export function visibleEvents(result, { includeLaterDm = false, status = 'all', search = '', onlyDiffering = false, day = null } = {}) {
   const words = search.trim().toLowerCase().split(/\s+/).filter(Boolean)
   return (result?.events ?? []).filter((event) => {
-    if (!event.inWindow && !includeLaterDm) return false
+    if (day && event.date !== day) return false
+    if (!event.inWindow && !includeLaterDm && !day) return false
     if (status !== 'all' && event.status !== status) return false
     if (onlyDiffering && !differsFromGoogle(event)) return false
     if (!words.length) return true
@@ -413,4 +414,113 @@ export function gapsByVendor(gaps) {
 
 export function reportCount(result, key) {
   return result?.exceptions?.[key]?.length ?? 0
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// The page's sections and its overview (Today).
+
+/** The sections of the page, in the order of the side navigation. */
+export const SECTIONS = [
+  { key: 'today', label: 'Today' },
+  { key: 'review', label: 'Review' },
+  { key: 'events', label: 'Events' },
+  { key: 'reports', label: 'Reports' },
+  { key: 'setup', label: 'Setup' },
+  { key: 'history', label: 'History' },
+]
+
+export function sectionKey(value) {
+  return SECTIONS.some((section) => section.key === value) ? value : 'today'
+}
+
+/** How an event stands for the overview: on track, waiting for review, or with no Purchasing Log record. */
+export function eventState(event) {
+  if (event.status === 'MISSING') return 'missing'
+  if (waitsForReview(event)) return 'review'
+  return 'ok'
+}
+
+function addDay(day, days) {
+  const [year, month, date] = day.split('-').map(Number)
+  const next = new Date(Date.UTC(year, month - 1, date + days))
+  return next.toISOString().slice(0, 10)
+}
+
+/**
+ * The installation runway: every day from the run's day to the end of its 21-day window, with the events of
+ * the window on it and how many are on track, wait for review or have no record.
+ */
+export function runwayDays(result) {
+  if (!result?.today || !result?.windowEnd) return []
+  const byDay = new Map()
+  for (const event of result.events ?? []) {
+    if (!event.inWindow) continue
+    byDay.set(event.date, [...(byDay.get(event.date) ?? []), event])
+  }
+  const days = []
+  for (let day = result.today; day <= result.windowEnd; day = addDay(day, 1)) {
+    const events = byDay.get(day) ?? []
+    const [year, month, date] = day.split('-').map(Number)
+    const weekday = new Date(Date.UTC(year, month - 1, date)).getUTCDay()
+    days.push({
+      day,
+      weekday: WEEKDAYS[weekday],
+      date,
+      month,
+      weekend: weekday === 0 || weekday === 6,
+      events,
+      ok: events.filter((event) => eventState(event) === 'ok').length,
+      review: events.filter((event) => eventState(event) === 'review').length,
+      missing: events.filter((event) => eventState(event) === 'missing').length,
+    })
+    if (days.length > 60) break
+  }
+  return days
+}
+
+/** Events grouped by their day, in date order. */
+export function eventsByDay(events) {
+  const groups = new Map()
+  for (const event of events ?? []) groups.set(event.date, [...(groups.get(event.date) ?? []), event])
+  return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([day, list]) => ({ day, events: list }))
+}
+
+/** The lines of an event in short: category, PO and whether it is complete. */
+export function lineChips(event) {
+  return (event.lines ?? []).map((line) => ({
+    key: `${line.poNumber}-${line.display}`,
+    label: `${line.display} ${line.poNumber}`,
+    complete: line.status === 'COMPLETE',
+  }))
+}
+
+/**
+ * What needs someone today, most urgent first, leaving out what is at zero. Each item says where to go:
+ * a section, and for a report which one.
+ */
+export function attentionItems(result) {
+  if (!result) return []
+  const exceptions = result.exceptions ?? {}
+  const count = (key) => (exceptions[key] ?? []).length
+  const reviews = reviewEntries(result).filter((entry) => entry.kind !== 'PO_NOT_CONFIRMED').length
+  const differing = (result.events ?? []).filter((event) => event.inWindow && differsFromGoogle(event)).length
+  const items = [
+    { key: 'lateMaterial', count: count('lateMaterial'), tone: 'error', section: 'reports', report: 'lateMaterial',
+      label: (n) => `${n} late material ${n === 1 ? 'line' : 'lines'}`, hint: 'Delivered after the event, or overdue from the vendor.' },
+    { key: 'possibleLatePos', count: count('possibleLatePos'), tone: 'error', section: 'reports', report: 'possibleLatePos',
+      label: (n) => `${n} possible late ${n === 1 ? 'PO' : 'POs'}`, hint: 'Delivered 1 or 2 days before an installation this week.' },
+    { key: 'activeBackOrders', count: count('activeBackOrders'), tone: 'warning', section: 'reports', report: 'activeBackOrders',
+      label: (n) => `${n} active back ${n === 1 ? 'order' : 'orders'}`, hint: 'Missing items still open on POs of the next 21 days.' },
+    { key: 'review', count: reviews, tone: 'warning', section: 'review',
+      label: (n) => `${n} ${n === 1 ? 'match' : 'matches'} to review`, hint: 'Rows the PO Check would not match on its own.' },
+    { key: 'missingRecords', count: count('missingRecords'), tone: 'warning', section: 'reports', report: 'missingRecords',
+      label: (n) => `${n} ${n === 1 ? 'event' : 'events'} without a Purchasing Log record`, hint: 'No row in any material for the job, phase and lots.' },
+    { key: 'missingVendorDates', count: count('missingVendorDates'), tone: 'warning', section: 'reports', report: 'missingVendorDates',
+      label: (n) => `${n} ${n === 1 ? 'PO' : 'POs'} without a vendor date`, hint: 'Open POs whose Vendor Date is blank or not a date.' },
+    { key: 'dmVendorDateGaps', count: count('dmVendorDateGaps'), tone: 'info', section: 'reports', report: 'dmVendorDateGaps',
+      label: (n) => `${n} DM ${n === 1 ? 'delivery' : 'deliveries'} 14 or more days early`, hint: 'With the recommended delivery date.' },
+    { key: 'differing', count: differing, tone: 'info', section: 'events', filter: 'differing',
+      label: (n) => `${n} ${n === 1 ? 'event' : 'events'} whose lines differ from Google`, hint: 'Compared with what Google Calendar shows now.' },
+  ]
+  return items.filter((item) => item.count > 0).map((item) => ({ ...item, label: item.label(item.count) }))
 }

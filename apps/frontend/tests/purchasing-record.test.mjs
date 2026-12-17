@@ -3,6 +3,12 @@ import test from 'node:test'
 
 import {
   AUTOMATION_SWITCHES,
+  SECTIONS,
+  attentionItems,
+  eventsByDay,
+  lineChips,
+  runwayDays,
+  sectionKey,
   calendarAction,
   describeAlias,
   describeSettingChange,
@@ -229,4 +235,68 @@ test('a review compares the event and its Purchasing Log rows field by field', (
 
   assert.equal(reviewComparison(target, { kind: 'PHASE_NOT_FOUND', records: [] }), null)
   assert.equal(reviewComparison({ ...target, google: undefined }, { records: [record('1')] }).inGoogle, null)
+})
+
+// The redesigned page: sections, the installation runway and what needs attention.
+test('the page section comes from the address, Today when unknown', () => {
+  assert.equal(sectionKey('reports'), 'reports')
+  assert.equal(sectionKey('nope'), 'today')
+  assert.equal(sectionKey(null), 'today')
+  assert.deepEqual(SECTIONS.map((section) => section.key), ['today', 'review', 'events', 'reports', 'setup', 'history'])
+})
+
+test('the runway has every day of the window with its events counted by how they stand', () => {
+  const result = {
+    today: '2026-12-16',
+    windowEnd: '2026-12-21',
+    events: [
+      event({ scheduleId: '1', date: '2026-12-16', inWindow: true, status: 'MATCHED', review: [] }),
+      event({ scheduleId: '2', date: '2026-12-16', inWindow: true, status: 'REVIEW', review: [{ kind: 'PHASE_NOT_FOUND' }] }),
+      event({ scheduleId: '3', date: '2026-12-18', inWindow: true, status: 'MISSING', review: [] }),
+      event({ scheduleId: '4', date: '2027-02-01', inWindow: false, status: 'MATCHED', review: [] }),
+    ],
+  }
+  const days = runwayDays(result)
+  assert.deepEqual(days.map((day) => day.day), ['2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20', '2026-12-21'])
+  assert.deepEqual([days[0].ok, days[0].review, days[0].missing], [1, 1, 0])
+  assert.equal(days[2].missing, 1)
+  assert.equal(days[3].weekend, true)
+  assert.equal(days[0].weekday, 'Wed')
+  assert.deepEqual(runwayDays(null), [])
+})
+
+test('events are grouped by day and their lines read in short', () => {
+  const groups = eventsByDay([
+    event({ scheduleId: '2', date: '2026-12-18' }),
+    event({ scheduleId: '1', date: '2026-12-16' }),
+    event({ scheduleId: '3', date: '2026-12-18' }),
+  ])
+  assert.deepEqual(groups.map((group) => [group.day, group.events.length]), [['2026-12-16', 1], ['2026-12-18', 2]])
+  const chips = lineChips(event({ lines: [
+    { display: 'HW', poNumber: '90001', status: 'COMPLETE', text: '' },
+    { display: 'INT DOORS', poNumber: '90002', status: 'PENDING', text: '' },
+  ] }))
+  assert.deepEqual(chips.map((chip) => [chip.label, chip.complete]), [['HW 90001', true], ['INT DOORS 90002', false]])
+})
+
+test('what needs attention leaves out what is at zero and points to its section', () => {
+  const result = {
+    events: [
+      event({ scheduleId: '1', inWindow: true, google: { comparison: 'DIFFERENT' }, review: [] }),
+      event({ scheduleId: '2', inWindow: true, review: [{ kind: 'PHASE_NOT_FOUND', message: '', rows: [1], suggestion: { aliasType: 'PHASE', jobId: '10', phaseId: '20', sheetValue: '9001-1' } }] }),
+    ],
+    exceptions: { activeBackOrders: [{}, {}], lateMaterial: [], missingRecords: [] },
+  }
+  const items = attentionItems(result)
+  assert.deepEqual(items.map((item) => item.key), ['activeBackOrders', 'review', 'differing'])
+  assert.equal(items[0].label, '2 active back orders')
+  assert.equal(items[0].report, 'activeBackOrders')
+  assert.equal(items[1].label, '1 match to review')
+  assert.equal(items[2].filter, 'differing')
+  assert.deepEqual(attentionItems(null), [])
+})
+
+test('a day picked on the runway shows that day, also beyond the window', () => {
+  const result = { events: [event({ scheduleId: '1', date: '2027-02-01', inWindow: false }), event({ scheduleId: '2', date: '2026-12-16', inWindow: true })] }
+  assert.deepEqual(visibleEvents(result, { day: '2027-02-01' }).map((item) => item.scheduleId), ['1'])
 })

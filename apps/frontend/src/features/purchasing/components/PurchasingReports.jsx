@@ -136,9 +136,6 @@ export default function PurchasingReport({ report, rows, onOpenEvent }) {
   }
   return (
     <Stack spacing={2}>
-      <Typography variant="body2" color="text.secondary">
-        Emailed as “{report.subject} — MM/DD/YYYY” (see the Emails tab for its preview and a test copy). Click a row to see its event.
-      </Typography>
       {report.key === 'dmVendorDateGaps'
         ? gapsByVendor(rows).map((group) => (
           <Box key={group.vendor}>

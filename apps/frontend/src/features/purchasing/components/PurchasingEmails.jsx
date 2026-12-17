@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import {
   Alert,
   Box,
@@ -21,32 +21,20 @@ import {
   Typography,
 } from '@mui/material'
 
-import { CatalogSkeletonRows } from '../../../components/common/CatalogPage'
-import {
-  EMAIL_STATUS,
-  REPORTS,
-  dash,
-  invalidRecipients,
-  lastReportEmails,
-  parseRecipients,
-  reportCount,
-} from '../services/purchasingRecord.js'
-import {
-  getPurchasingSettings,
-  listReportEmails,
-  previewReportEmail,
-  sendReport,
-  sendReportTest,
-  setReportRecipients,
-} from '../services/purchasingRepository.js'
+import { CatalogEmptyState, CatalogSkeletonRows } from '../../../components/common/CatalogPage'
+import { EMAIL_STATUS, dash, invalidRecipients, parseRecipients } from '../services/purchasingRecord.js'
+import { previewReportEmail, sendReport, sendReportTest, setReportRecipients } from '../services/purchasingRepository.js'
 
-const tableSx = { border: 1, borderColor: 'divider', borderRadius: 1, bgcolor: 'background.paper' }
+// The purchasing reports by email, in pieces the page places where they belong: the email actions next to
+// each report (Reports), who receives them (Setup) and every email sent (History).
+
+const boxSx = { border: 1, borderColor: 'divider', borderRadius: 1, bgcolor: 'background.paper' }
 
 const dateTime = (value) => (value
   ? new Date(value).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
   : '—')
 
-function StatusChip({ status }) {
+export function EmailStatusChip({ status }) {
   const known = EMAIL_STATUS[status]
   return <Chip size="small" variant="outlined" color={known?.color ?? 'default'} label={known?.label ?? status} />
 }
@@ -96,6 +84,46 @@ function RecipientsDialog({ recipients, onClose, onSaved }) {
   )
 }
 
+/** Who receives the reports, with its editor. */
+export function RecipientsCard({ settings, onSaved }) {
+  const [editing, setEditing] = useState(false)
+  const recipients = settings?.report_recipients ?? []
+  return (
+    <Box sx={{ ...boxSx, p: 2 }}>
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ justifyContent: 'space-between', alignItems: { sm: 'flex-start' } }}>
+        <Box sx={{ minWidth: 0 }}>
+          <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>Report recipients</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+            Every purchasing report goes to all of them in one email, from the company mailbox.
+          </Typography>
+          {settings === null ? (
+            <Typography variant="body2" color="text.secondary">Loading…</Typography>
+          ) : recipients.length ? (
+            <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+              {recipients.map((address) => <Chip key={address} size="small" label={address} />)}
+            </Stack>
+          ) : (
+            <Typography variant="body2" sx={{ fontWeight: 600 }}>No recipients yet.</Typography>
+          )}
+        </Box>
+        <Button variant="outlined" onClick={() => setEditing(true)} disabled={settings === null} sx={{ flexShrink: 0 }}>
+          Edit recipients
+        </Button>
+      </Stack>
+      {editing && (
+        <RecipientsDialog
+          recipients={recipients}
+          onClose={() => setEditing(false)}
+          onSaved={(saved) => {
+            setEditing(false)
+            onSaved(saved)
+          }}
+        />
+      )}
+    </Box>
+  )
+}
+
 function PreviewDialog({ preview, onClose }) {
   return (
     <Dialog open onClose={onClose} maxWidth="xl" fullWidth>
@@ -122,228 +150,154 @@ function PreviewDialog({ preview, onClose }) {
   )
 }
 
+function outcomeText(report, answer, test) {
+  if (answer.status === 'SENT') return `${test ? 'Test copy of ' : ''}${report.label} sent to ${answer.recipients.join(', ')}.`
+  if (answer.status === 'SKIPPED_EMPTY') return `${report.label} has nothing to report: no email was sent.`
+  if (answer.status === 'ALREADY_SENT') return `${report.label} was already sent today. Use Send again to send it twice.`
+  return `${report.label}: ${answer.error ?? 'the email may not have been sent.'}`
+}
+
 /**
- * The purchasing reports by email: who receives them, each report of the last run with its preview and a
- * test copy, and every email sent. Real reports go out only once report emails are on (the cut-over).
+ * The email of one report of the run: its preview, a test copy to oneself, and (only while report emails are
+ * on) the real send, once a day unless sent again on purpose.
  */
-export default function PurchasingEmails({ runId, runDay, result }) {
-  const [settings, setSettings] = useState(null)
-  const [emails, setEmails] = useState(null)
-  const [error, setError] = useState(null)
-  const [notice, setNotice] = useState(null)
+export function ReportEmailBar({ runId, report, rowCount, settings, lastEmail, onSent }) {
   const [busy, setBusy] = useState(null)
   const [preview, setPreview] = useState(null)
-  const [editing, setEditing] = useState(false)
-  const [resend, setResend] = useState(null)
-
-  const load = useCallback(async () => {
-    try {
-      const [saved, list] = await Promise.all([getPurchasingSettings(), listReportEmails()])
-      setSettings(saved)
-      setEmails(list)
-    } catch (loadError) {
-      setError(loadError.message)
-      setEmails((current) => current ?? [])
-    }
-  }, [])
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- first load of the tab's data
-    load()
-  }, [load])
-
+  const [resend, setResend] = useState(false)
+  const [message, setMessage] = useState(null)
   const enabled = Boolean(settings?.report_emails_enabled)
   const recipients = settings?.report_recipients ?? []
-  const lastByReport = lastReportEmails(emails, runDay)
 
   const act = async (key, action) => {
     setBusy(key)
-    setError(null)
-    setNotice(null)
+    setMessage(null)
     try {
       await action()
     } catch (actionError) {
-      setError(actionError.message)
+      setMessage({ severity: 'error', text: actionError.message })
     } finally {
       setBusy(null)
     }
   }
 
-  const showPreview = (report) => act(`preview-${report.key}`, async () => {
-    setPreview(await previewReportEmail(runId, report.key))
-  })
-
-  const describe = (report, answer, test) => {
-    if (answer.status === 'SENT') {
-      return `${test ? 'Test copy of ' : ''}${report.label} sent to ${answer.recipients.join(', ')}.`
-    }
-    if (answer.status === 'SKIPPED_EMPTY') return `${report.label} has nothing to report: no email was sent.`
-    if (answer.status === 'ALREADY_SENT') return `${report.label} was already sent today. Use Send again to send it twice.`
-    return `${report.label}: ${answer.error ?? 'the email may not have been sent.'}`
-  }
-
-  const sendTest = (report) => act(`test-${report.key}`, async () => {
-    const answer = await sendReportTest(runId, report.key)
-    setNotice(describe(report, answer, true))
-    await load()
-  })
-
-  const sendNow = (report, again) => act(`send-${report.key}`, async () => {
+  const sendNow = (again) => act('send', async () => {
     const answer = await sendReport(runId, report.key, { again })
-    setResend(null)
-    setNotice(describe(report, answer, false))
-    await load()
+    setResend(false)
+    setMessage({ severity: answer.status === 'SENT' ? 'success' : 'info', text: outcomeText(report, answer, false) })
+    onSent?.()
   })
 
   return (
-    <Stack spacing={2}>
-      <Alert severity={enabled ? 'success' : 'info'}>
-        {enabled
-          ? 'Report emails are on: the app sends each purchasing report to the recipients below, once a day.'
-          : 'Report emails are off: the outside PO Check automation still sends these reports. Only a test copy to yourself can be sent from here.'}
-      </Alert>
-      {error && <Alert severity="error" onClose={() => setError(null)}>{error}</Alert>}
-      {notice && <Alert severity="success" onClose={() => setNotice(null)}>{notice}</Alert>}
-
-      <Box sx={{ ...tableSx, p: 2 }}>
-        <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}>
-          <Box>
-            <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>Recipients</Typography>
-            {settings === null ? (
-              <Typography variant="body2" color="text.secondary">Loading…</Typography>
-            ) : recipients.length ? (
-              <Stack direction="row" spacing={1} sx={{ mt: 0.5, flexWrap: 'wrap', rowGap: 1 }}>
-                {recipients.map((address) => <Chip key={address} size="small" label={address} />)}
-              </Stack>
-            ) : (
-              <Typography variant="body2" color="text.secondary">No recipients yet: every report goes to all of them.</Typography>
-            )}
-          </Box>
-          <Button variant="outlined" onClick={() => setEditing(true)} disabled={settings === null}>Edit recipients</Button>
-        </Stack>
-      </Box>
-
-      <TableContainer sx={tableSx}>
-        <Table size="small">
-          <TableHead>
-            <TableRow>
-              <TableCell>Report</TableCell>
-              <TableCell align="right">Rows</TableCell>
-              <TableCell>Sent today</TableCell>
-              <TableCell align="right">Email</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
-            {REPORTS.map((report) => {
-              const rows = reportCount(result, report.key)
-              const last = lastByReport[report.key]
-              return (
-                <TableRow key={report.key} sx={{ verticalAlign: 'top' }}>
-                  <TableCell>
-                    <Typography variant="body2" sx={{ fontWeight: 600 }}>{report.label}</Typography>
-                    <Typography variant="caption" color="text.secondary">{report.subject} — MM/DD/YYYY</Typography>
-                  </TableCell>
-                  <TableCell align="right">{rows}</TableCell>
-                  <TableCell>
-                    {last ? (
-                      <>
-                        <StatusChip status={last.status} />
-                        <Typography variant="caption" color="text.secondary" component="div">{dateTime(last.finished_at ?? last.created_at)}</Typography>
-                      </>
-                    ) : <Typography variant="body2" color="text.secondary">—</Typography>}
-                  </TableCell>
-                  <TableCell align="right">
-                    <Stack direction="row" spacing={1} sx={{ justifyContent: 'flex-end', flexWrap: 'wrap', rowGap: 1 }}>
-                      <Button size="small" onClick={() => showPreview(report)} disabled={busy !== null}>
-                        {busy === `preview-${report.key}` ? <CircularProgress size={16} /> : 'Preview'}
-                      </Button>
-                      <Button size="small" onClick={() => sendTest(report)} disabled={busy !== null || rows === 0}>
-                        {busy === `test-${report.key}` ? <CircularProgress size={16} /> : 'Send test to me'}
-                      </Button>
-                      {enabled && (
-                        <Button
-                          size="small"
-                          variant="contained"
-                          onClick={() => (last && last.status !== 'FAILED' && last.status !== 'SKIPPED_EMPTY' ? setResend(report) : sendNow(report, false))}
-                          disabled={busy !== null || rows === 0 || recipients.length === 0}
-                        >
-                          {busy === `send-${report.key}` ? <CircularProgress size={16} color="inherit" /> : last && last.status === 'SENT' ? 'Send again' : 'Send'}
-                        </Button>
-                      )}
-                    </Stack>
-                  </TableCell>
-                </TableRow>
-              )
+    <Box>
+      <Stack
+        direction={{ xs: 'column', xl: 'row' }}
+        spacing={1.25}
+        sx={{ alignItems: { xl: 'center' }, justifyContent: 'space-between', py: 1.25, px: 2, ...boxSx }}
+      >
+        <Box sx={{ minWidth: 0 }}>
+          <Typography variant="body2" sx={{ fontWeight: 700 }}>{report.subject} — MM/DD/YYYY</Typography>
+          <Typography variant="body2" color="text.secondary">
+            {enabled
+              ? recipients.length ? `Goes to ${recipients.join(', ')} with the scheduled run.` : 'No recipients yet: add them in Setup.'
+              : 'Report emails are off: the outside automation sends this report. Only a test copy goes out from here.'}
+          </Typography>
+        </Box>
+        <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', flexShrink: 0 }}>
+          {lastEmail && (
+            <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
+              <Typography variant="caption" color="text.secondary">Today</Typography>
+              <EmailStatusChip status={lastEmail.status} />
+            </Stack>
+          )}
+          <Button size="small" variant="outlined" disabled={busy !== null} onClick={() => act('preview', async () => setPreview(await previewReportEmail(runId, report.key)))}>
+            {busy === 'preview' ? <CircularProgress size={16} /> : 'Preview'}
+          </Button>
+          <Button
+            size="small"
+            variant="outlined"
+            disabled={busy !== null || rowCount === 0}
+            onClick={() => act('test', async () => {
+              const answer = await sendReportTest(runId, report.key)
+              setMessage({ severity: answer.status === 'SENT' ? 'success' : 'info', text: outcomeText(report, answer, true) })
+              onSent?.()
             })}
-          </TableBody>
-        </Table>
-      </TableContainer>
-
-      <Box>
-        <Typography variant="subtitle2" sx={{ fontWeight: 800, mb: 1 }}>Emails sent</Typography>
-        <TableContainer sx={tableSx}>
-          <Table size="small">
-            <TableHead>
-              <TableRow>
-                <TableCell>When</TableCell>
-                <TableCell>Subject</TableCell>
-                <TableCell>To</TableCell>
-                <TableCell>By</TableCell>
-                <TableCell>Result</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {emails === null && <CatalogSkeletonRows columns={5} />}
-              {emails?.length === 0 && (
-                <TableRow><TableCell colSpan={5}><Typography variant="body2" color="text.secondary">No report email yet.</Typography></TableCell></TableRow>
-              )}
-              {emails?.map((email) => (
-                <TableRow key={email.id} sx={{ verticalAlign: 'top' }}>
-                  <TableCell sx={{ whiteSpace: 'nowrap' }}>{dateTime(email.created_at)}</TableCell>
-                  <TableCell>
-                    {email.subject}
-                    {email.kind === 'TEST' && <Chip size="small" variant="outlined" label="Test" sx={{ ml: 1 }} />}
-                  </TableCell>
-                  <TableCell>{dash(email.recipients?.join(', '))}</TableCell>
-                  <TableCell>{dash(email.requested_by_user?.name)}</TableCell>
-                  <TableCell>
-                    <StatusChip status={email.status} />
-                    {email.attempts > 1 && (
-                      <Typography variant="caption" color="text.secondary" component="div">{email.attempts} attempts</Typography>
-                    )}
-                    {email.error && <Typography variant="caption" color="error" component="div">{email.error}</Typography>}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </TableContainer>
-      </Box>
-
+          >
+            {busy === 'test' ? <CircularProgress size={16} /> : 'Send test to me'}
+          </Button>
+          {enabled && (
+            <Button
+              size="small"
+              variant="contained"
+              disabled={busy !== null || rowCount === 0 || recipients.length === 0}
+              onClick={() => (lastEmail && lastEmail.status !== 'FAILED' && lastEmail.status !== 'SKIPPED_EMPTY' ? setResend(true) : sendNow(false))}
+            >
+              {busy === 'send' ? <CircularProgress size={16} color="inherit" /> : lastEmail?.status === 'SENT' ? 'Send again' : 'Send'}
+            </Button>
+          )}
+        </Stack>
+      </Stack>
+      {message && <Alert severity={message.severity} onClose={() => setMessage(null)} sx={{ mt: 1 }}>{message.text}</Alert>}
       {preview && <PreviewDialog preview={preview} onClose={() => setPreview(null)} />}
-      {editing && (
-        <RecipientsDialog
-          recipients={recipients}
-          onClose={() => setEditing(false)}
-          onSaved={(saved) => {
-            setSettings((current) => ({ ...current, report_recipients: saved }))
-            setEditing(false)
-            setNotice('Recipients saved.')
-          }}
-        />
-      )}
-      <Dialog open={Boolean(resend)} onClose={() => busy === null && setResend(null)} maxWidth="sm" fullWidth>
+      <Dialog open={resend} onClose={() => busy === null && setResend(false)} maxWidth="sm" fullWidth>
         <DialogTitle>Send this report again?</DialogTitle>
         <DialogContent>
           <DialogContentText>
-            {resend && `${resend.label} already went out today (or may have). Sending it again emails ${recipients.join(', ')} a second time.`}
+            {`${report.label} already went out today (or may have). Sending it again emails ${recipients.join(', ')} a second time.`}
           </DialogContentText>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setResend(null)} disabled={busy !== null}>Cancel</Button>
-          <Button variant="contained" onClick={() => sendNow(resend, true)} disabled={busy !== null}>Send again</Button>
+          <Button onClick={() => setResend(false)} disabled={busy !== null}>Cancel</Button>
+          <Button variant="contained" onClick={() => sendNow(true)} disabled={busy !== null}>Send again</Button>
         </DialogActions>
       </Dialog>
-    </Stack>
+    </Box>
+  )
+}
+
+/** Every report email and test copy, newest first. */
+export function EmailLog({ emails }) {
+  return (
+    <TableContainer sx={boxSx}>
+      <Table size="small" sx={{ '& th': { whiteSpace: 'nowrap' } }}>
+        <TableHead>
+          <TableRow>
+            <TableCell>When</TableCell>
+            <TableCell>Subject</TableCell>
+            <TableCell>To</TableCell>
+            <TableCell>By</TableCell>
+            <TableCell>Result</TableCell>
+          </TableRow>
+        </TableHead>
+        <TableBody>
+          {emails === null && <CatalogSkeletonRows columns={5} />}
+          {emails?.length === 0 && (
+            <TableRow>
+              <TableCell colSpan={5}>
+                <CatalogEmptyState title="No report email yet" description="Test copies and reports sent from Reports appear here." />
+              </TableCell>
+            </TableRow>
+          )}
+          {emails?.map((email) => (
+            <TableRow key={email.id} sx={{ verticalAlign: 'top' }}>
+              <TableCell sx={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>{dateTime(email.created_at)}</TableCell>
+              <TableCell>
+                {email.subject}
+                {email.kind === 'TEST' && <Chip size="small" variant="outlined" label="Test" sx={{ ml: 1 }} />}
+              </TableCell>
+              <TableCell>{dash(email.recipients?.join(', '))}</TableCell>
+              <TableCell>{email.requested_by_user?.name ?? (email.kind === 'REPORT' ? 'Scheduled run' : '—')}</TableCell>
+              <TableCell>
+                <EmailStatusChip status={email.status} />
+                {email.attempts > 1 && (
+                  <Typography variant="caption" color="text.secondary" component="div">{email.attempts} attempts</Typography>
+                )}
+                {email.error && <Typography variant="caption" color="error" component="div">{email.error}</Typography>}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </TableContainer>
   )
 }

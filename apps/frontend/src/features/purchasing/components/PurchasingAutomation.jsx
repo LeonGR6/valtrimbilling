@@ -109,7 +109,7 @@ export default function PurchasingAutomation({ runs, onChanged }) {
     <Stack spacing={2}>
       <Alert severity="info">
         Cut-over from the outside PO Check automation: run both side by side for a few days with only Scheduled runs on
-        (the Events tab compares the lines with Google every morning), then turn the outside automation off, and only
+        (Events compares the lines with Google every morning), then turn the outside automation off, and only
         then turn Calendar writes and Report emails on. Turning them off again hands everything back.
       </Alert>
       {error && <Alert severity="error" onClose={() => setError(null)}>{error}</Alert>}

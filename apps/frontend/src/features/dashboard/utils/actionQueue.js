@@ -1,14 +1,11 @@
 // "Needs action": the one list the Dashboard opens with. It joins what is due on
 // the billing side (cutoffs to bill, overdue or soon-due invoices) with the
 // Phases that still have no Calendar events, and puts the most urgent first.
-import { displayInvoiceNumber } from '../../draw-invoice/utils/packageInvoiceLabel.js'
 import { formatPhaseBuilding } from '../../calendar/components/calendarSchedulerUtils.js'
 import { calendarSchedulePath } from '../../calendar/utils/calendarRoutes.js'
 import { jobDrawInvoicePath } from '../../jobs/utils/jobRoutes.js'
-import {
-  addDaysToKey, daysBetween, formatDayLabel, formatMonthDay, pluralize,
-} from './dashboardDates.js'
-import { DUE_SOON_DAYS } from './dashboardMetrics.js'
+import { daysBetween, formatDayLabel, formatMonthDay, pluralize } from './dashboardDates.js'
+import { isDueSoon } from './dashboardMetrics.js'
 
 export const PACKAGE_SUGGESTIONS_PATH = '/draw-invoice#package-suggestions'
 
@@ -42,11 +39,11 @@ function cutoffItem(suggestion) {
   }
 }
 
-function invoiceItem(record, jobsById, todayKey) {
-  const job = jobsById.get(String(record.jobId))
-  const daysLate = daysBetween(record.dueDate, todayKey)
+// `invoice` comes from the A/R list, which already counted its days past due.
+function invoiceItem(invoice, jobsById) {
+  const job = jobsById.get(invoice.jobId)
+  const daysLate = invoice.daysPastDue
   const daysLeft = -daysLate
-  const number = displayInvoiceNumber(record)
   const overdue = daysLate > 0
 
   let headline = 'Due today'
@@ -54,21 +51,23 @@ function invoiceItem(record, jobsById, todayKey) {
   else if (daysLeft > 0) headline = `Due in ${pluralize(daysLeft, 'day')}`
 
   return {
-    id: `invoice:${record.id}`,
+    id: `invoice:${invoice.id}`,
     kind: 'invoice',
     group: 'billing',
     tone: overdue ? 'late' : 'soon',
     tier: daysLeft > 0 ? TIER_SOON : TIER_NOW,
-    sortKey: record.dueDate,
+    sortKey: invoice.dueDate,
     headline,
-    dateLabel: `Due ${formatDayLabel(record.dueDate)}`,
-    title: number ? `Invoice ${number}` : record.packageNumber,
-    subtitle: job ? `Job #${job.code} · ${job.community}` : `Package ${record.packageNumber}`,
-    amount: record.balance,
+    dateLabel: `Due ${formatDayLabel(invoice.dueDate)}`,
+    title: invoice.invoiceNumber === invoice.packageNumber
+      ? invoice.packageNumber
+      : `Invoice ${invoice.invoiceNumber}`,
+    subtitle: job ? `Job #${job.code} · ${job.community}` : `Package ${invoice.packageNumber}`,
+    amount: invoice.balanceCents / 100,
     amountCaption: 'Balance',
     actionLabel: 'Open invoice',
     to: job
-      ? jobDrawInvoicePath(record.builderId, record.jobId, record.phaseId, record.id)
+      ? jobDrawInvoicePath(invoice.builderId, invoice.jobId, invoice.phaseId, invoice.packageId)
       : '/draw-invoice',
   }
 }
@@ -99,6 +98,10 @@ function phaseItem({ key, job, phase, lotCount }, todayKey) {
   }
 }
 
+/**
+ * `openInvoices` are the open invoices of the A/R screen. Only the overdue ones and
+ * those due soon need action; one with no due date waits in the collection card.
+ */
 export function buildActionQueue({
   cutoffSuggestions = [],
   openInvoices = [],
@@ -106,12 +109,11 @@ export function buildActionQueue({
   jobsById = new Map(),
   todayKey,
 }) {
-  const dueSoonEnd = addDaysToKey(todayKey, DUE_SOON_DAYS - 1)
   const items = [
     ...cutoffSuggestions.map(cutoffItem),
     ...openInvoices
-      .filter((record) => record.dueDate <= dueSoonEnd)
-      .map((record) => invoiceItem(record, jobsById, todayKey)),
+      .filter((invoice) => invoice.daysPastDue > 0 || isDueSoon(invoice))
+      .map((invoice) => invoiceItem(invoice, jobsById)),
     ...unscheduledPhases.map((entry) => phaseItem(entry, todayKey)),
   ]
 

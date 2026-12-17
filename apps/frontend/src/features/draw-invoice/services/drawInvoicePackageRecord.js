@@ -485,18 +485,13 @@ export function toDrawInvoicePackage(
     optionsBillingDrawIndex: optionsBillingDrawNumber == null
       ? null
       : Number(optionsBillingDrawNumber) - 1,
-    invoiceNumber: invoiceRow?.invoice_number ?? null,
-    invoiceDate: invoiceRow?.invoice_date ?? null,
-    dueDate: invoiceRow?.due_date ?? null,
     persistedInvoice: invoiceRow
       ? {
           id: invoiceRow.id,
-          status: invoiceRow.status,
           grossAmount: toNumber(invoiceRow.gross_amount),
           retentionAmount: toNumber(invoiceRow.retention_amount),
           wrapAmount: toNumber(invoiceRow.wrap_amount),
           netAmount: toNumber(invoiceRow.net_amount),
-          paidAmount: toNumber(invoiceRow.paid_amount),
         }
       : null,
     persistedDrawLines: sortedDrawRows.map((row) => ({
@@ -834,10 +829,7 @@ export function canManageDraftDrawPackage(record) {
   return record != null
     && record.packageType === 'DRAW'
     && record.status === 'DRAFT'
-    && record.persistedInvoice?.status === 'DRAFT'
-    && !record.invoiceNumber
-    && !record.invoiceDate
-    && record.persistedInvoice.paidAmount === 0
+    && record.persistedInvoice != null
     && record.quickbooksStatus === 'NOT_CREATED'
     && !record.quickbooksReference
     && record.submissionStatus === 'NOT_SUBMITTED'
@@ -853,10 +845,7 @@ export function canDeleteVoidedQuickbooksPackage(record) {
     && ['DRAW', 'PRICE_ADJUSTMENT', 'OPTIONS', 'CHANGE_ORDER'].includes(record.packageType)
     && record.status === 'DRAFT'
     && record.quickbooksStatus === 'VOIDED'
-    && record.persistedInvoice?.status === 'DRAFT'
-    && !record.invoiceNumber
-    && !record.invoiceDate
-    && record.persistedInvoice.paidAmount === 0
+    && record.persistedInvoice != null
     && record.submissionStatus === 'NOT_SUBMITTED'
     && !record.submittedAt
 }
@@ -891,11 +880,8 @@ export function draftLockReason(record) {
   if (record.quickbooksStatus === 'VOIDED') {
     return 'The QuickBooks invoice was voided. The Package can be deleted but not edited.'
   }
-  if (record.invoiceNumber || record.invoiceDate || record.quickbooksReference) {
+  if (record.quickbooksReference) {
     return 'This Package already has an invoice number, so its cells are locked.'
-  }
-  if (record.persistedInvoice?.paidAmount > 0) {
-    return 'This Package has a payment recorded, so its cells are locked.'
   }
   return 'This Package can no longer be changed.'
 }
@@ -912,8 +898,7 @@ export function invoicedEditLockReason(record, { ignorePriceChanges = false } = 
   if (record.status !== 'AWAITING_PAYMENT') {
     return 'Only a Package that is awaiting payment can be edited after its invoice was sent.'
   }
-  if ((record.persistedInvoice?.paidAmount ?? 0) > 0
-    || (record.paymentState != null && record.paymentState !== 'OPEN')
+  if ((record.paymentState != null && record.paymentState !== 'OPEN')
     || (record.paymentBalance != null && record.paymentTotal != null
       && Math.round(record.paymentBalance * 100) !== Math.round(record.paymentTotal * 100))) {
     return 'The invoice already has a payment or credit, so it cannot be edited.'

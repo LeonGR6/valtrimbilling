@@ -255,25 +255,20 @@ select ok(
   'Package documents and uploads remain closed'
 );
 select ok(
-  not has_table_privilege('authenticated', 'valtrim.invoice_payments', 'select')
-  and not has_table_privilege('authenticated', 'valtrim.invoice_payments', 'insert'),
-  'Invoice payment records remain closed'
+  to_regclass('valtrim.invoice_payments') is null,
+  'There are no internal payment records: payments are in QuickBooks'
 );
 select ok(
   not has_table_privilege('authenticated', 'valtrim.service_requests', 'select'),
   'Customer Service remains closed'
 );
 select ok(
-  not has_function_privilege(
-    'authenticated', 'valtrim.issue_invoice(bigint,text,date,uuid)', 'execute'
-  ),
-  'Invoice issuance stays closed'
+  to_regprocedure('valtrim.issue_invoice(bigint,text,date,uuid)') is null,
+  'The old internal invoice issuance is gone: invoices are made in QuickBooks'
 );
 select ok(
-  not has_function_privilege(
-    'authenticated', 'valtrim.submit_draw_package(bigint,uuid)', 'execute'
-  ),
-  'Package submission integration stays closed'
+  to_regprocedure('valtrim.submit_draw_package(bigint,uuid)') is null,
+  'The old Package submission function is gone'
 );
 
 select * from finish();

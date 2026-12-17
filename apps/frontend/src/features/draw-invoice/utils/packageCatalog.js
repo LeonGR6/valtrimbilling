@@ -35,10 +35,7 @@ export function canDeleteDraftPackage(record) {
   }
   // An adjustment whose QuickBooks invoice was voided can be cancelled like a Draw.
   if (canDeleteVoidedQuickbooksPackage(record)) return true
-  return record.persistedInvoice?.status === 'DRAFT'
-    && !record.invoiceNumber
-    && !record.invoiceDate
-    && record.persistedInvoice.paidAmount === 0
+  return record.persistedInvoice != null
     && record.quickbooksStatus === 'NOT_CREATED'
     && !record.quickbooksReference
     && record.submissionStatus === 'NOT_SUBMITTED'

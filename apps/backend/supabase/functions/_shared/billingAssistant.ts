@@ -117,8 +117,7 @@ const GLOSSARY = `How the business is stored (schema valtrim):
   qbo_total, qbo_balance = what is still owed, qbo_due_date, qbo_overdue, qbo_state OPEN, OVERDUE, PAID, VOIDED).
   Money still owed (A/R, pending collection) = qbo_balance of the Packages with quickbooks_status = 'CREATED',
   quickbooks_environment = 'production', status <> 'VOIDED', and sync status = 'CREATED' and qbo_balance > 0.
-  Sandbox invoices are tests, never money. invoices.paid_amount and invoice_payments are not kept up to date: never use
-  them for payments.
+  Sandbox invoices are tests, never money. Payments are only in QuickBooks: invoices holds just the amounts.
 - Extra / Change Orders (change_orders, best read through the view change_order_overview, which has builder_name,
   job_code, total_amount, line_count and the invoice Package): change_order_number "CO-0015"; po_co_number is the
   Builder's PO / CO number; status DRAFT, PENDING (waiting for approval), APPROVED, CANCELLED. Lines per Lot in

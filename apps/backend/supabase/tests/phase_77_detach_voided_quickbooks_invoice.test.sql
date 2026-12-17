@@ -51,15 +51,15 @@ insert into valtrim.draw_packages (
   (-202, -1, -1, -1, 'SINGLE', 'VOIDED', 'VOIDED', '99102', 'production', 'DRAFT', now(), 'Cancelled'),
   -- 3: invoice not voided
   (-203, -1, -1, -1, 'SINGLE', 'DRAFT', 'CREATED', '99103', 'production', 'AWAITING_PAYMENT', null, null),
-  -- 4: invoice voided but something was paid
-  (-204, -1, -1, -1, 'SINGLE', 'DRAFT', 'VOIDED', '99104', 'production', 'DRAFT', null, null),
+  -- 4: invoice voided but the Package is already paid and closed
+  (-204, -1, -1, -1, 'SINGLE', 'DRAFT', 'VOIDED', '99104', 'production', 'PAID_CLOSED', null, null),
   -- 5: invoice voided in QuickBooks while the Package waited for payment
   (-205, -1, -1, -1, 'SINGLE', 'DRAFT', 'VOIDED', '99105', 'production', 'AWAITING_PAYMENT', null, null),
   -- 6: a Test invoice, for the Test reset that shares the archiving
   (-206, -1, -1, -1, 'SINGLE', 'DRAFT', 'CREATED', '99106', 'sandbox', 'AWAITING_PAYMENT', null, null);
 
-insert into valtrim.invoices (package_id, net_amount, paid_amount)
-values (-201, 100, 0), (-202, 100, 0), (-203, 100, 0), (-204, 100, 50), (-205, 100, 0), (-206, 100, 0);
+insert into valtrim.invoices (package_id, net_amount)
+values (-201, 100), (-202, 100), (-203, 100), (-204, 100), (-205, 100), (-206, 100);
 
 insert into valtrim.quickbooks_invoice_syncs (
   package_id, status, environment, realm_id, invoice_number, qbo_invoice_id, qbo_doc_number,
@@ -141,7 +141,7 @@ select throws_ok(
   $$ select valtrim.detach_voided_quickbooks_invoice(-204, null) $$,
   '23514',
   'Only an unpaid Package that was not submitted can get a new invoice',
-  'A Package with a payment does not get a new invoice'
+  'A Package already paid and closed does not get a new invoice'
 );
 
 select lives_ok(

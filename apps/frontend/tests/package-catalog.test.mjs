@@ -136,7 +136,7 @@ test('Delete is offered only for a correctable Draft, never cancelled or ready',
   assert.equal(canDeleteDraftPackage(draft), true)
   assert.equal(canDeleteDraftPackage({ ...draft, status: 'AWAITING_PAYMENT' }), false)
   assert.equal(canDeleteDraftPackage({ ...draft, status: 'CANCELLED' }), false)
-  assert.equal(canDeleteDraftPackage({ ...draft, invoiceNumber: 'INV-1' }), false)
+  assert.equal(canDeleteDraftPackage({ ...draft, quickbooksReference: 'QB-1' }), false)
 })
 
 test('an unissued Retention Release Draft can be cancelled but not edited', () => {
@@ -248,10 +248,6 @@ test('a Draft Price Adjustment can be cancelled until it is sent, and no later',
   assert.equal(canDeleteDraftPackage({ ...draftAdjustment, status: 'AWAITING_PAYMENT' }), false)
   assert.equal(
     canDeleteDraftPackage({ ...draftAdjustment, submissionStatus: 'SUBMITTED', submittedAt: '2026-10-24' }),
-    false,
-  )
-  assert.equal(
-    canDeleteDraftPackage({ ...draftAdjustment, persistedInvoice: { status: 'DRAFT', paidAmount: 10 } }),
     false,
   )
 })

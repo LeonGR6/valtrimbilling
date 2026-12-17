@@ -773,7 +773,7 @@ test('only unissued and unsynced drafts are correctable', () => {
   )
   assert.equal(canCorrectDrawPackage(draft), true)
   assert.equal(canCorrectDrawPackage({ ...draft, quickbooksStatus: 'CREATED' }), false)
-  assert.equal(canCorrectDrawPackage({ ...draft, invoiceNumber: 'INV-1' }), false)
+  assert.equal(canCorrectDrawPackage({ ...draft, quickbooksReference: 'QB-1' }), false)
   assert.equal(canCorrectDrawPackage({ ...draft, submissionStatus: 'SUBMITTED' }), false)
   assert.equal(canCorrectDrawPackage({ ...draft, status: 'AWAITING_PAYMENT' }), false)
 })
@@ -1207,7 +1207,6 @@ test('an invoiced Package is locked once a payment, a credit or a partial paymen
     { paymentState: 'PAID' },
     { paymentState: 'PARTIAL' },
     { paymentBalance: 1000 },
-    { persistedInvoice: { paidAmount: 10 } },
   ]) {
     const record = { ...invoiced, ...patch }
     assert.equal(canEditInvoicedDrawPackage(record), false)
@@ -1363,7 +1362,6 @@ test('the difference line of an invoice can be changed under the conditions of a
     { packageType: 'OPTIONS' },
     { paymentState: 'PARTIAL' },
     { paymentBalance: 1000 },
-    { persistedInvoice: { paidAmount: 10 } },
     { quickbooksUpdatePending: true },
   ]) {
     assert.equal(canChangeInvoiceDifference({ ...invoiced, ...patch }), false, JSON.stringify(patch))

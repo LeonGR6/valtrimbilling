@@ -12,11 +12,6 @@ const timeFormatter = new Intl.DateTimeFormat('en-US', {
   minute: '2-digit',
 })
 
-const shortDateFormatter = new Intl.DateTimeFormat('en-US', {
-  month: 'short',
-  day: '2-digit',
-})
-
 function formatTimeRange(event) {
   if (!event.start) return 'Time pending'
   const start = event.start instanceof Date ? event.start : new Date(event.start)
@@ -91,14 +86,9 @@ function statusShort(props) {
   return statusText(props)
 }
 
-function formatPreviousVisit(lastVisit) {
-  if (!lastVisit?.date) return 'No previous visits'
-  const date = new Date(`${lastVisit.date}T12:00:00`)
-  return `Last visit: ${shortDateFormatter.format(date)} · ${formatWorkTypes(lastVisit.workTypes)}`
-}
-
 // What each view shows (25 Nov 2026): the folio first, so a visit is recognized at a
-// glance, then where, who and when. The visit history stays in the detail panel.
+// glance, then where, who and when. The visit history is in the full request: the List said
+// "No previous visits" on every visit, because nothing fills it here (15 Dec 2026).
 export default function CustomerServiceEventCard({ event, displayMode = 'timed' }) {
   const theme = useTheme()
   const props = event.extendedProps
@@ -133,9 +123,6 @@ export default function CustomerServiceEventCard({ event, displayMode = 'timed' 
             ].filter(Boolean).join(' · ')}</span>
           </Box>
         </Box>
-        <span className="service-list-event__history">
-          {formatPreviousVisit(props.lastVisit)}
-        </span>
       </Box>
     )
   }

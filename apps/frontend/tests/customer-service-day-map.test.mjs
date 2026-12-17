@@ -54,6 +54,18 @@ test('the day map numbers the visits of the day in order of work and leaves out 
   assert.deepEqual(day.missing, [])
 })
 
+test('a technician keeps their color when the Calendar is filtered', () => {
+  const all = [
+    visit(1, 'CS-2022'),
+    visit(2, 'CS-4482', { start: '10:00', end: '12:00', people: [luis] }),
+    visit(3, 'CS-1000', { date: '2026-12-10', people: [{ id: '1', name: 'Ana A.' }] }),
+  ]
+  const onlyLuis = dayMapVisits([all[1]], '2026-12-11', {}, all)
+  assert.deepEqual(onlyLuis.technicians, [{ id: '9', name: 'Luis R.', color: 'answered', visits: 1 }])
+  assert.deepEqual(onlyLuis.pins.map((pin) => [pin.number, pin.color]), [[1, 'answered']])
+  assert.equal(dayMapVisits(all, '2026-12-11').pins[1].color, 'answered')
+})
+
 test('a visit without a location keeps its number and is listed apart', () => {
   const day = dayMapVisits([
     visit(1, 'CS-2022'),

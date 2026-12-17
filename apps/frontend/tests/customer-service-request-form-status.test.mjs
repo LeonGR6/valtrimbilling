@@ -5,6 +5,7 @@ import {
   failedEmailsHeading,
   formStatusText,
   readyToProposeNotice,
+  planningLockedText,
 } from '../src/features/customer-service/utils/requestFormStatus.js'
 
 test('the status beside the buttons counts the fields to review once Save was tried', () => {
@@ -75,4 +76,26 @@ test('View request says what happened to a Ready to propose request (9 Dec 2026)
   assert.equal(cancelled.neverProposed, false)
   assert.equal(cancelled.answer.title, 'The last proposal was cancelled')
   assert.equal(cancelled.answer.detail, 'Wrong address')
+})
+
+test('a locked request says how to move its visit only while Move visit is offered (16 Dec 2026)', () => {
+  const now = new Date('2026-12-16T18:00:00Z')
+  const confirmed = {
+    workflowStage: 'CONFIRMED', appointment: { state: 'SCHEDULED' },
+    customerWindow: { date: '2026-12-18', start: '08:00', end: '10:00' },
+  }
+  const move = /To change its day or technician, open the visit in Calendar and select Move visit\.$/
+  const text = (request, options = {}) => planningLockedText(request, { readOnly: true, completed: false, now, ...options })
+  assert.match(text(confirmed), move)
+  assert.match(text(confirmed, { readOnly: false }), /Only Priority and Internal notes can be edited\. To change its day/)
+  // No visit to move: a sent proposal, a finished window and a completed visit.
+  for (const request of [
+    { workflowStage: 'AWAITING_CUSTOMER' },
+    { ...confirmed, customerWindow: { ...confirmed.customerWindow, date: '2026-12-15' } },
+    { ...confirmed, workflowStage: 'COMPLETED', appointment: { state: 'COMPLETED' } },
+  ]) {
+    assert.match(text(request), /locked to preserve the planning\.$/)
+    assert.doesNotMatch(text(request), /not implemented/)
+  }
+  assert.match(text({ workflowStage: 'COMPLETED' }, { readOnly: false, completed: true }), /Only Internal notes can be edited\.$/)
 })

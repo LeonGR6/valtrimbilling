@@ -207,7 +207,7 @@ export default function CustomerServiceCalendarDetail({
 
   return (
     <Box className="service-detail-panel">
-      <Box className="service-detail-panel__header">
+      <Box className="service-detail-panel__header" sx={{ borderBottom: 1, borderColor: 'divider' }}>
         <Box>
           <Typography variant="overline" sx={{ color: 'text.secondary' }}>Service request</Typography>
           <Typography variant="h6" sx={{ fontWeight: 750 }}>{props.requestNumber}</Typography>

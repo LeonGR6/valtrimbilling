@@ -230,9 +230,8 @@ Para quien configure los secretos, por ejemplo Leon:
       muestra a los ADMIN un indicador rojo junto al título ("1 issue" o más) si una pasa su margen sin
       correr bien: 10 min
       Working/Completed, 30 min fotos, 45 min recordatorios y 26 h tráfico.
-  - Un día después de desplegar, las cinco filas deben tener `last_success_at` reciente y el panel del
-    indicador debe decir "All automatic processes ran on time". Tráfico corre una vez al día, a las 00:00
-    UTC.
+  - Un día después de desplegar, las cinco filas deben tener `last_success_at` reciente y el indicador
+    debe decir "Connect Outlook" en verde (antes del 15 dic 2026, "All systems OK"). Tráfico corre una vez al día, a las 00:00 UTC.
 
 ```sql
 select job, last_success_at, last_result, last_failure_at, last_error
@@ -305,11 +304,12 @@ que apunten a `localhost`.
 - [ ] En la app, el aviso después de enviar ya no dice "(test inbox)".
 - [ ] En Proposal Workspace ya no aparece "Cancel proposal". "Move visit" y "Cancel visit" siguen en el
       Calendar: son de uso normal.
-- [ ] Una hora después, con un usuario ADMIN, el indicador de Customer Service (junto al título) dice "All
-      systems OK": sin tareas atrasadas, problemas de Outlook ni correos automáticos fallidos. Si hay
-      correos fallidos, en su panel "Open" abre la request. "Resend" vuelve a enviar los recordatorios
-      y avisos después de corregir la causa; si no se puede, avisar por teléfono. Necesita la función
-      `customer-service-resend-reminder`. `CUSTOMER_SERVICE` y Anelda solo ven el indicador cuando falló algún correo.
+- [ ] Una hora después, con un usuario ADMIN, el indicador de Customer Service (junto al título) dice
+      "Connect Outlook" en verde: sin tareas atrasadas, problemas de Outlook ni correos automáticos
+      fallidos. Si hay correos fallidos, en su panel "Open" abre la request. "Resend" vuelve a enviar los
+      recordatorios y avisos después de corregir la causa; si no se puede, avisar por teléfono. Necesita la
+      función `customer-service-resend-reminder`. `CUSTOMER_SERVICE` y Anelda solo ven el indicador cuando
+      falló algún correo.
 
 ## Si hay que volver al modo de prueba
 

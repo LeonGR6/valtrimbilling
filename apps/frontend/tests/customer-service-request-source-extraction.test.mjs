@@ -5,7 +5,9 @@ import {
   extractedFormValues,
   extractionSummaryText,
   formValuesSnapshot,
+  losesTypedValues,
   pickSourcePdf,
+  typedFormValues,
 } from '../src/features/customer-service/utils/requestSourceExtraction.js'
 
 // The source of a new request and the form fields its extraction fills (M9 block 3, 8 Dec 2026).
@@ -72,6 +74,44 @@ test('Undo reset restores the form as it was, untouched by later edits', () => {
     requestedWorkItems: [{ id: 'a', description: 'Door' }],
     additionalContacts: [{ name: 'Luis' }],
   })
+})
+
+const form = (values = {}) => ({
+  priority: 'MEDIUM', reportedAt: '2026-12-15', internalNotes: '', contactPhoneCountry: 'US',
+  requestedWorkItems: [{ id: 'empty', description: '' }], additionalContacts: [], ...values,
+})
+
+test('a fill that replaces something typed is noticed; filling an empty form is not (15 Dec 2026)', () => {
+  const read = form({ contactName: 'Ana Ruiz', estimatedDurationMinutes: 60, reportedAt: '2026-12-01',
+    requestedWorkItems: [{ id: 'pdf', description: 'Fix door' }] })
+  assert.equal(losesTypedValues(form(), read), false, 'a new form has only its defaults')
+  assert.equal(losesTypedValues(form({ contactName: 'Typed By Hand' }), read), true)
+  assert.equal(losesTypedValues(form({ address: '12 Typed St' }), read), true, 'emptied by the source')
+  assert.equal(losesTypedValues(form({ contactName: ' Ana Ruiz ', estimatedDurationMinutes: '60' }), read), false)
+  assert.equal(losesTypedValues(form({ requestedWorkItems: [{ id: 'a', description: 'Closet door' }] }), read), true)
+  assert.equal(losesTypedValues(form({ requestedWorkItems: [{ id: 'a', description: 'Fix door' }] }), read), false,
+    'the same work with another id')
+  assert.equal(losesTypedValues(form({ requestedWorkItems: [{ id: 'a', description: 'Fix door', chargeable: true }] }), read), true)
+  assert.equal(losesTypedValues(form({ additionalContacts: [{ name: 'Luis', phone: '', email: '' }] }), read), true)
+  assert.equal(losesTypedValues(form({ internalNotes: 'Gate code', priority: 'HIGH' }),
+    { ...read, internalNotes: 'Gate code', priority: 'HIGH' }), false, 'a source never touches them')
+})
+
+test('Restore typed values brings back only what a source fills, and keeps a date typed since (15 Dec 2026)', () => {
+  const typed = form({ contactName: 'Typed By Hand', sourceEmailFrom: 'me@example.com', internalNotes: 'Old note' })
+  const values = typedFormValues(typed, { fromEmailImport: false, reportedAtManuallyChanged: false })
+  assert.equal(values.contactName, 'Typed By Hand')
+  assert.equal(values.sourceEmailFrom, 'me@example.com')
+  assert.equal(values.reportedAt, '2026-12-15')
+  for (const field of ['internalNotes', 'priority', 'requestedWorkItems']) assert.ok(!(field in values), field)
+  assert.ok(!('reportedAt' in typedFormValues(typed, { fromEmailImport: false, reportedAtManuallyChanged: true })))
+  assert.ok(!('sourceEmailFrom' in typedFormValues(typed, { fromEmailImport: true, reportedAtManuallyChanged: false })))
+
+  // Every field an extraction sets is brought back, so none keeps the value of the source.
+  const filled = extractedFormValues(draft({ reportedAt: '2026-12-01' }), {
+    fromEmailImport: false, sourceInputMode: 'PDF', reportedAtManuallyChanged: false,
+  }).values
+  assert.deepEqual(Object.keys(filled).filter((field) => !(field in values)), [])
 })
 
 test('one valid PDF is taken; anything else says why', () => {

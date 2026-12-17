@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createCustomerServiceEmailInboxRepository, toEmailInboxItem, toEmailInboxCounts } from '../src/features/customer-service/services/customerServiceEmailInboxRepository.js'
 import { createCustomerServiceEmailInboxStore } from '../src/features/customer-service/context/customerServiceEmailInboxStore.js'
-import { canRetryInboxItem, emailInboxItemState, emailInboxReason, emailInboxAttention, emailInboxRequestStage, importedEmailLinkLabel } from '../src/features/customer-service/utils/emailInboxPresentation.js'
+import { toCustomerServiceIntakeRecord } from '../src/features/customer-service/services/customerServiceIntakeRecord.js'
+import { canRetryInboxItem, emailInboxItemState, emailInboxReason, emailInboxAttention, emailInboxLayout, emailInboxRequestLabel, emailInboxRequestStage, importedEmailLinkLabel } from '../src/features/customer-service/utils/emailInboxPresentation.js'
 
 const id = '11111111-1111-4111-8111-111111111111'
 const otherId = '22222222-2222-4222-8222-222222222222'
@@ -87,6 +88,33 @@ test('matching reads and captures the current version without selecting a target
   read.resolve(f.item)
   assert.equal(await selection, null)
   assert.equal(f.store.getSnapshot().selected, null)
+})
+
+test('Match existing request lists and finds a saved request by its address, or by its lot (15 Dec 2026)', () => {
+  // As the database returns it, so the label reads the fields a saved request really has.
+  const saved = (property) => toCustomerServiceIntakeRecord({
+    light: true, request: { id: 3, folio: 'CS-2003', workflow_stage: 'READY_TO_PROPOSE' }, community: 'Solana', property,
+    contacts: [{ role: 'PRIMARY', name: 'Ana Ruiz' }], items: [], workflowHistory: [],
+  })
+  assert.equal(emailInboxRequestLabel(saved({ address: '103 Oak St', lot_number: '63' })), 'CS-2003 · Ana Ruiz · Solana · 103 Oak St')
+  assert.equal(emailInboxRequestLabel(saved({ lot_number: '63' })), 'CS-2003 · Ana Ruiz · Solana · Lot 63')
+  assert.equal(emailInboxRequestLabel({ requestNumber: 'CS-2004', contactName: 'Ana Ruiz' }), 'CS-2004 · Ana Ruiz')
+})
+
+test('the details of an email open under it, and a reload keeps the list while they are open (15 Dec 2026)', () => {
+  const first = toEmailInboxItem(row()), second = toEmailInboxItem(row({ id: otherId }))
+  const layout = (state, clicked = null) => emailInboxLayout({ items: [first, second], loading: false, selected: null,
+    detailLoading: false, detailError: null, ...state }, clicked)
+  assert.deepEqual(layout({}, first), { opened: null, inList: false, listLoading: false }, 'closed details stay closed')
+  assert.equal(layout({ loading: true }).listLoading, true)
+  // Asked for, read and failed: always at the email that was clicked.
+  assert.deepEqual(layout({ detailLoading: true }, second), { opened: second, inList: true, listLoading: false })
+  assert.equal(layout({ detailError: 'Read unavailable' }, second).opened, second)
+  assert.deepEqual(layout({ selected: { ...second }, loading: true }, second), { opened: second, inList: true, listLoading: false })
+  // The same id from another source is another email.
+  assert.equal(layout({ selected: { ...second, sourceKind: 'FOLDER_MESSAGE' } }).inList, false)
+  // Registered meanwhile: it left the list, so its details go after it.
+  assert.deepEqual(layout({ items: [first], selected: second, loading: true }, second), { opened: second, inList: false, listLoading: false })
 })
 
 test('stored diagnostic text is rendered as English product copy, preserving original email metadata', () => {

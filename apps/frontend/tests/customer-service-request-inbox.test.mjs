@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import customerServiceMockDatabase from '../src/features/customer-service/data/customerServiceMockDatabase.js'
+import { toCustomerServiceIntakeRecord } from '../src/features/customer-service/services/customerServiceIntakeRecord.js'
 import {
   newRequestPrototypeSchema,
   requestToPrototypeFormValues,
@@ -26,8 +27,10 @@ import {
   proposalQueueOf,
   proposalSelectionNotice,
   proposalWorkspacePath,
+  noticePlacement,
   requestLocationLabel,
   requestPropertyLabel,
+  scheduleErrorNotice,
   requestsForView,
   summarizeRequestInbox,
   waitingOnValtrimText,
@@ -322,6 +325,86 @@ test('New requests go first in Action required, the latest on top; other sorts k
   const order = (sortBy) => filterAndSortRequestInbox(inbox, { sortBy, now }).map((entry) => entry.requestNumber)
   assert.deepEqual(order('ACTION_REQUIRED'), ['CS-3404', 'CS-3402', 'CS-3401', 'CS-3403'])
   assert.deepEqual(order('DUE_DATE'), ['CS-3401', 'CS-3403', 'CS-3402', 'CS-3404'])
+})
+
+test('the search finds a request by what the list shows: phone, lot, order number and other customers (15 Dec 2026)', () => {
+  // As the light list returns them, so the fields are the ones a saved request really has.
+  const saved = (id, { property, phone, stage = 'NEEDS_REVIEW', orders = [], others = [] }) => toCustomerServiceIntakeRecord({
+    light: true, request: { id, folio: `CS-${id}`, workflow_stage: stage, reported_on: '2026-12-08', due_on: '2026-12-15' },
+    community: 'Solana', property, items: [], workflowHistory: [], workOrderNumbers: orders,
+    contacts: [{ role: 'PRIMARY', name: 'Ana Ruiz', phone }, ...others.map((contact) => ({ role: 'ADDITIONAL', ...contact }))],
+  })
+  const requests = [
+    saved(2001, { property: { address: '101 Oak St', lot_number: '63' }, phone: '+19515551234' }),
+    saved(2002, { property: { lot_number: '70' }, phone: '+525512345678', orders: ['WO-887766'],
+      others: [{ name: 'Luis Vega', email: 'luis@example.com', phone: '+19095550000' }] }),
+    saved(2003, { property: { address: '103 Oak St' }, phone: null, stage: 'COMPLETED' }),
+  ]
+  const found = (search, options = {}) => filterAndSortRequestInbox(requests, { search, ...options }).map((entry) => entry.requestNumber)
+  for (const phone of ['+1 (951) 555-1234', '(951) 555-1234', '951-555-1234', '951.555.1234', '9515551234', '555-1234']) {
+    assert.deepEqual(found(phone), ['CS-2001'], phone)
+  }
+  for (const search of ['+52 55 1234 5678', 'Lot 70', 'wo-887766', '887766', 'luis vega', 'luis@example.com', '(909) 555-0000']) {
+    assert.deepEqual(found(search), ['CS-2002'], search)
+  }
+  // What it already found stays, and a phone nobody has finds nothing.
+  assert.deepEqual(found('101 oak st 63'), ['CS-2001'])
+  assert.deepEqual(found('ana ruiz').sort(), ['CS-2001', 'CS-2002'])
+  assert.deepEqual(found('(951) 555-9999'), [])
+  assert.deepEqual(found('lot 99'), [])
+  // Only the tab's own requests, as before.
+  assert.deepEqual(found('103 oak'), [])
+  assert.deepEqual(found('103 oak', { view: 'HISTORY' }), ['CS-2003'])
+})
+
+test('Requests says when the customer answers could not be read; the other tabs keep their notice (15 Dec 2026)', () => {
+  const notice = (options) => scheduleErrorNotice({
+    view: 'REQUESTS', scheduleError: 'Failed to fetch', scheduleReady: false, requestsError: null, ...options,
+  })
+  assert.equal(notice({ scheduleError: null }), null)
+  assert.deepEqual(notice(), { severity: 'warning',
+    text: 'Customer answers could not be loaded, so a customer who already answered may still show here as Ready to propose. Failed to fetch' })
+  assert.match(notice({ scheduleReady: true }).text, /^Customer answers could not be refreshed, so a customer who just answered may/)
+  assert.equal(notice({ requestsError: 'Failed to fetch' }), null, 'one notice, not two, when nothing could be read')
+  for (const view of ['PROPOSALS', 'CALENDAR', 'HISTORY']) {
+    assert.deepEqual(notice({ view, requestsError: 'Failed to fetch' }), { severity: 'error',
+      text: 'Appointments and days held by sent proposals could not be loaded, so technicians may look free when they are not. Retry before planning. Failed to fetch' })
+  }
+})
+
+test('what was just saved shows inside the window of its request, never in another one (15 Dec 2026)', () => {
+  const saved = { severity: 'success', message: 'CS-2003 changes saved.', requestId: 3 }
+  const place = (notice, openRequestId = null, windowOpen = openRequestId != null) => noticePlacement({ notice, openRequestId, windowOpen })
+  assert.equal(place(null, 3), null)
+  assert.equal(place(saved, 3), 'WINDOW')
+  assert.equal(place({ ...saved, severity: 'warning' }, '3'), 'WINDOW', 'a name that was not remembered, too')
+  // Opened by id from Calendar or History: that window does not count as open for the rest.
+  assert.equal(place(saved, 3, false), 'WINDOW')
+  assert.equal(place(saved, 4), null)
+  assert.equal(place(saved), 'PAGE')
+  // Every other notice stays as it was.
+  const closed = { severity: 'success', message: 'CS-2003 was closed.' }
+  assert.equal(place(closed), 'PAGE')
+  assert.equal(place(closed, 3), null)
+  assert.equal(place(closed, null, true), null, 'New request or Edit is open')
+  assert.equal(place({ ...closed, severity: 'error' }, 3), 'PAGE')
+  assert.equal(place({ ...closed, severity: 'warning', overWindow: true }, 3), 'PAGE')
+})
+
+test('a request just typed in with an older Reported on is first in the order the list goes back to (15 Dec 2026)', () => {
+  const now = new Date('2026-12-15T18:00:00Z')
+  const request = (requestNumber, reportedAt, dueOn, createdAt = '2026-12-01T18:00:00Z') => ({
+    id: requestNumber, requestNumber, workflowStage: 'NEEDS_REVIEW', reportedAt, dueOn, createdAt,
+  })
+  const requests = [
+    request('CS-2001', '2026-12-14', '2026-12-21'),
+    request('CS-2002', '2026-12-07', '2026-12-14'), // overdue
+    request('CS-2003', '2026-12-08', '2026-12-21'),
+    request('CS-2050', '2026-12-07', '2026-12-21', '2026-12-15T17:59:59Z'), // just saved
+  ]
+  // No sortBy: the order after Clear and after saving a new request.
+  assert.deepEqual(filterAndSortRequestInbox(requests, { now }).map((entry) => entry.requestNumber),
+    ['CS-2050', 'CS-2002', 'CS-2003', 'CS-2001'])
 })
 
 test('a customer who answered waits apart in Customer answered and goes first there (1 and 9 Dec 2026)', () => {

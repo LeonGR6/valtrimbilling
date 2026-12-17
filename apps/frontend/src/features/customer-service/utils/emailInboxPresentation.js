@@ -1,5 +1,6 @@
 import { canRetryEmailImport, emailImportProblemTitle, formatEmailImportDate } from './emailImportProblems.js'
 import { emailInboxImportReceipt } from '../services/customerServiceEmailInboxRepository.js'
+import { requestLocationLabel } from './requestInbox.js'
 
 export const emailInboxStates = {
   REQUIRES_ACTION: { label: 'Import issue', color: 'warning' },
@@ -69,8 +70,24 @@ export function canRetryInboxItem(item, now = Date.now()) {
     && (!item.nextAttemptAt || Date.parse(item.nextAttemptAt) <= now)
 }
 
+export const isSameInboxEmail = (left, right) => Boolean(left && right)
+  && left.id === right.id && left.sourceKind === right.sourceKind
+
+// Where the details of an email open: under it in the list (15 Dec 2026), because below the whole
+// list they were off the screen. They go after the list only when the email is no longer in it, for
+// example once it is registered. A reload keeps the list while details are open, so the page does
+// not jump to the top; changing the tab or the page closes them first.
+export function emailInboxLayout({ items, loading, selected, detailLoading, detailError }, clicked) {
+  const opened = selected ?? (detailLoading || detailError ? clicked : null)
+  const inList = items.some((item) => isSameInboxEmail(item, opened))
+  return { opened, inList, listLoading: loading && !opened }
+}
+
+// How Match existing request lists a request, and the text it is searched by. The place is the
+// community and the address, or the lot (15 Dec 2026): it read a field saved requests do not
+// have, so searching by address found nothing.
 export function emailInboxRequestLabel(request) {
-  return [request.requestNumber, request.contactName, request.street].filter(Boolean).join(' · ')
+  return [request.requestNumber, request.contactName, requestLocationLabel(request)].filter(Boolean).join(' · ')
 }
 
 export function emailInboxRequestStage(stage) {

@@ -31,6 +31,7 @@ import {
   getServiceCalendarEventDisplayMode,
   getServiceCalendarViewDescription,
   getServiceEventTone,
+  getServiceTechnicianFilterOptions,
   getServiceWorkTypeFilterOptions,
   serviceCalendarStatusFilterOptions,
   serviceCalendarInitialView,
@@ -83,7 +84,12 @@ const legendItems = [
 // onNotice(notice): what to tell the coordinator after a visit moved or was cancelled.
 export default function CustomerServiceCalendar({ requests, settings, onViewRequest, onNotice }) {
   const calendarRef = useRef(null)
-  const { technicians, storedTravelMinutes, storedTravelRoutes, holidays } = useCustomerServicePrototype()
+  const {
+    technicianRoster, storedTravelMinutes, storedTravelRoutes, holidays, scheduleReady, scheduleError,
+  } = useCustomerServicePrototype()
+  // Until the visits load, the Calendar is empty but there may be visits: it says so instead of
+  // "0 visits" (15 Dec 2026). The page explains a failure and offers Retry.
+  const scheduleNotice = scheduleReady ? '' : scheduleError ? 'Visits could not be loaded' : 'Loading visits…'
   // Each visit carries its delay margin from the saved travel legs, which the day-before
   // traffic check refreshes (block R6). One computation per day shown. Days held by a
   // proposal waiting for the customer are added as tentative (Awaiting customer).
@@ -92,13 +98,15 @@ export default function CustomerServiceCalendar({ requests, settings, onViewRequ
     const visits = createServiceCalendarEventsFromRequests(requests).map((event) => {
       const date = String(event.start).slice(0, 10)
       if (!marginsByDate.has(date)) {
-        marginsByDate.set(date, scheduledDelayMargins({ requests, technicians, date, travelMinutes: storedTravelMinutes }))
+        marginsByDate.set(date, scheduledDelayMargins({
+          requests, technicians: technicianRoster, date, travelMinutes: storedTravelMinutes,
+        }))
       }
       const delayMargin = marginsByDate.get(date)[String(event.extendedProps.requestId)]
       return delayMargin === undefined ? event : { ...event, extendedProps: { ...event.extendedProps, delayMargin } }
     })
-    return [...visits, ...createHeldServiceCalendarEvents(requests, technicians)]
-  }, [requests, technicians, storedTravelMinutes])
+    return [...visits, ...createHeldServiceCalendarEvents(requests, technicianRoster)]
+  }, [requests, technicianRoster, storedTravelMinutes])
   const theme = useTheme()
   const { mode, systemMode } = useColorScheme()
   const resolvedColorMode = mode === 'system' ? systemMode : mode
@@ -116,17 +124,10 @@ export default function CustomerServiceCalendar({ requests, settings, onViewRequ
   // The open Move visit or Cancel visit window, { mode, request }: it outlives the visit panel
   // (finding H-15, 14 Dec 2026).
   const [visitChange, setVisitChange] = useState(null)
-  const technicianOptions = useMemo(() => {
-    const technicians = new Map()
-    for (const event of serviceEvents) {
-      const { technicianId, technician } = event.extendedProps
-      for (const person of event.extendedProps.assignedTechnicians ?? [{ id: technicianId, name: technician }]) {
-        if (person.id && person.name) technicians.set(String(person.id), person.name)
-      }
-    }
-    return [...technicians].map(([value, label]) => ({ value, label }))
-      .sort((left, right) => left.label.localeCompare(right.label))
-  }, [serviceEvents])
+  const technicianOptions = useMemo(
+    () => getServiceTechnicianFilterOptions(serviceEvents, technicianRoster, technicianFilter),
+    [serviceEvents, technicianFilter, technicianRoster],
+  )
   const workTypeOptions = useMemo(
     () => getServiceWorkTypeFilterOptions(serviceEvents),
     [serviceEvents],
@@ -156,10 +157,11 @@ export default function CustomerServiceCalendar({ requests, settings, onViewRequ
   const selectedEvent = visibleEvents.find((event) => event.id === selectedId) ?? null
 
   // The Day view shows the day's visits on a map beside the hours (11 Dec 2026, plan B1),
-  // with the same filters as the Calendar.
+  // with the same filters as the Calendar. Every visit of the day gives the colors, so filtering
+  // does not change a technician's.
   const isDayView = viewType === 'timeGridDay'
-  const day = useMemo(() => (isDayView && period ? dayMapVisits(filteredServiceEvents, period.start, storedTravelRoutes) : null),
-    [filteredServiceEvents, isDayView, period, storedTravelRoutes])
+  const day = useMemo(() => (isDayView && period ? dayMapVisits(filteredServiceEvents, period.start, storedTravelRoutes, serviceEvents) : null),
+    [filteredServiceEvents, isDayView, period, serviceEvents, storedTravelRoutes])
 
   // What the period shown holds, with the current filters (package 2, 30 Nov 2026).
   const periodSummary = useMemo(() => (period
@@ -286,9 +288,9 @@ export default function CustomerServiceCalendar({ requests, settings, onViewRequ
             </ButtonGroup>
           </Box>
 
-          {periodSummary && (
+          {(scheduleNotice || periodSummary) && (
             <Box className="calendar-all-day-note service-calendar-summary" role="status">
-              <Typography variant="body2" sx={{ fontWeight: 700, color: 'text.primary' }}>{periodSummary}</Typography>
+              <Typography variant="body2" sx={{ fontWeight: 700, color: 'text.primary' }}>{scheduleNotice || periodSummary}</Typography>
             </Box>
           )}
 
@@ -296,7 +298,7 @@ export default function CustomerServiceCalendar({ requests, settings, onViewRequ
             <EventAvailableRoundedIcon fontSize="small" />
             <span>
               {getServiceCalendarViewDescription(viewType)}
-              {filteredServiceEvents.length === 0 && ' · No approved service visits match the current filters'}
+              {scheduleReady && filteredServiceEvents.length === 0 && ' · No approved service visits match the current filters'}
             </span>
             <Box component="ul" className="service-calendar-legend" aria-label="Calendar colors">
               {legendItems.map((item) => (
@@ -352,7 +354,7 @@ export default function CustomerServiceCalendar({ requests, settings, onViewRequ
                 displayEventTime={false}
                 navLinks
                 navLinkDayClick={openDayView}
-                noEventsContent="No service visits match these filters"
+                noEventsContent={scheduleNotice || 'No service visits match these filters'}
                 height={['timeGridWeek', 'timeGridDay'].includes(viewType)
                   ? 'var(--service-calendar-timegrid-height)'
                   : 'auto'}

@@ -567,7 +567,7 @@ function JobLinkPanel({ row, order, onSaved }) {
       {row.linkStatus === 'LINKED' && (
         <Alert severity="success" sx={{ mb: 1 }}>
           {sequenceSheetPath ? (
-            <Link component={RouterLink} to={sequenceSheetPath} color="inherit" underline="always" sx={{ fontWeight: 600 }}>
+            <Link component={RouterLink} to={sequenceSheetPath} color="inherit" underline="hover" sx={{ fontWeight: 600 }}>
               Linked to Job {row.jobCode} · {row.jobCommunity}, Lot {row.lotNumber}.
             </Link>
           ) : (

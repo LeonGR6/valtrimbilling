@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link as RouterLink, useSearchParams } from 'react-router-dom'
 import {
   Alert,
   Box,
@@ -8,6 +8,7 @@ import {
   CircularProgress,
   Divider,
   Drawer,
+  Link,
   IconButton,
   InputAdornment,
   MenuItem,
@@ -39,6 +40,7 @@ import {
 } from '../../../components/common/CatalogPage'
 import { useBuilders } from '../../builders/context/useBuilders.js'
 import { useJobs } from '../../jobs/context/useJobs.js'
+import { jobSequenceSheetPath } from '../../jobs/utils/jobRoutes.js'
 import {
   KIND_LABELS,
   LINK_STATUS_LABELS,
@@ -539,6 +541,11 @@ function JobLinkPanel({ row, order, onSaved }) {
 
   if (!row.accountNumber || !row.subdivision) return null
 
+  // The Sequence Sheet Phase that holds the Lot.
+  const sequenceSheetPath = row.jobId !== null && order.job_builder_id != null && order.lot_phase_id != null
+    ? jobSequenceSheetPath(order.job_builder_id, row.jobId, order.lot_phase_id)
+    : null
+
   const save = async () => {
     setSaving(true)
     setError(null)
@@ -559,7 +566,13 @@ function JobLinkPanel({ row, order, onSaved }) {
       </Typography>
       {row.linkStatus === 'LINKED' && (
         <Alert severity="success" sx={{ mb: 1 }}>
-          Linked to Job {row.jobCode} · {row.jobCommunity}, Lot {row.lotNumber}.
+          {sequenceSheetPath ? (
+            <Link component={RouterLink} to={sequenceSheetPath} color="inherit" underline="always" sx={{ fontWeight: 600 }}>
+              Linked to Job {row.jobCode} · {row.jobCommunity}, Lot {row.lotNumber}.
+            </Link>
+          ) : (
+            <>Linked to Job {row.jobCode} · {row.jobCommunity}, Lot {row.lotNumber}.</>
+          )}
         </Alert>
       )}
       {row.linkStatus === 'NO_JOB' && (

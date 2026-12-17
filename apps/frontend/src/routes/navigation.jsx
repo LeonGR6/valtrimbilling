@@ -13,6 +13,7 @@ import {
   DrawAndInvoicePage,
   PeoplePage,
   PricingPage,
+  PurchasingPage,
   SequenceSheetsPage,
   BuilderContactsPage,
   CustomerServicePage,
@@ -135,6 +136,15 @@ export const navigationRoutes = [
     label: 'Hyphen Orders',
     icon: 'hyphen-orders',
     element: <HyphenOrdersPage />,
+    allowedRoles: ADMIN_ROLES,
+  },
+  // Purchasing Control (PO Check), stage 1: preview only. Admins only, decided by the database
+  // (valtrim.begin_purchasing_run and the RLS of valtrim.purchasing_runs).
+  {
+    path: '/purchasing',
+    label: 'Purchasing (PO Check)',
+    icon: 'purchasing',
+    element: <PurchasingPage />,
     allowedRoles: ADMIN_ROLES,
   },
   {

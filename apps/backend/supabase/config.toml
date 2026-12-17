@@ -650,6 +650,23 @@ verify_jwt = true
 [functions.billing-assistant]
 verify_jwt = true
 
+# Purchasing Control (PO Check): reads the Purchasing Log spreadsheet (read-only, Google service account in
+# GOOGLE_SERVICE_ACCOUNT_JSON, spreadsheet id in PURCHASING_LOG_SPREADSHEET_ID), matches POs and saves the
+# Calendar lines and exceptions; only reads Google Calendar. A signed-in Admin runs it now; the database runs it
+# on business mornings (x-cron-secret = PURCHASING_CHECK_CRON_SECRET, the same secret as Vault's
+# purchasing_check_cron_secret) and then sends the reports while report emails are on. verify_jwt is off so the
+# database can call it: nothing runs before one of those two checks passes.
+# GOOGLE_SHEETS_API_URL is for local tests only.
+[functions.purchasing-check]
+verify_jwt = false
+
+# Purchasing Control (PO Check) stage 3: previews the purchasing exception reports and sends them (a test
+# copy to the caller, or the report to the recipients in purchasing_settings while report emails are on).
+# Admins only; it leaves from the company mailbox through Microsoft 365 (the MS365 secrets and
+# PURCHASING_REPORT_MAILBOX, or PACKAGE_SUBMISSION_MAILBOX when that one is not set).
+[functions.purchasing-report-email]
+verify_jwt = true
+
 [analytics]
 enabled = true
 port = 54327

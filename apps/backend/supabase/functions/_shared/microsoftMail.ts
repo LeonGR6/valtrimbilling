@@ -5,7 +5,17 @@
 // Microsoft has no idempotency key: nothing is retried here, and an error says whether the email may
 // have gone out anyway (`mayHaveBeenSent`), so the caller never sends it a second time by mistake.
 
+import { localStandInFromEnv } from "./localStandIn.ts";
+
 const GRAPH = "https://graph.microsoft.com/v1.0";
+const LOGIN = "https://login.microsoftonline.com";
+
+// A local copy may send these calls to a stand-in mailbox on this machine (MS365_API_LOCAL_URL, for tests
+// in Docker); see localStandIn.ts. A deployed function always talks to Microsoft.
+function microsoftUrls() {
+  const local = localStandInFromEnv("MS365_API_LOCAL_URL");
+  return local ? { graph: `${local}/v1.0`, login: local } : { graph: GRAPH, login: LOGIN };
+}
 const TOKEN_TIMEOUT_MS = 20_000;
 const REQUEST_TIMEOUT_MS = 60_000;
 
@@ -88,11 +98,12 @@ export async function sendMailWithMicrosoft(
   fetcher: typeof fetch = fetch,
 ): Promise<void> {
   const { mailbox } = options;
+  const urls = microsoftUrls();
 
   let tokenResponse: Response;
   try {
     tokenResponse = await fetcher(
-      `https://login.microsoftonline.com/${encodeURIComponent(options.tenantId)}/oauth2/v2.0/token`,
+      `${urls.login}/${encodeURIComponent(options.tenantId)}/oauth2/v2.0/token`,
       {
         method: "POST",
         redirect: "error",
@@ -118,7 +129,7 @@ export async function sendMailWithMicrosoft(
   const address = (email: string) => ({ emailAddress: { address: email } });
   let response: Response;
   try {
-    response = await fetcher(`${GRAPH}/users/${encodeURIComponent(mailbox)}/sendMail`, {
+    response = await fetcher(`${urls.graph}/users/${encodeURIComponent(mailbox)}/sendMail`, {
       method: "POST",
       redirect: "error",
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },

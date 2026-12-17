@@ -56,6 +56,9 @@ export function toInboxRow(row) {
     changeOrderSequence: row.change_order_sequence ?? null,
     receiptId: row.receipt_id ?? null,
     builderName: row.builder_name ?? null,
+    accountNumber: row.account_number ?? null,
+    builderId: row.builder_id === null || row.builder_id === undefined ? null : Number(row.builder_id),
+    valtrimBuilderName: row.valtrim_builder_name ?? null,
     subdivision: row.subdivision ?? null,
     lot: row.lot ?? null,
     plan: row.plan ?? null,
@@ -75,20 +78,118 @@ export function toInboxRow(row) {
 /** The words a search looks in. */
 export function searchText(row) {
   return [
-    row.orderId, row.poNumber, row.builderName, row.subdivision, row.lot, row.plan,
-    row.taskName, row.kindLabel, row.changeType, row.reviewNote,
+    row.orderId, row.poNumber, row.builderName, row.valtrimBuilderName, row.accountNumber, row.subdivision, row.lot, row.plan,
+    row.taskName, row.kindLabel, row.changeType, row.reviewNote, row.jobCode, row.jobCommunity, row.address,
   ].filter((value) => value !== null && value !== undefined).join(' ').toLowerCase()
 }
 
-export function filterInbox(rows, { status = 'pending', search = '' } = {}) {
+/** Value of the Builder filter for messages whose Hyphen account has no Valtrim Builder. */
+export const NO_BUILDER = 'none'
+
+/** builder: 'all', NO_BUILDER, or a Valtrim Builder id. */
+export function filterInbox(rows, { status = 'pending', search = '', builder = 'all' } = {}) {
   const words = search.trim().toLowerCase().split(/\s+/u).filter(Boolean)
   return rows.filter((row) => {
     if (status === 'pending' && row.reviewedAt) return false
     if (status === 'reviewed' && !row.reviewedAt) return false
+    if (builder === NO_BUILDER && row.builderId !== null) return false
+    if (builder !== 'all' && builder !== NO_BUILDER && row.builderId !== Number(builder)) return false
     if (!words.length) return true
     const text = searchText(row)
     return words.every((word) => text.includes(word))
   })
+}
+
+export const ORDER_STATUS_LABELS = {
+  OPEN: 'Open',
+  COMPLETE: 'Complete',
+  CANCELLED: 'Cancelled',
+}
+
+/** How an order is tied to a Valtrim Job and Lot (migration 20270107121000). */
+export const LINK_STATUS_LABELS = {
+  LINKED: 'Linked',
+  NO_DATA: 'No community or Lot',
+  NO_JOB: 'No Valtrim Job',
+  NO_LOT: 'Lot not in the Job',
+  SEVERAL_LOTS: 'Several Lots match',
+}
+
+function idOf(value) {
+  return value === null || value === undefined ? null : Number(value)
+}
+
+/** What the Orders list shows for a row of valtrim.spconnect_order_list(). */
+export function toOrderRow(row) {
+  return {
+    id: Number(row.order_id),
+    orderId: Number(row.order_id),
+    environment: row.environment,
+    status: row.status,
+    statusLabel: ORDER_STATUS_LABELS[row.status] ?? row.status,
+    hasOriginal: Boolean(row.has_original),
+    poNumber: row.po_number ?? null,
+    orderType: row.order_type ?? null,
+    accountNumber: row.account_number ?? null,
+    builderName: row.hyphen_builder_name ?? null,
+    builderId: row.builder_id === null || row.builder_id === undefined ? null : Number(row.builder_id),
+    valtrimBuilderName: row.valtrim_builder_name ?? null,
+    subdivision: row.subdivision ?? null,
+    lot: row.lot ?? null,
+    plan: row.plan ?? null,
+    taskName: row.task_name ?? null,
+    startDate: row.start_date ?? null,
+    endDate: row.end_date ?? null,
+    issueDate: row.issue_date ?? null,
+    orderTotal: numberOf(row.order_total),
+    lineCount: Number(row.line_count ?? 0),
+    completedAt: row.completed_at ?? null,
+    cancelledAt: row.cancelled_at ?? null,
+    needsReview: Boolean(row.needs_review),
+    reviewReasons: Array.isArray(row.review_reasons) ? row.review_reasons : [],
+    messageCount: Number(row.message_count ?? 0),
+    pendingMessages: Number(row.pending_messages ?? 0),
+    lastMessageAt: row.last_message_at ?? null,
+    linkStatus: row.link_status ?? null,
+    jobId: idOf(row.job_id),
+    jobCode: row.job_code ?? null,
+    jobCommunity: row.job_community ?? null,
+    lotId: idOf(row.lot_id),
+    lotNumber: row.lot_number ?? null,
+    // The house address Hyphen sent, in one line; null when it sent none.
+    address: row.address ?? null,
+    // For searchText and the shared filters.
+    kindLabel: ORDER_STATUS_LABELS[row.status] ?? row.status,
+    changeType: null,
+    reviewNote: null,
+    reviewedAt: null,
+  }
+}
+
+/** status: 'open' | 'complete' | 'cancelled' | 'review' | 'all'; builder as in filterInbox. */
+export function filterOrders(rows, { status = 'all', search = '', builder = 'all' } = {}) {
+  const byStatus = rows.filter((row) => {
+    if (status === 'open') return row.status === 'OPEN'
+    if (status === 'complete') return row.status === 'COMPLETE'
+    if (status === 'cancelled') return row.status === 'CANCELLED'
+    if (status === 'review') return row.needsReview
+    return true
+  })
+  return filterInbox(byStatus, { status: 'all', search, builder })
+}
+
+/** The Builders the list can be filtered by, from the rows themselves, by name. */
+export function builderChoices(rows) {
+  const byId = new Map()
+  let unassigned = 0
+  for (const row of rows) {
+    if (row.builderId === null) unassigned += 1
+    else byId.set(row.builderId, row.valtrimBuilderName ?? `Builder ${row.builderId}`)
+  }
+  return {
+    builders: [...byId].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)),
+    unassigned,
+  }
 }
 
 function optionsOf(itemOptions) {

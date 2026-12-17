@@ -1,4 +1,5 @@
 import { RELEASE_TYPES, type ReleaseType } from "./releaseTypes.ts";
+import { chatEvent, report, type TokenUsage, tokenUsageOf, type UsageSink } from "./aiUsage.ts";
 
 // LLM tie-breaker for the Release type, used only when the deterministic title
 // rules cannot decide. It is best-effort: any failure returns null and the
@@ -94,11 +95,15 @@ export function mistralTiebreak(options: {
   apiKey: string | undefined;
   fetcher?: typeof fetch;
   timeoutMs?: number;
+  onUsage?: UsageSink;
 }) {
   return async (input: TiebreakInput): Promise<TiebreakAnswer | null> => {
     const apiKey = options.apiKey?.trim();
     if (!apiKey) return null;
 
+    const startedAt = Date.now();
+    let tokens: TokenUsage | null = null;
+    let answer: TiebreakAnswer | null = null;
     try {
       const response = await (options.fetcher ?? fetch)(LLM_ENDPOINT, {
         method: "POST",
@@ -114,12 +119,16 @@ export function mistralTiebreak(options: {
       const payload = await response.json().catch(() => null) as
         | { choices?: Array<{ message?: { content?: unknown } }> }
         | null;
-      return parseTiebreakAnswer(
+      tokens = tokenUsageOf(payload);
+      answer = parseTiebreakAnswer(
         payload?.choices?.[0]?.message?.content,
         input.candidates.length > 0 ? input.candidates : RELEASE_TYPES,
       );
+      return answer;
     } catch {
       return null;
+    } finally {
+      report(options.onUsage, chatEvent("mistral", LLM_MODEL, startedAt, tokens, answer !== null));
     }
   };
 }

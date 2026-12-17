@@ -1,4 +1,5 @@
 import { drawPackageStatusLabel } from '../../draw-invoice/utils/packageStatus.js'
+import { formatSignedMoney } from '../../../utils/format.js'
 
 // Pending price differences: what Packages that cannot change (QuickBooks invoice,
 // sent or paid) would have billed at the new price of their Phases, next to what
@@ -110,17 +111,8 @@ export function groupPriceDifferences(rows = [], statuses = new Map()) {
   }
 }
 
-const signedFormatter = new Intl.NumberFormat('en-US', {
-  style: 'currency',
-  currency: 'USD',
-  minimumFractionDigits: 2,
-  signDisplay: 'exceptZero',
-})
-
 /** +$100.00 when the Builder owes more, −$100.00 when it is a credit. */
-export function formatSignedMoney(value) {
-  return signedFormatter.format(value)
-}
+export { formatSignedMoney }
 
 /** The components of a line's difference that are not zero, in reading order. */
 export function differenceComponents(line) {

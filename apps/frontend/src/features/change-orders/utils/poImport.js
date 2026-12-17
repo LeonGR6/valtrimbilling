@@ -1,11 +1,12 @@
 import { PO_KIND_LABELS, describeOrderLots } from '../services/changeOrderPoFileRecord.js'
 import { chargedText, orderCharges } from './chargedLots.js'
 import { changeOrdersOfPo, draftFromPo } from './poDraft.js'
+import { formatAmount } from '../../../utils/format.js'
 
 // The "upload the PO first" screen, without the network: what each order read from a PDF needs next and
 // how a PDF reads in a line. The hook `usePoImport` does the uploading, reading and saving.
 
-const money = (value) => `$${Number(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+const money = (value) => `$${formatAmount(Number(value))}`
 
 /** "Purchase Order 4010-C-003232 · Lots 4, 6 · $3,379.20". */
 export function poOrderLabel(order) {

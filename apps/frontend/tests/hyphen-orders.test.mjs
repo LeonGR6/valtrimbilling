@@ -2,15 +2,20 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import {
+  NO_BUILDER,
   buildAsn,
+  builderChoices,
   buildOrderResponse,
   centralNow,
   factsOf,
   filterInbox,
+  LINK_STATUS_LABELS,
+  filterOrders,
   hasReversalLines,
   linesOf,
   responsesFor,
   toInboxRow,
+  toOrderRow,
 } from '../src/features/hyphen-orders/services/hyphenOrderRecord.js'
 
 // A Hyphen Order as valtrim.spconnect_message() returns it (sample values, no homeowner).
@@ -170,4 +175,77 @@ test('the inbox filters by review status and every search word', () => {
   assert.deepEqual(filterInbox(rows, { status: 'reviewed' }).map((row) => row.id), [2])
   assert.deepEqual(filterInbox(rows, { status: 'all', search: 'sample 0042' }).map((row) => row.id), [1])
   assert.deepEqual(filterInbox(rows, { status: 'all', search: 'corr-1' }).map((row) => row.id), [2])
+})
+
+test('the list carries the Valtrim Builder of the Hyphen account and filters by it', () => {
+  const rows = [
+    toInboxRow({ id: 1, kind: 'ORDER', builder_name: 'Sample Builder - Division', account_number: 'ACC-1', builder_id: 4, valtrim_builder_name: 'SAMPLE HOMES', received_at: '2026-12-14T20:00:00Z' }),
+    toInboxRow({ id: 2, kind: 'GOODS_RECEIPT', builder_name: 'Sample Builder - Other', account_number: 'ACC-2', builder_id: 4, valtrim_builder_name: 'SAMPLE HOMES', received_at: '2026-12-14T20:01:00Z' }),
+    toInboxRow({ id: 3, kind: 'ORDER', builder_name: 'Unknown Builder', account_number: 'ACC-9', builder_id: null, valtrim_builder_name: null, received_at: '2026-12-14T20:02:00Z' }),
+    toInboxRow({ id: 4, kind: 'ORDER', builder_name: 'Another', account_number: 'ACC-3', builder_id: '7', valtrim_builder_name: 'ANOTHER HOMES', received_at: '2026-12-14T20:03:00Z' }),
+  ]
+  assert.equal(rows[0].accountNumber, 'ACC-1')
+  assert.equal(rows[3].builderId, 7)
+  assert.deepEqual(builderChoices(rows), {
+    builders: [{ id: 7, name: 'ANOTHER HOMES' }, { id: 4, name: 'SAMPLE HOMES' }],
+    unassigned: 1,
+  })
+  const ids = (builder) => filterInbox(rows, { status: 'all', builder }).map((row) => row.id)
+  assert.deepEqual(ids('all'), [1, 2, 3, 4])
+  assert.deepEqual(ids('4'), [1, 2])
+  assert.deepEqual(ids(NO_BUILDER), [3])
+  assert.deepEqual(filterInbox(rows, { status: 'all', search: 'acc-9' }).map((row) => row.id), [3])
+  assert.deepEqual(filterInbox(rows, { status: 'all', search: 'another homes' }).map((row) => row.id), [4])
+})
+
+test('orders: status tabs, review, receipt-only orders and Builder filter', () => {
+  const base = { environment: 'PROD', message_count: 2, pending_messages: 1, review_reasons: [] }
+  const rows = [
+    toOrderRow({ ...base, order_id: 1, status: 'OPEN', has_original: true, subdivision: 'Sample Park', lot: '0074', order_total: '29.30', builder_id: 4, valtrim_builder_name: 'SAMPLE HOMES', account_number: 'ACC-1' }),
+    toOrderRow({ ...base, order_id: 2, status: 'COMPLETE', has_original: true, order_total: '-260.00', builder_id: 4, valtrim_builder_name: 'SAMPLE HOMES', needs_review: true, review_reasons: ['Changed after it was received complete.'] }),
+    toOrderRow({ ...base, order_id: 3, status: 'COMPLETE', has_original: false, po_number: 'PO-OLD', order_total: null, builder_id: null }),
+    toOrderRow({ ...base, order_id: 4, status: 'CANCELLED', has_original: true, builder_id: 7, valtrim_builder_name: 'OTHER HOMES' }),
+  ]
+  assert.equal(rows[0].orderTotal, 29.3)
+  assert.equal(rows[1].orderTotal, -260)
+  assert.equal(rows[2].hasOriginal, false)
+  assert.equal(rows[0].statusLabel, 'Open')
+  const ids = (options) => filterOrders(rows, options).map((row) => row.id)
+  assert.deepEqual(ids({ status: 'open' }), [1])
+  assert.deepEqual(ids({ status: 'complete' }), [2, 3])
+  assert.deepEqual(ids({ status: 'cancelled' }), [4])
+  assert.deepEqual(ids({ status: 'review' }), [2])
+  assert.deepEqual(ids({ status: 'all', builder: '4' }), [1, 2])
+  assert.deepEqual(ids({ status: 'all', builder: NO_BUILDER }), [3])
+  assert.deepEqual(ids({ status: 'all', search: 'po-old' }), [3])
+  assert.deepEqual(ids({ status: 'all', search: 'sample park 0074' }), [1])
+})
+
+test('an order row carries its Valtrim Job, Lot and the house address', () => {
+  const row = toOrderRow({
+    order_id: 9001,
+    status: 'OPEN',
+    has_original: true,
+    subdivision: '2039DP - Sample at Example',
+    lot: '0078',
+    link_status: 'LINKED',
+    job_id: 36,
+    job_code: '1324',
+    job_community: 'SAMPLE',
+    lot_id: '485',
+    lot_number: '78',
+    address: '100 Sample Lane, Exampleton, CA',
+  })
+
+  assert.equal(row.linkStatus, 'LINKED')
+  assert.equal(row.jobId, 36)
+  assert.equal(row.lotId, 485)
+  assert.equal(row.lotNumber, '78')
+  assert.equal(row.address, '100 Sample Lane, Exampleton, CA')
+  assert.equal(LINK_STATUS_LABELS.NO_JOB, 'No Valtrim Job')
+  assert.equal(filterOrders([row], { status: 'all', search: '1324 sample lane' }).length, 1)
+
+  const unlinked = toOrderRow({ order_id: 9002, status: 'COMPLETE', link_status: 'NO_DATA' })
+  assert.equal(unlinked.jobId, null)
+  assert.equal(unlinked.address, null)
 })

@@ -26,6 +26,7 @@ import {
   type QueryResult,
 } from '../_shared/billingAssistant.ts'
 import { userClient } from '../_shared/supabase.ts'
+import { saveAiUsage, usageCollector } from '../_shared/aiUsage.ts'
 
 // The whole answer, every model call and query included, stays inside the Edge Function wall clock.
 const ANSWER_BUDGET_MS = 120_000
@@ -66,13 +67,14 @@ Deno.serve(async (req) => {
     return (data ?? { error: 'The query gave no answer.' }) as QueryResult
   }
 
+  const usage = usageCollector()
   try {
     const result = await askAssistant({
       conversation,
       system: buildSystemPrompt({ schema: String(schema ?? ''), today: new Date(), userName: profile?.name }),
       model: Deno.env.get('BILLING_ASSISTANT_GEMINI_MODEL')?.trim() || DEFAULT_MODEL,
       reasoningEffort: Deno.env.get('BILLING_ASSISTANT_REASONING_EFFORT')?.trim() || DEFAULT_REASONING_EFFORT,
-      callModel: geminiCaller(apiKey),
+      callModel: geminiCaller(apiKey, fetch, usage.sink),
       runSql,
       deadline: startedAt + ANSWER_BUDGET_MS,
     })
@@ -84,5 +86,7 @@ Deno.serve(async (req) => {
     }
     console.error('billing-assistant failed:', (error as Error)?.name ?? 'Error')
     return json({ error: 'The assistant could not answer. Try again.' }, 500)
+  } finally {
+    await saveAiUsage(caller, 'billing_assistant', usage.events)
   }
 })

@@ -51,13 +51,12 @@ import {
   savePackagePaymentSchedule,
 } from '../services/packageScheduleRepository.js'
 import { saveToDisk } from '../../../utils/downloadFile.js'
+import { formatMomentDay } from '../../../utils/format.js'
 
 const LIST_LIMIT = 8
 
 function formatStamp(value) {
-  return value
-    ? new Date(value).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-    : ''
+  return formatMomentDay(value)
 }
 
 function ShortList({ title, items }) {

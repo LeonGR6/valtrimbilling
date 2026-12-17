@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
+  toLotAddress,
   toLotOptionPrice,
   toLotPlanPrice,
   toSequenceSheetLot,
@@ -43,10 +44,26 @@ test('maps persisted Phase, Lot, reverse and selected Options to the UI model', 
       planId: 31,
       reverse: true,
       elevation: '',
+      address: null,
       optionIds: [41, 42],
       isUtilityBuilding: false,
     }],
   })
+})
+
+test('maps the Lot address as one line', () => {
+  const lot = toSequenceSheetLot({
+    id: 72,
+    lot_number: '78',
+    plan_id: 31,
+    is_reverse: false,
+    address: '100 Sample Lane, Exampleton, CA 90000',
+    address_source: 'HYPHEN',
+  })
+
+  assert.deepEqual(lot.address, { text: '100 Sample Lane, Exampleton, CA 90000', source: 'HYPHEN' })
+  assert.equal(toLotAddress({ address: '100 Sample Lane', address_source: null }), null)
+  assert.equal(toLotAddress({ address: null, address_source: null }), null)
 })
 
 test('builds the atomic Sequence Sheet RPC payload with normalized values', () => {

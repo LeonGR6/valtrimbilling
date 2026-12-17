@@ -14,13 +14,10 @@ import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded'
 import ReceiptLongRoundedIcon from '@mui/icons-material/ReceiptLongRounded'
 import { formatCurrency } from '../../draw-invoice/utils/drawInvoiceFormatters.js'
 import { describeOptionOrder } from '../services/purchaseOrderRecord.js'
+import { formatDay } from '../../../utils/format.js'
 
 function formatDate(value) {
-  if (!value) return null
-  const date = new Date(`${String(value).slice(0, 10)}T00:00:00`)
-  return Number.isNaN(date.getTime())
-    ? null
-    : date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+  return formatDay(value, { empty: null })
 }
 
 function Fact({ label, children }) {

@@ -1,4 +1,5 @@
 import { assert, assertEquals, assertRejects, assertStringIncludes } from '@std/assert'
+import type { AiUsageEvent } from './aiUsage.ts'
 import {
   askAssistant,
   BillingAssistantError,
@@ -266,4 +267,23 @@ Deno.test('Gemini is called with the key and its errors become messages for the 
   await assertRejects(() => geminiCaller('k', answering(403, {}))({}, 10_000), BillingAssistantError, 'GEMINI_API_KEY')
   await assertRejects(() => geminiCaller('k', answering(500, {}))({}, 10_000), BillingAssistantError, 'HTTP 500')
   await assertRejects(() => geminiCaller('k', answering(200, { choices: [] }))({}, 10_000), BillingAssistantError, 'no answer')
+})
+
+Deno.test('every Gemini call of the assistant reports its tokens, a failed one too', async () => {
+  const events: AiUsageEvent[] = []
+  const answering = (status: number, body: unknown): typeof fetch => () =>
+    Promise.resolve(new Response(JSON.stringify(body), { status }))
+  const sink = (event: AiUsageEvent) => void events.push(event)
+  await geminiCaller('k', answering(200, {
+    choices: [{ message: { content: 'Hi' } }],
+    usage: { prompt_tokens: 3000, completion_tokens: 40, total_tokens: 3400 },
+  }), sink)({ model: 'gemini-flash-latest' }, 10_000)
+  await assertRejects(() => geminiCaller('k', answering(429, {}), sink)({ model: 'gemini-flash-latest' }, 10_000))
+  assertEquals(
+    events.map((event) => [event.provider, event.model, event.promptTokens, event.reasoningTokens, event.totalTokens, event.succeeded]),
+    [
+      ['gemini', 'gemini-flash-latest', 3000, 360, 3400, true],
+      ['gemini', 'gemini-flash-latest', null, null, null, false],
+    ],
+  )
 })

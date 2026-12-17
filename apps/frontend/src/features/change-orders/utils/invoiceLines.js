@@ -1,3 +1,5 @@
+import { formatAmount } from '../../../utils/format.js'
+
 // The QuickBooks invoice lines of an Extra / Change Order, for the preview on its page.
 //
 // The same rules as the Edge Function that sends it (backend/supabase/functions/_shared/
@@ -51,7 +53,7 @@ const phaseCodeOf = (phaseCode) => String(phaseCode ?? '').trim().replace(/^phas
 /** $1,250.00, or -$20.00 for a credit. */
 export function formatInvoiceMoney(cents) {
   const sign = cents < 0 ? '-' : ''
-  const dollars = (Math.abs(cents) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+  const dollars = formatAmount(Math.abs(cents) / 100)
   return `${sign}$${dollars}`
 }
 

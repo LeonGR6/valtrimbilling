@@ -1,6 +1,7 @@
 import { groupRows, parseMoneyCents } from "./paymentScheduleTypes.ts";
 import type { ScheduleRow } from "./paymentScheduleTypes.ts";
 import type { PageContent, TextRun } from "./releaseTypes.ts";
+import { chatEvent, report, type TokenUsage, tokenUsageOf, type UsageSink } from "./aiUsage.ts";
 
 // Reading a Payment Schedule with AI, for the layouts no parser knows.
 //
@@ -333,57 +334,72 @@ export function mistralScheduleReader(options: {
   model?: string;
   fetcher?: typeof fetch;
   timeoutMs?: number;
+  onUsage?: UsageSink;
 }): AiReader {
   const model = options.model?.trim() || AI_DEFAULT_MODEL;
   return {
     model,
     async read(document, context) {
-      let response: Response;
+      const startedAt = Date.now();
+      let tokens: TokenUsage | null = null;
+      let succeeded = false;
       try {
-        response = await (options.fetcher ?? fetch)(AI_ENDPOINT, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${options.apiKey}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(buildAiRequest(document, context, model)),
-          signal: AbortSignal.timeout(options.timeoutMs ?? AI_TIMEOUT_MS),
-        });
-      } catch {
-        throw new PaymentScheduleAiError(
-          "The AI did not answer in time. Try again in a moment.",
-        );
-      }
-      if (!response.ok) {
-        if (response.status === 429) {
-          throw new PaymentScheduleAiError("The AI is busy. Try again in a minute.");
-        }
-        // Mistral says what it rejected ("Invalid model", a parameter out of range). The
-        // reason is shown to the person, who may see the document, and never logged.
-        const detail = providerErrorDetail(await response.json().catch(() => null));
-        throw new PaymentScheduleAiError(
-          `The AI could not read this PDF (error ${response.status}${detail ? `: ${detail}` : ""}).`,
-        );
+        const answer = await ask(document, context);
+        succeeded = true;
+        return answer;
+      } finally {
+        report(options.onUsage, chatEvent("mistral", model, startedAt, tokens, succeeded));
       }
 
-      const payload = await response.json().catch(() => null) as
-        | { choices?: Array<{ message?: { content?: unknown }; finish_reason?: string }> }
-        | null;
-      const choice = payload?.choices?.[0];
-      if (choice?.finish_reason === "length") {
-        throw new PaymentScheduleAiError(
-          "The AI answer was cut off before it finished. Split the PDF into smaller PDFs, one per Phase.",
-        );
+      async function ask(document: AiDocument, context: AiJobContext): Promise<AiAnswer> {
+        let response: Response;
+        try {
+          response = await (options.fetcher ?? fetch)(AI_ENDPOINT, {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${options.apiKey}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify(buildAiRequest(document, context, model)),
+            signal: AbortSignal.timeout(options.timeoutMs ?? AI_TIMEOUT_MS),
+          });
+        } catch {
+          throw new PaymentScheduleAiError(
+            "The AI did not answer in time. Try again in a moment.",
+          );
+        }
+        if (!response.ok) {
+          if (response.status === 429) {
+            throw new PaymentScheduleAiError("The AI is busy. Try again in a minute.");
+          }
+          // Mistral says what it rejected ("Invalid model", a parameter out of range). The
+          // reason is shown to the person, who may see the document, and never logged.
+          const detail = providerErrorDetail(await response.json().catch(() => null));
+          throw new PaymentScheduleAiError(
+            `The AI could not read this PDF (error ${response.status}${detail ? `: ${detail}` : ""}).`,
+          );
+        }
+
+        const payload = await response.json().catch(() => null) as
+          | { choices?: Array<{ message?: { content?: unknown }; finish_reason?: string }> }
+          | null;
+        tokens = tokenUsageOf(payload);
+        const choice = payload?.choices?.[0];
+        if (choice?.finish_reason === "length") {
+          throw new PaymentScheduleAiError(
+            "The AI answer was cut off before it finished. Split the PDF into smaller PDFs, one per Phase.",
+          );
+        }
+        const content = answerText(choice?.message?.content);
+        if (content === null) {
+          throw new PaymentScheduleAiError(
+            `The AI gave no answer${
+              choice?.finish_reason ? ` (it stopped with "${String(choice.finish_reason).slice(0, 40)}")` : ""
+            }. Try again.`,
+          );
+        }
+        return parseAiAnswer(content);
       }
-      const content = answerText(choice?.message?.content);
-      if (content === null) {
-        throw new PaymentScheduleAiError(
-          `The AI gave no answer${
-            choice?.finish_reason ? ` (it stopped with "${String(choice.finish_reason).slice(0, 40)}")` : ""
-          }. Try again.`,
-        );
-      }
-      return parseAiAnswer(content);
     },
   };
 }

@@ -25,13 +25,17 @@ const GeneratePackageDialog = lazy(() => import('../../draw-invoice/components/d
  * A Package made by the click and left with nothing done when the dialog closes (no invoice, no PDF) is undone, so
  * opening the dialog to look leaves nothing behind. Only Admin, Accounting and Draw & Invoice see it. `size`
  * 'small' fits a row of a list.
+ * `onChanged` (the screen around it reads again) runs only once the dialog is closed: a list of the Extras / COs not
+ * invoiced yet drops this one as soon as it has its Package, which would take the button and its dialog with it.
  */
 export default function ChangeOrderPackageButton({ order, onChanged, startOpen = false, size = 'medium' }) {
   const { profile } = useAuth()
   const { jobs } = useJobs()
   const { jobBillingSetupVersions } = useBuilderDrawSchedules()
   const { drawInvoicePackages, refreshDrawInvoicePackages } = useDrawInvoicePackages()
-  const packageId = order.invoicePackageId ?? null
+  // The Package made by the click, until the screen around it reads the Extra / CO again.
+  const [createdId, setCreatedId] = useState(null)
+  const packageId = order.invoicePackageId ?? createdId
   const [releases, setReleases] = useState({ packageId: null, list: [] })
   const [releaseVersion, setReleaseVersion] = useState(0)
   const [open, setOpen] = useState(false)
@@ -65,16 +69,17 @@ export default function ChangeOrderPackageButton({ order, onChanged, startOpen =
     }
     setCreating(true)
     try {
-      madeHere.current = await createChangeOrderPackage(orderId)
+      const made = await createChangeOrderPackage(orderId)
+      madeHere.current = made
+      setCreatedId(made)
       await refreshDrawInvoicePackages()
-      await onChanged?.()
       setOpen(true)
     } catch (failure) {
       setError(failure.message)
     } finally {
       setCreating(false)
     }
-  }, [onChanged, orderId, packageId, refreshDrawInvoicePackages])
+  }, [orderId, packageId, refreshDrawInvoicePackages])
 
   // Sent here to generate it: it starts once the Job is known, as if the button was clicked.
   const started = useRef(false)
@@ -103,10 +108,10 @@ export default function ChangeOrderPackageButton({ order, onChanged, startOpen =
   // A credit or zero total is not invoiced, so it has no Package.
   const problem = packageId == null ? invoiceProblem(order) : ''
 
+  // While the dialog is open only the Package and its Release are read again, never the screen around it.
   const refresh = async () => {
     await refreshDrawInvoicePackages().catch(() => {})
     setReleaseVersion((value) => value + 1)
-    await onChanged?.()
   }
   // Something was done on the Package: it stays.
   const keep = () => { madeHere.current = null }
@@ -119,6 +124,7 @@ export default function ChangeOrderPackageButton({ order, onChanged, startOpen =
       try {
         // The database keeps it when something was done on it after all.
         if (await undoUnusedChangeOrderPackage(made)) {
+          setCreatedId(null)
           setNotice(`Nothing was generated, so no Package was kept for ${order.number}.`)
         }
       } catch (failure) {
@@ -126,6 +132,7 @@ export default function ChangeOrderPackageButton({ order, onChanged, startOpen =
       }
     }
     await refresh()
+    await onChanged?.()
   }
 
   return (

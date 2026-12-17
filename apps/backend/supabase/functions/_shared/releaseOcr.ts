@@ -1,4 +1,5 @@
 import { encodeBase64 } from "jsr:@std/encoding@1/base64";
+import { ocrEvent, ocrPagesOf, report, type UsageSink } from "./aiUsage.ts";
 
 // Mistral OCR client for scanned Releases (PDFs without a text layer).
 //
@@ -129,6 +130,7 @@ export interface OcrOptions {
   apiKey: string | undefined;
   fetcher?: typeof fetch;
   timeoutMs?: number;
+  onUsage?: UsageSink;
 }
 
 /**
@@ -143,6 +145,25 @@ export async function ocrWithMistral(
   const apiKey = options.apiKey?.trim();
   if (!apiKey) throw new OcrError("not_configured");
 
+  const startedAt = Date.now();
+  let result: OcrPage[] | null = null;
+  let processed: number | null = null;
+  try {
+    const read = await callOcr(bytes, pageCount, apiKey, options);
+    processed = ocrPagesOf(read.payload);
+    result = read.pages;
+    return result;
+  } finally {
+    report(options.onUsage, ocrEvent(OCR_MODEL, startedAt, processed, result !== null));
+  }
+}
+
+async function callOcr(
+  bytes: Uint8Array,
+  pageCount: number,
+  apiKey: string,
+  options: OcrOptions,
+): Promise<{ payload: unknown; pages: OcrPage[] }> {
   const pages = Array.from(
     { length: Math.max(1, Math.min(pageCount, OCR_MAX_PAGES)) },
     (_, index) => index,
@@ -195,7 +216,10 @@ export async function ocrWithMistral(
     throw new OcrError("upstream");
   }
 
-  return [...payload.pages]
-    .sort((left, right) => (left.index ?? 0) - (right.index ?? 0))
-    .map(toPage);
+  return {
+    payload,
+    pages: [...payload.pages]
+      .sort((left, right) => (left.index ?? 0) - (right.index ?? 0))
+      .map(toPage),
+  };
 }

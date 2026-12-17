@@ -2,6 +2,7 @@
 // Pure helpers; the call to the email function is in packageSubmissionRepository.js.
 
 import { submissionMethodLabels, isNamedSubmissionMethod } from '../../builder-draw-schedules/data/builderDrawSchedules.js'
+import { formatUsd, formatMomentDay } from '../../../utils/format.js'
 
 export const MAX_EMAIL_ATTACHMENT_BYTES = 15 * 1024 * 1024
 
@@ -78,7 +79,7 @@ export function defaultSubmissionSubject({ packageNumber, invoiceNumber, jobCode
 export function defaultSubmissionMessage({ packageNumber, invoiceNumber, jobCode, community, netAmount }) {
   const amount = netAmount == null
     ? ''
-    : `\nInvoice amount: ${Number(netAmount).toLocaleString('en-US', { style: 'currency', currency: 'USD' })}`
+    : `\nInvoice amount: ${formatUsd(Number(netAmount))}`
   return `Hello,\n\nPlease find attached ${documentName({ packageNumber, invoiceNumber })} for ${community} `
     + `(Job #${jobCode}).${amount}\n\nThank you.`
 }
@@ -98,7 +99,7 @@ export function toPackageSubmission(row) {
 
 /** "Oct 14" for a timestamp, in the viewer's own time zone. */
 export function formatSentDay(sentAt) {
-  return new Date(sentAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  return formatMomentDay(sentAt, { style: 'monthDay' })
 }
 
 /** The addresses an email went to: what was saved, comma-separated, as a list. */

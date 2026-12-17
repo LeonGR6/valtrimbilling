@@ -2,6 +2,7 @@ import { lazy } from 'react'
 
 export const AssistantPage = lazy(() => import('../pages/Assistant'))
 export const HyphenOrdersPage = lazy(() => import('../pages/HyphenOrders'))
+export const PurchasingPage = lazy(() => import('../pages/Purchasing'))
 export const CalendarPage = lazy(() => import('../pages/Calendar'))
 export const ChangeOrdersPage = lazy(() => import('../pages/ChangeOrders'))
 export const NewChangeOrderPage = lazy(() => import('../pages/ChangeOrders/NewChangeOrder.jsx'))

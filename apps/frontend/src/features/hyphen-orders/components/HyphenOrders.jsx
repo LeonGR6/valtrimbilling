@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link as RouterLink, useSearchParams } from 'react-router-dom'
 import {
   Alert,
   Box,
@@ -8,15 +8,19 @@ import {
   CircularProgress,
   Divider,
   Drawer,
+  Link,
   IconButton,
   InputAdornment,
+  MenuItem,
   Stack,
+  Tab,
   Table,
   TableBody,
   TableCell,
   TableContainer,
   TableHead,
   TableRow,
+  Tabs,
   TextField,
   Tooltip,
   Typography,
@@ -34,17 +38,34 @@ import {
   CatalogSkeletonRows,
   StatusTabs,
 } from '../../../components/common/CatalogPage'
+import { useBuilders } from '../../builders/context/useBuilders.js'
+import { useJobs } from '../../jobs/context/useJobs.js'
+import { jobSequenceSheetPath } from '../../jobs/utils/jobRoutes.js'
 import {
   KIND_LABELS,
+  LINK_STATUS_LABELS,
+  NO_BUILDER,
   RESPONSE_TARGETS,
   buildResponse,
+  builderChoices,
   factsOf,
   filterInbox,
+  filterOrders,
   hasReversalLines,
   linesOf,
   responsesFor,
 } from '../services/hyphenOrderRecord.js'
-import { getHyphenMessage, listHyphenMessages, reviewHyphenMessage } from '../services/hyphenOrdersRepository.js'
+import {
+  assignHyphenAccount,
+  assignHyphenSubdivisionJob,
+  getHyphenMessage,
+  getHyphenOrder,
+  listHyphenMessages,
+  listHyphenOrders,
+  relinkHyphenOrders,
+  reviewHyphenMessage,
+} from '../services/hyphenOrdersRepository.js'
+import { formatUsd } from '../../../utils/format.js'
 
 const KIND_COLORS = {
   ORDER: 'primary',
@@ -55,7 +76,7 @@ const KIND_COLORS = {
 
 const money = (value) => (value === null || value === undefined
   ? '—'
-  : value.toLocaleString('en-US', { style: 'currency', currency: 'USD' }))
+  : formatUsd(value))
 
 const dateTime = (value) => (value
   ? new Date(value).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
@@ -228,6 +249,79 @@ function ResponsePanel({ detail }) {
   )
 }
 
+function BuilderCell({ row }) {
+  return (
+    <>
+      {row.valtrimBuilderName
+        ? <Typography variant="body2" sx={{ fontWeight: 600 }}>{row.valtrimBuilderName}</Typography>
+        : <Chip size="small" color="warning" variant="outlined" label="No Valtrim Builder" />}
+      <Typography variant="caption" color="text.secondary" component="div" noWrap title={row.builderName ?? ''} sx={{ maxWidth: 220 }}>
+        {[row.builderName, row.accountNumber].filter(Boolean).join(' · ')}
+      </Typography>
+    </>
+  )
+}
+
+// Which Valtrim Builder the Hyphen account of this message belongs to. The
+// choice is saved for the account, so every message from it follows.
+function BuilderPanel({ row, onSaved }) {
+  const { builders } = useBuilders()
+  const [builderId, setBuilderId] = useState(row.builderId === null ? '' : String(row.builderId))
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState(null)
+  const choices = useMemo(
+    () => builders
+      .filter((builder) => builder.isActive !== false || builder.id === row.builderId)
+      .sort((a, b) => a.name.localeCompare(b.name)),
+    [builders, row.builderId],
+  )
+  const changed = builderId !== (row.builderId === null ? '' : String(row.builderId))
+
+  if (!row.accountNumber) return null
+
+  const save = async () => {
+    setSaving(true)
+    setError(null)
+    try {
+      await assignHyphenAccount(row.accountNumber, builderId === '' ? null : Number(builderId))
+      onSaved()
+    } catch (saveError) {
+      setError(saveError.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Box>
+      <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.5 }}>Valtrim Builder</Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+        Hyphen account {row.accountNumber}{row.builderName ? ` (${row.builderName})` : ''}. The Builder chosen here applies to every message from this account.
+      </Typography>
+      {row.builderId === null && (
+        <Alert severity="warning" sx={{ mb: 1 }}>This Hyphen account is not tied to a Valtrim Builder yet.</Alert>
+      )}
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+        <TextField
+          select
+          size="small"
+          label="Builder"
+          value={builderId}
+          onChange={(event) => setBuilderId(event.target.value)}
+          sx={{ minWidth: 280 }}
+        >
+          <MenuItem value=""><em>Not assigned</em></MenuItem>
+          {choices.map((builder) => (
+            <MenuItem key={builder.id} value={String(builder.id)}>{builder.name}</MenuItem>
+          ))}
+        </TextField>
+        <Button variant="contained" size="small" disabled={!changed || saving} onClick={save}>Save</Button>
+      </Stack>
+      {error && <Alert severity="error" sx={{ mt: 1 }}>{error}</Alert>}
+    </Box>
+  )
+}
+
 function ReviewPanel({ detail, onSaved }) {
   const [note, setNote] = useState(detail.reviewNote ?? '')
   const [saving, setSaving] = useState(false)
@@ -279,7 +373,7 @@ function ReviewPanel({ detail, onSaved }) {
   )
 }
 
-function MessageDrawer({ messageId, onClose, onChanged }) {
+function MessageDrawer({ messageId, row, onClose, onChanged }) {
   const [detail, setDetail] = useState(null)
   const [error, setError] = useState(null)
   const [version, setVersion] = useState(0)
@@ -325,7 +419,7 @@ function MessageDrawer({ messageId, onClose, onChanged }) {
 
             <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr 1fr', sm: 'repeat(3, 1fr)' }, gap: 1.5 }}>
               <Fact label="PO" value={facts.poNumber} />
-              <Fact label="Builder" value={facts.builderName} />
+              <Fact label="Builder" value={row?.valtrimBuilderName ?? facts.builderName} />
               <Fact label="Community" value={facts.subdivision} />
               <Fact label="Lot" value={facts.lot} />
               <Fact label="Plan" value={facts.plan} />
@@ -357,6 +451,16 @@ function MessageDrawer({ messageId, onClose, onChanged }) {
               </Box>
             )}
 
+            {row?.accountNumber && (
+              <>
+                <Divider />
+                <BuilderPanel
+                  key={`${row.accountNumber}-${row.builderId ?? 'none'}`}
+                  row={row}
+                  onSaved={onChanged}
+                />
+              </>
+            )}
             <Divider />
             <ResponsePanel detail={detail} />
             <Divider />
@@ -372,155 +476,628 @@ function MessageDrawer({ messageId, onClose, onChanged }) {
   )
 }
 
-export default function HyphenOrders() {
-  const [rows, setRows] = useState(null)
-  const [error, setError] = useState(null)
-  const [status, setStatus] = useState('pending')
-  const [search, setSearch] = useState('')
-  const [searchParams, setSearchParams] = useSearchParams()
-  const openId = Number(searchParams.get('message')) || null
+const ORDER_STATUS_COLORS = {
+  OPEN: 'primary',
+  COMPLETE: 'success',
+  CANCELLED: 'error',
+}
 
-  const [version, setVersion] = useState(0)
+function OrderStatusChip({ row }) {
+  return (
+    <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 0.5 }}>
+      <Chip
+        size="small"
+        variant="outlined"
+        label={row.statusLabel}
+        color={ORDER_STATUS_COLORS[row.status] ?? 'default'}
+        sx={{ fontWeight: 600 }}
+      />
+      {row.needsReview && (
+        <Tooltip title={row.reviewReasons.join(' ')}>
+          <Chip size="small" color="warning" label="Review" />
+        </Tooltip>
+      )}
+    </Stack>
+  )
+}
+
+// The Valtrim Job and Lot an order was tied to, or why it was not.
+function LinkCell({ row }) {
+  if (row.linkStatus === 'LINKED') {
+    return (
+      <>
+        <Typography variant="body2">Job {row.jobCode} · {row.jobCommunity}</Typography>
+        <Typography variant="caption" color="text.secondary">Lot {row.lotNumber}</Typography>
+      </>
+    )
+  }
+  if (!row.linkStatus || row.linkStatus === 'NO_DATA') {
+    return <Typography variant="body2" color="text.disabled">—</Typography>
+  }
+  return (
+    <>
+      <Chip size="small" color="warning" variant="outlined" label={LINK_STATUS_LABELS[row.linkStatus] ?? row.linkStatus} />
+      {row.jobCode && (
+        <Typography variant="caption" color="text.secondary" component="div">Job {row.jobCode} · {row.jobCommunity}</Typography>
+      )}
+    </>
+  )
+}
+
+// The Valtrim Job of the order's Hyphen subdivision, and the Lot address it filled. The Job chosen
+// here applies to every order of the subdivision.
+function JobLinkPanel({ row, order, onSaved }) {
+  const { jobs } = useJobs()
+  const [jobId, setJobId] = useState(row.jobId === null ? '' : String(row.jobId))
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState(null)
+  const choices = useMemo(
+    () => jobs
+      .filter((job) => (row.builderId === null || job.builderId === row.builderId) && (job.isActive || job.id === row.jobId))
+      .sort((a, b) => String(a.community ?? '').localeCompare(String(b.community ?? '')) || String(a.code).localeCompare(String(b.code))),
+    [jobs, row.builderId, row.jobId],
+  )
+  const changed = jobId !== (row.jobId === null ? '' : String(row.jobId))
+
+  if (!row.accountNumber || !row.subdivision) return null
+
+  // The Sequence Sheet Phase that holds the Lot.
+  const sequenceSheetPath = row.jobId !== null && order.job_builder_id != null && order.lot_phase_id != null
+    ? jobSequenceSheetPath(order.job_builder_id, row.jobId, order.lot_phase_id)
+    : null
+
+  const save = async () => {
+    setSaving(true)
+    setError(null)
+    try {
+      await assignHyphenSubdivisionJob(row.accountNumber, row.subdivision, jobId === '' ? null : Number(jobId))
+      onSaved()
+    } catch (saveError) {
+      setError(saveError.message)
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Box>
+      <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.5 }}>Valtrim Job and Lot</Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+        Hyphen community &quot;{row.subdivision}&quot;. The Job chosen here applies to every order of this community.
+      </Typography>
+      {row.linkStatus === 'LINKED' && (
+        <Alert severity="success" sx={{ mb: 1 }}>
+          {sequenceSheetPath ? (
+            <Link component={RouterLink} to={sequenceSheetPath} color="inherit" underline="hover" sx={{ fontWeight: 600 }}>
+              Linked to Job {row.jobCode} · {row.jobCommunity}, Lot {row.lotNumber}.
+            </Link>
+          ) : (
+            <>Linked to Job {row.jobCode} · {row.jobCommunity}, Lot {row.lotNumber}.</>
+          )}
+        </Alert>
+      )}
+      {row.linkStatus === 'NO_JOB' && (
+        <Alert severity="warning" sx={{ mb: 1 }}>This community is not tied to a Valtrim Job yet.</Alert>
+      )}
+      {row.linkStatus === 'NO_LOT' && (
+        <Alert severity="warning" sx={{ mb: 1 }}>
+          Job {row.jobCode} has no active Lot {row.lot}. Add it to the Sequence Sheet, then use Match Lots again.
+        </Alert>
+      )}
+      {row.linkStatus === 'SEVERAL_LOTS' && (
+        <Alert severity="warning" sx={{ mb: 1 }}>Job {row.jobCode} has more than one active Lot {row.lot}.</Alert>
+      )}
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.5, mb: 1.5 }}>
+        <Fact label="House address (Hyphen)" value={row.address} />
+        <Fact
+          label={`Lot address in Valtrim${order.lot_address_source === 'MANUAL' ? ' (entered by hand)' : order.lot_address_source === 'HYPHEN' ? ' (from Hyphen)' : ''}`}
+          value={row.lotId ? order.lot_address ?? null : null}
+        />
+      </Box>
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+        <TextField
+          select
+          size="small"
+          label="Valtrim Job"
+          value={jobId}
+          onChange={(event) => setJobId(event.target.value)}
+          sx={{ minWidth: 280 }}
+        >
+          <MenuItem value=""><em>Not assigned</em></MenuItem>
+          {choices.map((job) => (
+            <MenuItem key={job.id} value={String(job.id)}>Job {job.code} · {job.community}</MenuItem>
+          ))}
+        </TextField>
+        <Button variant="contained" size="small" disabled={!changed || saving} onClick={save}>Save</Button>
+      </Stack>
+      {error && <Alert severity="error" sx={{ mt: 1 }}>{error}</Alert>}
+    </Box>
+  )
+}
+
+function OrderDrawer({ orderId, row, onClose, onOpenMessage, onChanged }) {
+  const [order, setOrder] = useState(null)
+  const [error, setError] = useState(null)
 
   useEffect(() => {
     let active = true
-    listHyphenMessages()
-      .then((data) => { if (active) { setRows(data); setError(null) } })
-      .catch((loadError) => { if (active) { setError(loadError.message); setRows([]) } })
+    getHyphenOrder(orderId)
+      .then((data) => { if (active) { setOrder(data); setError(null) } })
+      .catch((loadError) => { if (active) setError(loadError.message) })
     return () => { active = false }
-  }, [version])
+  }, [orderId])
 
-  const reload = () => setVersion((value) => value + 1)
+  const lines = order?.lines ?? []
+  const messages = order?.messages ?? []
 
+  return (
+    <Drawer anchor="right" open onClose={onClose}>
+      <Box sx={{ width: { xs: '100vw', md: 760 }, p: 3 }} role="region" aria-label="Hyphen order">
+        <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
+          <Typography variant="h6" sx={{ fontWeight: 800 }}>Hyphen order {orderId}</Typography>
+          <IconButton onClick={onClose} aria-label="Close"><CloseRoundedIcon /></IconButton>
+        </Stack>
+        {error && <Alert severity="error">{error}</Alert>}
+        {!order && !error && <CircularProgress size={28} />}
+        {order && row && (
+          <Stack spacing={2.5}>
+            <OrderStatusChip row={row} />
+            {row.needsReview && (
+              <Alert severity="warning">{row.reviewReasons.join(' ')}</Alert>
+            )}
+            {!row.hasOriginal && (
+              <Alert severity="info">
+                Only a Goods Receipt arrived: the Order was issued before the integration, so its community, Lot and lines are unknown.
+              </Alert>
+            )}
+
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr 1fr', sm: 'repeat(3, 1fr)' }, gap: 1.5 }}>
+              <Fact label="PO" value={row.poNumber} />
+              <Fact label="Builder" value={row.valtrimBuilderName ?? row.builderName} />
+              <Fact label="Hyphen account" value={row.accountNumber} />
+              <Fact label="Community" value={row.subdivision} />
+              <Fact label="Lot" value={row.lot} />
+              <Fact label="Plan" value={row.plan} />
+              <Fact label="Elevation · swing" value={[order.elevation, order.swing].filter(Boolean).join(' · ') || null} />
+              <Fact label="Hyphen job" value={order.job_num} />
+              <Fact label="Task" value={row.taskName} />
+              <Fact label="Order type" value={row.orderType} />
+              <Fact label="Dates" value={[row.startDate, row.endDate].filter(Boolean).join(' → ') || null} />
+              <Fact label="Issued (Central time)" value={row.issueDate?.replace('T', ' ')} />
+              <Fact label="Order total" value={row.hasOriginal ? money(row.orderTotal) : null} />
+              <Fact label="Completed (Central time)" value={row.completedAt?.replace('T', ' ')} />
+              <Fact label="Cancelled" value={row.cancelledAt ? dateTime(row.cancelledAt) : null} />
+            </Box>
+
+            <JobLinkPanel row={row} order={order} onSaved={onChanged} />
+
+            {order.notes?.length > 0 && (
+              <Alert severity="info">{order.notes.join(' · ')}</Alert>
+            )}
+
+            {lines.length > 0 && (
+              <Box>
+                <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1 }}>Lines</Typography>
+                <TableContainer sx={{ border: 1, borderColor: 'divider', borderRadius: 1 }}>
+                  <Table size="small">
+                    <TableHead>
+                      <TableRow>
+                        <TableCell>Line</TableCell>
+                        <TableCell>Description</TableCell>
+                        <TableCell align="right">Qty</TableCell>
+                        <TableCell align="right">Unit price</TableCell>
+                        <TableCell align="right">Total</TableCell>
+                        <TableCell align="right">Received</TableCell>
+                      </TableRow>
+                    </TableHead>
+                    <TableBody>
+                      {lines.map((line) => (
+                        <TableRow key={line.line_num} sx={Number(line.quantity) < 0 ? { bgcolor: 'action.hover' } : undefined}>
+                          <TableCell sx={{ verticalAlign: 'top', whiteSpace: 'nowrap' }}>
+                            <Typography variant="body2">{line.line_num}</Typography>
+                            {line.sku && <Typography variant="caption" color="text.secondary">{line.sku}</Typography>}
+                          </TableCell>
+                          <TableCell sx={{ verticalAlign: 'top' }}>
+                            {line.description ?? '—'}
+                            {line.changed && <Chip size="small" color="warning" label="Changed" sx={{ ml: 1 }} />}
+                          </TableCell>
+                          <TableCell align="right" sx={{ verticalAlign: 'top' }}>{line.quantity ?? '—'} {line.unit}</TableCell>
+                          <TableCell align="right" sx={{ verticalAlign: 'top' }}>{money(line.unit_price === null ? null : Number(line.unit_price))}</TableCell>
+                          <TableCell align="right" sx={{ verticalAlign: 'top', fontWeight: 600 }}>{money(line.total === null ? null : Number(line.total))}</TableCell>
+                          <TableCell align="right" sx={{ verticalAlign: 'top' }}>{line.received ?? '—'}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </TableContainer>
+              </Box>
+            )}
+
+            <Box>
+              <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1 }}>Messages</Typography>
+              <Stack divider={<Divider flexItem />} sx={{ border: 1, borderColor: 'divider', borderRadius: 1 }}>
+                {messages.map((message) => {
+                  const cancellation = message.purpose?.toLowerCase() === 'cancellation'
+                  return (
+                    <Stack
+                      key={message.id}
+                      direction="row"
+                      spacing={1.5}
+                      onClick={() => onOpenMessage(message.id)}
+                      sx={{ px: 1.5, py: 1, alignItems: 'center', cursor: 'pointer', '&:hover': { bgcolor: 'action.hover' } }}
+                    >
+                      <KindChip
+                        row={{
+                          kind: message.kind,
+                          kindLabel: cancellation ? 'Cancellation' : (KIND_LABELS[message.kind] ?? message.kind),
+                          isCancellation: cancellation,
+                          changeOrderSequence: message.change_order_sequence,
+                        }}
+                      />
+                      <Typography variant="body2" sx={{ flex: 1 }}>
+                        {[message.change_type, message.buyer_status].filter(Boolean).join(' · ') || ' '}
+                      </Typography>
+                      {message.process_error && <Chip size="small" color="error" label="Error" />}
+                      <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
+                        {dateTime(message.received_at)}
+                      </Typography>
+                      {message.reviewed_at
+                        ? <Chip size="small" color="success" variant="outlined" label="Reviewed" />
+                        : <Chip size="small" color="warning" label="Pending" />}
+                    </Stack>
+                  )
+                })}
+              </Stack>
+            </Box>
+          </Stack>
+        )}
+      </Box>
+    </Drawer>
+  )
+}
+
+function Filters({ builder, onBuilder, choices, search, onSearch }) {
+  return (
+    <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
+      <TextField
+        select
+        size="small"
+        label="Builder"
+        value={builder}
+        onChange={(event) => onBuilder(event.target.value)}
+        sx={{ minWidth: 220 }}
+      >
+        <MenuItem value="all">All Builders</MenuItem>
+        {choices.builders.map((choice) => (
+          <MenuItem key={choice.id} value={String(choice.id)}>{choice.name}</MenuItem>
+        ))}
+        {choices.unassigned > 0 && (
+          <MenuItem value={NO_BUILDER}>No Valtrim Builder ({choices.unassigned})</MenuItem>
+        )}
+      </TextField>
+      <TextField
+        size="small"
+        placeholder="Search order, PO, community, Lot…"
+        value={search}
+        onChange={(event) => onSearch(event.target.value)}
+        sx={{ minWidth: { md: 320 } }}
+        slotProps={{
+          input: {
+            startAdornment: <InputAdornment position="start"><SearchRoundedIcon fontSize="small" /></InputAdornment>,
+          },
+        }}
+      />
+    </Stack>
+  )
+}
+
+function EmptyRow({ columns, hasRows }) {
+  return (
+    <TableRow>
+      <TableCell colSpan={columns}>
+        <CatalogEmptyState
+          icon={<InboxRoundedIcon color="disabled" sx={{ fontSize: 36 }} aria-hidden="true" />}
+          title={hasRows ? 'Nothing matches' : 'Nothing from Hyphen yet'}
+          description={hasRows ? 'Try another search or status.' : 'Orders appear here as soon as Hyphen sends them.'}
+        />
+      </TableCell>
+    </TableRow>
+  )
+}
+
+function OrdersTable({ rows, openOrderId, onOpen }) {
+  const [status, setStatus] = useState('open')
+  const [search, setSearch] = useState('')
+  const [builder, setBuilder] = useState('all')
+  const counts = useMemo(() => ({
+    open: rows?.filter((row) => row.status === 'OPEN').length ?? 0,
+    complete: rows?.filter((row) => row.status === 'COMPLETE').length ?? 0,
+    cancelled: rows?.filter((row) => row.status === 'CANCELLED').length ?? 0,
+    review: rows?.filter((row) => row.needsReview).length ?? 0,
+    all: rows?.length ?? 0,
+  }), [rows])
+  const choices = useMemo(() => builderChoices(rows ?? []), [rows])
+  const visible = useMemo(() => filterOrders(rows ?? [], { status, search, builder }), [rows, status, search, builder])
+
+  return (
+    <>
+      <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ mb: 2, alignItems: { md: 'center' }, justifyContent: 'space-between' }}>
+        <StatusTabs
+          value={status}
+          onChange={setStatus}
+          label="Order status"
+          options={[
+            { value: 'open', label: 'Open', count: counts.open },
+            { value: 'complete', label: 'Complete', count: counts.complete },
+            { value: 'cancelled', label: 'Cancelled', count: counts.cancelled },
+            { value: 'review', label: 'Needs review', count: counts.review },
+            { value: 'all', label: 'All', count: counts.all },
+          ]}
+        />
+        <Filters builder={builder} onBuilder={setBuilder} choices={choices} search={search} onSearch={setSearch} />
+      </Stack>
+      <TableContainer sx={{ border: 1, borderColor: 'divider', borderRadius: 1, bgcolor: 'background.paper' }}>
+        <Table size="small">
+          <TableHead>
+            <TableRow>
+              <TableCell>Last message</TableCell>
+              <TableCell>Status</TableCell>
+              <TableCell>Hyphen order · PO</TableCell>
+              <TableCell>Builder</TableCell>
+              <TableCell>Community · Lot</TableCell>
+              <TableCell>Valtrim Job · Lot</TableCell>
+              <TableCell>Task</TableCell>
+              <TableCell align="right">Total</TableCell>
+              <TableCell>Dates</TableCell>
+              <TableCell align="right">Messages</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {rows === null && <CatalogSkeletonRows columns={10} />}
+            {rows !== null && visible.length === 0 && <EmptyRow columns={10} hasRows={rows.length > 0} />}
+            {visible.map((row) => (
+              <TableRow key={row.id} hover onClick={() => onOpen(row.id)} sx={{ cursor: 'pointer' }} selected={row.id === openOrderId}>
+                <TableCell sx={{ whiteSpace: 'nowrap' }}>{dateTime(row.lastMessageAt)}</TableCell>
+                <TableCell><OrderStatusChip row={row} /></TableCell>
+                <TableCell>
+                  <Typography variant="body2" sx={{ fontWeight: 600 }}>{row.orderId}</Typography>
+                  <Typography variant="caption" color="text.secondary">{row.poNumber ?? ''}</Typography>
+                </TableCell>
+                <TableCell><BuilderCell row={row} /></TableCell>
+                <TableCell>
+                  {row.hasOriginal ? (
+                    <>
+                      <Typography variant="body2">{row.subdivision ?? '—'}</Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        {[row.lot && `Lot ${row.lot}`, row.plan].filter(Boolean).join(' · ')}
+                      </Typography>
+                    </>
+                  ) : (
+                    <Typography variant="caption" color="text.secondary">Receipt only (order before the integration)</Typography>
+                  )}
+                </TableCell>
+                <TableCell><LinkCell row={row} /></TableCell>
+                <TableCell sx={{ maxWidth: 220 }}>
+                  <Typography variant="body2" noWrap title={row.taskName ?? ''}>{row.taskName ?? '—'}</Typography>
+                </TableCell>
+                <TableCell align="right" sx={{ whiteSpace: 'nowrap', color: (row.orderTotal ?? 0) < 0 ? 'error.main' : undefined }}>
+                  {row.hasOriginal ? money(row.orderTotal) : '—'}
+                </TableCell>
+                <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                  {[row.startDate, row.endDate].filter(Boolean).join(' → ') || '—'}
+                </TableCell>
+                <TableCell align="right">
+                  {row.messageCount}
+                  {row.pendingMessages > 0 && (
+                    <Typography variant="caption" color="warning.main" component="div">{row.pendingMessages} pending</Typography>
+                  )}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </TableContainer>
+    </>
+  )
+}
+
+function MessagesTable({ rows, openMessageId, onOpen }) {
+  const [status, setStatus] = useState('pending')
+  const [search, setSearch] = useState('')
+  const [builder, setBuilder] = useState('all')
   const counts = useMemo(() => ({
     pending: rows?.filter((row) => !row.reviewedAt).length ?? 0,
     reviewed: rows?.filter((row) => row.reviewedAt).length ?? 0,
     all: rows?.length ?? 0,
   }), [rows])
-  const visible = useMemo(() => filterInbox(rows ?? [], { status, search }), [rows, status, search])
+  const choices = useMemo(() => builderChoices(rows ?? []), [rows])
+  const visible = useMemo(() => filterInbox(rows ?? [], { status, search, builder }), [rows, status, search, builder])
 
-  const open = (id) => setSearchParams(id ? { message: String(id) } : {})
+  return (
+    <>
+      <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ mb: 2, alignItems: { md: 'center' }, justifyContent: 'space-between' }}>
+        <StatusTabs
+          value={status}
+          onChange={setStatus}
+          label="Review status"
+          options={[
+            { value: 'pending', label: 'Pending', count: counts.pending },
+            { value: 'reviewed', label: 'Reviewed', count: counts.reviewed },
+            { value: 'all', label: 'All', count: counts.all },
+          ]}
+        />
+        <Filters builder={builder} onBuilder={setBuilder} choices={choices} search={search} onSearch={setSearch} />
+      </Stack>
+      <TableContainer sx={{ border: 1, borderColor: 'divider', borderRadius: 1, bgcolor: 'background.paper' }}>
+        <Table size="small">
+          <TableHead>
+            <TableRow>
+              <TableCell>Received</TableCell>
+              <TableCell>Type</TableCell>
+              <TableCell>Hyphen order · PO</TableCell>
+              <TableCell>Builder</TableCell>
+              <TableCell>Community · Lot</TableCell>
+              <TableCell>Task</TableCell>
+              <TableCell align="right">Total</TableCell>
+              <TableCell>Dates</TableCell>
+              <TableCell>Review</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {rows === null && <CatalogSkeletonRows columns={9} />}
+            {rows !== null && visible.length === 0 && <EmptyRow columns={9} hasRows={rows.length > 0} />}
+            {visible.map((row) => (
+              <TableRow key={row.id} hover onClick={() => onOpen(row.id)} sx={{ cursor: 'pointer' }} selected={row.id === openMessageId}>
+                <TableCell sx={{ whiteSpace: 'nowrap' }}>{dateTime(row.receivedAt)}</TableCell>
+                <TableCell>
+                  <KindChip row={row} />
+                  {row.changeType && (
+                    <Typography variant="caption" color="text.secondary" component="div">{row.changeType}</Typography>
+                  )}
+                </TableCell>
+                <TableCell>
+                  <Typography variant="body2" sx={{ fontWeight: 600 }}>{row.orderId ?? '—'}</Typography>
+                  <Typography variant="caption" color="text.secondary">{row.poNumber ?? ''}</Typography>
+                </TableCell>
+                <TableCell><BuilderCell row={row} /></TableCell>
+                <TableCell>
+                  <Typography variant="body2">{row.subdivision ?? '—'}</Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    {[row.lot && `Lot ${row.lot}`, row.plan].filter(Boolean).join(' · ')}
+                  </Typography>
+                </TableCell>
+                <TableCell sx={{ maxWidth: 220 }}>
+                  <Typography variant="body2" noWrap title={row.taskName ?? ''}>{row.taskName ?? '—'}</Typography>
+                </TableCell>
+                <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>{money(row.orderTotal)}</TableCell>
+                <TableCell sx={{ whiteSpace: 'nowrap' }}>
+                  {[row.startDate, row.endDate].filter(Boolean).join(' → ') || '—'}
+                </TableCell>
+                <TableCell>
+                  {row.reviewedAt ? (
+                    <Tooltip title={row.reviewNote ?? ''}>
+                      <Chip size="small" color="success" variant="outlined" label="Reviewed" />
+                    </Tooltip>
+                  ) : (
+                    <Chip size="small" color="warning" label="Pending" />
+                  )}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </TableContainer>
+    </>
+  )
+}
+
+export default function HyphenOrders() {
+  const [messages, setMessages] = useState(null)
+  const [orders, setOrders] = useState(null)
+  const [error, setError] = useState(null)
+  const [version, setVersion] = useState(0)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const view = searchParams.get('view') === 'messages' ? 'messages' : 'orders'
+  const openMessageId = Number(searchParams.get('message')) || null
+  const openOrderId = Number(searchParams.get('order')) || null
+
+  useEffect(() => {
+    let active = true
+    Promise.all([listHyphenOrders(), listHyphenMessages()])
+      .then(([orderRows, messageRows]) => {
+        if (active) { setOrders(orderRows); setMessages(messageRows); setError(null) }
+      })
+      .catch((loadError) => {
+        if (active) { setError(loadError.message); setOrders([]); setMessages([]) }
+      })
+    return () => { active = false }
+  }, [version])
+
+  const reload = () => setVersion((value) => value + 1)
+  const [relinking, setRelinking] = useState(false)
+
+  const setParams = (next) => {
+    const params = {}
+    if (next.view === 'messages') params.view = 'messages'
+    if (next.order) params.order = String(next.order)
+    if (next.message) params.message = String(next.message)
+    setSearchParams(params)
+  }
+  const current = { view, order: openOrderId, message: openMessageId }
+
+  const openMessageRow = messages?.find((row) => row.id === openMessageId) ?? null
+  const openOrderRow = orders?.find((row) => row.id === openOrderId) ?? null
 
   return (
     <Box>
       <CatalogPageHeader
         title="Hyphen Orders"
-        subtitle="Orders, Change Orders, cancellations and Goods Receipts Hyphen SupplyPro sends. Homeowner details are left out."
+        subtitle="Orders Hyphen SupplyPro sends, each rebuilt from its messages (Order, Change Orders, cancellation, Goods Receipts). Homeowner details are left out."
         actions={(
-          <Button variant="outlined" startIcon={<RefreshRoundedIcon />} onClick={() => { setRows(null); reload() }}>
-            Refresh
-          </Button>
+          <Stack direction="row" spacing={1}>
+            <Tooltip title="Ties every order to its Valtrim Job and Lot again, and fills Lot addresses. Use it after adding Lots or Jobs.">
+              <span>
+                <Button
+                  variant="outlined"
+                  color="inherit"
+                  disabled={relinking}
+                  onClick={async () => {
+                    setRelinking(true)
+                    try {
+                      await relinkHyphenOrders()
+                      setOrders(null)
+                      reload()
+                    } catch (relinkError) {
+                      setError(relinkError.message)
+                    } finally {
+                      setRelinking(false)
+                    }
+                  }}
+                >
+                  {relinking ? 'Matching…' : 'Match Lots again'}
+                </Button>
+              </span>
+            </Tooltip>
+            <Button variant="outlined" startIcon={<RefreshRoundedIcon />} onClick={() => { setOrders(null); setMessages(null); reload() }}>
+              Refresh
+            </Button>
+          </Stack>
         )}
       />
       <Box sx={{ px: { xs: 2.5, md: 4 }, py: 2 }}>
-        <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ mb: 2, alignItems: { md: 'center' }, justifyContent: 'space-between' }}>
-          <StatusTabs
-            value={status}
-            onChange={setStatus}
-            label="Review status"
-            options={[
-              { value: 'pending', label: 'Pending', count: counts.pending },
-              { value: 'reviewed', label: 'Reviewed', count: counts.reviewed },
-              { value: 'all', label: 'All', count: counts.all },
-            ]}
-          />
-          <TextField
-            size="small"
-            placeholder="Search order, PO, community, Lot…"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            sx={{ minWidth: { md: 320 } }}
-            slotProps={{
-              input: {
-                startAdornment: <InputAdornment position="start"><SearchRoundedIcon fontSize="small" /></InputAdornment>,
-              },
-            }}
-          />
-        </Stack>
+        <Tabs
+          value={view}
+          onChange={(event, value) => setParams({ view: value })}
+          sx={{ mb: 2, borderBottom: 1, borderColor: 'divider' }}
+        >
+          <Tab value="orders" label={`Orders${orders ? ` (${orders.length})` : ''}`} />
+          <Tab value="messages" label={`Messages${messages ? ` (${messages.length})` : ''}`} />
+        </Tabs>
 
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
 
-        <TableContainer sx={{ border: 1, borderColor: 'divider', borderRadius: 1, bgcolor: 'background.paper' }}>
-          <Table size="small">
-            <TableHead>
-              <TableRow>
-                <TableCell>Received</TableCell>
-                <TableCell>Type</TableCell>
-                <TableCell>Hyphen order · PO</TableCell>
-                <TableCell>Builder</TableCell>
-                <TableCell>Community · Lot</TableCell>
-                <TableCell>Task</TableCell>
-                <TableCell align="right">Total</TableCell>
-                <TableCell>Dates</TableCell>
-                <TableCell>Review</TableCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {rows === null && <CatalogSkeletonRows columns={9} />}
-              {rows !== null && visible.length === 0 && (
-                <TableRow>
-                  <TableCell colSpan={9}>
-                    <CatalogEmptyState
-                      icon={<InboxRoundedIcon color="disabled" sx={{ fontSize: 36 }} aria-hidden="true" />}
-                      title={rows.length ? 'Nothing matches' : 'No messages from Hyphen yet'}
-                      description={rows.length
-                        ? 'Try another search or status.'
-                        : 'Orders appear here as soon as Hyphen sends them.'}
-                    />
-                  </TableCell>
-                </TableRow>
-              )}
-              {visible.map((row) => (
-                <TableRow
-                  key={row.id}
-                  hover
-                  onClick={() => open(row.id)}
-                  sx={{ cursor: 'pointer' }}
-                  selected={row.id === openId}
-                >
-                  <TableCell sx={{ whiteSpace: 'nowrap' }}>{dateTime(row.receivedAt)}</TableCell>
-                  <TableCell>
-                    <KindChip row={row} />
-                    {row.changeType && (
-                      <Typography variant="caption" color="text.secondary" component="div">{row.changeType}</Typography>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    <Typography variant="body2" sx={{ fontWeight: 600 }}>{row.orderId ?? '—'}</Typography>
-                    <Typography variant="caption" color="text.secondary">{row.poNumber ?? ''}</Typography>
-                  </TableCell>
-                  <TableCell>{row.builderName ?? '—'}</TableCell>
-                  <TableCell>
-                    <Typography variant="body2">{row.subdivision ?? '—'}</Typography>
-                    <Typography variant="caption" color="text.secondary">
-                      {[row.lot && `Lot ${row.lot}`, row.plan].filter(Boolean).join(' · ')}
-                    </Typography>
-                  </TableCell>
-                  <TableCell sx={{ maxWidth: 220 }}>
-                    <Typography variant="body2" noWrap title={row.taskName ?? ''}>{row.taskName ?? '—'}</Typography>
-                  </TableCell>
-                  <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>{money(row.orderTotal)}</TableCell>
-                  <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                    {[row.startDate, row.endDate].filter(Boolean).join(' → ') || '—'}
-                  </TableCell>
-                  <TableCell>
-                    {row.reviewedAt ? (
-                      <Tooltip title={row.reviewNote ?? ''}>
-                        <Chip size="small" color="success" variant="outlined" label="Reviewed" />
-                      </Tooltip>
-                    ) : (
-                      <Chip size="small" color="warning" label="Pending" />
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </TableContainer>
+        {view === 'orders'
+          ? <OrdersTable rows={orders} openOrderId={openOrderId} onOpen={(id) => setParams({ ...current, order: id, message: null })} />
+          : <MessagesTable rows={messages} openMessageId={openMessageId} onOpen={(id) => setParams({ ...current, message: id })} />}
       </Box>
 
-      {openId && (
-        <MessageDrawer key={openId} messageId={openId} onClose={() => open(null)} onChanged={reload} />
+      {openOrderId && (
+        <OrderDrawer
+          key={`${openOrderId}-${version}`}
+          orderId={openOrderId}
+          row={openOrderRow}
+          onClose={() => setParams({ ...current, order: null, message: null })}
+          onOpenMessage={(id) => setParams({ ...current, message: id })}
+          onChanged={reload}
+        />
+      )}
+      {openMessageId && (
+        <MessageDrawer
+          key={openMessageId}
+          messageId={openMessageId}
+          row={openMessageRow}
+          onClose={() => setParams({ ...current, message: null })}
+          onChanged={reload}
+        />
       )}
     </Box>
   )

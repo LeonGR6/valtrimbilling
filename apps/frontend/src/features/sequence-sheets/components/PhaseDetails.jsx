@@ -1,8 +1,10 @@
+import { useState } from 'react'
 import {
   Alert,
   Box,
   Button,
   Chip,
+  IconButton,
   Stack,
   Table,
   TableBody,
@@ -10,6 +12,7 @@ import {
   TableContainer,
   TableHead,
   TableRow,
+  Tooltip,
   Typography,
 } from '@mui/material'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
@@ -33,6 +36,7 @@ import OptionsBillingNotice from '../../jobs/components/OptionsBillingNotice.jsx
 import { usePurchaseOrderOptionLinks } from '../../purchase-orders/hooks/usePurchaseOrders.js'
 import { countOptionsWithOrder } from '../../purchase-orders/services/purchaseOrderRecord.js'
 import { getPlan } from '../utils/sequenceSheetPlans.js'
+import LotAddressDialog from './LotAddressDialog.jsx'
 
 export default function PhaseDetails({
   builderId,
@@ -44,8 +48,10 @@ export default function PhaseDetails({
   onDelete,
   onEdit,
   onEmail,
+  onSaveLotAddress,
   onSchedule,
 }) {
+  const [addressLot, setAddressLot] = useState(null)
   const phaseLabel = formatPhase(phase.name)
   const buildingLabel = formatBuilding(phase.building)
   const selectedOptionCount = getSelectedOptionCount(phase)
@@ -184,7 +190,7 @@ export default function PhaseDetails({
             <Table
               size="small"
               aria-label={`${phaseLabel} lot and Utility assignments`}
-              sx={[{ minWidth: 700 }, catalogTableSx]}
+              sx={[{ minWidth: 920 }, catalogTableSx]}
             >
               <TableHead>
                 <TableRow>
@@ -192,6 +198,7 @@ export default function PhaseDetails({
                   <TableCell>Plan</TableCell>
                   <TableCell sx={{ width: 100 }}>Elevation</TableCell>
                   <TableCell align="center">Reverse</TableCell>
+                  <TableCell sx={{ minWidth: 220 }}>Address</TableCell>
                   <TableCell>Options for selected plan</TableCell>
                 </TableRow>
               </TableHead>
@@ -230,6 +237,39 @@ export default function PhaseDetails({
                           <Chip size="small" color="primary" label="Reverse" />
                         ) : (
                           <Typography variant="body2" color="text.disabled">No</Typography>
+                        )}
+                      </TableCell>
+                      <TableCell sx={{ minWidth: 220 }}>
+                        {lot.isUtilityBuilding ? (
+                          <Typography variant="body2" color="text.disabled">—</Typography>
+                        ) : (
+                          <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
+                            <Box sx={{ minWidth: 0 }}>
+                              {lot.address ? (
+                                <>
+                                  <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
+                                    {lot.address.text}
+                                  </Typography>
+                                  <Typography variant="caption" color="text.secondary">
+                                    {lot.address.source === 'HYPHEN' ? 'From Hyphen' : 'Entered by hand'}
+                                  </Typography>
+                                </>
+                              ) : (
+                                <Typography variant="body2" color="text.disabled">No address</Typography>
+                              )}
+                            </Box>
+                            {canManage && onSaveLotAddress && (
+                              <Tooltip title={lot.address ? 'Edit address' : 'Add address'}>
+                                <IconButton
+                                  size="small"
+                                  aria-label={`${lot.address ? 'Edit' : 'Add'} address of Lot ${lot.lotNumber}`}
+                                  onClick={() => setAddressLot(lot)}
+                                >
+                                  <EditOutlinedIcon fontSize="small" />
+                                </IconButton>
+                              </Tooltip>
+                            )}
+                          </Stack>
                         )}
                       </TableCell>
                       <TableCell sx={{ minWidth: 320 }}>
@@ -280,6 +320,17 @@ export default function PhaseDetails({
           </TableContainer>
         </Box>
       </Box>
+      {addressLot && (
+        <LotAddressDialog
+          key={addressLot.id}
+          lot={addressLot}
+          onClose={() => setAddressLot(null)}
+          onSave={async (address) => {
+            await onSaveLotAddress(addressLot, address)
+            setAddressLot(null)
+          }}
+        />
+      )}
     </Box>
   )
 }

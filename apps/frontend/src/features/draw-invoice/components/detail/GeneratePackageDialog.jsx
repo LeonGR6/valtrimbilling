@@ -59,6 +59,7 @@ import { changeOrderPoBytes, describeChangeOrderPo } from '../../../change-order
 import { saveToDisk } from '../../../../utils/downloadFile.js'
 import DocumentGlance from './DocumentGlance.jsx'
 import DocumentCard from './DocumentCard.jsx'
+import { formatMomentDay } from '../../../../utils/format.js'
 
 const NOT_READY = { canGenerate: false, generating: false, previewing: false, loading: true }
 
@@ -698,7 +699,7 @@ export default function GeneratePackageDialog({
                   caption={[
                     invoicePdf.pdf.file.name,
                     invoicePdf.pdf.savedAt
-                      ? `saved ${new Date(invoicePdf.pdf.savedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`
+                      ? `saved ${formatMomentDay(invoicePdf.pdf.savedAt)}`
                       : null,
                   ].filter(Boolean).join(' · ')}
                 />

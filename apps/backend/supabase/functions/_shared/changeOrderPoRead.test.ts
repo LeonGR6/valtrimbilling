@@ -9,10 +9,12 @@ import {
   lotsPrintedTwice,
   type PoPage,
   readOrdersWithAi,
+  readWithOcr,
   verifyPoAnswer,
   withOcrText,
   pagesWithoutText,
 } from "./changeOrderPoRead.ts";
+import type { AiUsageEvent } from "./aiUsage.ts";
 
 const page = (number: number, lines: string[]): PoPage => ({ page: number, lines, source: "text" });
 
@@ -484,4 +486,69 @@ Deno.test("prices per Lot, Lots printed twice and Lots printed together", () => 
   // A Lot of four digits among Lots of four digits, or whose halves are not between the others, is left alone.
   assertEquals(lotsPrintedTogether(["1001", "1002", "1003"]), []);
   assertEquals(lotsPrintedTogether(["12", "14", "9095"]), []);
+});
+
+// --- AI usage --------------------------------------------------------------------------------
+
+const sseWithUsage = (pieces: string[], usage: Record<string, unknown>) =>
+  new Response(
+    [
+      ...pieces.map((piece) => `data: ${JSON.stringify({ choices: [{ delta: { content: piece }, finish_reason: null }] })}\n\n`),
+      `data: ${JSON.stringify({ choices: [{ delta: { content: "" }, finish_reason: "stop" }] })}\n\n`,
+      `data: ${JSON.stringify({ choices: [], usage })}\n\n`,
+      "data: [DONE]\n\n",
+    ].join(""),
+    { headers: { "content-type": "text/event-stream" } },
+  );
+
+Deno.test("Gemini is asked for its usage, and every attempt is counted with the tokens it reported", async () => {
+  const bodies: Array<Record<string, unknown>> = [];
+  const events: AiUsageEvent[] = [];
+  const fetcher = ((url: string, init: RequestInit) => {
+    bodies.push(JSON.parse(String(init.body)));
+    if (url.includes("googleapis")) {
+      // Gemini thinks, then writes something that cannot be used: its tokens are still counted.
+      return Promise.resolve(sseWithUsage(["not json"], { prompt_tokens: 900, completion_tokens: 10, total_tokens: 1500 }));
+    }
+    return Promise.resolve(sseWithUsage([answer()], { prompt_tokens: 950, completion_tokens: 60, total_tokens: 1010 }));
+  }) as typeof fetch;
+  const result = await readOrdersWithAi(document, {
+    apiKey: "mistral",
+    gemini: { apiKey: "gemini" },
+    fetcher,
+    onUsage: (event) => void events.push(event),
+  });
+  assertEquals(result.provider, "mistral");
+  assertEquals(bodies[0].stream_options, { include_usage: true });
+  assertEquals(bodies[1].stream_options, undefined);
+  assertEquals(
+    events.map((event) => [event.provider, event.model, event.promptTokens, event.reasoningTokens, event.totalTokens, event.succeeded]),
+    [
+      ["gemini", "gemini-pro-latest", 900, 590, 1500, false],
+      ["mistral", "mistral-large-latest", 950, null, 1010, true],
+    ],
+  );
+});
+
+Deno.test("a refused call is counted with no tokens", async () => {
+  const events: AiUsageEvent[] = [];
+  const fetcher = (() => Promise.resolve(new Response(JSON.stringify({ message: "Invalid model" }), { status: 400 }))) as typeof fetch;
+  await assertRejects(() => readOrdersWithAi(document, { apiKey: "test", fetcher, onUsage: (event) => void events.push(event) }));
+  assertEquals(events.map((event) => [event.provider, event.totalTokens, event.succeeded]), [["mistral", null, false]]);
+});
+
+Deno.test("OCR counts the pages Mistral processed", async () => {
+  const events: AiUsageEvent[] = [];
+  const fetcher = (() =>
+    Promise.resolve(new Response(JSON.stringify({
+      pages: [{ index: 0, markdown: "Order" }],
+      usage_info: { pages_processed: 3 },
+    })))) as typeof fetch;
+  const pages = await readWithOcr(new Uint8Array([37, 80, 68, 70]), {
+    apiKey: "key",
+    fetcher,
+    onUsage: (event) => void events.push(event),
+  });
+  assertEquals(pages, [{ index: 0, markdown: "Order" }]);
+  assertEquals(events.map((event) => [event.kind, event.model, event.pages, event.succeeded]), [["ocr", "mistral-ocr-latest", 3, true]]);
 });

@@ -1,6 +1,26 @@
+import { localStandInBase, localStandInFromEnv } from './localStandIn.ts'
+
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token'
 const GOOGLE_CALENDAR_API_URL = 'https://www.googleapis.com/calendar/v3'
 const VALTRIM_SOURCE = 'ValtrimBilling'
+
+// A local copy may send the Google calls to a stand-in server instead (GOOGLE_API_LOCAL_URL, for tests in
+// Docker); see localStandIn.ts. A deployed function always talks to Google.
+export const localGoogleApiBase = localStandInBase
+
+function localGoogleBase() {
+  return localStandInFromEnv('GOOGLE_API_LOCAL_URL')
+}
+
+function googleTokenUrl() {
+  const base = localGoogleBase()
+  return base ? `${base}/token` : GOOGLE_TOKEN_URL
+}
+
+function googleCalendarApiUrl() {
+  const base = localGoogleBase()
+  return base ? `${base}/calendar/v3` : GOOGLE_CALENDAR_API_URL
+}
 
 // The colors of the company ValTrim calendar: EXT Grape, EXT with Order material yellow
 // (Banana, the yellow the Google API offers), DM Tomato, Tentative DM Tangerine, HW Peacock.
@@ -39,6 +59,9 @@ export interface GoogleCalendarSchedule {
   supervisorName: string
   superintendentName: string
   lotNumbers: string[]
+  // The purchasing lines the app writes under the details (PO Check, once it owns that section). Absent or
+  // null: the section added in Google is kept as it is. An empty list writes no section.
+  purchasingLines?: string[] | null
 }
 
 export interface GoogleCalendarLink {
@@ -220,7 +243,7 @@ export async function refreshGoogleAccessToken(
   refreshToken: string,
   fetcher: Fetcher = fetch,
 ) {
-  const response = await fetcher(GOOGLE_TOKEN_URL, {
+  const response = await fetcher(googleTokenUrl(), {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
@@ -366,7 +389,14 @@ export function googleEventColorId(
 // every day. The kept part starts at the first two blank lines in a row (three line breaks; Google
 // may give them as <br>). The ValtrimBilling details never hold two blank lines in a row (see
 // `descriptionNote`), so that part is always what was added in Google.
-const KEPT_SECTION_START = /(?:(?:\r?\n|<br\s*\/?>)[ \t]*){3,}/iu
+//
+// A line that looks blank in Google is not always empty: the automation writes each separator line
+// as an invisible left-to-right mark (U+200E) and two spaces. So a blank line is one with nothing but
+// spaces, invisible format marks or &nbsp;.
+const BLANK_FILLER = String.raw`(?:[^\S\r\n]|[​-‏‪-‮⁠-⁤﻿]|&nbsp;)`
+const LINE_BREAK = String.raw`(?:\r?\n|<br\s*\/?>)`
+const KEPT_SECTION_START = new RegExp(`(?:${LINE_BREAK}${BLANK_FILLER}*){3,}`, 'iu')
+const BLANK_TEXT = new RegExp(`(?:${LINE_BREAK}|${BLANK_FILLER}|\\s)+`, 'giu')
 
 /** The part of a Google description that was added under the ValtrimBilling details; '' if none. */
 export function keptGoogleDescription(description: string | undefined | null) {
@@ -374,7 +404,8 @@ export function keptGoogleDescription(description: string | undefined | null) {
   const match = KEPT_SECTION_START.exec(text)
   if (!match) return ''
   // Only a section with something in it is kept: blank lines alone at the end are not.
-  return text.slice(match.index).replace(/<br\s*\/?>/giu, '').trim() ? text.slice(match.index) : ''
+  const kept = text.slice(match.index)
+  return kept.replace(BLANK_TEXT, '') ? kept : ''
 }
 
 /** The event to write: the ValtrimBilling details, followed by what was added in Google. */
@@ -386,10 +417,63 @@ export function withKeptGoogleDescription(
   return kept ? { ...desired, description: desired.description + kept } : desired
 }
 
+// The purchasing section the app writes, laid out like the outside PO Check automation does: five
+// separator lines (an invisible left-to-right mark and two spaces each), then one line per PO.
+export const PURCHASING_SEPARATOR_LINE = '\u200e  '
+const PURCHASING_SEPARATOR_COUNT = 5
+
+export function purchasingSection(lines: readonly string[]) {
+  const written = lines.map((line) => line.trim()).filter(Boolean)
+  if (written.length === 0) return ''
+  return '\n' + Array(PURCHASING_SEPARATOR_COUNT).fill(PURCHASING_SEPARATOR_LINE).join('\n') + '\n'
+    + written.join('\n')
+}
+
+/** The event with the app's own purchasing section under the details. */
+export function withPurchasingSection(
+  details: GoogleEventPayload,
+  lines: readonly string[],
+): GoogleEventPayload {
+  const section = purchasingSection(lines)
+  return section ? { ...details, description: details.description + section } : details
+}
+
+const HTML_ENTITIES: Record<string, string> = {
+  '&nbsp;': ' ',
+  '&amp;': '&',
+  '&lt;': '<',
+  '&gt;': '>',
+  '&quot;': '"',
+  '&#39;': "'",
+}
+
+/**
+ * The purchasing lines a Google description shows today, under the ValtrimBilling details: one entry per
+ * line with text, whatever wrote them (the outside automation or the app). Google may give the description
+ * as HTML (<p>, <br />), which is read as plain lines. null when there is no such section.
+ */
+export function googlePurchasingLines(description: string | undefined | null): string[] | null {
+  const kept = keptGoogleDescription(description)
+  if (!kept) return null
+  const text = kept
+    .replace(/<br\s*\/?>/giu, '\n')
+    .replace(/<\/p>\s*<p[^>]*>/giu, '\n')
+    .replace(/<[^>]+>/gu, '')
+    .replace(/&(?:nbsp|amp|lt|gt|quot|#39);/gu, (entity) => HTML_ENTITIES[entity] ?? entity)
+  const lines = text
+    .split(/\r?\n/u)
+    .map((line) => line.replace(new RegExp(`${BLANK_FILLER}+`, 'gu'), ' ').trim())
+    .filter(Boolean)
+  return lines.length > 0 ? lines : null
+}
+
 // A note is written as the person wrote it, but with at most one blank line in a row, so it never
 // looks like the start of the section added in Google.
 function descriptionNote(value: string) {
-  return value.replace(/\r\n?/gu, '\n').replace(/(?:\n[ \t]*){2,}/gu, '\n\n').trim()
+  return value
+    .replace(/\r\n?/gu, '\n')
+    .replace(new RegExp(`(?:\\n${BLANK_FILLER}*){2,}`, 'gu'), '\n\n')
+    .trim()
 }
 
 export function buildGoogleCalendarEvent(
@@ -490,7 +574,7 @@ export async function listManagedGoogleEvents(
 
   do {
     const url = new URL(
-      `${GOOGLE_CALENDAR_API_URL}/calendars/${encodeURIComponent(calendarId)}/events`,
+      `${googleCalendarApiUrl()}/calendars/${encodeURIComponent(calendarId)}/events`,
     )
     url.searchParams.set('privateExtendedProperty', `valtrimSource=${VALTRIM_SOURCE}`)
     url.searchParams.set('showDeleted', 'false')
@@ -538,7 +622,7 @@ async function upsertGoogleEvent(
     'Content-Type': 'application/json',
   }
   const collectionUrl =
-    `${GOOGLE_CALENDAR_API_URL}/calendars/${encodeURIComponent(calendarId)}/events`
+    `${googleCalendarApiUrl()}/calendars/${encodeURIComponent(calendarId)}/events`
 
   if (existingEventId) {
     const updateResponse = await fetcher(
@@ -581,7 +665,7 @@ async function deleteGoogleEvent(
   fetcher: Fetcher,
 ) {
   const response = await fetcher(
-    `${GOOGLE_CALENDAR_API_URL}/calendars/${encodeURIComponent(calendarId)}`
+    `${googleCalendarApiUrl()}/calendars/${encodeURIComponent(calendarId)}`
       + `/events/${encodeURIComponent(eventId)}?sendUpdates=none`,
     {
       method: 'DELETE',
@@ -715,11 +799,19 @@ export async function synchronizeGoogleCalendar(
   const pendingUpserts: PendingUpsert[] = []
   for (const schedule of snapshot.schedules) {
     const details = buildGoogleCalendarEvent(schedule)
-    // The hash is of the ValtrimBilling details only: the section added in Google changes every
-    // day and is not what this link records.
-    const payloadHash = await hashGoogleCalendarEvent(details)
     const remote = remoteBySchedule.get(schedule.scheduleId)
-    const desired = withKeptGoogleDescription(details, remote?.resource.description)
+    // Once the app writes the purchasing section, the event is the details and the app's lines, and
+    // what Google had there is replaced. Until then the section added in Google is kept, and the hash
+    // is of the ValtrimBilling details only: that section changes every day and is not what this link
+    // records.
+    const ownsPurchasing = Array.isArray(schedule.purchasingLines)
+    const written = ownsPurchasing
+      ? withPurchasingSection(details, schedule.purchasingLines ?? [])
+      : details
+    const payloadHash = await hashGoogleCalendarEvent(written)
+    const desired = ownsPurchasing
+      ? written
+      : withKeptGoogleDescription(details, remote?.resource.description)
 
     if (remote && googleEventMatches(remote.resource, desired)) {
       unchanged += 1

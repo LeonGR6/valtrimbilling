@@ -35,6 +35,7 @@ import {
 import {
   deactivateSequenceSheetPhase as deactivateSequenceSheetPhaseRecord,
   listSequenceSheetPhases,
+  saveLotAddress as saveLotAddressRecord,
   saveSequenceSheetPhase as saveSequenceSheetPhaseRecord,
 } from '../../sequence-sheets/services/sequenceSheetsRepository.js'
 import { sortOptionsByCode } from '../../../utils/optionOrder.js'
@@ -478,6 +479,26 @@ export function JobsProvider({ children }) {
     return saved
   }, [])
 
+  // The address of one Lot; only that Lot changes in memory.
+  const saveLotAddress = useCallback(async (jobId, phaseId, lotId, address) => {
+    const saved = await saveLotAddressRecord(lotId, address)
+    setJobRecords((current) => current.map((job) => (
+      job.id === jobId
+        ? updateJobPhases(job, (phases) => phases.map((phase) => (
+            phase.id === phaseId
+              ? {
+                  ...phase,
+                  lots: (phase.lots ?? []).map((lot) => (
+                    lot.id === lotId ? { ...lot, address: saved } : lot
+                  )),
+                }
+              : phase
+          )))
+        : job
+    )))
+    return saved
+  }, [])
+
   const deactivateSequenceSheetPhase = useCallback(async (jobId, phaseId) => {
     await deactivateSequenceSheetPhaseRecord(phaseId)
     setJobRecords((current) => current.map((job) => (
@@ -517,6 +538,7 @@ export function JobsProvider({ children }) {
     saveJobPrices,
     savePlanOptionPrice,
     saveSequenceSheetPhase,
+    saveLotAddress,
     deactivateSequenceSheetPhase,
   }), [
     applyPlanOptionChanges,
@@ -541,6 +563,7 @@ export function JobsProvider({ children }) {
     saveJobPrices,
     savePlanOptionPrice,
     saveSequenceSheetPhase,
+    saveLotAddress,
     deactivateSequenceSheetPhase,
     updateJobPlan,
     updatePlanOption,

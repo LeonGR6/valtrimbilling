@@ -19,10 +19,10 @@ import MoreVertRoundedIcon from '@mui/icons-material/MoreVertRounded'
 import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded'
 import PictureAsPdfRoundedIcon from '@mui/icons-material/PictureAsPdfRounded'
 import { formatFileSize } from './jobDocumentTypes.js'
+import { formatMomentDay } from '../../../../utils/format.js'
 
 function formatUploadDate(value) {
-  if (!value) return '—'
-  return new Date(value).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  return formatMomentDay(value, { style: 'monthDay', empty: '—' })
 }
 
 /** Chips of a row: one for what it is, one for where it stands. */

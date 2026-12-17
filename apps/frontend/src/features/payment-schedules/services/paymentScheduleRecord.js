@@ -1,3 +1,5 @@
+import { formatMoney as formatMoneyOrDash } from '../../../utils/format.js'
+
 // Pure helpers for Payment Schedule templates: the persisted record model, the
 // cells the reviewer works with and the mapping the database stores. Nothing
 // here touches the network or React.
@@ -19,10 +21,8 @@ export const LAYOUTS = {
 
 const ISSUE_LIMIT = 8
 
-const moneyFormat = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
-
 export function formatMoney(value) {
-  return Number.isFinite(value) ? moneyFormat.format(value) : '—'
+  return formatMoneyOrDash(value)
 }
 
 export function isPaymentScheduleDocumentType(documentType) {

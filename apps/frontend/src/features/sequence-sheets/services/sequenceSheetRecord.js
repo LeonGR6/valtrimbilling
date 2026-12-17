@@ -32,6 +32,12 @@ export function toLotOptionPrice(row) {
  * `prices.optionDetails` has the quantity and locations of the Options that are more than one unit
  * or have a place (by Option id); the others are one unit with no place and are left out.
  */
+// The address of the house in one line, by hand (MANUAL) or from a Hyphen order (HYPHEN). null = none.
+export function toLotAddress(row) {
+  if (!row?.address_source || !row.address) return null
+  return { text: row.address, source: row.address_source }
+}
+
 export function toSequenceSheetLot(row, optionIds = [], prices = {}) {
   const optionPrices = prices.optionPrices ?? {}
   const optionDetails = prices.optionDetails ?? {}
@@ -44,6 +50,7 @@ export function toSequenceSheetLot(row, optionIds = [], prices = {}) {
     reverse: row.is_reverse,
     // Apart from the Plan; empty when the Lot has none.
     elevation: row.elevation ?? '',
+    address: toLotAddress(row),
     optionIds: [...optionIds],
     isUtilityBuilding: Boolean(row.is_utility_building),
     ...(prices.planPrice ? { planPrice: prices.planPrice } : {}),

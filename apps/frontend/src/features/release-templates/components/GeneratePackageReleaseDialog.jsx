@@ -57,6 +57,7 @@ import {
 import { getReleaseVariable, releaseTypeLabel } from '../services/releaseTemplateRecord.js'
 import { formatReleaseValue, printedReleaseValues } from '../services/releaseValueFormat.js'
 import { saveToDisk } from '../../../utils/downloadFile.js'
+import { formatMomentDay } from '../../../utils/format.js'
 
 // The three values a person can correct before generating. The two Exceptions
 // lines are edited as rows (one per unpaid earlier Package, or added by hand).
@@ -73,9 +74,7 @@ const HELPER_TEXT = {
 }
 
 function formatStamp(value) {
-  return value
-    ? new Date(value).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-    : ''
+  return formatMomentDay(value)
 }
 
 // What the Package supplies, as the text of the inputs.

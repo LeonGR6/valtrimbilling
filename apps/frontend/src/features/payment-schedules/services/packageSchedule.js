@@ -1,5 +1,6 @@
 import { cleanNamePart, PACKAGE_DOCUMENT_BUCKET } from '../../release-templates/services/packageRelease.js'
 import { formatMoney, normalizeCodeKey } from './paymentScheduleRecord.js'
+import { formatAmount } from '../../../utils/format.js'
 
 // Generating a Payment Schedule for a Package: which cell of the Job's schedules
 // each Lot and draw of the Package is, and the names of the files and paths
@@ -224,11 +225,6 @@ export function matchPackageToSchedules(lines, templates, utilityLines = []) {
 // totals are per schedule, so a Package that touches two schedules fills each
 // with its own.
 
-const plainAmount = new Intl.NumberFormat('en-US', {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-})
-
 function isEarlier(candidate, record) {
   const left = Date.parse(candidate.createdAt ?? 0)
   const right = Date.parse(record.createdAt ?? 0)
@@ -384,7 +380,7 @@ export function summarizeSources(plan, earlier) {
             draw: target.draw,
             page: target.page,
             rect: target.rect,
-            text: plainAmount.format(cents / 100),
+            text: formatAmount(cents / 100),
           })
         }
       }

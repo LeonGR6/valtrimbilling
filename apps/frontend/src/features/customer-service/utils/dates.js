@@ -1,4 +1,5 @@
 // One time zone for all of Customer Service, fixed on purpose (M3, 7 Dec 2026).
+import { formatDay } from '../../../utils/format.js'
 import { customerServiceTimeZone } from './customerServiceScheduling.js'
 
 export { customerServiceTimeZone }
@@ -28,7 +29,7 @@ export function toIsoDate(date) {
 }
 
 // The same trap in reverse: new Date(iso) reads the string as UTC, so the date
-// has to be rebuilt from its parts to stay on the local day.
+// has to be rebuilt from its parts to stay on the local day (formatDay does the same).
 function parseDate(value) {
   const [year, month, day] = value.split('-').map(Number)
 
@@ -36,7 +37,7 @@ function parseDate(value) {
 }
 
 export function formatShortDate(value) {
-  return value ? parseDate(value).toLocaleDateString('en-US') : ''
+  return formatDay(value, { style: 'numeric' })
 }
 
 export function formatUsDateInput(value) {
@@ -60,13 +61,7 @@ export function parseUsDateInput(value) {
 }
 
 export function formatLongDate(value) {
-  if (!value) return ''
-
-  return parseDate(value).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  })
+  return formatDay(value)
 }
 
 // '2026-11-12' reads as 'Thu, Nov 12' in any browser time zone.

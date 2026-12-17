@@ -42,8 +42,11 @@ import { useBuilders } from '../../builders/context/useBuilders.js'
 import { useJobs } from '../../jobs/context/useJobs.js'
 import { jobSequenceSheetPath } from '../../jobs/utils/jobRoutes.js'
 import {
+  BADGE_HELP,
   KIND_LABELS,
+  LINK_STATUS_HELP,
   LINK_STATUS_LABELS,
+  ORDER_STATUS_HELP,
   NO_BUILDER,
   RESPONSE_TARGETS,
   buildResponse,
@@ -52,8 +55,11 @@ import {
   filterInbox,
   filterOrders,
   hasReversalLines,
+  kindHelp,
   linesOf,
   responsesFor,
+  reviewHelp,
+  reviewedHelp,
 } from '../services/hyphenOrderRecord.js'
 import {
   assignHyphenAccount,
@@ -87,13 +93,15 @@ const shortDate = (value) => (value ? value.slice(0, 10) : null)
 function KindChip({ row }) {
   const label = row.kindLabel + (row.kind === 'CHANGE_ORDER' && row.changeOrderSequence ? ` #${row.changeOrderSequence}` : '')
   return (
-    <Chip
-      size="small"
-      variant="outlined"
-      label={label}
-      color={row.isCancellation ? 'error' : (KIND_COLORS[row.kind] ?? 'default')}
-      sx={{ fontWeight: 600 }}
-    />
+    <Tooltip title={kindHelp(row)}>
+      <Chip
+        size="small"
+        variant="outlined"
+        label={label}
+        color={row.isCancellation ? 'error' : (KIND_COLORS[row.kind] ?? 'default')}
+        sx={{ fontWeight: 600 }}
+      />
+    </Tooltip>
   )
 }
 
@@ -254,7 +262,11 @@ function BuilderCell({ row }) {
     <>
       {row.valtrimBuilderName
         ? <Typography variant="body2" sx={{ fontWeight: 600 }}>{row.valtrimBuilderName}</Typography>
-        : <Chip size="small" color="warning" variant="outlined" label="No Valtrim Builder" />}
+        : (
+          <Tooltip title={BADGE_HELP.noValtrimBuilder}>
+            <Chip size="small" color="warning" variant="outlined" label="No Valtrim Builder" />
+          </Tooltip>
+        )}
       <Typography variant="caption" color="text.secondary" component="div" noWrap title={row.builderName ?? ''} sx={{ maxWidth: 220 }}>
         {[row.builderName, row.accountNumber].filter(Boolean).join(' · ')}
       </Typography>
@@ -410,8 +422,16 @@ function MessageDrawer({ messageId, row, onClose, onChanged }) {
           <Stack spacing={2.5}>
             <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
               <KindChip row={chipRow} />
-              {facts.changeType && <Chip size="small" label={facts.changeType} />}
-              {detail.environment !== 'PROD' && <Chip size="small" color="warning" label={detail.environment} />}
+              {facts.changeType && (
+                <Tooltip title={BADGE_HELP.changeType}>
+                  <Chip size="small" label={facts.changeType} />
+                </Tooltip>
+              )}
+              {detail.environment !== 'PROD' && (
+                <Tooltip title={BADGE_HELP.environment}>
+                  <Chip size="small" color="warning" label={detail.environment} />
+                </Tooltip>
+              )}
               <Typography variant="body2" color="text.secondary">
                 Received {dateTime(detail.receivedAt)} · message {detail.id}
               </Typography>
@@ -485,15 +505,17 @@ const ORDER_STATUS_COLORS = {
 function OrderStatusChip({ row }) {
   return (
     <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 0.5 }}>
-      <Chip
-        size="small"
-        variant="outlined"
-        label={row.statusLabel}
-        color={ORDER_STATUS_COLORS[row.status] ?? 'default'}
-        sx={{ fontWeight: 600 }}
-      />
+      <Tooltip title={ORDER_STATUS_HELP[row.status] ?? ''}>
+        <Chip
+          size="small"
+          variant="outlined"
+          label={row.statusLabel}
+          color={ORDER_STATUS_COLORS[row.status] ?? 'default'}
+          sx={{ fontWeight: 600 }}
+        />
+      </Tooltip>
       {row.needsReview && (
-        <Tooltip title={row.reviewReasons.join(' ')}>
+        <Tooltip title={reviewHelp(row.reviewReasons)}>
           <Chip size="small" color="warning" label="Review" />
         </Tooltip>
       )}
@@ -516,7 +538,9 @@ function LinkCell({ row }) {
   }
   return (
     <>
-      <Chip size="small" color="warning" variant="outlined" label={LINK_STATUS_LABELS[row.linkStatus] ?? row.linkStatus} />
+      <Tooltip title={LINK_STATUS_HELP[row.linkStatus] ?? ''}>
+        <Chip size="small" color="warning" variant="outlined" label={LINK_STATUS_LABELS[row.linkStatus] ?? row.linkStatus} />
+      </Tooltip>
       {row.jobCode && (
         <Typography variant="caption" color="text.secondary" component="div">Job {row.jobCode} · {row.jobCommunity}</Typography>
       )}
@@ -698,7 +722,11 @@ function OrderDrawer({ orderId, row, onClose, onOpenMessage, onChanged }) {
                           </TableCell>
                           <TableCell sx={{ verticalAlign: 'top' }}>
                             {line.description ?? '—'}
-                            {line.changed && <Chip size="small" color="warning" label="Changed" sx={{ ml: 1 }} />}
+                            {line.changed && (
+                              <Tooltip title={BADGE_HELP.changedLine}>
+                                <Chip size="small" color="warning" label="Changed" sx={{ ml: 1 }} />
+                              </Tooltip>
+                            )}
                           </TableCell>
                           <TableCell align="right" sx={{ verticalAlign: 'top' }}>{line.quantity ?? '—'} {line.unit}</TableCell>
                           <TableCell align="right" sx={{ verticalAlign: 'top' }}>{money(line.unit_price === null ? null : Number(line.unit_price))}</TableCell>
@@ -736,13 +764,23 @@ function OrderDrawer({ orderId, row, onClose, onOpenMessage, onChanged }) {
                       <Typography variant="body2" sx={{ flex: 1 }}>
                         {[message.change_type, message.buyer_status].filter(Boolean).join(' · ') || ' '}
                       </Typography>
-                      {message.process_error && <Chip size="small" color="error" label="Error" />}
+                      {message.process_error && (
+                        <Tooltip title={BADGE_HELP.processError}>
+                          <Chip size="small" color="error" label="Error" />
+                        </Tooltip>
+                      )}
                       <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
                         {dateTime(message.received_at)}
                       </Typography>
-                      {message.reviewed_at
-                        ? <Chip size="small" color="success" variant="outlined" label="Reviewed" />
-                        : <Chip size="small" color="warning" label="Pending" />}
+                      {message.reviewed_at ? (
+                        <Tooltip title={reviewedHelp(message.review_note)}>
+                          <Chip size="small" color="success" variant="outlined" label="Reviewed" />
+                        </Tooltip>
+                      ) : (
+                        <Tooltip title={BADGE_HELP.pending}>
+                          <Chip size="small" color="warning" label="Pending" />
+                        </Tooltip>
+                      )}
                     </Stack>
                   )
                 })}
@@ -974,11 +1012,13 @@ function MessagesTable({ rows, openMessageId, onOpen }) {
                 </TableCell>
                 <TableCell>
                   {row.reviewedAt ? (
-                    <Tooltip title={row.reviewNote ?? ''}>
+                    <Tooltip title={reviewedHelp(row.reviewNote)}>
                       <Chip size="small" color="success" variant="outlined" label="Reviewed" />
                     </Tooltip>
                   ) : (
-                    <Chip size="small" color="warning" label="Pending" />
+                    <Tooltip title={BADGE_HELP.pending}>
+                      <Chip size="small" color="warning" label="Pending" />
+                    </Tooltip>
                   )}
                 </TableCell>
               </TableRow>

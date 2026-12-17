@@ -9,7 +9,15 @@ import {
   centralNow,
   factsOf,
   filterInbox,
+  KIND_HELP,
+  KIND_LABELS,
+  LINK_STATUS_HELP,
   LINK_STATUS_LABELS,
+  ORDER_STATUS_HELP,
+  ORDER_STATUS_LABELS,
+  kindHelp,
+  reviewHelp,
+  reviewedHelp,
   filterOrders,
   hasReversalLines,
   linesOf,
@@ -248,4 +256,19 @@ test('an order row carries its Valtrim Job, Lot and the house address', () => {
   const unlinked = toOrderRow({ order_id: 9002, status: 'COMPLETE', link_status: 'NO_DATA' })
   assert.equal(unlinked.jobId, null)
   assert.equal(unlinked.address, null)
+})
+
+test('every Hyphen badge has a tooltip text', () => {
+  for (const kind of Object.keys(KIND_LABELS)) assert.ok(KIND_HELP[kind], kind)
+  for (const status of Object.keys(ORDER_STATUS_LABELS)) assert.ok(ORDER_STATUS_HELP[status], status)
+  for (const status of Object.keys(LINK_STATUS_LABELS)) assert.ok(LINK_STATUS_HELP[status], status)
+
+  assert.equal(kindHelp({ kind: 'ORDER' }), KIND_HELP.ORDER)
+  assert.equal(kindHelp({ kind: 'ORDER', isCancellation: true }), KIND_HELP.CANCELLATION)
+  assert.equal(kindHelp({ kind: 'SOMETHING_NEW' }), KIND_HELP.UNKNOWN)
+
+  assert.match(reviewHelp(['The Lot has another address in Valtrim']), /needs a person.*another address/)
+  assert.doesNotMatch(reviewHelp([]), /undefined/)
+  assert.match(reviewedHelp('  Checked with the builder '), /Note: Checked with the builder$/)
+  assert.doesNotMatch(reviewedHelp(null), /Note/)
 })

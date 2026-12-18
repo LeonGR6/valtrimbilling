@@ -1,3 +1,5 @@
+import { formatDay } from '../../../utils/format.js'
+
 // Dates travel as 'YYYY-MM-DD' strings everywhere in this feature, which is
 // what Postgres will hand back and what compares correctly as plain text.
 // Building the string by hand keeps it on the local day: toISOString() would
@@ -11,25 +13,13 @@ export function toIsoDate(date) {
 }
 
 // The same trap in reverse: new Date(iso) reads the string as UTC, so the date
-// has to be rebuilt from its parts to stay on the local day.
-function parseDate(value) {
-  const [year, month, day] = value.split('-').map(Number)
-
-  return new Date(year, month - 1, day)
-}
-
+// has to be rebuilt from its parts to stay on the local day (formatDay does).
 export function formatShortDate(value) {
-  return value ? parseDate(value).toLocaleDateString('en-US') : ''
+  return formatDay(value, { style: 'numeric' })
 }
 
 export function formatLongDate(value) {
-  if (!value) return ''
-
-  return parseDate(value).toLocaleDateString('en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  })
+  return formatDay(value)
 }
 
 // '09:00' reads as '9:00 AM'. The date only exists to carry the clock.

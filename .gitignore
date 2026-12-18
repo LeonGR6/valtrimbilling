@@ -36,3 +36,14 @@ docs/architecture.md
 
 # Supabase CLI temporary files created from the repository root
 /supabase/.temp/*
+
+# Private sample documents (real/anonymized PDFs) — never committed
+/fixtures/private/
+
+# Working data with real customer and builder details (calendar exports, Hyphen samples): the repository is
+# public, so they are never committed.
+/docs/*.ics
+/docs/*.tsv
+/docs/*.xlsx
+/docs/*.csv
+/docs/spconnect/

@@ -1,0 +1,75 @@
+import { requireSupabase } from '../../../services/api.js'
+import { toInboxRow, toOrderRow } from './hyphenOrderRecord.js'
+
+// The Hyphen messages are read only through the Admin functions of migration
+// 20270107120300 and 20270107120400 (the tables themselves are closed); they leave out the homeowner.
+
+export async function listHyphenMessages({ environment = 'PROD' } = {}) {
+  const client = await requireSupabase()
+  const { data, error } = await client.rpc('spconnect_inbox', { p_environment: environment, p_limit: 1000 })
+  if (error) throw new Error(error.message || 'The Hyphen messages could not be loaded.')
+  return (data ?? []).map(toInboxRow)
+}
+
+export async function getHyphenMessage(id) {
+  const client = await requireSupabase()
+  const { data, error } = await client.rpc('spconnect_message', { p_id: id })
+  if (error) throw new Error(error.message || 'The Hyphen message could not be loaded.')
+  return data
+}
+
+export async function reviewHyphenMessage(id, { reviewed, note }) {
+  const client = await requireSupabase()
+  const { error } = await client.rpc('spconnect_message_review', {
+    p_id: id,
+    p_reviewed: reviewed,
+    p_note: note ?? null,
+  })
+  if (error) throw new Error(error.message || 'The review could not be saved.')
+}
+
+/** Ties a Hyphen builder account to a Valtrim Builder (null takes it off). */
+export async function assignHyphenAccount(accountNumber, builderId) {
+  const client = await requireSupabase()
+  const { error } = await client.rpc('spconnect_builder_account_set', {
+    p_account_number: accountNumber,
+    p_builder_id: builderId ?? null,
+  })
+  if (error) throw new Error(error.message || 'The Builder could not be saved.')
+}
+
+/** The Hyphen orders, one row each, rebuilt from their messages (migration 20270107120550). */
+export async function listHyphenOrders({ environment = 'PROD' } = {}) {
+  const client = await requireSupabase()
+  const { data, error } = await client.rpc('spconnect_order_list', { p_environment: environment, p_limit: 2000 })
+  if (error) throw new Error(error.message || 'The Hyphen orders could not be loaded.')
+  return (data ?? []).map(toOrderRow)
+}
+
+/** One order with its lines and messages. */
+export async function getHyphenOrder(orderId, { environment = 'PROD' } = {}) {
+  const client = await requireSupabase()
+  const { data, error } = await client.rpc('spconnect_order', { p_environment: environment, p_order_id: orderId })
+  if (error) throw new Error(error.message || 'The Hyphen order could not be loaded.')
+  return data
+}
+
+/** Admin: the Valtrim Job of a Hyphen subdivision (null = none). Returns how many orders were linked again. */
+export async function assignHyphenSubdivisionJob(accountNumber, subdivision, jobId) {
+  const client = await requireSupabase()
+  const { data, error } = await client.rpc('spconnect_subdivision_job_set', {
+    p_account_number: accountNumber,
+    p_subdivision: subdivision,
+    p_job_id: jobId ?? null,
+  })
+  if (error) throw new Error(error.message || 'The Job could not be saved.')
+  return Number(data ?? 0)
+}
+
+/** Admin: link every order to its Job and Lot again (after new Lots or Jobs were added). */
+export async function relinkHyphenOrders({ environment = 'PROD' } = {}) {
+  const client = await requireSupabase()
+  const { data, error } = await client.rpc('spconnect_orders_relink', { p_environment: environment })
+  if (error) throw new Error(error.message || 'The orders could not be matched again.')
+  return Number(data ?? 0)
+}

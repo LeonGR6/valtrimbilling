@@ -1,79 +1,191 @@
 import {
+  AssistantPage,
   CalendarPage,
+  ChangeOrdersPage,
+  NewChangeOrderPage,
+  ChangeOrdersFromPoPage,
+  ChangeOrderDetailPage,
+  EditChangeOrderPage,
   BuilderDrawSchedulesPage,
-  FinancialsPage,
   HomePage,
-  InvoicePage,
+  HyphenOrdersPage,
   JobsPage,
   DrawAndInvoicePage,
   PeoplePage,
   PricingPage,
+  PurchasingPage,
   SequenceSheetsPage,
   BuilderContactsPage,
   CustomerServicePage,
   UsersPage,
 } from './lazyPages.jsx'
+import { ADMIN_ROLES, ASSISTANT_ROLES, PAGE_ROLES } from '../features/auth/authorization/roleAccess.js'
+import StartPageGate from '../features/auth/context/StartPageGate.jsx'
+import { CHANGE_ORDERS_ENABLED } from '../config/appConfig.js'
+
+// Who may open each page: the roles that work there, plus the observers
+// (FIELD, READ_ONLY) who only look. Home has no list, so everyone opens it,
+// except the roles that start on a page of their own (see StartPageGate).
+const {
+  planning: planningPage,
+  changeOrders: changeOrdersPage,
+  drawInvoice: drawInvoicePage,
+  billing: billingPage,
+  scheduling: schedulingPage,
+  customerService: customerServicePage,
+  admin: adminPage,
+} = PAGE_ROLES
 
 // Single source of truth for the app's navigable routes.
 // Both AppRoutes and the Sidebar read from here.
+const changeOrdersRoute = {
+  path: '/change-orders',
+  label: 'Extra / Change Orders',
+  icon: 'change-orders',
+  element: <ChangeOrdersPage />,
+  allowedRoles: changeOrdersPage,
+}
+
+const changeOrdersContextualRoutes = [
+  { path: '/change-orders/new', element: <NewChangeOrderPage />, allowedRoles: changeOrdersPage },
+  // The builder's PO first: its Job is worked out and a Draft is created for every order in it.
+  { path: '/change-orders/from-po', element: <ChangeOrdersFromPoPage />, allowedRoles: changeOrdersPage },
+  // Draw & Invoice opens an Extra / CO from its Change Orders tab to see it and invoice it, and changes nothing
+  // else of it. Scheduling works Extras / COs like Project Management (and opens one from a CO event of the Calendar).
+  {
+    path: '/change-orders/:changeOrderId',
+    element: <ChangeOrderDetailPage />,
+    allowedRoles: [...new Set([...changeOrdersPage, ...drawInvoicePage])],
+  },
+  { path: '/change-orders/:changeOrderId/edit', element: <EditChangeOrderPage />, allowedRoles: changeOrdersPage },
+]
+
 export const navigationRoutes = [
-  { path: '/', label: 'Home', icon: 'home', element: <HomePage /> },
-  { path: '/calendar', label: 'Calendar', icon: 'calendar', element: <CalendarPage /> },
-  { path: '/jobs', label: 'Jobs', icon: 'jobs', element: <JobsPage /> },
-  { path: '/sequence-sheets', label: 'Sequence Sheets', icon: 'sequence-sheets', element: <SequenceSheetsPage /> },
-  { path: '/draw-invoice', label: 'Draw & Invoice', icon: 'draw-invoice', element: <DrawAndInvoicePage /> },
+  {
+    path: '/',
+    label: 'Home',
+    icon: 'home',
+    element: <StartPageGate><HomePage /></StartPageGate>,
+  },
+  {
+    path: '/assistant',
+    label: 'Ask Valtrim',
+    icon: 'assistant',
+    element: <AssistantPage />,
+    allowedRoles: ASSISTANT_ROLES,
+  },
+  {
+    path: '/calendar',
+    label: 'Calendar',
+    icon: 'calendar',
+    element: <CalendarPage />,
+    allowedRoles: schedulingPage,
+  },
+  { path: '/jobs', label: 'Jobs', icon: 'jobs', element: <JobsPage />, allowedRoles: planningPage },
+  {
+    path: '/sequence-sheets',
+    label: 'Sequence Sheets',
+    icon: 'sequence-sheets',
+    element: <SequenceSheetsPage />,
+    allowedRoles: schedulingPage,
+  },
+  {
+    path: '/draw-invoice',
+    label: 'Draw & Invoice Packages',
+    icon: 'draw-invoice',
+    element: <DrawAndInvoicePage />,
+    allowedRoles: drawInvoicePage,
+  },
+  ...(CHANGE_ORDERS_ENABLED ? [changeOrdersRoute] : []),
   {
     path: '/builder-draw-schedules',
-    label: 'Builder Draw Schedules',
+    label: 'Builder Setup',
     icon: 'builder-draw-schedules',
     element: <BuilderDrawSchedulesPage />,
+    allowedRoles: billingPage,
   },
-  { path: '/people', label: 'People', icon: 'people', element: <PeoplePage /> },
-  { path: '/pricing', label: 'Pricing', icon: 'pricing', element: <PricingPage /> },
-  { path: '/invoice', label: 'Invoice', icon: 'invoice', element: <InvoicePage /> },
-  { path: '/financials', label: 'Financials', icon: 'financials', element: <FinancialsPage /> },
+  { path: '/people', label: 'Company Contacts', icon: 'people', element: <PeoplePage />, allowedRoles: adminPage },
+  { path: '/pricing', label: 'Plan Pricing', icon: 'pricing', element: <PricingPage />, allowedRoles: planningPage },
   {
     path: '/users',
-    label: 'Users',
+    label: 'Users & Roles',
     icon: 'users',
     element: <UsersPage />,
-    allowedRoles: ['ADMIN'],
+    allowedRoles: ADMIN_ROLES,
   },
-  { path: '/builder-contacts', label: 'Builder Contacts', icon: 'builder-contacts', element: <BuilderContactsPage /> },
-  { path: '/customer-service', label: 'Customer Service', icon: 'customer-service', element: <CustomerServicePage /> },
+  // Hyphen SupplyPro orders. Admins only: the database lets nobody else read them (private.can_read_spconnect).
+  {
+    path: '/hyphen-orders',
+    label: 'Hyphen Orders',
+    icon: 'hyphen-orders',
+    element: <HyphenOrdersPage />,
+    allowedRoles: ADMIN_ROLES,
+  },
+  // Purchasing Control (PO Check), stage 1: preview only. Admins only, decided by the database
+  // (valtrim.begin_purchasing_run and the RLS of valtrim.purchasing_runs).
+  {
+    path: '/purchasing',
+    label: 'Purchasing (PO Check)',
+    icon: 'purchasing',
+    element: <PurchasingPage />,
+    allowedRoles: ADMIN_ROLES,
+  },
+  {
+    path: '/builder-contacts',
+    label: 'Builder Contacts',
+    icon: 'builder-contacts',
+    element: <BuilderContactsPage />,
+    allowedRoles: adminPage,
+  },
+  {
+    path: '/customer-service',
+    label: 'Customer Service',
+    icon: 'customer-service',
+    element: <CustomerServicePage />,
+    allowedRoles: customerServicePage,
+  },
 
 ]
 
 // Context routes keep the selected builder and Job in the URL while the
-// sidebar continues to link to each module's general entry point.
+// sidebar continues to link to each module's general entry point. They answer
+// to the same roles as the page they belong to.
 export const contextualRoutes = [
-  { path: '/jobs/builder/:builderId', element: <JobsPage /> },
+  ...(CHANGE_ORDERS_ENABLED ? changeOrdersContextualRoutes : []),
+  { path: '/jobs/builder/:builderId', element: <JobsPage />, allowedRoles: planningPage },
   {
     path: '/jobs/builder/:builderId/job/:jobId/plans-options',
     element: <JobsPage />,
+    allowedRoles: planningPage,
   },
   {
     path: '/sequence-sheets/builder/:builderId/job/:jobId',
     element: <SequenceSheetsPage />,
+    allowedRoles: schedulingPage,
   },
   {
     path: '/sequence-sheets/builder/:builderId/job/:jobId/phase/:phaseId',
     element: <SequenceSheetsPage />,
+    allowedRoles: schedulingPage,
   },
   {
     path: '/pricing/builder/:builderId/job/:jobId',
     element: <PricingPage />,
+    allowedRoles: planningPage,
   },
   {
     path: '/draw-invoice/builder/:builderId/job/:jobId',
     element: <DrawAndInvoicePage />,
+    allowedRoles: drawInvoicePage,
   },
   {
     path: '/draw-invoice/builder/:builderId/job/:jobId/phase/:phaseId',
     element: <DrawAndInvoicePage />,
+    allowedRoles: drawInvoicePage,
   },
   {
     path: '/draw-invoice/builder/:builderId/job/:jobId/phase/:phaseId/package/:packageId',
     element: <DrawAndInvoicePage />,
+    allowedRoles: drawInvoicePage,
   },
 ]

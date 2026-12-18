@@ -5,7 +5,7 @@
 // ones included. The Edge Function collects the events of its request and saves them at the end
 // with the caller's own session (saveAiUsage), which never fails the request.
 
-export type AiUsageFeature = "po_read" | "billing_assistant" | "payment_schedule" | "release_template";
+export type AiUsageFeature = "po_read" | "billing_assistant" | "payment_schedule" | "release_template" | "price_list";
 export type AiUsageProvider = "gemini" | "mistral";
 
 export interface AiUsageEvent {

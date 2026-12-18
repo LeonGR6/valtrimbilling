@@ -28,6 +28,7 @@ import {
   countIssuesBySection,
   describeFormIssueTargets,
   explainSaveError,
+  fieldsFromDocuments,
 } from '../../utils/setupForm.js'
 import CycleSection from './CycleSection.jsx'
 import DeductionsSection from './DeductionsSection.jsx'
@@ -109,6 +110,8 @@ export default function BuilderSetupDialog({
   onSave,
   submitting,
   error = null,
+  // What a Job's documents say that this setup does not have: { lines, values }, offered to fill in.
+  suggestion = null,
 }) {
   const theme = useTheme()
   const isPhone = useMediaQuery(theme.breakpoints.down('sm'))
@@ -116,6 +119,7 @@ export default function BuilderSetupDialog({
   // Whether the person has tried to save with problems: from then on they are shown everywhere.
   const [attempted, setAttempted] = useState(false)
   const [dismissedError, setDismissedError] = useState(null)
+  const [suggestionUsed, setSuggestionUsed] = useState(false)
   const contentRef = useRef(null)
   const schema = useMemo(
     () => createBuilderDrawScheduleSchema(schedules, schedule?.id),
@@ -127,7 +131,7 @@ export default function BuilderSetupDialog({
     mode: 'onTouched',
     reValidateMode: 'onChange',
   })
-  const { control, handleSubmit, clearErrors, setError, subscribe, trigger, formState: { errors, isDirty } } = methods
+  const { control, handleSubmit, clearErrors, getValues, setError, setValue, subscribe, trigger, formState: { errors, isDirty } } = methods
   const values = useWatch({ control })
   const issues = useMemo(() => {
     const parsed = schema.safeParse(values)
@@ -177,6 +181,13 @@ export default function BuilderSetupDialog({
   const showFirstIssue = () => {
     setAttempted(true)
     requestAnimationFrame(() => goTo(issues[0]))
+  }
+
+  const applySuggestion = () => {
+    for (const [name, value] of fieldsFromDocuments(getValues(), suggestion.values)) {
+      setValue(name, value, { shouldDirty: true })
+    }
+    setSuggestionUsed(true)
   }
 
   const submit = (event) => handleSubmit(onSave, showFirstIssue)(event)
@@ -258,6 +269,26 @@ export default function BuilderSetupDialog({
                         <IssueList items={issues} onSelect={goTo} />
                       </Alert>
                     </Box>
+                  )}
+                  {suggestion && (
+                    <Alert
+                      severity={suggestionUsed ? 'success' : 'info'}
+                      action={suggestionUsed ? null : (
+                        <Button color="inherit" size="small" onClick={applySuggestion} sx={{ whiteSpace: 'nowrap' }}>
+                          Use these values
+                        </Button>
+                      )}
+                    >
+                      <AlertTitle>
+                        {suggestionUsed ? 'Filled in from the Job’s documents' : 'The Job’s documents say'}
+                      </AlertTitle>
+                      {suggestion.lines.map((line) => <Box key={line}>{line}</Box>)}
+                      <Box sx={{ mt: 0.5 }}>
+                        {suggestionUsed
+                          ? 'Choose what is still missing, such as the event of each Draw, and check which Draw charges the Options.'
+                          : 'This setup is the builder’s: every new Job of this builder will use what you save here.'}
+                      </Box>
+                    </Alert>
                   )}
                   <Controller
                     name="builderId"

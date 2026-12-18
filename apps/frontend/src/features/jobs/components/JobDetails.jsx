@@ -22,6 +22,7 @@ import PlaylistAddRoundedIcon from '@mui/icons-material/PlaylistAddRounded'
 import ClearRoundedIcon from '@mui/icons-material/ClearRounded'
 import LayersRoundedIcon from '@mui/icons-material/LayersRounded'
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
+import UploadFileRoundedIcon from '@mui/icons-material/UploadFileRounded'
 import {
   CatalogEmptyState,
   CatalogPageHeader,
@@ -35,6 +36,7 @@ import {
   getOptionLotDependencies,
   getPlanLotDependencies,
 } from '../data/jobs.js'
+import PriceListImportDialog from '../../plan-pricing/components/PriceListImportDialog.jsx'
 import { useJobs } from '../context/useJobs.js'
 import { builderJobsPath } from '../utils/jobRoutes.js'
 import JobModuleNavigation from './JobModuleNavigation.jsx'
@@ -60,6 +62,7 @@ export default function JobDetails({
 }) {
   const {
     canManageJobs,
+    refreshJob,
     createJobPlan,
     applyPlanOptionChanges,
     updateJobPlan,
@@ -73,6 +76,8 @@ export default function JobDetails({
   const [planDialog, setPlanDialog] = useState(null)
   // The bulk mode: Plans and Options edited, deleted and added in a grid, and saved together.
   const [bulkOpen, setBulkOpen] = useState(false)
+  // The same import as in Plan Pricing: it also creates the Plans and Options it finds.
+  const [importOpen, setImportOpen] = useState(false)
   const [optionDialog, setOptionDialog] = useState(null)
   const [copyDialog, setCopyDialog] = useState(null)
   // Plans the person has opened; every Plan starts closed.
@@ -255,7 +260,15 @@ export default function JobDetails({
           />
         )}
         actions={canManagePlans && (
-          <Stack direction="row" spacing={1}>
+          <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+            <Button
+              variant="outlined"
+              startIcon={<UploadFileRoundedIcon />}
+              onClick={() => setImportOpen(true)}
+              disabled={bulkOpen}
+            >
+              Import from documents
+            </Button>
             <Button
               variant="outlined"
               startIcon={<PlaylistAddRoundedIcon />}
@@ -384,10 +397,19 @@ export default function JobDetails({
                 <LayersRoundedIcon color="disabled" sx={{ fontSize: 36, mb: 1 }} aria-hidden="true" />
                 <Typography fontWeight={700}>No plans in this job yet</Typography>
                 <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: 2 }}>
-                  Add the first plan, then organize its options underneath it.
+                  {canManagePlans
+                    ? 'Add the first plan, or import the plans, options and prices from the builder’s documents.'
+                    : 'Its plans and options will show here.'}
                 </Typography>
                 {canManagePlans && (
-                  <Stack direction="row" spacing={1} sx={{ justifyContent: 'center' }}>
+                  <Stack direction="row" spacing={1} useFlexGap sx={{ justifyContent: 'center', flexWrap: 'wrap' }}>
+                    <Button
+                      variant="outlined"
+                      startIcon={<UploadFileRoundedIcon />}
+                      onClick={() => setImportOpen(true)}
+                    >
+                      Import from documents
+                    </Button>
                     <Button
                       variant="outlined"
                       startIcon={<AddRoundedIcon />}
@@ -546,6 +568,14 @@ export default function JobDetails({
           </Button>
         </DialogActions>
       </Dialog>
+
+      {importOpen && canManagePlans && (
+        <PriceListImportDialog
+          job={job}
+          onClose={() => setImportOpen(false)}
+          onApplied={() => refreshJob(job.id).catch(() => {})}
+        />
+      )}
 
       <Snackbar
         open={Boolean(notice)}

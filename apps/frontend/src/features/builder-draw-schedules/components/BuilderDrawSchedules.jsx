@@ -78,7 +78,7 @@ export default function BuilderDrawSchedules() {
     refreshBuilders,
   } = useBuilders()
   const [searchParams] = useSearchParams()
-  // A link from Create Job names the Builder whose setup to open.
+  // A link can name the Builder whose setup to open.
   const focusBuilderId = searchParams.get('builder')
   const [dialogState, setDialogState] = useState(null)
   const [deactivateTarget, setDeactivateTarget] = useState(null)

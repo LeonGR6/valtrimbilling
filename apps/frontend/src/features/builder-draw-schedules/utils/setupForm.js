@@ -18,6 +18,34 @@ function eventPercentages(values = {}) {
 }
 
 /**
+ * The fields of the form that take values read from a Job's documents, as `[name, value]` pairs.
+ * With another number of Draws the old names and events no longer say which is which, so they are
+ * left to choose (the form asks for them). Options that were charged stay charged, in the last
+ * Draw, because leaving them out would stop billing them without a word.
+ */
+export function fieldsFromDocuments(form, { drawPercentages, retentionPercentage, separateHardwarePrice } = {}) {
+  const fields = []
+  if (drawPercentages?.length > 0) {
+    const draws = form.draws ?? []
+    const sameCount = draws.length === drawPercentages.length
+    fields.push(['draws', drawPercentages.map((percentage, index) => (
+      sameCount ? { ...draws[index], percentage } : { name: '', percentage, eventType: '', lag: null }
+    ))])
+    const optionsDraw = form.optionsBillingDrawIndex
+    if (!sameCount && optionsDraw !== null && optionsDraw !== undefined && optionsDraw !== '') {
+      fields.push(['optionsBillingDrawIndex', drawPercentages.length - 1])
+    }
+  }
+  if (retentionPercentage > 0) {
+    fields.push(['retentionEnabled', true], ['retentionPercentage', retentionPercentage])
+  }
+  if (separateHardwarePrice) {
+    fields.push(['separateHardwarePrice', true], ['hardwareBillingMode', 'BY_EVENT'])
+  }
+  return fields
+}
+
+/**
  * The values of the form (strings and all, as typed) as a setup the summary helpers read. A
  * retention typed as a fraction (0.0833) counts as the percentage it stands for (8.33%), as it
  * does when the form is saved.

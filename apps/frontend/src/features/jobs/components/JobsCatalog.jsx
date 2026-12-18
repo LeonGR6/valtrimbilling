@@ -29,6 +29,7 @@ import BlockRoundedIcon from '@mui/icons-material/BlockRounded'
 import ClearRoundedIcon from '@mui/icons-material/ClearRounded'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
+import UploadFileRoundedIcon from '@mui/icons-material/UploadFileRounded'
 import ResponsiveCreateButton from '../../../components/common/ResponsiveCreateButton'
 import {
   CatalogEmptyState,
@@ -46,17 +47,16 @@ import { usePersistentState, isStoredString } from '../../../hooks/usePersistent
 import { BuildersCatalog } from '../../builders/index.js'
 import { useBuilders } from '../../builders/context/useBuilders.js'
 import { usePeople } from '../../people/context/usePeople.js'
-import { contactTypeLabels, emptyContact } from '../../builder-contacts'
-import { emptyPerson } from '../../people/data/people.js'
 import { useBuilderContacts } from '../../builder-contacts/context/useBuilderContacts.js'
 import JobDetails from './JobDetails.jsx'
 import { getJobPlanCount, getJobUnitCount } from '../data/jobs.js'
-import { jobContactRoles } from '../data/jobContactRoles.js'
 import { useJobs } from '../context/useJobs.js'
+import { useJobContactActions } from '../hooks/useJobContactActions.js'
 import { builderJobsPath, getJobBuilderId, jobPlansOptionsPath } from '../utils/jobRoutes.js'
-import { contactTypesToAdd, resolveJobContacts } from '../utils/jobAssignments.js'
+import { resolveJobContacts } from '../utils/jobAssignments.js'
 import { JobContactsSummary } from './JobContacts.jsx'
 import JobDialog from './JobDialog.jsx'
+import NewJobFromDocuments from './NewJobFromDocuments.jsx'
 
 const JOB_ROWS_PER_PAGE_OPTIONS = [5, 10, 25]
 
@@ -75,18 +75,9 @@ export default function JobsCatalog() {
     deactivateJob,
   } = useJobs()
   const { builders } = useBuilders()
-  const {
-    people,
-    canManageContacts,
-    createContact,
-    updateContact,
-  } = usePeople()
-  const {
-    contacts,
-    canManageBuilderContacts,
-    createBuilderContact,
-    updateBuilderContact,
-  } = useBuilderContacts()
+  const { people } = usePeople()
+  const { contacts } = useBuilderContacts()
+  const { addMissingTypes, contactActions } = useJobContactActions()
   const [search, setSearch] = usePersistentState('jobs:search', '', isStoredString)
   const [page, setPage] = useState(0)
   const [rowsPerPage, setRowsPerPage] = usePersistentState(
@@ -99,6 +90,7 @@ export default function JobsCatalog() {
   const [deactivateTarget, setDeactivateTarget] = useState(null)
   const [submitting, setSubmitting] = useState(false)
   const [notice, setNotice] = useState(null)
+  const [fromDocumentsOpen, setFromDocumentsOpen] = useState(false)
   const supervisors = useMemo(
     () => people.filter((person) => person.types.includes('SUPERVISOR')),
     [people],
@@ -247,38 +239,6 @@ export default function JobsCatalog() {
     setPage(0)
   }
 
-  const handleCreateContact = async (draft, builderName, type) => {
-    const builderIdForContact = builderIdsByName.get(builderName)
-    if (!builderIdForContact) {
-      throw new Error('Select a persisted Builder before adding a contact.')
-    }
-
-    return createBuilderContact({
-      ...emptyContact,
-      ...draft,
-      typeName: contactTypeLabels[type],
-      builderId: builderIdForContact,
-      isActive: true,
-    })
-  }
-
-  const handleUpdateContact = (contactId, draft) => {
-    const existing = contacts.find((contact) => contact.id === contactId)
-    if (!existing) throw new Error('That contact no longer exists.')
-
-    return updateBuilderContact(contactId, { ...existing, ...draft })
-  }
-
-  const handleCreateCompanyContact = (draft, type) =>
-    createContact({ ...emptyPerson, ...draft, types: [type], isActive: true })
-
-  const handleUpdateCompanyContact = (contactId, draft) => {
-    const existing = people.find((person) => person.id === contactId)
-    if (!existing) throw new Error('That contact no longer exists.')
-
-    return updateContact(contactId, { ...existing, ...draft })
-  }
-
   const handleSave = async (form) => {
     const savedBuilderId = editTarget
       ? builders.find((builder) => builder.name === form.builder)?.id
@@ -289,11 +249,7 @@ export default function JobsCatalog() {
     try {
       const mutation = { ...form, builderId: savedBuilderId }
 
-      // A person picked for a role they do not have yet gets that type first,
-      // because the Job only accepts contacts of the matching type.
-      for (const { person, types } of contactTypesToAdd(form, people, jobContactRoles)) {
-        await updateContact(person.id, { ...person, types })
-      }
+      await addMissingTypes(form)
 
       if (editTarget) {
         await updateJob(editTarget.id, mutation)
@@ -328,19 +284,41 @@ export default function JobsCatalog() {
     }
   }
 
+  // Uploading a Job's documents instead of typing it: from a Builder or from the list of Builders.
+  const fromDocumentsButton = canManageJobs && (
+    <Button
+      variant="outlined"
+      startIcon={<UploadFileRoundedIcon />}
+      onClick={() => setFromDocumentsOpen(true)}
+      sx={{ width: { xs: '100%', sm: 'auto' }, whiteSpace: 'nowrap' }}
+    >
+      New job from documents
+    </Button>
+  )
+  const fromDocumentsDialog = fromDocumentsOpen && canManageJobs && (
+    <NewJobFromDocuments
+      pageBuilder={selectedBuilder?.isActive ? selectedBuilder : null}
+      onClose={() => setFromDocumentsOpen(false)}
+    />
+  )
+
   if (!selectedBuilder) {
     return (
-      <BuildersCatalog
-        banner={createRequested && (
-          <Alert severity="info" sx={{ mb: 2.5 }}>
-            Pick a builder to create the new job for. Jobs always belong to a builder.
-          </Alert>
-        )}
-        getBuilderJobCount={(builder) =>
-          jobs.filter((job) => String(job.builderId) === String(builder.id)).length
-        }
-        onSelectBuilder={openBuilderJobs}
-      />
+      <>
+        <BuildersCatalog
+          extraActions={fromDocumentsButton}
+          banner={createRequested && (
+            <Alert severity="info" sx={{ mb: 2.5 }}>
+              Pick a builder to create the new job for. Jobs always belong to a builder.
+            </Alert>
+          )}
+          getBuilderJobCount={(builder) =>
+            jobs.filter((job) => String(job.builderId) === String(builder.id)).length
+          }
+          onSelectBuilder={openBuilderJobs}
+        />
+        {fromDocumentsDialog}
+      </>
     )
   }
 
@@ -378,10 +356,13 @@ export default function JobsCatalog() {
           />
         )}
         actions={canManageJobs && selectedBuilder.isActive && (
-          <ResponsiveCreateButton
-            label="New job"
-            onClick={openCreateDialog}
-          />
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ alignItems: { sm: 'center' } }}>
+            {fromDocumentsButton}
+            <ResponsiveCreateButton
+              label="New job"
+              onClick={openCreateDialog}
+            />
+          </Stack>
         )}
       />
 
@@ -649,22 +630,13 @@ export default function JobsCatalog() {
           job={dialogJob}
           jobs={jobs}
           onClose={closeDialog}
-          onCreateContact={
-            canManageBuilderContacts ? handleCreateContact : undefined
-          }
-          onCreateCompanyContact={
-            canManageContacts ? handleCreateCompanyContact : undefined
-          }
+          {...contactActions}
           onSave={handleSave}
-          onUpdateContact={
-            canManageBuilderContacts ? handleUpdateContact : undefined
-          }
-          onUpdateCompanyContact={
-            canManageContacts ? handleUpdateCompanyContact : undefined
-          }
           submitting={submitting}
         />
       )}
+
+      {fromDocumentsDialog}
 
       <Dialog
         open={Boolean(deactivateTarget)}

@@ -28,6 +28,7 @@ import LocationCityRoundedIcon from '@mui/icons-material/LocationCityRounded'
 import ReceiptLongRoundedIcon from '@mui/icons-material/ReceiptLongRounded'
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
 import EditNoteRoundedIcon from '@mui/icons-material/EditNoteRounded'
+import UploadFileRoundedIcon from '@mui/icons-material/UploadFileRounded'
 import { useBuilderDrawSchedules } from '../../builder-draw-schedules/context/useBuilderDrawSchedules.js'
 import { useBuilderContacts } from '../../builder-contacts/context/useBuilderContacts.js'
 import JobModuleNavigation from '../../jobs/components/JobModuleNavigation.jsx'
@@ -54,6 +55,7 @@ import { hasPrice } from '../utils/planPriceFormat.js'
 import { DetailMetric, JobField } from './PlanPricingDetailFields.jsx'
 import PlanPricingSheet from './PlanPricingSheet.jsx'
 import PriceDialog from './PriceDialog.jsx'
+import PriceListImportDialog from './PriceListImportDialog.jsx'
 
 export default function PlanPricing() {
   const navigate = useNavigate()
@@ -64,6 +66,7 @@ export default function PlanPricing() {
     loading,
     error,
     canManageJobs,
+    refreshJob,
     refreshJobs,
     saveJobPlanPrice,
     saveJobPrices,
@@ -78,6 +81,7 @@ export default function PlanPricing() {
   const [notice, setNotice] = useState(null)
   // Phases created before a price change keep their price until someone moves them.
   const [phasePriceDialog, setPhasePriceDialog] = useState(null)
+  const [importOpen, setImportOpen] = useState(false)
   // What Packages that cannot change would still bill at the new prices.
   const [differencesOpen, setDifferencesOpen] = useState(searchParams.get('differences') === '1')
   const [differenceTotals, setDifferenceTotals] = useState(null)
@@ -344,6 +348,16 @@ export default function PlanPricing() {
           {canManagePricing && (
             <Button
               variant="outlined"
+              startIcon={<UploadFileRoundedIcon />}
+              onClick={() => setImportOpen(true)}
+              disabled={worksheet.editing}
+            >
+              Import from documents
+            </Button>
+          )}
+          {canManagePricing && (
+            <Button
+              variant="outlined"
               startIcon={<LayersRoundedIcon />}
               onClick={() => setPhasePriceDialog({})}
               disabled={worksheet.editing}
@@ -598,6 +612,17 @@ export default function PlanPricing() {
           onClose={() => setPriceTarget(null)}
           onSave={handlePriceSave}
           submitting={submitting}
+        />
+      )}
+
+      {importOpen && canManagePricing && (
+        <PriceListImportDialog
+          job={job}
+          onClose={() => setImportOpen(false)}
+          onApplied={async () => {
+            await refreshJob(job.id).catch(() => {})
+            setDifferenceRefresh((count) => count + 1)
+          }}
         />
       )}
 

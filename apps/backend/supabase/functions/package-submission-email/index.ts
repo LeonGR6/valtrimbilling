@@ -94,7 +94,7 @@ async function loadPackage(caller: ReturnType<typeof userClient>, packageId: str
       .maybeSingle(),
     caller.from('jobs').select('code, community').eq('id', record.job_id).maybeSingle(),
     caller.from('builders').select('name').eq('id', record.builder_id).maybeSingle(),
-    caller.from('invoices').select('net_amount, invoice_number').eq('package_id', record.id).maybeSingle(),
+    caller.from('invoices').select('net_amount').eq('package_id', record.id).maybeSingle(),
   ])
   for (const result of [setup, job, builder, invoice]) {
     if (result.error) throw result.error
@@ -107,10 +107,8 @@ async function loadPackage(caller: ReturnType<typeof userClient>, packageId: str
   const context: PackageSubmissionContext = {
     packageNumber: String(record.package_number),
     packageType: String(record.package_type ?? 'DRAW'),
-    // The invoice number the Builder knows it by: the saved one, else QuickBooks'.
-    invoiceNumber: invoice.data?.invoice_number
-      ?? (record.quickbooks_status === 'CREATED' ? record.quickbooks_reference : null)
-      ?? null,
+    // The invoice number the Builder knows it by: QuickBooks'.
+    invoiceNumber: (record.quickbooks_status === 'CREATED' ? record.quickbooks_reference : null) ?? null,
     jobCode: String(job.data?.code ?? ''),
     community: String(job.data?.community ?? ''),
     builderName: String(builder.data?.name ?? ''),

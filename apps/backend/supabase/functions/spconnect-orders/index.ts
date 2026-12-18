@@ -45,11 +45,11 @@ import {
   shouldNotify,
 } from '../_shared/spconnectNotice.ts'
 import type { SpconnectEnvironment, SpconnectMessage } from '../_shared/spconnectInbound.ts'
+import { secretKey } from '../_shared/apiKeys.ts'
 
 declare const EdgeRuntime: { waitUntil(work: Promise<unknown>): void } | undefined
 
 const supabaseUrl = Deno.env.get('SUPABASE_URL')!
-const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
 
 // How long a refused request may take to drain its body before we give up.
 const DRAIN_MILLISECONDS = 5_000
@@ -139,7 +139,7 @@ Deno.serve(async (req) => {
 
     // The RPC lives in public so this works on a project that does not expose
     // the valtrim schema through the API.
-    const database = createClient(supabaseUrl, serviceRoleKey, {
+    const database = createClient(supabaseUrl, secretKey(), {
       auth: { persistSession: false, autoRefreshToken: false },
     })
     const { data, error } = await database.rpc('spconnect_record_message', {

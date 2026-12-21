@@ -19,6 +19,7 @@ import {
   getBuilderFollowUpPublicResponse,
   submitBuilderFollowUpPublicResponse,
 } from '../../features/calendar/services/builderFollowUpPublicResponse.js'
+import DateChangeResponse from './DateChangeResponse.jsx'
 
 const dateFormatter = new Intl.DateTimeFormat('en-US', {
   weekday: 'long',
@@ -48,7 +49,16 @@ function submittedMessage(response) {
   return 'Thank you. ValTrim updated the official Production date.'
 }
 
+/** The page behind the links of the emails to the Superintendents: a date that changed, or a follow-up. */
 export default function BuilderFollowUpResponse() {
+  const [searchParams] = useSearchParams()
+  const token = searchParams.get('token')?.trim() ?? ''
+  return token && searchParams.get('kind') === 'date-change'
+    ? <DateChangeResponse token={token} startsNotReady={searchParams.get('intent') === 'not-ready'} />
+    : <FollowUpResponse />
+}
+
+function FollowUpResponse() {
   const [searchParams] = useSearchParams()
   const token = searchParams.get('token')?.trim() ?? ''
   const requestedIntent = searchParams.get('intent') === 'not-ready'

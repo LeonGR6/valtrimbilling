@@ -213,3 +213,12 @@ test('every Draw & Invoice route answers to the Draw & Invoice roles, and Builde
   for (const path of drawInvoicePaths) assert.equal(accessOf.get(path), 'drawInvoicePage', path)
   assert.equal(accessOf.get('/builder-draw-schedules'), 'billingPage')
 })
+
+test('Hyphen Orders opens for Admins and Scheduling, and only Admins get the orders and messages', () => {
+  const routes = readFileSync(new URL('../src/routes/navigation.jsx', import.meta.url), 'utf8')
+  assert.match(routes, /path: '\/hyphen-orders',[\s\S]*?allowedRoles: SCHEDULING_ROLES,/)
+  assert.deepEqual(ROLES.filter((role) => canWork(role, SCHEDULING_ROLES)), ['ADMIN', 'SCHEDULING'])
+
+  const page = readFileSync(new URL('../src/features/hyphen-orders/components/HyphenOrders.jsx', import.meta.url), 'utf8')
+  assert.match(page, /canWork\(profile\?\.roles, ADMIN_ROLES\) \? <AdminHyphenOrders \/> : <SchedulingHyphenOrders \/>/)
+})

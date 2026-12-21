@@ -540,6 +540,11 @@ verify_jwt = true
 [functions.dm-reminder-email]
 verify_jwt = true
 
+# Tells a Jobsite Superintendent that dates changed on the Calendar; the answer comes back through
+# builder-follow-up-response. Off until the secret DATE_CHANGE_EMAIL_MODE is LIVE.
+[functions.production-date-notice-email]
+verify_jwt = true
+
 # Tells a Job's Scheduling contact which lots of an Extra / Change Order are charged with an event
 # already on the Calendar (EXT, DM or HW). Previews and sends as the signed-in Admin or Project
 # Management user; it leaves from the company mailbox through Microsoft 365 (the MS365 secrets and

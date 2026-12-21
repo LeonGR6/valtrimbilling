@@ -57,7 +57,9 @@ import ChangeOrderApprovalSteps from './ChangeOrderApprovalSteps.jsx'
 import ChangeOrderDocumentsCatalog from './ChangeOrderDocumentsCatalog.jsx'
 import ChangeOrderRowActions from './ChangeOrderRowActions.jsx'
 import ChangeOrderStatusChip from './ChangeOrderStatusChip.jsx'
+import HyphenExtras from './HyphenExtras.jsx'
 import PendingPoOrders from './PendingPoOrders.jsx'
+import { useHyphenExtras } from '../hooks/useHyphenExtras.js'
 import { usePoImportCards } from '../hooks/usePoImportCards.jsx'
 import { pendingPoItems } from '../utils/poImport.js'
 
@@ -97,6 +99,11 @@ export default function ChangeOrdersList() {
   const poImport = usePoImport({ enabled: canEdit, days: 365 })
   const pending = useMemo(() => pendingPoItems(poImport.items), [poImport.items])
   const { card: poCard, dialog: poDialog } = usePoImportCards(poImport, { onChanged: () => refresh() })
+
+  // The extra work the builders sent through Hyphen, filled in and waiting to be confirmed.
+  const hyphen = useHyphenExtras({ enabled: canEdit })
+  const hyphenPending = hyphen.groups?.ready.length ?? 0
+  const toCreate = pending.length + hyphenPending
 
   const [status, setStatus] = useState('ALL')
   const [search, setSearch] = useState('')
@@ -161,7 +168,7 @@ export default function ChangeOrdersList() {
               label={(
                 <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                   <span>To create</span>
-                  {pending.length > 0 && <Chip size="small" color="warning" label={pending.length} sx={{ height: 20, fontWeight: 700 }} />}
+                  {toCreate > 0 && <Chip size="small" color="warning" label={toCreate} sx={{ height: 20, fontWeight: 700 }} />}
                 </Stack>
               )}
             />
@@ -180,6 +187,22 @@ export default function ChangeOrdersList() {
             loading={poImport.loading}
             error={poImport.error}
             onRetry={poImport.reload}
+            hyphenPending={hyphenPending}
+            hyphen={hyphen.error ? (
+              <Alert severity="error" action={<Button color="inherit" size="small" onClick={hyphen.reload}>Retry</Button>}>
+                {hyphen.error}
+              </Alert>
+            ) : hyphen.groups && (
+              <HyphenExtras
+                groups={hyphen.groups}
+                onChanged={(message) => {
+                  hyphen.reload()
+                  if (!message) return
+                  setNotice(message)
+                  refresh()
+                }}
+              />
+            )}
           />
         </Box>
       ) : (

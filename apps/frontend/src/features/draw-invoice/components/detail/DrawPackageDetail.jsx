@@ -90,6 +90,9 @@ import QuickbooksInvoiceDialog from './QuickbooksInvoiceDialog.jsx'
 import PackageFinalReleaseNotice from './PackageFinalReleaseNotice.jsx'
 import PackageSingleInvoiceNotice from './PackageSingleInvoiceNotice.jsx'
 import QuickbooksPackageNotice from './QuickbooksPackageNotice.jsx'
+import HyphenPackageNotice from '../shared/HyphenPackageNotice.jsx'
+import { useHyphenDrawOrders } from '../../hooks/useHyphenDrawOrders.js'
+import { compareWithHyphen, savedPackageLines, suggestedDifference } from '../../utils/hyphenPackageCheck.js'
 import { DrawPackageDetailSkeleton } from '../shared/PackageSkeletons.jsx'
 import QuickbooksStatusCard from '../shared/QuickbooksStatusCard.jsx'
 import {
@@ -187,6 +190,12 @@ export default function DrawPackageDetail() {
   const finalReleaseSplit = usePackageFinalReleaseSplit(focusedPackageRecord)
   // The approved Extras / COs saved before the Sequence Sheet had a Lot this Package bills ("Lot 99"): only told.
   const lotChangeOrders = usePackageLotChangeOrders(jobId, savedPackageLotIds(focusedPackageRecord))
+  // The builder's POs from Hyphen, until the Package is invoiced.
+  const comparesWithHyphen = focusedPackageRecord?.packageType === 'DRAW'
+    && focusedPackageRecord.quickbooksStatus !== 'CREATED'
+    && focusedPackageRecord.status !== 'CANCELLED'
+    && canWork(profile?.roles, DRAW_INVOICE_ROLES)
+  const hyphenOrders = useHyphenDrawOrders(jobId, { enabled: comparesWithHyphen })
 
   // Asks QuickBooks how the invoice stands (open, overdue, paid...). A Package
   // that is paid there becomes Paid / Closed here. The roles that work in Draw
@@ -380,6 +389,13 @@ export default function DrawPackageDetail() {
   const canDeleteFocusedPackage = canManageDrawInvoicePackages
     && canDeleteDraftPackage(focusedPackage)
   const canSendToQuickbooks = canCreateQuickbooksInvoice(focusedPackage, profile?.roles)
+  const hyphenCheck = comparesWithHyphen
+    ? compareWithHyphen(savedPackageLines(focusedPackage), hyphenOrders.orders, jobSetup?.draws)
+    : null
+  const hyphen = {
+    loading: hyphenOrders.loading,
+    suggestion: suggestedDifference(hyphenCheck, focusedPackage?.persistedInvoice),
+  }
   const quickbooksView = quickbooksPackageStatusView({
     record: focusedPackage,
     sync: quickbooksSync,
@@ -663,6 +679,9 @@ export default function DrawPackageDetail() {
             builderId={focusedBuilderId}
             jobId={focusedJob?.id}
           />
+        )}
+        {comparesWithHyphen && (
+          <HyphenPackageNotice check={hyphenCheck} error={hyphenOrders.error} willFill={hyphen.suggestion !== null} />
         )}
         <PackageLotChangeOrdersNotice rows={lotChangeOrders.rows} error={lotChangeOrders.error} />
         <PackageSingleInvoiceNotice split={savedInvoiceSplit} />
@@ -1065,6 +1084,7 @@ export default function DrawPackageDetail() {
             packages={drawInvoicePackages}
             optionRows={currentOptionRows}
             canCreateInvoice={canSendToQuickbooks}
+            hyphen={hyphen}
             onInvoiceCreated={refreshDrawInvoicePackages}
             canChangeDifference={canChangeFocusedInvoiceDifference}
             submission={{
@@ -1087,6 +1107,7 @@ export default function DrawPackageDetail() {
       {quickbooksDialogOpen && focusedPackage && (
         <QuickbooksInvoiceDialog
           record={focusedPackage}
+          hyphen={hyphen}
           onClose={() => setQuickbooksDialogOpen(false)}
           onSettled={refreshDrawInvoicePackages}
         />

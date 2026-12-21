@@ -10,6 +10,7 @@ import {
 } from '@mui/material'
 import CalendarMonthRoundedIcon from '@mui/icons-material/CalendarMonthRounded'
 import EventBusyRoundedIcon from '@mui/icons-material/EventBusyRounded'
+import MoveToInboxRoundedIcon from '@mui/icons-material/MoveToInboxRounded'
 import EventNoteRoundedIcon from '@mui/icons-material/EventNoteRounded'
 import Inventory2RoundedIcon from '@mui/icons-material/Inventory2Rounded'
 import ForwardToInboxRoundedIcon from '@mui/icons-material/ForwardToInboxRounded'
@@ -42,6 +43,8 @@ export default function CalendarPageHeader({
   unscheduledChangeOrderCount = 0,
   showUnscheduledChangeOrders = false,
   orderMaterialCount = 0,
+  hyphenCount = 0,
+  showHyphen = false,
   canConnectGoogleCalendar = false,
   canCreate = true,
   googleCalendarConnected = false,
@@ -69,6 +72,8 @@ export default function CalendarPageHeader({
           ? 'Phases created in Sequence Sheets that have no EXT, DM or HW events yet.'
           : activeTab === 'UNSCHEDULED_COS'
             ? 'Approved Extras / Change Orders whose work has no event on the Calendar yet.'
+          : activeTab === 'HYPHEN'
+            ? 'The dates and changes the builders sent through Hyphen, to check and confirm.'
           : activeTab === 'ORDER_MATERIALS'
             ? 'EXT events with Order material checked, the yellow ones in the Calendar.'
           : calendarMode === 'PRODUCTION'
@@ -161,6 +166,14 @@ export default function CalendarPageHeader({
             iconPosition="start"
             label="Calendar"
           />
+          {showHyphen && (
+            <Tab
+              value="HYPHEN"
+              icon={<MoveToInboxRoundedIcon />}
+              iconPosition="start"
+              label={hyphenCount > 0 ? `From Hyphen (${hyphenCount})` : 'From Hyphen'}
+            />
+          )}
           <Tab
             value="BUILDER_SETTINGS"
             icon={<TuneRoundedIcon />}

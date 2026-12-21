@@ -57,6 +57,7 @@ import { resolveJobContacts } from '../utils/jobAssignments.js'
 import { JobContactsSummary } from './JobContacts.jsx'
 import JobDialog from './JobDialog.jsx'
 import NewJobFromDocuments from './NewJobFromDocuments.jsx'
+import NewJobsFromHyphen from './NewJobsFromHyphen.jsx'
 
 const JOB_ROWS_PER_PAGE_OPTIONS = [5, 10, 25]
 
@@ -307,10 +308,15 @@ export default function JobsCatalog() {
       <>
         <BuildersCatalog
           extraActions={fromDocumentsButton}
-          banner={createRequested && (
-            <Alert severity="info" sx={{ mb: 2.5 }}>
-              Pick a builder to create the new job for. Jobs always belong to a builder.
-            </Alert>
+          banner={(
+            <>
+              {createRequested && (
+                <Alert severity="info" sx={{ mb: 2.5 }}>
+                  Pick a builder to create the new job for. Jobs always belong to a builder.
+                </Alert>
+              )}
+              {canManageJobs && <NewJobsFromHyphen />}
+            </>
           )}
           getBuilderJobCount={(builder) =>
             jobs.filter((job) => String(job.builderId) === String(builder.id)).length
@@ -380,6 +386,8 @@ export default function JobsCatalog() {
             {error}
           </Alert>
         )}
+
+        {canManageJobs && <NewJobsFromHyphen key={selectedBuilder.id} builderId={selectedBuilder.id} />}
 
         {createRequested && !selectedBuilder.isActive && (
           <Alert severity="info" sx={{ mb: 2.5 }}>

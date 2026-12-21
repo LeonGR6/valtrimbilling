@@ -1,5 +1,6 @@
 import { requireSupabase } from '../../../services/api.js'
 import { toInboxRow, toOrderRow } from './hyphenOrderRecord.js'
+import { toSheetOrder } from './hyphenSheetProposal.js'
 
 // The Hyphen messages are read only through the Admin functions of migration
 // 20270107120300 and 20270107120400 (the tables themselves are closed); they leave out the homeowner.
@@ -72,4 +73,22 @@ export async function relinkHyphenOrders({ environment = 'PROD' } = {}) {
   const { data, error } = await client.rpc('spconnect_orders_relink', { p_environment: environment })
   if (error) throw new Error(error.message || 'The orders could not be matched again.')
   return Number(data ?? 0)
+}
+
+/** Admin and Scheduling: the orders that name a Lot, with their lines (migration 20270107121700). */
+export async function listSheetOrders({ environment = 'PROD' } = {}) {
+  const client = await requireSupabase()
+  const { data, error } = await client.rpc('spconnect_sheet_orders', { p_environment: environment })
+  if (error) throw new Error(error.message || 'The Hyphen orders could not be loaded.')
+  return (data ?? []).map(toSheetOrder)
+}
+
+/**
+ * Admin and Scheduling: ties the orders of one Job to its Lots again, which also fills their addresses. Without a
+ * Job, looks again for the orders that have none yet.
+ */
+export async function relinkSheetOrders(jobId = null) {
+  const client = await requireSupabase()
+  const { error } = await client.rpc('spconnect_sheet_relink', { p_job_id: jobId === null ? null : Number(jobId) })
+  if (error) throw new Error(error.message || 'The Hyphen orders could not be matched to their Lots.')
 }

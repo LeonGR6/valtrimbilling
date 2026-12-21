@@ -61,6 +61,9 @@ import { stagePackageChangeOrderSelection } from '../../../change-orders/service
 import { usePackageCharges, usePackageLotChangeOrders } from '../../../change-orders/hooks/useChangeOrderData.js'
 import { chargeTicked, chosenCandidatePayload, packageLotIds } from '../../../change-orders/utils/packageCharges.js'
 import PackageSplitNotice from './PackageSplitNotice.jsx'
+import HyphenPackageNotice from '../shared/HyphenPackageNotice.jsx'
+import { useHyphenDrawOrders } from '../../hooks/useHyphenDrawOrders.js'
+import { compareWithHyphen, newPackageLines, suggestedDifference } from '../../utils/hyphenPackageCheck.js'
 import {
   buildDrawWorksheet,
   getHardwareBillingMode,
@@ -735,6 +738,16 @@ export default function CreateDrawDialog({
   const chargeCandidates = usePackageCharges(job?.id, billedLotIds)
   // The approved Extras / COs saved before the Sequence Sheet had a Lot this Package bills ("Lot 99"): only told.
   const lotChangeOrders = usePackageLotChangeOrders(job?.id, billedLotIds)
+  // The builder's POs that Hyphen sent for the same Lots and Draws.
+  const comparesWithHyphen = canWork(profile?.roles, DRAW_INVOICE_ROLES)
+  const hyphenOrders = useHyphenDrawOrders(job?.id, { enabled: comparesWithHyphen })
+  const hyphenCheck = packageSelections.length > 0
+    ? compareWithHyphen(
+        newPackageLines({ selections: packageSelections, summary, draws: schedule?.draws ?? [] }),
+        hyphenOrders.orders,
+        schedule?.draws,
+      )
+    : null
   const chosenChargeIds = new Set(chargeCandidates.rows
     .filter((row) => chargeTicked(row, chargeDecisions.get(row.lotId)))
     .map((row) => row.lotId))
@@ -1488,6 +1501,15 @@ export default function CreateDrawDialog({
                 />
               </CardContent>
             </Card>
+          )}
+
+          {canCreate && (
+            <HyphenPackageNotice
+              check={hyphenCheck}
+              error={hyphenOrders.error}
+              willFill={!split && !(chosenPriceChangeTotals?.count > 0)
+                && suggestedDifference(hyphenCheck, { grossAmount: summary.grossAmount, netAmount: summary.invoiceAmount }) !== null}
+            />
           )}
 
           {hasScope && (

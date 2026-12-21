@@ -38,6 +38,8 @@ import {
   CatalogSkeletonRows,
   StatusTabs,
 } from '../../../components/common/CatalogPage'
+import { ADMIN_ROLES, canWork } from '../../auth/authorization/roleAccess.js'
+import { useAuth } from '../../auth/context/useAuth.js'
 import { useBuilders } from '../../builders/context/useBuilders.js'
 import { useJobs } from '../../jobs/context/useJobs.js'
 import { jobSequenceSheetPath } from '../../jobs/utils/jobRoutes.js'
@@ -72,6 +74,7 @@ import {
   reviewHyphenMessage,
 } from '../services/hyphenOrdersRepository.js'
 import { formatUsd } from '../../../utils/format.js'
+import HyphenSheets from './HyphenSheets.jsx'
 
 const KIND_COLORS = {
   ORDER: 'primary',
@@ -1030,13 +1033,40 @@ function MessagesTable({ rows, openMessageId, onOpen }) {
   )
 }
 
+const VIEWS = ['orders', 'messages', 'sheets']
+
+// Scheduling owns the Sequence Sheets, so it gets that part alone. The database gives it nothing else of Hyphen.
+function SchedulingHyphenOrders() {
+  const [version, setVersion] = useState(0)
+  const reload = () => setVersion((value) => value + 1)
+
+  return (
+    <Box>
+      <CatalogPageHeader
+        title="Hyphen Orders"
+        subtitle="Hyphen fills in the Sequence Sheets from the builders' orders. Check them and confirm."
+        actions={<Button variant="outlined" startIcon={<RefreshRoundedIcon />} onClick={reload}>Refresh</Button>}
+      />
+      <Box sx={{ px: { xs: 2.5, md: 4 }, py: 2 }}>
+        <HyphenSheets version={version} onSaved={reload} />
+      </Box>
+    </Box>
+  )
+}
+
+/** Admins see every order and message; Scheduling sees only the Sequence Sheets part. */
 export default function HyphenOrders() {
+  const { profile } = useAuth()
+  return canWork(profile?.roles, ADMIN_ROLES) ? <AdminHyphenOrders /> : <SchedulingHyphenOrders />
+}
+
+function AdminHyphenOrders() {
   const [messages, setMessages] = useState(null)
   const [orders, setOrders] = useState(null)
   const [error, setError] = useState(null)
   const [version, setVersion] = useState(0)
   const [searchParams, setSearchParams] = useSearchParams()
-  const view = searchParams.get('view') === 'messages' ? 'messages' : 'orders'
+  const view = VIEWS.includes(searchParams.get('view')) ? searchParams.get('view') : 'orders'
   const openMessageId = Number(searchParams.get('message')) || null
   const openOrderId = Number(searchParams.get('order')) || null
 
@@ -1057,7 +1087,7 @@ export default function HyphenOrders() {
 
   const setParams = (next) => {
     const params = {}
-    if (next.view === 'messages') params.view = 'messages'
+    if (next.view && next.view !== 'orders') params.view = next.view
     if (next.order) params.order = String(next.order)
     if (next.message) params.message = String(next.message)
     setSearchParams(params)
@@ -1111,13 +1141,20 @@ export default function HyphenOrders() {
         >
           <Tab value="orders" label={`Orders${orders ? ` (${orders.length})` : ''}`} />
           <Tab value="messages" label={`Messages${messages ? ` (${messages.length})` : ''}`} />
+          <Tab value="sheets" label="Sequence Sheets" />
         </Tabs>
 
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
 
-        {view === 'orders'
-          ? <OrdersTable rows={orders} openOrderId={openOrderId} onOpen={(id) => setParams({ ...current, order: id, message: null })} />
-          : <MessagesTable rows={messages} openMessageId={openMessageId} onOpen={(id) => setParams({ ...current, message: id })} />}
+        {view === 'orders' && (
+          <OrdersTable rows={orders} openOrderId={openOrderId} onOpen={(id) => setParams({ ...current, order: id, message: null })} />
+        )}
+        {view === 'messages' && (
+          <MessagesTable rows={messages} openMessageId={openMessageId} onOpen={(id) => setParams({ ...current, message: id })} />
+        )}
+        {view === 'sheets' && (
+          <HyphenSheets version={version} onSaved={reload} />
+        )}
       </Box>
 
       {openOrderId && (

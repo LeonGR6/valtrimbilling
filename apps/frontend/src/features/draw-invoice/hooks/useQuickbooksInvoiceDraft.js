@@ -41,8 +41,11 @@ const MAX_NUMBER_ADVANCES = 20
  * `create` sends the invoice and resolves with what QuickBooks made; it rejects (and keeps the
  * message in `submitError`) when it could not. `onSettled` is called either way, because a
  * failure leaves the Package in SYNC_ERROR. With `enabled` false nothing is requested.
+ *
+ * `hyphen` is what the builder's POs say (`{ loading, suggestion }`, see `utils/hyphenPackageCheck.js`): with a
+ * suggestion the difference line comes filled in, until the person changes it or takes it off.
  */
-export function useQuickbooksInvoiceDraft(record, { enabled = true, onSettled = null } = {}) {
+export function useQuickbooksInvoiceDraft(record, { enabled = true, onSettled = null, hyphen = null } = {}) {
   // The invoice is dated with the Package's cut off date, or the day it is created
   // when the Builder bills any date. The person can still change it.
   const [suggestedDate] = useState(() => quickbooksInvoiceDate(record, localDateKey(new Date())))
@@ -59,12 +62,8 @@ export function useQuickbooksInvoiceDraft(record, { enabled = true, onSettled = 
   const [lastNumber, setLastNumber] = useState(null)
   const [confirmed, setConfirmed] = useState(false)
   const [lastSync, setLastSync] = useState(null)
-  const [differenceInput, setDifferenceInput] = useState({
-    open: false,
-    description: DEFAULT_DIFFERENCE_DESCRIPTION,
-    totalText: '',
-    reason: '',
-  })
+  // What the person did with the difference line; null while nobody touched it.
+  const [typedDifference, setTypedDifference] = useState(null)
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState('')
   const [result, setResult] = useState(null)
@@ -148,6 +147,14 @@ export function useQuickbooksInvoiceDraft(record, { enabled = true, onSettled = 
 
   // The difference line typed, read against the Package net the preview reported.
   const packageNet = previewData?.packageNet ?? null
+  const suggestion = hyphen?.suggestion ?? null
+  const differenceIsSuggested = typedDifference === null && suggestion !== null && packageNet !== null
+  const differenceInput = typedDifference ?? {
+    open: differenceIsSuggested,
+    description: DEFAULT_DIFFERENCE_DESCRIPTION,
+    totalText: differenceIsSuggested ? (packageNet + suggestion.amount).toFixed(2) : '',
+    reason: differenceIsSuggested && suggestion.amount > 0 ? suggestion.reason : '',
+  }
   const limit = previewData
     ? (previewData.differenceLimit ?? differenceLimit(previewData.packageNet))
     : null
@@ -156,7 +163,7 @@ export function useQuickbooksInvoiceDraft(record, { enabled = true, onSettled = 
     : { difference: null, amount: null, problem: null, total: null }
   const { difference, amount: differenceAmount, problem: differenceProblem, total: invoiceTotal } = differenceDraft
 
-  const changeDifference = (changes) => setDifferenceInput((current) => ({ ...current, ...changes }))
+  const changeDifference = (changes) => setTypedDifference({ ...differenceInput, ...changes })
 
   const create = async () => {
     setSubmitting(true)
@@ -185,6 +192,8 @@ export function useQuickbooksInvoiceDraft(record, { enabled = true, onSettled = 
     && !result
     && !numberStatus.blocking
     && !differenceProblem
+    // The POs may still fill in the difference: an invoice created before would go without it.
+    && !hyphen?.loading
     && (!isProduction || confirmed)
 
   return {
@@ -214,6 +223,7 @@ export function useQuickbooksInvoiceDraft(record, { enabled = true, onSettled = 
     canCreate,
     create,
     differenceInput,
+    differenceIsSuggested,
     changeDifference,
     difference,
     differenceAmount,

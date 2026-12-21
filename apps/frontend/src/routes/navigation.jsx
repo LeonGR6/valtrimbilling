@@ -19,7 +19,7 @@ import {
   CustomerServicePage,
   UsersPage,
 } from './lazyPages.jsx'
-import { ADMIN_ROLES, ASSISTANT_ROLES, PAGE_ROLES } from '../features/auth/authorization/roleAccess.js'
+import { ADMIN_ROLES, ASSISTANT_ROLES, PAGE_ROLES, SCHEDULING_ROLES } from '../features/auth/authorization/roleAccess.js'
 import StartPageGate from '../features/auth/context/StartPageGate.jsx'
 import { CHANGE_ORDERS_ENABLED } from '../config/appConfig.js'
 
@@ -113,13 +113,14 @@ export const navigationRoutes = [
     element: <UsersPage />,
     allowedRoles: ADMIN_ROLES,
   },
-  // Hyphen SupplyPro orders. Admins only: the database lets nobody else read them (private.can_read_spconnect).
+  // Hyphen SupplyPro orders. Admins see it all (private.can_read_spconnect); Scheduling only the Sequence Sheets
+  // part (private.can_use_spconnect_sheets). The page shows each one its own.
   {
     path: '/hyphen-orders',
     label: 'Hyphen Orders',
     icon: 'hyphen-orders',
     element: <HyphenOrdersPage />,
-    allowedRoles: ADMIN_ROLES,
+    allowedRoles: SCHEDULING_ROLES,
   },
   // Purchasing Control (PO Check), stage 1: preview only. Admins only, decided by the database
   // (valtrim.begin_purchasing_run and the RLS of valtrim.purchasing_runs).

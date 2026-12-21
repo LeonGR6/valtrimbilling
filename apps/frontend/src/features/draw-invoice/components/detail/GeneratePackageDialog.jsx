@@ -113,6 +113,8 @@ const FIXES = {
  * 3. the builder's POs behind the lines of the Extra / CO, only the pages of each order. It has no Payment Schedule.
  */
 export default function GeneratePackageDialog({
+  // What the builder's POs from Hyphen say of this Package, to fill in the difference line.
+  hyphen = null,
   packageRecord,
   job,
   packages,
@@ -191,6 +193,7 @@ export default function GeneratePackageDialog({
   const invoiceDraft = useQuickbooksInvoiceDraft(packageRecord, {
     enabled: willCreateInvoice,
     onSettled: onInvoiceCreated,
+    hyphen,
   })
   // An invoice in the QuickBooks Test company is not real: the Package can be
   // generated to review it, but never sent or marked as submitted.

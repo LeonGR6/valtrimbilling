@@ -44,7 +44,8 @@ export default function JobDialog({
   onUpdateContact,
   onUpdateCompanyContact,
   submitting,
-  // A new Job filled from its documents (see NewJobFromDocuments): { values, notes, hints } and
+  // A new Job filled from its documents (see NewJobFromDocuments) or from Hyphen (NewJobsFromHyphen):
+  // { values, notes, hints, title, subtitle, submitLabel } and
   // `renderDraft`, what to show above the form with the values typed so far and the setup.
   draft = null,
   renderDraft,
@@ -175,11 +176,11 @@ export default function JobDialog({
       >
         <DialogTitle sx={{ pb: 1 }}>
           <Typography variant="h6" component="div" fontWeight={700}>
-            {job ? 'Edit job' : draft ? 'New job from documents' : 'Create new job'}
+            {job ? 'Edit job' : draft ? draft.title ?? 'New job from documents' : 'Create new job'}
           </Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
             {draft
-              ? 'Filled with what the documents say. Complete what is missing and check the rest.'
+              ? draft.subtitle ?? 'Filled with what the documents say. Complete what is missing and check the rest.'
               : 'Add the identifying and assigned team information for this job.'}
           </Typography>
         </DialogTitle>
@@ -351,7 +352,7 @@ export default function JobDialog({
             Cancel
           </Button>
           <Button type="submit" variant="contained" disabled={submitting || !canSubmit} disableElevation>
-            {job ? 'Save changes' : draft ? 'Create job and review prices' : 'Create job'}
+            {job ? 'Save changes' : draft ? draft.submitLabel ?? 'Create job and review prices' : 'Create job'}
           </Button>
         </DialogActions>
       </Dialog>

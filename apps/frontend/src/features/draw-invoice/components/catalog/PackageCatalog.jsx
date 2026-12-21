@@ -67,6 +67,8 @@ import MissedCutoffsPanel from './MissedCutoffsPanel.jsx'
 import PackageSuggestionsPanel from './PackageSuggestionsPanel.jsx'
 import RetentionSuggestionsPanel from './RetentionSuggestionsPanel.jsx'
 import ChangeOrderSuggestionsPanel from './ChangeOrderSuggestionsPanel.jsx'
+import HyphenChanges from '../../../hyphen-orders/components/HyphenChanges.jsx'
+import { useHyphenChanges } from '../../../hyphen-orders/hooks/useHyphenChanges.js'
 import { useChangeOrderSuggestionData } from '../../../change-orders/hooks/useChangeOrderData.js'
 import { buildChangeOrderSuggestions } from '../../../change-orders/utils/changeOrderSuggestions.js'
 import PackageTable from './PackageTable.jsx'
@@ -384,6 +386,8 @@ export default function PackageCatalog({
     setStatusTab('ALL')
   }
 
+  // Orders the builder changed or cancelled in Hyphen that are already on a Package.
+  const hyphenChanges = useHyphenChanges('billing', { enabled: canWork(profile?.roles, DRAW_INVOICE_ROLES) })
   const location = useLocation()
   const navigate = useNavigate()
   const [suggestionsOpen, setSuggestionsOpen] = usePersistentState(
@@ -594,6 +598,7 @@ export default function PackageCatalog({
         <BillableChangeOrdersCatalog onOpenDocuments={() => setCatalogTab('documents')} />
       ) : (
         <Stack spacing={1.5} sx={{ p: { xs: 2, md: 3 } }}>
+          <HyphenChanges area="billing" {...hyphenChanges} />
           {error && (
             <Alert
               severity="error"

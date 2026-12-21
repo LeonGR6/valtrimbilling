@@ -22,15 +22,17 @@ function Section({ id, title, hint, children }) {
  * The "To create" section of the Extras / COs: every builder PO already uploaded whose Extra / CO is not created
  * yet. The PDFs that wait for their Job come first, then the ones with orders to review, to finish in the form or
  * to create as a Draft. `items` are those PDFs (`pendingPoItems`), `card(item)` draws one as the upload page does
- * (`usePoImportCards`), with the same buttons.
+ * (`usePoImportCards`), with the same buttons. `hyphen` is the part of the Hyphen orders, first, and
+ * `hyphenPending` how many of its Extras / COs are not created yet.
  */
-export default function PendingPoOrders({ items, card, loading, error, onRetry }) {
+export default function PendingPoOrders({ items, card, loading, error, onRetry, hyphen = null, hyphenPending = 0 }) {
   const waiting = items.filter((item) => !item.jobId)
   const toReview = items.filter((item) => item.jobId)
   const orders = toReview.reduce((sum, item) => sum + openOrderCount(item), 0)
 
   return (
     <Stack spacing={3} sx={{ maxWidth: 1040 }}>
+      {hyphen}
       {error && (
         <Alert severity="error" action={<Button color="inherit" size="small" onClick={onRetry}>Retry</Button>}>
           {error}
@@ -57,7 +59,7 @@ export default function PendingPoOrders({ items, card, loading, error, onRetry }
         </Alert>
       )}
 
-      {!loading && !error && items.length === 0 && (
+      {!loading && !error && items.length === 0 && hyphenPending === 0 && (
         <Paper variant="outlined" sx={{ borderRadius: 2 }}>
           <CatalogEmptyState
             title="Nothing to create"

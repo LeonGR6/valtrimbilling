@@ -72,7 +72,12 @@ function DifferenceEditor({ draft }) {
   return (
     <Box sx={{ border: 1, borderColor: differenceProblem ? 'error.main' : 'divider', borderRadius: 1, p: 1.5 }}>
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1 }}>
-        <Typography variant="subtitle2" sx={{ flex: 1 }}>Difference line</Typography>
+        <Typography variant="subtitle2" sx={{ flex: 1 }}>
+          Difference line
+          {draft.differenceIsSuggested && (
+            <Chip size="small" color="info" variant="outlined" label="Filled in from the builder's POs" sx={{ ml: 1 }} />
+          )}
+        </Typography>
         <IconButton
           size="small"
           aria-label="Remove the difference line"
@@ -100,7 +105,7 @@ function DifferenceEditor({ draft }) {
           onChange={(event) => changeDifference({ totalText: event.target.value })}
           disabled={disabled}
           error={Boolean(differenceProblem)}
-          autoFocus
+          autoFocus={!draft.differenceIsSuggested}
           slotProps={{
             input: { startAdornment: <InputAdornment position="start">$</InputAdornment> },
             htmlInput: { inputMode: 'decimal', autoComplete: 'off', 'aria-label': 'Total the Builder requires' },
@@ -275,7 +280,7 @@ export default function QuickbooksInvoiceForm({ draft, showLastFailure = true })
                   <TableRow sx={{ bgcolor: 'action.hover' }} data-testid="difference-line">
                     <TableCell sx={{ whiteSpace: 'pre-line' }}>
                       {draft.difference.description}
-                      <Chip size="small" variant="outlined" label="added by hand" sx={{ ml: 1 }} />
+                      <Chip size="small" variant="outlined" label={draft.differenceIsSuggested ? "from the builder's POs" : 'added by hand'} sx={{ ml: 1 }} />
                     </TableCell>
                     <TableCell
                       align="right"

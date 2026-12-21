@@ -69,6 +69,10 @@ import CalendarWorkspace from './CalendarWorkspace.jsx'
 import UnscheduledPhases from './UnscheduledPhases.jsx'
 import UnscheduledChangeOrders from './UnscheduledChangeOrders.jsx'
 import OrderMaterials from './OrderMaterials.jsx'
+import HyphenDates from './HyphenDates.jsx'
+import { useHyphenDates } from '../hooks/useHyphenDates.js'
+import { useDateNotices } from '../hooks/useDateNotices.js'
+import { useHyphenChanges } from '../../hyphen-orders/hooks/useHyphenChanges.js'
 import ChangeOrdersPlaceholder from './ChangeOrdersPlaceholder.jsx'
 import {
   calculateProductionDates,
@@ -99,6 +103,8 @@ import './CalendarScheduler.css'
 const CALENDAR_MODES = ['PRODUCTION']
 const CALENDAR_TABS = [
   'SCHEDULE',
+  // What the builders sent through Hyphen; only for who manages the Calendar.
+  'HYPHEN',
   'BUILDER_SETTINGS',
   'FOLLOW_UPS',
   'DM_REMINDERS',
@@ -143,6 +149,7 @@ export default function CalendarScheduler() {
   const { people } = usePeople()
   const { contacts: builderContacts } = useBuilderContacts()
   const {
+    activities: productionActivities,
     events,
     loaded: productionLoaded,
     loading: productionLoading,
@@ -314,6 +321,13 @@ export default function CalendarScheduler() {
 
   // The EXT events still missing Order material, for the Order materials tab.
   const today = localTodayIso()
+  // The tab is remembered: whoever cannot use this one goes back to the calendar.
+  const shownTab = activeTab === 'HYPHEN' && !canManageProductionActivities ? 'SCHEDULE' : activeTab
+  const hyphenDates = useHyphenDates({
+    enabled: canManageProductionActivities, activities: productionActivities, jobs, today,
+  })
+  const dateNotices = useDateNotices({ enabled: canManageProductionActivities })
+  const hyphenChanges = useHyphenChanges('calendar', { enabled: canManageProductionActivities, today })
   const missingOrderMaterial = useMemo(() => missingOrderMaterialEvents(events), [events])
 
   const selectedEvent = events.find((event) => event.id === selectedId) ?? null
@@ -730,7 +744,9 @@ export default function CalendarScheduler() {
   return (
     <Box className={`calendar-page calendar-theme--${calendarColorMode}`}>
       <CalendarPageHeader
-        activeTab={activeTab}
+        activeTab={shownTab}
+        showHyphen={canManageProductionActivities}
+        hyphenCount={hyphenDates.count + hyphenChanges.changes.length}
         calendarMode={calendarMode}
         onChangeTab={changeActiveTab}
         onConnectGoogleCalendar={connectGoogleCalendar}
@@ -748,7 +764,27 @@ export default function CalendarScheduler() {
         googleCalendarSyncing={googleCalendarSyncing}
       />
 
-      {activeTab === 'BUILDER_SETTINGS' ? (
+      {shownTab === 'HYPHEN' ? (
+        <HyphenDates
+          groups={hyphenDates.groups}
+          error={hyphenDates.error}
+          jobs={jobs}
+          builders={builders}
+          today={today}
+          changes={hyphenChanges}
+          onSaveActivity={saveProductionActivity}
+          onSaved={(message) => {
+            setNotice(message)
+            hyphenDates.reload()
+          }}
+          onReload={hyphenDates.reload}
+          notices={dateNotices.notices}
+          onNoticeSent={(message) => {
+            if (message) setNotice(message)
+            dateNotices.reload()
+          }}
+        />
+      ) : activeTab === 'BUILDER_SETTINGS' ? (
         <BuilderDateSettings />
       ) : activeTab === 'FOLLOW_UPS' ? (
         <BuilderFollowUpQueue

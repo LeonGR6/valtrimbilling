@@ -20,8 +20,8 @@ import QuickbooksInvoiceForm from './QuickbooksInvoiceForm.jsx'
  * back with the request: if the platform was switched in between, the server
  * sends nothing.
  */
-export default function QuickbooksInvoiceDialog({ record, onClose, onSettled }) {
-  const draft = useQuickbooksInvoiceDraft(record, { onSettled })
+export default function QuickbooksInvoiceDialog({ record, hyphen = null, onClose, onSettled }) {
+  const draft = useQuickbooksInvoiceDraft(record, { onSettled, hyphen })
   const { result, submitting, submitError, isProduction, environmentLabel } = draft
 
   const create = () => draft.create().catch(() => {})

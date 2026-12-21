@@ -33,7 +33,12 @@ import GeneratePackageScheduleDialog from '../../../payment-schedules/components
 import { writeStoredValue } from '../../../../hooks/usePersistentState.js'
 import { buildPackageBundleFileName, mergePdfs } from '../../services/packageBundle.js'
 import PackageSubmissionPanel from './PackageSubmissionPanel.jsx'
-import { describeSentPackage, describeStatusAfterGenerate, movesToAwaitingPaymentOnGenerate } from '../../services/packageSubmissionRecord.js'
+import {
+  describeBundleContents,
+  describeSentPackage,
+  describeStatusAfterGenerate,
+  movesToAwaitingPaymentOnGenerate,
+} from '../../services/packageSubmissionRecord.js'
 import { markPackageSubmitted } from '../../services/packageSubmissionRepository.js'
 import { packageDocumentNumber } from '../../utils/packageInvoiceLabel.js'
 import { useQuickbooksInvoicePdf } from '../../hooks/useQuickbooksInvoicePdf.js'
@@ -476,7 +481,11 @@ export default function GeneratePackageDialog({
       const { bytes, pageCount } = await mergePdfs(documents)
       saveToDisk(new Blob([bytes], { type: 'application/pdf' }), bundleFileName)
       finish('merging')
-      setGenerated({ bytes, fileName: bundleFileName })
+      setGenerated({
+        bytes,
+        fileName: bundleFileName,
+        contents: await describeBundleContents({ parts, orders: useOrders ? orders : [] }),
+      })
 
       // A Package that is generated, with everything it needs, is on its way to the Builder: a Draft
       // becomes Awaiting payment, as it does when it is emailed, printed or downloaded for the portal.

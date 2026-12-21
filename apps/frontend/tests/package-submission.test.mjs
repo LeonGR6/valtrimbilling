@@ -2,10 +2,10 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   MAX_EMAIL_ATTACHMENT_BYTES,
-  bytesToBase64,
   defaultSubmissionMessage,
   defaultSubmissionSubject,
   addRecipients,
+  describeBundleContents,
   describeSentHistory,
   describeSentPackage,
   describeStatusAfterGenerate,
@@ -17,12 +17,20 @@ import {
   toPackageSubmission,
 } from '../src/features/draw-invoice/services/packageSubmissionRecord.js'
 
-test('a large PDF is turned into base64 without overflowing the stack', () => {
-  const bytes = new Uint8Array(200_000).map((_, index) => index % 251)
-  const base64 = bytesToBase64(bytes)
+test('the email function is told which documents went in, never sent the PDF', async () => {
+  const bytes = new TextEncoder().encode('abc')
+  const abc = 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
 
-  assert.equal(Buffer.from(base64, 'base64').equals(Buffer.from(bytes)), true)
-  assert.equal(bytesToBase64(new Uint8Array([37, 80, 68, 70])), 'JVBERg==')
+  assert.deepEqual(
+    await describeBundleContents({
+      parts: { invoice: bytes, release: bytes },
+      orders: [{ documentId: 'doc-2' }, { documentId: 'doc-1' }, { poId: '9' }],
+    }),
+    { invoice: abc, release: abc, schedule: null, purchaseOrders: ['doc-2', 'doc-1'], changeOrderPos: [9] },
+  )
+  assert.deepEqual(await describeBundleContents({}), {
+    invoice: null, release: null, schedule: null, purchaseOrders: [], changeOrderPos: [],
+  })
 })
 
 test('the Builder setup decides how the Package goes out', () => {

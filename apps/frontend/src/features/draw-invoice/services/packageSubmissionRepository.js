@@ -1,18 +1,33 @@
 // Sending a generated Package to the Builder by email.
 
 import { requireSupabase } from '../../../services/api.js'
-import { bytesToBase64, toPackageSubmission } from './packageSubmissionRecord.js'
-import { functionErrorMessage } from '../../../services/functionErrors.js'
+import { toPackageSubmission } from './packageSubmissionRecord.js'
+import { functionErrorMessage, functionErrorPayload } from '../../../services/functionErrors.js'
 
 const FUNCTION_NAME = 'package-submission-email'
 
+/** The email was not sent: `emails` are not the Builder's nor the company's, and have to be confirmed. */
+export class ExternalRecipientsError extends Error {
+  constructor(message, emails) {
+    super(message)
+    this.name = 'ExternalRecipientsError'
+    this.emails = emails
+  }
+}
+
+/**
+ * Emails the Package. The function joins the PDF from the saved documents: `documents` says which ones
+ * (describeBundleContents). Throws ExternalRecipientsError until `confirmedExternalRecipients` has the
+ * addresses it asks about.
+ */
 export async function sendPackageSubmissionEmail({
   packageId,
   recipientEmails,
   subject,
   message,
   fileName,
-  bytes,
+  documents,
+  confirmedExternalRecipients = [],
   requestId,
 }) {
   const client = await requireSupabase()
@@ -23,11 +38,16 @@ export async function sendPackageSubmissionEmail({
       subject,
       message,
       fileName,
-      pdfBase64: bytesToBase64(bytes),
+      documents,
+      confirmedExternalRecipients,
       requestId,
     },
   })
   if (error || data?.error) {
+    const payload = await functionErrorPayload(error, data)
+    if (payload?.code === 'EXTERNAL_RECIPIENTS') {
+      throw new ExternalRecipientsError(payload.error, payload.externalRecipients ?? [])
+    }
     throw new Error(await functionErrorMessage(error, data, 'The Package email could not be sent.'), { cause: error })
   }
   return data

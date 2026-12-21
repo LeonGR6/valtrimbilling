@@ -26,6 +26,7 @@ import { canOpenPage } from '../../../auth/authorization/roleAccess.js'
 import { useAuth } from '../../../auth/context/useAuth.js'
 import { printPdfBytes } from '../../services/printPdf.js'
 import {
+  ExternalRecipientsError,
   markPackageSubmitted,
   sendPackageSubmissionEmail,
 } from '../../services/packageSubmissionRepository.js'
@@ -127,6 +128,8 @@ function EmailSubmission({ destination, bundle, packageRecord, job, submissions,
   const [subject, setSubject] = useState(() => defaultSubmissionSubject(context))
   const [message, setMessage] = useState(() => defaultSubmissionMessage(context))
   const [confirming, setConfirming] = useState(false)
+  // The addresses the server does not know as the Builder's or the company's: sent only once confirmed.
+  const [external, setExternal] = useState(null)
   const [sending, setSending] = useState(false)
   const [sent, setSent] = useState(null)
   const [error, setError] = useState(null)
@@ -138,8 +141,9 @@ function EmailSubmission({ destination, bundle, packageRecord, job, submissions,
   const isDefaultList = recipients.length === defaultRecipients.length
     && recipients.every((email, index) => email === defaultRecipients[index])
 
-  const send = async () => {
+  const send = async (confirmedExternalRecipients = []) => {
     setConfirming(false)
+    setExternal(null)
     setSending(true)
     setError(null)
     try {
@@ -149,13 +153,15 @@ function EmailSubmission({ destination, bundle, packageRecord, job, submissions,
         subject,
         message,
         fileName: bundle.fileName,
-        bytes: bundle.bytes,
+        documents: bundle.contents,
+        confirmedExternalRecipients,
         requestId: requestId.current,
       })
       setSent(result)
       onSent?.()
     } catch (sendError) {
-      setError(sendError.message)
+      if (sendError instanceof ExternalRecipientsError) setExternal(sendError.emails)
+      else setError(sendError.message)
     } finally {
       setSending(false)
     }
@@ -239,6 +245,8 @@ function EmailSubmission({ destination, bundle, packageRecord, job, submissions,
           {sent.workflowStatus === 'AWAITING_PAYMENT' ? ' The Package is now Awaiting payment.' : ''}
           {sent.workflowStatus === null ? ' Its status could not be updated: change it by hand.' : ''}
           {sent.recorded === false ? ' It could not be saved in the Package history.' : ''}
+          {sent.adminsNotified === true ? ' The administrators were told about the new address.' : ''}
+          {sent.adminsNotified === false ? ' The administrators could not be told about the new address: let them know.' : ''}
         </Alert>
       )}
 
@@ -274,6 +282,30 @@ function EmailSubmission({ destination, bundle, packageRecord, job, submissions,
             }}
           >
             Send
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={external !== null} onClose={() => setExternal(null)} maxWidth="xs" fullWidth>
+        <DialogTitle>Send outside the Builder's contacts?</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            Nothing was sent yet. {external?.length === 1 ? 'This address is' : 'These addresses are'} not in the
+            Builder's setup or contacts, nor in the company:
+          </DialogContentText>
+          <Box component="ul" sx={{ my: 1.5, pl: 3 }}>
+            {(external ?? []).map((email) => (
+              <Typography key={email} component="li" fontWeight={700} sx={{ overflowWrap: 'anywhere' }}>{email}</Typography>
+            ))}
+          </Box>
+          <DialogContentText>
+            Check the spelling. If you send it, the administrators get an email about it.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions sx={{ px: 3, pb: 2 }}>
+          <Button color="inherit" onClick={() => setExternal(null)}>Cancel</Button>
+          <Button variant="contained" color="warning" disableElevation onClick={() => send(external)}>
+            Send anyway
           </Button>
         </DialogActions>
       </Dialog>

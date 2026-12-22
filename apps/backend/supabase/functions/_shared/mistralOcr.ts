@@ -301,7 +301,7 @@ export async function extractPdfWithMistral(
 ): Promise<MistralOcrResult> {
   const normalizedKey = apiKey.trim();
   if (!normalizedKey) {
-    throw new Error("Missing Edge Function secret: API_KEY_MISTRAL_IA.");
+    throw new Error("Missing Edge Function secret: MISTRAL_API_KEY.");
   }
 
   let uploadedFileId: string | null = null;
@@ -399,7 +399,7 @@ export async function extractEmailTextWithMistral(
 ): Promise<MistralTextResult> {
   const normalizedKey = apiKey.trim();
   if (!normalizedKey) {
-    throw new Error("Missing Edge Function secret: API_KEY_MISTRAL_IA.");
+    throw new Error("Missing Edge Function secret: MISTRAL_API_KEY.");
   }
 
   const validationError = validateCustomerServiceEmailText(sourceText);

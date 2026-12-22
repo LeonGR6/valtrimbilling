@@ -43,8 +43,8 @@ Para quien configure los secretos, por ejemplo Leon:
 - **El repositorio es público.** Los valores van directo en Supabase (Edge Functions → Secrets) o en Vault,
   en el proyecto de **producción**. Nunca en GitHub, en un archivo del repo ni por chat.
 - **Secretos nuevos para producción.** No copiar los de los enlaces ni los de Outlook del proyecto de Leon.
-  `API_KEY_MISTRAL_IA` la pone Andrés, con la misma clave de `MISTRAL_API_KEY`. No borrar
-  `MISTRAL_API_KEY`: otras funciones la usan. Si la clave cambia, actualizar las dos.
+  La clave de Mistral no se guarda otra vez: Customer Service usa `MISTRAL_API_KEY`, que producción ya
+  tiene. `API_KEY_MISTRAL_IA` es opcional y, si existe, va primero (22 dic 2026).
 - **Guardar secretos no publica nada.** También hacen falta las migraciones y las funciones, en el orden de
   "Las tareas automáticas quedan activas". **`dev/andres` va al final**: cada push a esa rama publica la app
   en Vercel Production.
@@ -155,7 +155,7 @@ Para quien configure los secretos, por ejemplo Leon:
      - `CUSTOMER_SERVICE_PROPOSAL_LINK_SECRET` (32 bytes o más) y `CUSTOMER_SERVICE_PUBLIC_APP_URL`:
        botones de las propuestas y de sus recordatorios.
      - `GOOGLE_MAPS_API_KEY`: tiempos de viaje de Google (solo usa Routes API).
-     - `API_KEY_MISTRAL_IA`: lectura con IA de los PDFs y de los correos de Outlook.
+     - `MISTRAL_API_KEY` (**ya existe en producción**): lectura con IA de los PDFs y de los correos de Outlook.
      - Los cuatro `CUSTOMER_SERVICE_EMAIL_…` son solo para Outlook: ver "La lectura de Outlook".
      - Sin `CUSTOMER_SERVICE_TEST_RECIPIENT` y sin `LIVE`, los recordatorios esperan y no sale ningún
        correo.
@@ -206,7 +206,7 @@ Para quien configure los secretos, por ejemplo Leon:
     );
     ```
 
-  - Además de los `MS365_…` y `API_KEY_MISTRAL_IA`, necesita estos secretos. Crear dos valores **nuevos**
+  - Además de los `MS365_…` y `MISTRAL_API_KEY`, necesita estos secretos. Crear dos valores **nuevos**
     y distintos, de 32 a 512 caracteres y sin espacios. Cada valor se guarda **igual** en los dos lugares:
 
     | Secreto de las Edge Functions | Nombre en Vault |

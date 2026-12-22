@@ -2,13 +2,14 @@ import { canUseCustomerService } from "../_shared/customerServiceAccess.ts";
 import { corsHeaders, handlePreflight } from "../_shared/cors.ts";
 import { createCustomerServiceEmailRetryHandler } from "../_shared/customerServiceEmailRetry.ts";
 import { processCustomerServiceEmailImport } from "../_shared/customerServiceEmailWorker.ts";
+import { customerServiceMistralKey } from "../_shared/customerServiceMistralKey.ts";
 import { emailWorkerFetch } from "../_shared/customerServiceEmailRuntime.ts";
 import { emailImportRunOutcome, recordEmailRun } from "../_shared/customerServiceAutomationRuns.ts";
 import { serviceClient, userClient } from "../_shared/supabase.ts";
 
 const handler = createCustomerServiceEmailRetryHandler({
   enabled: Deno.env.get("CUSTOMER_SERVICE_EMAIL_WORKER_ENABLED") === "true",
-  hasProviderKey: Boolean(Deno.env.get("API_KEY_MISTRAL_IA")?.trim()),
+  hasProviderKey: Boolean(customerServiceMistralKey()),
   authorize: async (req) => {
     const caller = userClient(req);
     const { data: { user }, error } = await caller.auth.getUser();
@@ -65,7 +66,7 @@ const handler = createCustomerServiceEmailRetryHandler({
     return recordEmailRun<Awaited<ReturnType<typeof processCustomerServiceEmailImport>>>(admin, "EMAIL_IMPORTS", () =>
       processCustomerServiceEmailImport(admin, {
         importId,
-        apiKey: Deno.env.get("API_KEY_MISTRAL_IA"),
+        apiKey: customerServiceMistralKey(),
         fetcher: emailWorkerFetch(now + 90_000),
         graphCredentials: {
           tenantId: Deno.env.get("MS365_TENANT_ID") ?? "",

@@ -1,4 +1,5 @@
 import { canUseCustomerService } from "../_shared/customerServiceAccess.ts";
+import { customerServiceMistralKey } from "../_shared/customerServiceMistralKey.ts";
 import { handlePreflight, json } from "../_shared/cors.ts";
 import {
   extractEmailTextWithMistral,
@@ -11,9 +12,9 @@ import type { CustomerServicePdfExtraction } from "../_shared/customerServicePdf
 import { userClient } from "../_shared/supabase.ts";
 
 
-function requiredEnv(name: string) {
-  const value = Deno.env.get(name)?.trim();
-  if (!value) throw new Error(`Missing Edge Function secret: ${name}.`);
+function requiredMistralKey() {
+  const value = customerServiceMistralKey();
+  if (!value) throw new Error("Missing Edge Function secret: MISTRAL_API_KEY.");
   return value;
 }
 
@@ -72,7 +73,7 @@ Deno.serve(async (req) => {
     }
 
     const contentType = req.headers.get("content-type")?.toLowerCase() ?? "";
-    const apiKey = requiredEnv("API_KEY_MISTRAL_IA");
+    const apiKey = requiredMistralKey();
 
     if (contentType.includes("application/json")) {
       const body = await req.json().catch(() => null) as Record<string, unknown> | null;

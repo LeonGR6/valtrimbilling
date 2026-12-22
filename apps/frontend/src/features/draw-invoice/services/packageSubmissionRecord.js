@@ -3,6 +3,7 @@
 
 import { submissionMethodLabels, isNamedSubmissionMethod } from '../../builder-draw-schedules/data/builderDrawSchedules.js'
 import { formatUsd, formatMomentDay } from '../../../utils/format.js'
+import { emailPhasesText, emailScopeText } from '../utils/packageEmailScope.js'
 import { sha256Hex } from '../../release-templates/services/packageRelease.js'
 
 export const MAX_EMAIL_ATTACHMENT_BYTES = 15 * 1024 * 1024
@@ -76,24 +77,35 @@ export function fitsAsAttachment(bytes) {
   return bytes.length > 0 && bytes.length <= MAX_EMAIL_ATTACHMENT_BYTES
 }
 
-// What the email calls the document: the invoice by its number once it has
-// one, the Package by its own number before.
-function documentName({ packageNumber, invoiceNumber }) {
-  return invoiceNumber ? `Invoice ${invoiceNumber}` : `Draw Package ${packageNumber}`
+export const MAX_SUBJECT_LENGTH = 200
+export const MAX_MESSAGE_LENGTH = 3000
+
+/**
+ * The subject the email starts with, "DE ANZA Phase 5 - INVOICE 15031"; it can be edited before sending. `scope` is
+ * packageEmailScope's. The Package's own number is internal, so it is not here nor in the message.
+ */
+export function defaultSubmissionSubject({ invoiceNumber, community, scope = [] }) {
+  const ending = ` - INVOICE${invoiceNumber ? ` ${invoiceNumber}` : ''}`
+  const place = [community, emailPhasesText(scope)].filter(Boolean).join(' ')
+  const full = `${place}${ending}`.trim()
+  // So many Phases that they do not fit: the message lists them.
+  return full.length <= MAX_SUBJECT_LENGTH ? full : `${community}${ending}`.trim()
 }
 
-/** The subject the email starts with; it can be edited before sending. */
-export function defaultSubmissionSubject({ packageNumber, invoiceNumber, jobCode, community }) {
-  return `${documentName({ packageNumber, invoiceNumber })} · Job #${jobCode} · ${community}`.trim()
-}
+/** The message the email starts with, with what is billed; it can be edited before sending. */
+export function defaultSubmissionMessage({ invoiceNumber, jobCode, community, netAmount, scope = [] }) {
+  const write = (summary) => [
+    'Hello,',
+    `Please find attached ${invoiceNumber ? `Invoice ${invoiceNumber}` : 'the invoice'} for ${community} (Job #${jobCode}).`,
+    summary,
+    netAmount == null ? '' : `Invoice amount: ${formatUsd(Number(netAmount))}`,
+    'Thank you.',
+  ].filter(Boolean).join('\n\n')
 
-/** The message the email starts with; it can be edited before sending. */
-export function defaultSubmissionMessage({ packageNumber, invoiceNumber, jobCode, community, netAmount }) {
-  const amount = netAmount == null
-    ? ''
-    : `\nInvoice amount: ${formatUsd(Number(netAmount))}`
-  return `Hello,\n\nPlease find attached ${documentName({ packageNumber, invoiceNumber })} for ${community} `
-    + `(Job #${jobCode}).${amount}\n\nThank you.`
+  // A very long summary gives up its Draws first, then its Lots.
+  return [emailScopeText(scope), emailScopeText(scope, { detailed: false }), emailPhasesText(scope)]
+    .map(write)
+    .find((message) => message.length <= MAX_MESSAGE_LENGTH) ?? write('')
 }
 
 /** A row of `package_submissions` in the shape the screens use. */

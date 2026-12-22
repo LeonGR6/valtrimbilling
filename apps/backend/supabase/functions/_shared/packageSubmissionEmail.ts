@@ -22,8 +22,8 @@ export function parseRecipients(value: unknown) {
 }
 
 export interface PackageSubmissionContext {
+  /** Internal: for the notice to the Admins, never in the email to the Builder. */
   packageNumber: string;
-  /** DRAW (default), RETENTION_RELEASE, PRICE_ADJUSTMENT or OPTIONS: only names the document. */
   packageType?: string | null;
   /** The serial invoice number (15001...), once the Package has an invoice. */
   invoiceNumber?: string | null;
@@ -49,33 +49,21 @@ export function escapeHtml(value: string) {
     .replaceAll("'", "&#039;");
 }
 
-// What the email calls the document: the invoice by its number, or the Package
-// by its own number while it has no invoice yet.
-function documentName(context: PackageSubmissionContext) {
-  if (context.invoiceNumber) return `Invoice ${context.invoiceNumber}`;
-  if (context.packageType === "PRICE_ADJUSTMENT") {
-    return `Price Adjustment ${context.packageNumber}`;
-  }
-  if (context.packageType === "RETENTION_RELEASE") {
-    return `Retention Release ${context.packageNumber}`;
-  }
-  if (context.packageType === "OPTIONS") {
-    return `Options Package ${context.packageNumber}`;
-  }
-  return `Draw Package ${context.packageNumber}`;
-}
-
+// The screen writes the subject and the message, with the Phase, Buildings, Lots and Draws billed
+// (packageSubmissionRecord.js and packageEmailScope.js in the frontend). These short ones are only for a request
+// that comes without them. The Package's own number (DP-...) is internal: the Builder never sees it.
 export function defaultSubmissionSubject(context: PackageSubmissionContext) {
-  return `${documentName(context)} · Job #${context.jobCode} · ${context.community}`.trim();
+  return `${context.community} - INVOICE${context.invoiceNumber ? ` ${context.invoiceNumber}` : ""}`.trim();
 }
 
 export function defaultSubmissionMessage(context: PackageSubmissionContext) {
+  const document = context.invoiceNumber ? `Invoice ${context.invoiceNumber}` : "the invoice";
   const amount = context.netAmount == null
     ? ""
-    : `\nInvoice amount: ${
+    : `\n\nInvoice amount: ${
       context.netAmount.toLocaleString("en-US", { style: "currency", currency: "USD" })
     }`;
-  return `Hello,\n\nPlease find attached ${documentName(context)} for ${context.community} ` +
+  return `Hello,\n\nPlease find attached ${document} for ${context.community} ` +
     `(Job #${context.jobCode}).${amount}\n\nThank you.`;
 }
 

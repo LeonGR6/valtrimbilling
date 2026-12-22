@@ -50,6 +50,7 @@ import BuilderDialog from './BuilderDialog.jsx'
 
 export default function BuildersCatalog({
   banner,
+  extraActions = null,
   getBuilderJobCount,
   onBuilderRenamed,
   onSelectBuilder,
@@ -214,11 +215,16 @@ export default function BuildersCatalog({
         subtitle={isJobsEntry
           ? 'Pick a builder to see its jobs.'
           : 'Manage builder companies and their primary contact information.'}
-        actions={canManageBuilders && (
-          <ResponsiveCreateButton
-            label="New builder"
-            onClick={() => setDialogState({ mode: 'create' })}
-          />
+        actions={(canManageBuilders || extraActions) && (
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ alignItems: { sm: 'center' } }}>
+            {extraActions}
+            {canManageBuilders && (
+              <ResponsiveCreateButton
+                label="New builder"
+                onClick={() => setDialogState({ mode: 'create' })}
+              />
+            )}
+          </Stack>
         )}
       />
 

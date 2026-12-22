@@ -115,6 +115,63 @@ export const LINK_STATUS_LABELS = {
   SEVERAL_LOTS: 'Several Lots match',
 }
 
+// Tooltip texts of the badges on the Hyphen Orders page.
+
+/** What each kind of Hyphen message is. */
+export const KIND_HELP = {
+  ORDER: 'A new purchase order the builder sent through Hyphen.',
+  CHANGE_ORDER: 'A change to an order already sent: lines, quantities, prices or dates. Hyphen resends every line of the order.',
+  GOODS_RECEIPT: 'The builder confirms in Hyphen that the work or material was received.',
+  UNKNOWN: 'Hyphen sent a message Valtrim does not recognize. Open it to see what came.',
+  CANCELLATION: 'The builder cancelled this order in Hyphen.',
+}
+
+/** The help of a kind badge; a cancellation has its own. */
+export function kindHelp(row) {
+  if (row?.isCancellation) return KIND_HELP.CANCELLATION
+  return KIND_HELP[row?.kind] ?? KIND_HELP.UNKNOWN
+}
+
+/** What each order status means. */
+export const ORDER_STATUS_HELP = {
+  OPEN: 'The order is still open: Hyphen has not reported it as fully received.',
+  COMPLETE: 'A Goods Receipt marked the order as fully received or complete.',
+  CANCELLED: 'The builder sent a cancellation for this order.',
+}
+
+/** Why an order is or is not tied to a Valtrim Job and Lot. */
+export const LINK_STATUS_HELP = {
+  LINKED: 'The order is tied to this Valtrim Job and Lot.',
+  NO_DATA: 'Hyphen sent no community or Lot for this order (usually a Goods Receipt only), so it cannot be tied to a Job.',
+  NO_JOB: 'No active Valtrim Job of this builder matches the Hyphen community. Open the order and choose the Job.',
+  NO_LOT: 'The Job was found, but it has no Lot with this number in an active Phase. Add the Lot in the Sequence Sheet, then use Match Lots again.',
+  SEVERAL_LOTS: 'More than one Lot of the Job has this number. Check the Sequence Sheet for a repeated Lot.',
+}
+
+/** Other badges of the page. */
+export const BADGE_HELP = {
+  review: 'Something in this order needs a person to look at it.',
+  pending: 'Nobody has marked this message as reviewed yet.',
+  reviewed: 'Someone checked this message and marked it as reviewed.',
+  noValtrimBuilder: 'This Hyphen account is not tied to a Valtrim Builder yet.',
+  changedLine: 'A Change Order changed this line.',
+  processError: 'Valtrim could not process this message. It is stored, but its order may be incomplete.',
+  changeType: 'The kind of change, as Hyphen named it.',
+  environment: 'This message came from Hyphen\'s test environment, not from production.',
+}
+
+/** The help of a Review badge: what it means, then its reasons. */
+export function reviewHelp(reasons) {
+  const list = (reasons ?? []).filter(Boolean)
+  return list.length ? `${BADGE_HELP.review} ${list.join(' ')}` : BADGE_HELP.review
+}
+
+/** The help of a Reviewed badge: what it means, then the note. */
+export function reviewedHelp(note) {
+  const text = typeof note === 'string' ? note.trim() : ''
+  return text ? `${BADGE_HELP.reviewed} Note: ${text}` : BADGE_HELP.reviewed
+}
+
 function idOf(value) {
   return value === null || value === undefined ? null : Number(value)
 }

@@ -10,8 +10,8 @@ create temporary table cursor_fixture as select gen_random_uuid() admin_id, gen_
 insert into auth.users(id, email, raw_user_meta_data)
 select admin_id, admin_id::text || '@example.com', '{"name":"Cursor Admin Test"}'::jsonb from cursor_fixture
 union all select scheduling_id, scheduling_id::text || '@example.com', '{"name":"Cursor Scheduling Test"}'::jsonb from cursor_fixture;
-update valtrim.app_users set role = 'ADMIN' where id = (select admin_id from cursor_fixture);
-update valtrim.app_users set role = 'SCHEDULING' where id = (select scheduling_id from cursor_fixture);
+update valtrim.app_users set role = 'ADMIN', is_active = true where id = (select admin_id from cursor_fixture);
+update valtrim.app_users set role = 'SCHEDULING', is_active = true where id = (select scheduling_id from cursor_fixture);
 
 select ok(has_function_privilege('authenticated','valtrim.reset_customer_service_email_cursor()','EXECUTE')
   and not has_function_privilege('anon','valtrim.reset_customer_service_email_cursor()','EXECUTE')

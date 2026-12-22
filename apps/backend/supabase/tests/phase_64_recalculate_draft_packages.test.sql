@@ -67,9 +67,7 @@ select ok(
   pg_get_functiondef('private.draw_package_can_be_recalculated(bigint)'::regprocedure)
     like '%quickbooks_status = ''NOT_CREATED''%'
   and pg_get_functiondef('private.draw_package_can_be_recalculated(bigint)'::regprocedure)
-    like '%invoice.invoice_number is null%'
-  and pg_get_functiondef('private.draw_package_can_be_recalculated(bigint)'::regprocedure)
-    like '%invoice.paid_amount = 0%'
+    like '%submission_status = ''NOT_SUBMITTED''%'
   and pg_get_functiondef('private.draw_package_can_be_recalculated(bigint)'::regprocedure)
     like '%retention_release_lines%',
   'Only an unissued, unsynced, unpaid Draft Package without a Retention Release can be recalculated'

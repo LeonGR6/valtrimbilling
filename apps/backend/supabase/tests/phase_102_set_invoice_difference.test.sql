@@ -30,7 +30,7 @@ select ok(
 );
 
 select ok(
-  (select prosrc like '%AWAITING_PAYMENT%' and prosrc like '%update_pending%' and prosrc like '%invoice_payments%'
+  (select prosrc like '%AWAITING_PAYMENT%' and prosrc like '%update_pending%' and prosrc like '%qbo_balance%'
      and prosrc like '%invoice_difference_limit%'
    from pg_proc where oid = 'valtrim.set_invoice_difference(uuid,bigint,text,numeric,text,boolean)'::regprocedure),
   'It only works on a Package waiting for payment, with nothing pending and nothing paid, within the limit'

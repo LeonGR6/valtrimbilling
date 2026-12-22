@@ -11,7 +11,7 @@ create temporary table same_conversation_fixture as select gen_random_uuid() ten
   null::uuid import_a,null::uuid import_b,null::uuid import_c,
   null::bigint request_a,null::bigint request_b,null::bigint request_c,null::jsonb scan,null::uuid manual_id;
 insert into auth.users(id,email,raw_user_meta_data) select actor,actor::text || '@example.com','{"name":"Same conversation test"}' from same_conversation_fixture;
-update valtrim.app_users set role = 'ADMIN' where id = (select actor from same_conversation_fixture);
+update valtrim.app_users set role = 'ADMIN', is_active = true where id = (select actor from same_conversation_fixture);
 delete from private.customer_service_email_automation;
 insert into private.customer_service_email_connections(id,tenant_id,mailbox_id,folder_id,enabled,initial_sync_mode,initialized_at)
   select connection_id,tenant,mailbox,'SameConversationFixture',true,'BASELINE_ONLY',clock_timestamp() from same_conversation_fixture;

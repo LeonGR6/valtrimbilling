@@ -3,17 +3,29 @@
 
 import { submissionMethodLabels, isNamedSubmissionMethod } from '../../builder-draw-schedules/data/builderDrawSchedules.js'
 import { formatUsd, formatMomentDay } from '../../../utils/format.js'
+import { sha256Hex } from '../../release-templates/services/packageRelease.js'
 
 export const MAX_EMAIL_ATTACHMENT_BYTES = 15 * 1024 * 1024
 
-/** The PDF as base64, built in chunks so a large file does not overflow the call stack. */
-export function bytesToBase64(bytes) {
-  let binary = ''
-  const chunk = 0x8000
-  for (let index = 0; index < bytes.length; index += chunk) {
-    binary += String.fromCharCode(...bytes.subarray(index, index + chunk))
+/**
+ * What the email function needs to join the same PDF again from what is saved: the fingerprint of the invoice, the
+ * Release and the Payment Schedule that went in (null for one left out), and the Purchase Orders in their order.
+ * `parts` holds the bytes of each saved document; `orders` are the joined ones, `poId` for those of an Extra / CO.
+ */
+export async function describeBundleContents({ parts = {}, orders = [] }) {
+  const fingerprint = (bytes) => (bytes ? sha256Hex(bytes) : null)
+  const [invoice, release, schedule] = await Promise.all([
+    fingerprint(parts.invoice),
+    fingerprint(parts.release),
+    fingerprint(parts.schedule),
+  ])
+  return {
+    invoice,
+    release,
+    schedule,
+    purchaseOrders: orders.filter((order) => order.poId == null).map((order) => order.documentId),
+    changeOrderPos: orders.filter((order) => order.poId != null).map((order) => Number(order.poId)),
   }
-  return btoa(binary)
 }
 
 export function newSubmissionRequestId() {

@@ -30,8 +30,8 @@ insert into valtrim.draw_packages (
   (-302, -1, -1, -1, 'SINGLE', 'DRAFT', 'CREATED', '99302', 'production', 'AWAITING_PAYMENT'),
   (-303, -1, -1, -1, 'SINGLE', 'DRAFT', 'CREATED', '99303', 'production', 'AWAITING_PAYMENT');
 
-insert into valtrim.invoices (package_id, net_amount, paid_amount)
-values (-301, 100, 0), (-302, 100, 0), (-303, 100, 100);
+insert into valtrim.invoices (package_id, net_amount)
+values (-301, 100), (-302, 100), (-303, 100);
 
 insert into valtrim.quickbooks_invoice_syncs (
   package_id, status, environment, realm_id, invoice_number, qbo_invoice_id, qbo_doc_number

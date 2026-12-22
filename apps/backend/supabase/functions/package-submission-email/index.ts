@@ -1,16 +1,39 @@
 import {
-  decodePdfAttachment,
+  attachmentFileName,
   parseRecipients,
   type PackageSubmissionContext,
+  pdfAttachment,
   renderPackageSubmissionEmail,
 } from '../_shared/packageSubmissionEmail.ts'
+import {
+  collectPackageParts,
+  describePackageParts,
+  mergePackageParts,
+  PackageDocumentsError,
+  type PackageToSend,
+  parsePackageSelection,
+  sha256Hex,
+} from '../_shared/packageSubmissionDocuments.ts'
+import {
+  addressesIn,
+  externalRecipients,
+  externalRecipientsConfirmed,
+  renderExternalNotice,
+} from '../_shared/packageSubmissionRecipients.ts'
+import { adminEmails, knownRecipientTexts, packageDocumentStore } from '../_shared/packageSubmissionStore.ts'
 import { sendPackageSubmissionWithMicrosoft } from '../_shared/packageSubmissionMicrosoft.ts'
+import { sendFromCompanyMailbox } from '../_shared/companyMailbox.ts'
 import { handlePreflight, json } from '../_shared/cors.ts'
 import { serviceClient, userClient } from '../_shared/supabase.ts'
 
 // Sends a Draw Package PDF to the Builder by email, for a Builder whose setup
 // says "submit by email". It leaves from the company mailbox in
 // PACKAGE_SUBMISSION_MAILBOX, through Microsoft 365, so replies go there too.
+//
+// The PDF is joined here from the documents saved on the Package; the browser only
+// says which ones go in, with their fingerprints (packageSubmissionDocuments.ts).
+// An address that is not the Builder's nor the company's needs its own confirmation
+// (409 EXTERNAL_RECIPIENTS) and is told to the Admins (packageSubmissionRecipients.ts).
 
 interface RequestBody {
   packageId?: string | number
@@ -18,7 +41,10 @@ interface RequestBody {
   subject?: string
   message?: string
   fileName?: string
-  pdfBase64?: string
+  // Which documents go into the PDF: { invoice, release, schedule, purchaseOrders, changeOrderPos }.
+  documents?: unknown
+  // The external addresses the person was shown and confirmed.
+  confirmedExternalRecipients?: unknown
   requestId?: string
 }
 
@@ -59,19 +85,19 @@ async function authorizeUser(req: Request) {
 
   const { data: profile, error: profileError } = await caller
     .from('app_users')
-    .select('role, is_active')
+    .select('name, role, is_active')
     .eq('id', user.id)
     .maybeSingle()
   if (profileError) throw profileError
   if (!profile?.is_active || !SUBMIT_ROLES.includes(profile.role)) return null
 
-  return { caller, userId: user.id }
+  return { caller, userId: user.id, userName: String(profile.name ?? user.email ?? 'A ValtrimBilling user') }
 }
 
 async function loadPackage(caller: ReturnType<typeof userClient>, packageId: string) {
   const { data: record, error } = await caller
     .from('draw_packages')
-    .select('id, package_number, package_type, status, job_id, builder_id, setup_version_id, quickbooks_status, quickbooks_reference, quickbooks_environment')
+    .select('id, package_number, package_type, status, job_id, builder_id, setup_version_id, change_order_id, quickbooks_status, quickbooks_reference, quickbooks_environment')
     .eq('id', packageId)
     .maybeSingle()
   if (error) throw error
@@ -94,7 +120,7 @@ async function loadPackage(caller: ReturnType<typeof userClient>, packageId: str
       .maybeSingle(),
     caller.from('jobs').select('code, community').eq('id', record.job_id).maybeSingle(),
     caller.from('builders').select('name').eq('id', record.builder_id).maybeSingle(),
-    caller.from('invoices').select('net_amount, invoice_number').eq('package_id', record.id).maybeSingle(),
+    caller.from('invoices').select('net_amount').eq('package_id', record.id).maybeSingle(),
   ])
   for (const result of [setup, job, builder, invoice]) {
     if (result.error) throw result.error
@@ -107,16 +133,26 @@ async function loadPackage(caller: ReturnType<typeof userClient>, packageId: str
   const context: PackageSubmissionContext = {
     packageNumber: String(record.package_number),
     packageType: String(record.package_type ?? 'DRAW'),
-    // The invoice number the Builder knows it by: the saved one, else QuickBooks'.
-    invoiceNumber: invoice.data?.invoice_number
-      ?? (record.quickbooks_status === 'CREATED' ? record.quickbooks_reference : null)
-      ?? null,
+    // The invoice number the Builder knows it by: QuickBooks'.
+    invoiceNumber: (record.quickbooks_status === 'CREATED' ? record.quickbooks_reference : null) ?? null,
     jobCode: String(job.data?.code ?? ''),
     community: String(job.data?.community ?? ''),
     builderName: String(builder.data?.name ?? ''),
     netAmount: invoice.data?.net_amount == null ? null : Number(invoice.data.net_amount),
   }
-  return { packageId: String(record.id), context }
+  const toSend: PackageToSend = {
+    id: Number(record.id),
+    jobId: Number(record.job_id),
+    packageType: context.packageType ?? 'DRAW',
+    changeOrderId: record.change_order_id == null ? null : Number(record.change_order_id),
+  }
+  return {
+    packageId: String(record.id),
+    context,
+    toSend,
+    builderId: Number(record.builder_id),
+    setupVersionId: record.setup_version_id == null ? null : Number(record.setup_version_id),
+  }
 }
 
 Deno.serve(async (req) => {
@@ -136,7 +172,8 @@ Deno.serve(async (req) => {
     // remove it or add more, so what is sent is the list they confirmed.
     const recipients = parseRecipients(body.recipientEmails)
     const rendered = renderPackageSubmissionEmail(loaded.context, body.subject, body.message)
-    const attachment = decodePdfAttachment(body.pdfBase64, body.fileName)
+    const selection = parsePackageSelection(body.documents)
+    const fileName = attachmentFileName(body.fileName)
 
     // Microsoft has no idempotency key and returns no message id, so the record
     // keeps our own reference. If the answer of a sent email was lost, trying
@@ -144,7 +181,7 @@ Deno.serve(async (req) => {
     const reference = `package-submission-${loaded.packageId}-${requestId(body.requestId)}`
     const { data: previous, error: previousError } = await authorized.caller
       .from('package_submissions')
-      .select('destination, subject, sent_at')
+      .select('destination, subject, sent_at, attachment_bytes')
       .eq('package_id', loaded.packageId)
       .eq('provider_message_id', reference)
       .limit(1)
@@ -153,12 +190,32 @@ Deno.serve(async (req) => {
 
     let recordError = null
     let sentAt = previous?.sent_at
+    let attachmentBytes = previous?.attachment_bytes ?? null
+    let adminsNotified: boolean | null = null
     if (!previous) {
+      const admin = serviceClient()
+      const known = addressesIn(await knownRecipientTexts(authorized.caller, admin, loaded))
+      const external = externalRecipients(recipients, known)
+      if (!externalRecipientsConfirmed(external, body.confirmedExternalRecipients)) {
+        return json({
+          code: 'EXTERNAL_RECIPIENTS',
+          error: 'Confirm the addresses that are not in the Builder\'s setup or contacts.',
+          externalRecipients: external,
+        }, 409)
+      }
+
+      const parts = await collectPackageParts(packageDocumentStore(authorized.caller), loaded.toSend, selection)
+      const pdf = await mergePackageParts(parts)
+      const attachment = pdfAttachment(pdf, fileName)
+      const sha256 = await sha256Hex(pdf)
+      attachmentBytes = attachment.size
+      const mailbox = requiredEnv('PACKAGE_SUBMISSION_MAILBOX')
+
       await sendPackageSubmissionWithMicrosoft({
         tenantId: requiredEnv('MS365_TENANT_ID'),
         clientId: requiredEnv('MS365_CLIENT_ID'),
         clientSecret: requiredEnv('MS365_CLIENT_SECRET'),
-        mailbox: requiredEnv('PACKAGE_SUBMISSION_MAILBOX'),
+        mailbox,
         recipients,
         rendered,
         attachment,
@@ -167,7 +224,7 @@ Deno.serve(async (req) => {
       // The email is out: keep a record so the Package can say it was sent. The
       // caller's role was checked above; users cannot write this table themselves.
       sentAt = new Date().toISOString()
-      const { error } = await serviceClient()
+      const { data: record, error } = await admin
         .from('package_submissions')
         .insert({
           package_id: loaded.packageId,
@@ -178,9 +235,52 @@ Deno.serve(async (req) => {
           provider_message_id: reference,
           sent_by: authorized.userId,
           sent_at: sentAt,
+          attachment_sha256: sha256,
+          attachment_bytes: attachment.size,
+          documents: describePackageParts(parts),
+          external_recipients: external,
         })
+        .select('id')
+        .single()
       recordError = error
       if (recordError) console.error('Package submission was sent but not recorded:', recordError)
+
+      // The email is already out, so a notice that fails is told to the person instead of undoing it.
+      if (external.length > 0) {
+        try {
+          const notice = renderExternalNotice({
+            packageNumber: loaded.context.packageNumber,
+            builderName: loaded.context.builderName,
+            jobCode: loaded.context.jobCode,
+            community: loaded.context.community,
+            sentBy: authorized.userName,
+            sentAt: sentAt as string,
+            mailbox,
+            external,
+            recipients,
+            subject: rendered.subject,
+            sha256,
+          })
+          await sendFromCompanyMailbox({
+            mailbox,
+            to: await adminEmails(admin),
+            subject: notice.subject,
+            html: notice.html,
+            reference: `${reference}-notice`,
+          })
+          adminsNotified = true
+        } catch (noticeError) {
+          adminsNotified = false
+          console.error('The Admins were not told about external recipients:', (noticeError as Error)?.message)
+        }
+        if (adminsNotified && record) {
+          const { error: noticeRecordError } = await admin
+            .from('package_submissions')
+            .update({ admins_notified_at: new Date().toISOString() })
+            .eq('id', record.id)
+          if (noticeRecordError) console.error('The notice was sent but not recorded:', noticeRecordError)
+        }
+      }
     }
 
     // Once it is out, the Package waits for payment (a Package already past
@@ -201,9 +301,14 @@ Deno.serve(async (req) => {
       // For an email already sent, who received it then, not this request's list.
       recipients: previous ? String(previous.destination).split(', ') : recipients,
       subject: previous ? previous.subject : rendered.subject,
-      attachmentBytes: attachment.size,
+      attachmentBytes,
+      // Null when every address was known.
+      adminsNotified,
     })
   } catch (error) {
+    if (error instanceof PackageDocumentsError) {
+      return json({ code: error.code, error: error.message }, error.code === 'CHANGED' ? 409 : 400)
+    }
     console.error('Package submission email failed:', error)
     return json({ error: safeError(error) }, 400)
   }

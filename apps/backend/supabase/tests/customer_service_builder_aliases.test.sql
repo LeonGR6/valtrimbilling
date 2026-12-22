@@ -39,8 +39,8 @@ select scheduler_id, scheduler_id::text || '@example.com', '{"name":"Builder Ali
 from builder_alias_fixture
 union all select field_id, field_id::text || '@example.com', '{"name":"Builder Alias Field Test"}'::jsonb
 from builder_alias_fixture;
-update valtrim.app_users set role = 'CUSTOMER_SERVICE' where id = (select scheduler_id from builder_alias_fixture);
-update valtrim.app_users set role = 'FIELD' where id = (select field_id from builder_alias_fixture);
+update valtrim.app_users set role = 'CUSTOMER_SERVICE', is_active = true where id = (select scheduler_id from builder_alias_fixture);
+update valtrim.app_users set role = 'FIELD', is_active = true where id = (select field_id from builder_alias_fixture);
 grant select on builder_alias_fixture to authenticated;
 
 set local role authenticated;

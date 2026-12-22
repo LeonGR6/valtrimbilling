@@ -47,18 +47,14 @@ const PACKAGE_COLUMNS = [
   'status_changed_by',
 ].join(', ')
 
+// The amounts of the Package. The invoice itself (number, dates, balance) is its QuickBooks invoice.
 const INVOICE_COLUMNS = [
   'id',
   'package_id',
-  'invoice_number',
-  'invoice_date',
-  'due_date',
   'gross_amount',
   'retention_amount',
   'wrap_amount',
   'net_amount',
-  'paid_amount',
-  'status',
 ].join(', ')
 
 const DRAW_COLUMNS = [

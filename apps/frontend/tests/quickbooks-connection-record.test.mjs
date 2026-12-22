@@ -484,7 +484,6 @@ test('a voided draft can be deleted, an invoiced one cannot, and neither can be 
   assert.equal(canDeleteDraftPackage(voided), true)
   assert.equal(canDeleteDraftPackage(invoicedDraft), false)
   assert.equal(canDeleteVoidedQuickbooksPackage({ ...voided, submissionStatus: 'SUBMITTED' }), false)
-  assert.equal(canDeleteVoidedQuickbooksPackage({ ...voided, persistedInvoice: { status: 'DRAFT', paidAmount: 50 } }), false)
   assert.equal(canDeleteVoidedQuickbooksPackage({ ...voided, status: 'PAID_CLOSED' }), false)
   assert.equal(canDeleteVoidedQuickbooksPackage({ ...voided, packageType: 'RETENTION_RELEASE' }), false)
 })

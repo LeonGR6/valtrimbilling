@@ -33,8 +33,8 @@ create temporary table runs_fixture as select gen_random_uuid() as admin_id, gen
 insert into auth.users(id, email, raw_user_meta_data)
 select admin_id, admin_id::text || '@example.com', '{"name":"Runs Admin Test"}'::jsonb from runs_fixture
 union all select field_id, field_id::text || '@example.com', '{"name":"Runs Field Test"}'::jsonb from runs_fixture;
-update valtrim.app_users set role = 'CUSTOMER_SERVICE' where id = (select admin_id from runs_fixture);
-update valtrim.app_users set role = 'FIELD' where id = (select field_id from runs_fixture);
+update valtrim.app_users set role = 'CUSTOMER_SERVICE', is_active = true where id = (select admin_id from runs_fixture);
+update valtrim.app_users set role = 'FIELD', is_active = true where id = (select field_id from runs_fixture);
 grant select on runs_fixture to authenticated;
 select set_config('request.jwt.claim.sub', field_id::text, true) from runs_fixture;
 set local role authenticated;

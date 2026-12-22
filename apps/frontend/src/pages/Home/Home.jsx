@@ -45,7 +45,7 @@ export default function HomePage() {
   const [now, refreshNow] = useCurrentDate()
   const { profile } = useAuth()
   // What is owed is only for the roles that see A/R; for the rest it is not even read.
-  const canSeeReceivables = isRoleAllowed(profile?.role, RECEIVABLES_ROLES)
+  const canSeeReceivables = isRoleAllowed(profile?.roles, RECEIVABLES_ROLES)
   const receivables = useReceivables({ enabled: canSeeReceivables })
   const {
     activities: productionActivities,

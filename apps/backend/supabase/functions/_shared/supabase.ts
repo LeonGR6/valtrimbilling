@@ -5,7 +5,7 @@
 //                     exactly what that user is allowed to see. This is the
 //                     default and covers almost everything.
 //
-//   serviceClient()   uses the service role key and BYPASSES RLS COMPLETELY.
+//   serviceClient()   uses the secret key (the old service role key) and BYPASSES RLS COMPLETELY.
 //                     It is not "the admin user" -- it is no user at all, and
 //                     no policy will stop it. Only reach for it when the system
 //                     itself is the actor: scheduled jobs, integration tokens,
@@ -15,16 +15,17 @@
 // function is now the only thing standing between that user and every row in
 // the table. Check permissions yourself before you write.
 //
-// All four variables below are injected by the platform. Nothing to configure.
+// The URL and the keys are injected by the platform. Nothing to configure.
+// apiKeys.ts prefers the new publishable/secret keys and falls back to the
+// legacy anon/service_role keys while those still exist.
 
 import { createClient } from 'jsr:@supabase/supabase-js@2'
+import { publishableKey, secretKey } from './apiKeys.ts'
 
 const supabaseUrl = Deno.env.get('SUPABASE_URL')!
-const anonKey = Deno.env.get('SUPABASE_ANON_KEY')!
-const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
 
 export function userClient(req: Request) {
-  return createClient(supabaseUrl, anonKey, {
+  return createClient(supabaseUrl, publishableKey(), {
     db: { schema: 'valtrim' },
     global: {
       headers: { Authorization: req.headers.get('Authorization') ?? '' },
@@ -34,7 +35,7 @@ export function userClient(req: Request) {
 }
 
 export function serviceClient(fetcher?: typeof fetch) {
-  return createClient(supabaseUrl, serviceRoleKey, {
+  return createClient(supabaseUrl, secretKey(), {
     db: { schema: 'valtrim' },
     auth: { persistSession: false, autoRefreshToken: false },
     ...(fetcher ? { global: { fetch: fetcher } } : {}),

@@ -1,9 +1,10 @@
 import { assertEquals, assertThrows } from "@std/assert";
 import {
-  decodePdfAttachment,
+  attachmentFileName,
   defaultSubmissionSubject,
   MAX_ATTACHMENT_BYTES,
   parseRecipients,
+  pdfAttachment,
   renderPackageSubmissionEmail,
 } from "./packageSubmissionEmail.ts";
 
@@ -14,8 +15,6 @@ const context = {
   builderName: "G3 Urban Homes",
   netAmount: 53138.25,
 };
-
-const pdfBase64 = btoa("%PDF-1.4\n%test");
 
 Deno.test("the default email names the Package, Job and amount", () => {
   const rendered = renderPackageSubmissionEmail(context);
@@ -39,13 +38,17 @@ Deno.test("an edited subject and message replace the defaults and are escaped", 
   assertEquals(defaultSubmissionSubject(context).length > 0, true);
 });
 
-Deno.test("the attachment must be a named PDF of a sane size", () => {
-  assertEquals(decodePdfAttachment(pdfBase64, "DP-00000004.pdf").fileName, "DP-00000004.pdf");
-  assertThrows(() => decodePdfAttachment(pdfBase64, "../secret.pdf"));
-  assertThrows(() => decodePdfAttachment(pdfBase64, "notes.txt"));
-  assertThrows(() => decodePdfAttachment(btoa("not a pdf at all"), "x.pdf"));
-  assertThrows(() => decodePdfAttachment("", "x.pdf"));
-  assertEquals(MAX_ATTACHMENT_BYTES, 15 * 1024 * 1024);
+Deno.test("the attachment has a plain PDF name and a sane size", () => {
+  assertEquals(attachmentFileName(" DP-00000004.pdf "), "DP-00000004.pdf");
+  assertThrows(() => attachmentFileName("../secret.pdf"));
+  assertThrows(() => attachmentFileName("notes.txt"));
+
+  const bytes = new Uint8Array(100_000).map((_, index) => index % 251);
+  const attachment = pdfAttachment(bytes, "x.pdf");
+  assertEquals(attachment.size, 100_000);
+  assertEquals(Uint8Array.from(atob(attachment.base64), (char) => char.charCodeAt(0)), bytes);
+  assertThrows(() => pdfAttachment(new Uint8Array(0), "x.pdf"));
+  assertThrows(() => pdfAttachment(new Uint8Array(MAX_ATTACHMENT_BYTES + 1), "x.pdf"));
 });
 
 Deno.test("recipients are cleaned, limited and checked", () => {

@@ -40,7 +40,7 @@ export interface RenderedPackageSubmissionEmail {
   html: string;
 }
 
-function escapeHtml(value: string) {
+export function escapeHtml(value: string) {
   return value
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
@@ -118,25 +118,24 @@ export function renderPackageSubmissionEmail(
   };
 }
 
-/** The PDF sent by the browser as base64, checked and measured. */
-export function decodePdfAttachment(value: unknown, fileName: unknown) {
-  const name = String(fileName ?? "").trim();
+/** The name of the attached PDF, checked in shape. */
+export function attachmentFileName(value: unknown) {
+  const name = String(value ?? "").trim();
   if (!/^[^/\\\r\n]{1,180}\.pdf$/iu.test(name)) {
     throw new Error("Use a PDF file name without folders.");
   }
+  return name;
+}
 
-  const base64 = String(value ?? "").trim();
-  if (!base64 || !/^[A-Za-z0-9+/]+={0,2}$/u.test(base64)) {
-    throw new Error("The Package PDF could not be read. Generate it again.");
-  }
-
-  const size = Math.floor((base64.length * 3) / 4) - (base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0);
-  if (size < 1 || size > MAX_ATTACHMENT_BYTES) {
+/** The PDF as the email carries it: base64, measured. */
+export function pdfAttachment(bytes: Uint8Array, fileName: string) {
+  if (bytes.length < 1 || bytes.length > MAX_ATTACHMENT_BYTES) {
     throw new Error("The Package PDF must be 15 MB or smaller to be emailed.");
   }
-  if (atob(base64.slice(0, 8)).slice(0, 5) !== "%PDF-") {
-    throw new Error("The attachment is not a PDF.");
+  let binary = "";
+  // In pieces, so a large file does not overflow the call stack.
+  for (let start = 0; start < bytes.length; start += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(start, start + 0x8000));
   }
-
-  return { fileName: name, base64, size };
+  return { fileName, base64: btoa(binary), size: bytes.length };
 }

@@ -233,6 +233,7 @@ async function sendAgainNow(admin: AdminClient, actor: Actor, { kind, targetId, 
     result = { sent: false, retryable: false, message: "The email could not be prepared. Try again in a few minutes." };
   }
   if (result.sent) {
+    if (result.unconfirmed) return json({ status: "UNCERTAIN", message: result.unconfirmed });
     if (anotherReminder) {
       return json({ status: "SENT", message: result.to ? `Reminder sent to ${result.to}.` : "The reminder was sent." });
     }

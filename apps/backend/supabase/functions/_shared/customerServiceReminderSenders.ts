@@ -113,13 +113,14 @@ export async function sendProposalInvitation(admin: AdminClient, proposalId: num
   const prepared = prepareInvitation({
     input: row.invitation ?? defaultInvitationText({ homeownerName: data.homeowner_name }),
     request: data,
-    options: options.map((option) => ({ date: option.date, windowStart: option.windowStart })),
+    // With their own numbers: the links name them, and option 1 may have started already.
+    options,
     delivery,
     links,
   });
   if (!prepared.send) return notSent(prepared.message);
   const { send: _send, ...email } = prepared;
-  return invitationOutcome(await deliverCustomerEmail({
+  const delivered = await deliverCustomerEmail({
     admin,
     actor: { id: actorId, email: row.sender_mailbox },
     requestId: row.request_id,
@@ -127,7 +128,14 @@ export async function sendProposalInvitation(admin: AdminClient, proposalId: num
     email,
     metadata: { proposalId, options: options.map((option) => ({ date: option.date, windowStart: option.windowStart })) },
     mark,
-  }));
+  });
+  const result = invitationOutcome(delivered);
+  return result.sent && !delivered.sent
+    ? {
+      ...result,
+      unconfirmed: `We could not confirm it went out. Check Sent Items in ${row.sender_mailbox} before sending it again.`,
+    }
+    : result;
 }
 
 // The 48-hour "call the Builder" or the "days passed" email to the coordinator who sent the proposal.

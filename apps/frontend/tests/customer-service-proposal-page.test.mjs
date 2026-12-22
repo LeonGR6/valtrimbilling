@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { answeredHeading, answeredMessage, waitingCopy } from '../src/features/customer-service/utils/customerProposalPage.js'
+import { answeredHeading, answeredMessage, answerErrorPlace, waitingCopy } from '../src/features/customer-service/utils/customerProposalPage.js'
 import { claimReloadForNewVersion, isStaleBuildError } from '../src/utils/staleBuild.js'
 
 const option = (number, extra = {}) => ({ number, date: `2026-12-1${number}`, windowLabel: '8:00 AM – 10:00 AM', started: false, accepted: false, ...extra })
@@ -84,4 +84,17 @@ test('an old link says the visit as it is now: moved, cancelled, replaced or clo
   // A server without the change sends no current: the page says what it said before.
   assert.equal(answeredMessage(accepted), 'Your service visit is confirmed for Wednesday, December 16, arrival window 8:00 AM–10:00 AM.')
   assert.deepEqual(answeredHeading(accepted), { title: 'You are all set', icon: 'CONFIRMED' })
+})
+
+// Correction plan, point 27 (22 Dec 2026): the customer sees that the answer was not saved.
+test('an answer that was not saved is said at its button, or where the customer can still see it', () => {
+  const proposal = { status: 'SENT', options: [option(1, { started: true }), option(2)], alternatives: [{ index: 1 }] }
+  assert.equal(answerErrorPlace('option-2', proposal), 'option-2')
+  assert.equal(answerErrorPlace('alternative-1', proposal), 'alternative-1')
+  assert.equal(answerErrorPlace('none', proposal), 'none')
+  // Its button is gone: the day started, or somebody took the other day.
+  assert.equal(answerErrorPlace('option-1', proposal), 'TOP')
+  assert.equal(answerErrorPlace('alternative-0', proposal), 'OTHERS')
+  // The proposal was answered or replaced meanwhile: its buttons are not on the page.
+  assert.equal(answerErrorPlace('none', { ...proposal, status: 'ACCEPTED' }), 'TOP')
 })

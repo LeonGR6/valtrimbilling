@@ -1,6 +1,7 @@
-import { assertEquals, assertObjectMatch } from "@std/assert";
+import { assertEquals, assertMatch, assertObjectMatch, assertStringIncludes } from "@std/assert";
 import type { AdminClient } from "./customerServiceCoordinator.ts";
-import { sendAnswerNotice, sendVisitEmail } from "./customerServiceReminderSenders.ts";
+import { PROPOSAL_LINK_SECRET_ENV, PUBLIC_APP_URL_ENV } from "./customerServiceProposalLink.ts";
+import { sendAnswerNotice, sendProposalInvitation, sendVisitEmail } from "./customerServiceReminderSenders.ts";
 
 // The rows each table answers with; any filter returns them as they are, unless the table is
 // a function, which gets the eq filters. events: the RPCs called and the rows inserted, in
@@ -177,4 +178,67 @@ Deno.test("an email is marked as being sent right before Microsoft 365, and its 
     communication_type: "CUSTOMER_CONFIRMATION",
     metadata: { sender: "anelda@valtriminc.com", delivery: { kind: "CUSTOMER_CONFIRMATION", targetId: 41 } },
   });
+});
+
+// Correction plan, points 2 and 3 (22 Dec 2026): an invitation sent again after its first day
+// started. answer: how Microsoft 365 takes the email; the sign-in always works.
+async function sendInvitationAgain(answer: () => Promise<Response>) {
+  const settings: Record<string, string> = {
+    [PROPOSAL_LINK_SECRET_ENV]: "a-test-secret-with-at-least-32-bytes",
+    [PUBLIC_APP_URL_ENV]: "https://app.example.com",
+    MS365_TENANT_ID: "11111111-1111-4111-8111-111111111111",
+    MS365_CLIENT_ID: "22222222-2222-4222-8222-222222222222",
+    MS365_CLIENT_SECRET: "test-only",
+  };
+  const previous = Object.keys(settings).map((name) => [name, Deno.env.get(name)] as const);
+  const original = { fetch: globalThis.fetch, error: console.error, warn: console.warn };
+  for (const [name, value] of Object.entries(settings)) Deno.env.set(name, value);
+  console.error = () => {};
+  console.warn = () => {};
+  globalThis.fetch = (input) =>
+    String(input).startsWith("https://login.microsoftonline.com/")
+      ? Promise.resolve(Response.json({ access_token: "token", expires_in: 3600, token_type: "Bearer" }))
+      : answer();
+  const recorded = recordingAdmin({
+    service_proposals: {
+      id: 81, public_id: "33333333-3333-4333-8333-333333333333", request_id: 9, status: "SENT",
+      sender_mailbox: "anelda@valtriminc.com", invitation: null,
+      service_proposal_options: [
+        { option_number: 1, window_starts_at: "2026-12-07T16:00:00Z" }, // Started two hours ago.
+        { option_number: 2, window_starts_at: "2026-12-10T18:00:00Z" },
+      ],
+    },
+    service_requests: request,
+  });
+  try {
+    const result = await sendProposalInvitation(recorded.admin, 81, {
+      delivery: live, now, mark: { kind: "PROPOSAL_INVITATION", targetId: 81, resentBy: "Anelda" },
+    });
+    return { result, record: recorded.events.at(-1)?.args as { status: string; metadata: { text: string } } };
+  } finally {
+    Object.assign(globalThis, { fetch: original.fetch });
+    Object.assign(console, { error: original.error, warn: original.warn });
+    for (const [name, value] of previous) value === undefined ? Deno.env.delete(name) : Deno.env.set(name, value);
+  }
+}
+
+Deno.test("an invitation sent again with only its second day left keeps its buttons (22 Dec 2026)", async () => {
+  const { result, record } = await sendInvitationAgain(() => Promise.resolve(new Response(null, { status: 202 })));
+  assertEquals(result, { sent: true });
+  assertEquals(record.status, "SENT");
+  assertStringIncludes(record.metadata.text, "Confirm this day with the button above.");
+  assertMatch(record.metadata.text, /Accept this day: https:\/\/app\.example\.com\/customer-service\/respond\?token=\S+&choice=option-2\n/);
+  assertMatch(record.metadata.text, /None of these days work: https:\/\/\S+&choice=none$/);
+});
+
+Deno.test("an invitation sent again without an answer from Microsoft 365 is not reported as sent (22 Dec 2026)", async () => {
+  const { result, record } = await sendInvitationAgain(() => Promise.reject(new TypeError("connection reset")));
+  assertEquals(result, {
+    sent: true,
+    unconfirmed: "We could not confirm it went out. Check Sent Items in anelda@valtriminc.com before sending it again.",
+  });
+  assertEquals(record.status, "FAILED");
+  // One that Microsoft 365 refused is a plain failure.
+  const refused = await sendInvitationAgain(() => Promise.resolve(new Response(null, { status: 400 })));
+  assertEquals(refused.result.sent, false);
 });

@@ -70,3 +70,16 @@ export function waitingCopy(proposal) {
     intro: greet(`we are holding ${several ? 'these times' : 'this time'} for you. Confirm the one that works with its button.`),
   }
 }
+
+// Where the page says that an answer was not saved (22 Dec 2026): at the button the customer
+// pressed, while it is still there. key: that button (option-2, alternative-0 or none). The
+// proposal is read again after a failure, so its button may be gone: OTHERS is the heading of
+// the other days, and TOP the start of the page.
+export function answerErrorPlace(key, proposal) {
+  if (proposal.status !== 'SENT') return 'TOP'
+  if (key === 'none') return key
+  if (key.startsWith('alternative-')) {
+    return proposal.alternatives.some((alternative) => key === `alternative-${alternative.index}`) ? key : 'OTHERS'
+  }
+  return proposal.options.some((option) => key === `option-${option.number}` && !option.started) ? key : 'TOP'
+}

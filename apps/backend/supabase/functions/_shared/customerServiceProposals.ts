@@ -229,10 +229,12 @@ export type PreparedInvitation =
 // the coordinator uses "Customer accepted by phone" and nothing is held.
 // links: the customer page's buttons (step B5), once the proposal exists; without them
 // the customer replies to the email.
+// number: the option's own number in the proposal, needed when the first days are left out
+// (they already started); without it the options count from 1.
 export function prepareInvitation({ input, request, options, delivery, links = null }: {
   input: ConfirmationInput;
   request: ConfirmationRequest;
-  options: { date: string; windowStart: string }[];
+  options: { number?: number; date: string; windowStart: string }[];
   delivery: CustomerEmailDelivery;
   links?: { options: { number: number; url: string }[]; none: string } | null;
 }): PreparedInvitation {

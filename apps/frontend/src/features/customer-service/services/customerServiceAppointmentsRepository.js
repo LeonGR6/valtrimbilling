@@ -202,7 +202,7 @@ export async function resendCustomerServiceReminder(deliveryId) {
 }
 
 // Sends again an email that already went out to the customer (10 Dec 2026): kind and
-// targetId from resendTargetOf. Answers { status: 'SENT' | 'SKIPPED' | 'FAILED', message }.
+// targetId from resendTargetOf. Answers { status: 'SENT' | 'UNCERTAIN' | 'SKIPPED' | 'FAILED', message }.
 // customerEmail: the customer's address corrected first (saved to the request), or undefined.
 export async function resendCustomerServiceEmail({ kind, targetId, customerEmail }) {
   const client = await requireSupabase()

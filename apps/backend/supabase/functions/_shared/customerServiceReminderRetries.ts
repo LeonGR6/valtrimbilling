@@ -48,9 +48,10 @@ export const REMINDER_CLAIM_MINUTES = 10;
 export const REMINDER_RETRY_MINUTES = 15;
 
 // to and testMode: where it went, for the coordinator's message. skipped: it no longer
-// applies, so it is closed without sending and is not a failure.
+// applies, so it is closed without sending and is not a failure. unconfirmed: it counts as
+// sent, but Microsoft 365 did not say so; what the coordinator who sends it again reads.
 export type SendOutcome =
-  | { sent: true; to?: string; testMode?: boolean }
+  | { sent: true; to?: string; testMode?: boolean; unconfirmed?: string }
   | { sent: false; retryable: boolean; message: string; skipped?: boolean };
 export type ReminderSettlement =
   | { outcome: "SENT" }

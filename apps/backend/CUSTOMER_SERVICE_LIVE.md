@@ -76,7 +76,7 @@ Para quien configure los secretos, por ejemplo Leon:
     Vault no debe tener `google_calendar_sync_function_url` ni `google_calendar_sync_cron_secret`
     (revisar solo los nombres): con ellos, la copia llamaría a la función real.
   - **No volver a aplicar `20270106130000`**: producción ya la tiene y conserva su número. El dry run debe
-    mostrar solo las 118 migraciones `20270108…` (de `20270108120000` a `20270108135700`). Si muestra otra
+    mostrar solo las 119 migraciones `20270108…` (de `20270108120000` a `20270108135800`). Si muestra otra
     cosa, detenerse. Producción ya tiene las de SPConnect con `20270107120000` a `20270107120300`: por eso
     las de esta rama se renumeraron el 14 dic 2026. Las 8 del trabajo de Leon del 9 al 14 dic
     (`20261210120000` a `20261214170000` en su rama) son aquí `20270108134900` a `20270108135600`.

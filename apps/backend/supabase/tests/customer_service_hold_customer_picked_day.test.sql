@@ -16,14 +16,14 @@ select ok(has_function_privilege('service_role',
     'valtrim.choose_customer_service_proposal_day(bigint,jsonb,text,text,bigint[],bigint[])', 'execute'),
   'The customer page''s Edge Function can');
 
--- Fixture: a coordinator, three ready requests and one technician.
+-- Fixture: a coordinator, four ready requests and one technician.
 create temporary table picked_fixture as select
   gen_random_uuid() as admin_id,
   (select job.id from valtrim.jobs job join valtrim.builders builder on builder.id = job.builder_id
    where job.is_active and job.status = 'ACTIVE' and builder.is_active
      and job.community_latitude between -90 and 90 and job.community_longitude between -180 and 180
    order by job.id limit 1) as job_id,
-  null::bigint as request_a, null::bigint as request_b, null::bigint as request_c, null::bigint as tech,
+  null::bigint as request_a, null::bigint as request_b, null::bigint as request_c, null::bigint as request_d, null::bigint as tech,
   null::bigint as proposal_a, null::bigint as proposal_c, null::bigint as picked_a, null::bigint as picked_c,
   null::jsonb as answer;
 insert into auth.users(id, email, raw_user_meta_data)
@@ -46,10 +46,11 @@ select set_config('request.jwt.claim.sub', admin_id::text, true) from picked_fix
 update picked_fixture set request_a = pg_temp.new_request();
 update picked_fixture set request_b = pg_temp.new_request();
 update picked_fixture set request_c = pg_temp.new_request();
+update picked_fixture set request_d = pg_temp.new_request();
 select set_config('request.jwt.claim.sub', '', true);
 update valtrim.service_requests set workflow_stage = 'READY_TO_PROPOSE'
 where id in (select request_a from picked_fixture union all select request_b from picked_fixture
-  union all select request_c from picked_fixture);
+  union all select request_c from picked_fixture union all select request_d from picked_fixture);
 
 with created as (
   insert into valtrim.people (name, email, is_active)
@@ -60,7 +61,7 @@ with created as (
 )
 update picked_fixture set tech = (select id from created);
 
--- Days in California (PST, UTC-8): Mon 14 to Thu 17 Jan 2030.
+-- Days in California (PST, UTC-8): Mon 14 to Fri 18 Jan 2030.
 create function pg_temp.option(p_technicians bigint[], p_day text, p_window text, p_start text, p_end text)
 returns jsonb language sql as $fn$
   select jsonb_build_object(
@@ -85,6 +86,13 @@ create function pg_temp.choose(p_proposal bigint, p_option jsonb, p_appointments
 returns jsonb language sql as $fn$
   select valtrim.choose_customer_service_proposal_day(p_proposal, p_option, 'MIDDAY',
     'From the proposal page: the customer chose Wed, Jan 16.', p_appointments, p_held);
+$fn$;
+create function pg_temp.move(p_request bigint, p_held bigint[], p_option jsonb) returns jsonb language sql as $fn$
+  select valtrim.reschedule_customer_service_appointment((select admin_id from picked_fixture), appointment.id,
+    appointment.updated_at, request.updated_at, '{}', p_held, p_option, '[]'::jsonb, 'CUSTOMER_ASKED')
+  from valtrim.service_appointments appointment
+  join valtrim.service_requests request on request.id = appointment.request_id
+  where appointment.request_id = p_request and appointment.is_current;
 $fn$;
 create function pg_temp.holds(p_request bigint) returns text language sql as $fn$
   select coalesce(string_agg(option_number || ':' || picked_by_customer, ',' order by option_number), '')
@@ -167,6 +175,24 @@ update picked_fixture set proposal_c = (pg_temp.send(request_c, '{}',
 update picked_fixture set picked_c = (pg_temp.choose(proposal_c,
   pg_temp.option(array[tech], '2030-01-17', '14:00', '14:00', '14:30'), '{}', '{}') ->> 'optionId')::bigint;
 select is(pg_temp.holds(request_c), '3:true', 'The second pick is held') from picked_fixture;
+
+-- Correction plan, point 1 (22 Dec 2026): a visit moves to another time of the day customer C
+-- picked, which the plan counts; a plan made without it is refused.
+select lives_ok(format('select pg_temp.register(%s, %L, %L)', request_d, '{}',
+    pg_temp.option(array[tech], '2030-01-18', '10:00', '10:00', '10:30')),
+  'Another request has a visit on Friday') from picked_fixture;
+select throws_ok(format('select pg_temp.move(%s, %L, %L)', request_d, '{}',
+    pg_temp.option(array[tech], '2030-01-17', '10:00', '10:00', '10:30')),
+  '40001', 'The schedule changed. Review the plan again.', 'Moving a visit counts the picked day')
+from picked_fixture;
+select lives_ok(format('select pg_temp.move(%s, %L, %L)', request_d, array[picked_c],
+    pg_temp.option(array[tech], '2030-01-17', '10:00', '10:00', '10:30')),
+  'The visit moves to a free time of a day with a picked day') from picked_fixture;
+select is((select count(*)::int from valtrim.service_appointments appointment
+    where appointment.request_id = f.request_d and appointment.is_current
+      and appointment.window_starts_at = '2030-01-17 10:00:00-08'::timestamptz),
+  1, 'The request keeps one visit, on its new day') from picked_fixture f;
+select is(pg_temp.holds(request_c), '3:true', 'The picked day stays held') from picked_fixture;
 update valtrim.service_requests set workflow_stage = 'NEEDS_CONTACT' where id = (select request_c from picked_fixture);
 select is(pg_temp.holds(request_c), '', 'Moving the request to another stage releases it') from picked_fixture;
 update valtrim.service_requests set workflow_stage = 'READY_TO_PROPOSE' where id = (select request_c from picked_fixture);

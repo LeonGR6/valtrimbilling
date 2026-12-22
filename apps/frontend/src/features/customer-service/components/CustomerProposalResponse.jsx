@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
   Alert, Box, Button, CircularProgress, Container, Paper, Stack, TextField, Typography,
@@ -8,7 +8,9 @@ import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined'
 import {
   acceptCustomerProposal, chooseCustomerAlternative, declineCustomerProposal, viewCustomerProposal,
 } from '../services/customerProposalResponse.js'
-import { answeredHeading, answeredMessage, longProposalDate as longDate, waitingCopy } from '../utils/customerProposalPage.js'
+import {
+  answeredHeading, answeredMessage, answerErrorPlace, longProposalDate as longDate, waitingCopy,
+} from '../utils/customerProposalPage.js'
 
 // The customer's page for a proposal (block B, step B5; decided 23 Nov 2026). It opens
 // from the buttons of the invitation or the reminder, with no sign-in. Opening it never
@@ -16,7 +18,15 @@ import { answeredHeading, answeredMessage, longProposalDate as longDate, waiting
 // picks one of the other days, or says none works, each with a button here. The page
 // shows Valtrim, the address, the work and the days: nothing internal.
 
-function DayCard({ title, date, windowLabel, highlighted, children }) {
+// Why an answer was not saved, next to its button. On a phone it can still land outside the
+// screen, so the page moves just enough to show it.
+function AnswerError({ message }) {
+  const ref = useRef(null)
+  useEffect(() => { ref.current?.scrollIntoView({ block: 'nearest' }) }, [])
+  return <Alert ref={ref} severity="warning" sx={{ scrollMarginBlock: '16px' }}>{message}</Alert>
+}
+
+function DayCard({ title, date, windowLabel, highlighted, error, children }) {
   return (
     <Paper variant="outlined" sx={{
       p: 2, borderColor: highlighted ? 'primary.main' : 'divider', borderWidth: highlighted ? 2 : 1,
@@ -30,6 +40,7 @@ function DayCard({ title, date, windowLabel, highlighted, children }) {
         </Box>
         {children}
       </Stack>
+      {error && <Box sx={{ mt: 1.5 }}>{error}</Box>}
     </Paper>
   )
 }
@@ -56,6 +67,8 @@ export default function CustomerProposalResponse() {
   const [loading, setLoading] = useState(Boolean(token))
   const [error, setError] = useState(token ? '' : 'This link is not valid. Reply to the email instead.')
   const [saving, setSaving] = useState('')
+  // An answer that was not saved: { key, message }, key as in saving.
+  const [failure, setFailure] = useState(null)
   const [showOthers, setShowOthers] = useState(choice === 'none')
   const [callBack, setCallBack] = useState({ bestTime: '', phone: '' })
 
@@ -71,11 +84,11 @@ export default function CustomerProposalResponse() {
 
   const answer = async (key, run) => {
     setSaving(key)
-    setError('')
+    setFailure(null)
     try {
       setProposal(await run())
     } catch (answerError) {
-      setError(answerError.message)
+      setFailure({ key, message: answerError.message })
       // The days may have changed meanwhile; show them as they are now.
       viewCustomerProposal(token).then(setProposal).catch(() => {})
     } finally {
@@ -88,6 +101,17 @@ export default function CustomerProposalResponse() {
   const several = Boolean(copy?.several)
   // With every offered day started, the other days and the call show from the start (H-20b).
   const othersOpen = showOthers || Boolean(copy?.allStarted)
+  const failurePlace = failure && proposal ? answerErrorPlace(failure.key, proposal) : ''
+  const errorAt = (place) => (failurePlace === place ? <AnswerError message={failure.message} /> : null)
+  // "None of these days work", in the email or here, goes to the other days and the call: on a
+  // phone they are below the offered days, so the page seemed to do nothing (22 Dec 2026).
+  const othersRef = useRef(null)
+  useEffect(() => {
+    // Not while the spinner is still above: it would leave the page in the wrong place.
+    if (!showOthers || !waiting || loading) return
+    othersRef.current?.scrollIntoView({ block: 'start' })
+    othersRef.current?.focus({ preventScroll: true })
+  }, [showOthers, waiting, loading])
   return (
     <Box sx={{ minHeight: '100vh', bgcolor: 'background.default', py: { xs: 3, sm: 6 } }}>
       <Container maxWidth="sm">
@@ -97,7 +121,8 @@ export default function CustomerProposalResponse() {
           </Box>
           <Stack spacing={3} sx={{ p: { xs: 3, sm: 5 } }}>
             {loading && <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}><CircularProgress /></Box>}
-            {error && <Alert severity={proposal ? 'warning' : 'error'}>{error}</Alert>}
+            {error && <Alert severity="error">{error}</Alert>}
+            {errorAt('TOP')}
 
             {proposal && !waiting && <Answered proposal={proposal} />}
 
@@ -111,7 +136,8 @@ export default function CustomerProposalResponse() {
                 <Stack spacing={1.5}>
                   {proposal.options.map((option) => (
                     <DayCard key={option.number} title={several ? `Option ${option.number}` : ''} date={option.date}
-                      windowLabel={option.windowLabel} highlighted={choice === `option-${option.number}`}>
+                      windowLabel={option.windowLabel} highlighted={choice === `option-${option.number}`}
+                      error={errorAt(`option-${option.number}`)}>
                       {option.started ? (
                         <Typography variant="body2" sx={{ color: 'text.secondary' }}>This day has already started.</Typography>
                       ) : (
@@ -140,7 +166,7 @@ export default function CustomerProposalResponse() {
                   </Button>
                 ) : (
                   <Stack spacing={1.5}>
-                    <Box>
+                    <Box ref={othersRef} tabIndex={-1} sx={{ scrollMarginTop: '16px', outline: 'none' }}>
                       <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>Other days that work for us</Typography>
                       <Typography variant="body2" sx={{ color: 'text.secondary' }}>
                         {proposal.alternatives.length
@@ -148,8 +174,10 @@ export default function CustomerProposalResponse() {
                           : 'We have no other days to offer right now.'}
                       </Typography>
                     </Box>
+                    {errorAt('OTHERS')}
                     {proposal.alternatives.map((alternative) => (
-                      <DayCard key={alternative.index} date={alternative.date} windowLabel={alternative.windowLabel}>
+                      <DayCard key={alternative.index} date={alternative.date} windowLabel={alternative.windowLabel}
+                        error={errorAt(`alternative-${alternative.index}`)}>
                         <Button variant="outlined" disabled={Boolean(saving)}
                           onClick={() => answer(`alternative-${alternative.index}`, () => chooseCustomerAlternative(token, alternative.index))}>
                           {saving === `alternative-${alternative.index}` ? 'Sending…' : 'Choose this day'}
@@ -176,6 +204,7 @@ export default function CustomerProposalResponse() {
                         onClick={() => answer('none', () => declineCustomerProposal(token, callBack))}>
                         {saving === 'none' ? 'Sending…' : 'Please call me'}
                       </Button>
+                      {failurePlace === 'none' && <Box sx={{ mt: 1.5 }}>{errorAt('none')}</Box>}
                     </Box>
                   </Stack>
                 )}

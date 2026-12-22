@@ -101,7 +101,7 @@ function reviewTextContactNames(
   sourceKind: "EMAIL" | "PDF_FIELDS",
 ): CustomerServicePdfExtraction {
   const source = ` ${normalizedContactText(sourceText)} `;
-  const warnings = new Set(facts.warnings);
+  const review = new Set<string>();
   const contacts = facts.contacts.map((contact) => {
     if (!["HOMEOWNER", "PRIMARY_CONTACT"].includes(contact.role)) {
       return contact;
@@ -112,20 +112,20 @@ function reviewTextContactNames(
       const label = normalized.replace(/^\d+\s+|\s+\d+$/g, "");
       if (!normalized || contactLabels.has(label)) {
         name = null;
-        warnings.add(
+        review.add(
           "A label was extracted as a contact name; the name remains pending review.",
         );
       } else if (
         sourceKind === "EMAIL" && !source.includes(` ${normalized} `)
       ) {
         name = null;
-        warnings.add(
+        review.add(
           "A contact name could not be verified in this text; it remains pending review.",
         );
       }
     }
     if (contact.role === "HOMEOWNER" && !name) {
-      warnings.add(
+      review.add(
         "The homeowner name is missing from the extracted data; review the original before continuing.",
       );
     }
@@ -133,7 +133,9 @@ function reviewTextContactNames(
     // silently promoted to name, nor is a builder/sender promoted to HOMEOWNER.
     return name === contact.name ? contact : { ...contact, name };
   });
-  return { ...facts, contacts, warnings: [...warnings] };
+  // These always fit: the list allows 50 (finding 12), so the model's own give way.
+  const own = facts.warnings.filter((warning) => !review.has(warning)).slice(0, 50 - review.size);
+  return { ...facts, contacts, warnings: [...own, ...review] };
 }
 
 export interface ImportFactsResult {

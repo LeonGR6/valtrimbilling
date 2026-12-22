@@ -456,7 +456,7 @@ ${previousCard({ label: 'Cancelled visit', date, windowStart })}
 
 // Only when they must act: the customer picked another day or asked for a call on the
 // proposal page, 48 hours passed without an answer, or every offered day started.
-// kind: 'CUSTOMER_PICKED_DAY', 'PICKED_DAY_SOON' or 'PICKED_DAY_STARTED' (date, windowStart), 'CALL_CUSTOMER' (bestTime, phone),
+// kind: 'CUSTOMER_PICKED_DAY', 'OFFERED_DAY_UNAVAILABLE', 'PICKED_DAY_SOON' or 'PICKED_DAY_STARTED' (date, windowStart), 'CALL_CUSTOMER' (bestTime, phone),
 // 'BUILDER_CALL' (builder: { name, superintendent, phone, email }) or 'DAYS_PASSED'.
 /**
  * @param {{ kind: string, folio: any, customerName: any, address: any, date?: string, windowStart?: string,
@@ -498,6 +498,14 @@ export function coordinatorNoticeEmail({
       title: 'Call the customer',
       message: `None of the offered days work for ${customer}, who asked for a call on the proposal page. Call them to find another time: the request is in Needs contact.`,
       rows: [['Best time', bestTime], ['Phone', phone]],
+    },
+    // Finding 10 (22 Dec 2026): the technician of an offered day was deactivated after it was sent.
+    OFFERED_DAY_UNAVAILABLE: {
+      subject: `${reference}: the customer tried to accept a day that is no longer available`,
+      title: 'An offered day is no longer available',
+      message: `${customer} tried to accept ${date ? longDate(date) : 'an offered day'}${
+        window ? `, arrival window ${window}` : ''} on the proposal page, but a technician of that day is no longer active, so no visit was registered. The customer was asked to pick another day. If they do not, call them and plan another day in the Proposal Workspace: the new proposal or visit closes this one.`,
+      rows: [],
     },
     BUILDER_CALL: {
       subject: `${reference}: no answer after 48 hours, call the Builder`,

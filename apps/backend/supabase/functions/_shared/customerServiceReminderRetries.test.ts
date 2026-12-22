@@ -7,6 +7,7 @@ import {
   REMINDER_ATTEMPTS,
   type SendMark,
   reminderSettlement,
+  saveWithEmail,
   sendActionEmail,
   sendClaimedReminders,
   visitReminderClosesAt,
@@ -18,21 +19,24 @@ import { MicrosoftGraphSendError, MicrosoftGraphSyncError } from "./customerServ
 
 type Rpc = Parameters<typeof claimReminders>[0];
 
-// started: what start_customer_service_email answers (true, false, or an error).
-function fakeAdmin(claims: { target_id: number; attempt: number }[] = [], started: boolean | Error = true) {
+function fakeAdmin(claims: { target_id: number; attempt: number }[] = []) {
   const calls: { name: string; args: Record<string, unknown> }[] = [];
   const admin = {
     rpc: (name: string, args: Record<string, unknown>) => {
       calls.push({ name, args });
-      if (name === "start_customer_service_email" && started instanceof Error) {
-        return Promise.resolve({ data: null, error: started });
-      }
-      const data = name === "claim_customer_service_reminders"
-        ? claims
-        : name === "start_customer_service_email"
-        ? started
-        : true;
-      return Promise.resolve({ data, error: null });
+      return Promise.resolve({ data: name === "claim_customer_service_reminders" ? claims : true, error: null });
+    },
+  } as unknown as Rpc;
+  return { admin, calls };
+}
+
+// Answers every call with the same result.
+function answeringAdmin(answer: { data: unknown; error: { message: string } | null }) {
+  const calls: { name: string; args: Record<string, unknown> }[] = [];
+  const admin = {
+    rpc: (name: string, args: Record<string, unknown>) => {
+      calls.push({ name, args });
+      return Promise.resolve(answer);
     },
   } as unknown as Rpc;
   return { admin, calls };
@@ -141,24 +145,47 @@ Deno.test("an email that no longer applies is skipped, even on its last attempt 
   assertEquals(reminderSettlement({ result: moved, attempt: 3, now }), { outcome: "SKIPPED", error: moved.message });
 });
 
-Deno.test("the emails sent when someone acts are claimed before sending, with what a retry needs (M1)", async () => {
+Deno.test("what someone does and its email are saved in one call, with what a retry needs (finding 15)", async () => {
   assertEquals([...ACTION_EMAIL_KINDS], [
     "CUSTOMER_CONFIRMATION",
     "VISIT_MOVED",
     "VISIT_CANCELLED",
     "CUSTOMER_PICKED_DAY",
     "CALL_CUSTOMER",
+    "OFFERED_DAY_UNAVAILABLE",
   ]);
+  const saving = answeringAdmin({ data: { appointmentId: 41, requestId: 9, emailStarted: true }, error: null });
+  const payload = { mailbox: "anelda@valtriminc.com", greeting: "Hi", message: "Moved.", previousDate: "2026-12-08" };
+  const args = { p_appointment_id: 40, p_note: null };
+  assertEquals(await saveWithEmail(saving.admin, "reschedule_customer_service_appointment", args, { kind: "VISIT_MOVED", payload }), {
+    data: { appointmentId: 41, requestId: 9 }, error: null, emailStarted: true,
+  });
+  assertEquals(saving.calls, [{
+    name: "save_customer_service_action_with_email",
+    args: {
+      p_action: "reschedule_customer_service_appointment", p_args: args,
+      p_email_kind: "VISIT_MOVED", p_email_payload: payload, p_lease_minutes: 10,
+    },
+  }]);
+  // Without an email only the action runs.
+  const plain = answeringAdmin({ data: { appointmentId: 41, requestId: 9 }, error: null });
+  assertEquals((await saveWithEmail(plain.admin, "reschedule_customer_service_appointment", args, null)).emailStarted, false);
+  assertEquals(plain.calls, [{ name: "reschedule_customer_service_appointment", args }]);
+  // A refused action starts no email.
+  const refused = answeringAdmin({ data: null, error: { message: "The schedule changed" } });
+  const failed = await saveWithEmail(refused.admin, "reschedule_customer_service_appointment", args, { kind: "VISIT_MOVED", payload });
+  assertEquals([failed.error?.message, failed.emailStarted], ["The schedule changed", false]);
+});
+
+Deno.test("an email someone started is sent with its mark and then recorded (M1)", async () => {
   const { admin, calls } = fakeAdmin();
   const callsBeforeSending: number[] = [];
   const marks: SendMark[] = [];
-  const payload = { mailbox: "anelda@valtriminc.com", greeting: "Hi", message: "Moved.", previousDate: "2026-12-08" };
   const result = await sendActionEmail({
     admin,
     kind: "VISIT_MOVED",
     targetId: 41,
-    requestId: 9,
-    payload,
+    started: true,
     now,
     send: (mark) => {
       callsBeforeSending.push(calls.length);
@@ -167,21 +194,17 @@ Deno.test("the emails sent when someone acts are claimed before sending, with wh
     },
   });
   assertEquals(result, { status: "SENT", to: "home@example.com", testMode: false });
-  assertEquals(callsBeforeSending, [1]);
+  assertEquals(callsBeforeSending, [0]);
   assertEquals(marks, [{ kind: "VISIT_MOVED", targetId: 41 }]);
-  assertEquals(calls[0], {
-    name: "start_customer_service_email",
-    args: { p_kind: "VISIT_MOVED", p_target_id: 41, p_request_id: 9, p_payload: payload, p_lease_minutes: 10 },
-  });
-  assertEquals([calls[1].name, calls[1].args.p_outcome], ["finish_customer_service_reminder", "SENT"]);
+  assertEquals(calls.map((call) => [call.name, call.args.p_outcome]), [["finish_customer_service_reminder", "SENT"]]);
 });
 
 Deno.test("what the coordinator reads after acting: tried again on its own, failed, or not sent (M1)", async () => {
   type Outcome = { sent: false; retryable: boolean; message: string; skipped?: boolean };
   const run = async (send: () => Promise<Outcome>) => {
     const { admin, calls } = fakeAdmin();
-    const result = await quiet(() => sendActionEmail({ admin, kind: "CUSTOMER_CONFIRMATION", targetId: 5, requestId: 2, now, send }));
-    return { result, outcome: calls[1]?.args.p_outcome };
+    const result = await quiet(() => sendActionEmail({ admin, kind: "CUSTOMER_CONFIRMATION", targetId: 5, started: true, now, send }));
+    return { result, outcome: calls[0]?.args.p_outcome };
   };
   assertEquals(await run(() => Promise.resolve(busy)), {
     result: {
@@ -203,51 +226,35 @@ Deno.test("what the coordinator reads after acting: tried again on its own, fail
   assertEquals((await run(() => Promise.reject(new Error("read failed")))).outcome, "RETRY");
 });
 
-Deno.test("an email already started, or that cannot be started, is not sent (M1)", async () => {
+Deno.test("an email already started is not sent again (M1)", async () => {
   let sends = 0;
   const send = () => {
     sends += 1;
     return Promise.resolve({ sent: true as const });
   };
-  const again = fakeAdmin([], false);
+  const again = fakeAdmin();
   assertEquals(
-    await sendActionEmail({ admin: again.admin, kind: "CALL_CUSTOMER", targetId: 3, requestId: 1, send }),
+    await sendActionEmail({ admin: again.admin, kind: "CALL_CUSTOMER", targetId: 3, started: false, send }),
     { status: "NOT_SENT", message: "This email was already sent." },
   );
-  const broken = fakeAdmin([], new Error("database down"));
-  assertEquals(
-    await quiet(() => sendActionEmail({ admin: broken.admin, kind: "CALL_CUSTOMER", targetId: 3, requestId: 1, send })),
-    { status: "FAILED", message: "The email could not be sent. Try again in a few minutes." },
-  );
-  assertEquals(sends, 0);
-  assertEquals(again.calls.length + broken.calls.length, 2);
+  assertEquals([sends, again.calls.length], [0, 0]);
 });
 
 Deno.test("an email may go out only once its mark is written while its claim holds (finding 2)", async () => {
-  const answering = (answer: { data: unknown; error: { message: string } | null }) => {
-    const calls: { name: string; args: Record<string, unknown> }[] = [];
-    const admin = {
-      rpc: (name: string, args: Record<string, unknown>) => {
-        calls.push({ name, args });
-        return Promise.resolve(answer);
-      },
-    } as unknown as Rpc;
-    return { admin, calls };
-  };
   const mark: SendMark = { kind: "PROPOSAL_REMINDER", targetId: 81 };
-  const marked = answering({ data: true, error: null });
+  const marked = answeringAdmin({ data: true, error: null });
   assertEquals(await markSending(marked.admin, mark, "anelda@valtriminc.com"), true);
   assertEquals(marked.calls, [{
     name: "mark_customer_service_email_sending",
     args: { p_kind: "PROPOSAL_REMINDER", p_target_id: 81, p_mailbox: "anelda@valtriminc.com" },
   }]);
-  assertEquals(await markSending(answering({ data: false, error: null }).admin, mark, "anelda@valtriminc.com"), false);
+  assertEquals(await markSending(answeringAdmin({ data: false, error: null }).admin, mark, "anelda@valtriminc.com"), false);
   assertEquals(
-    await quiet(() => markSending(answering({ data: null, error: { message: "database down" } }).admin, mark, "x@y.com")),
+    await quiet(() => markSending(answeringAdmin({ data: null, error: { message: "database down" } }).admin, mark, "x@y.com")),
     false,
   );
   // Sent again by a coordinator (10 Dec 2026): there is no claim, so nothing is marked.
-  const again = answering({ data: false, error: null });
+  const again = answeringAdmin({ data: false, error: null });
   assertEquals(await markSending(again.admin, { kind: "VISIT_REMINDER", targetId: 864, resentBy: "Anelda" }, "victor@valtriminc.com"), true);
   assertEquals(again.calls, []);
 });

@@ -49,6 +49,9 @@ export type EmailConnectionState = {
   retry_not_before?: string | null;
   failing_message_id?: string | null;
   failing_message_attempts?: number;
+  // The email Microsoft does not let the app read, and since when (finding 8).
+  unreadable_message_id?: string | null;
+  unreadable_message_since?: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -417,7 +420,8 @@ export function createCustomerServiceEmailConnectionRepository(
       }, row.id))!;
     },
     // failingMessageId: the message whose own processing failed, so SQL can count
-    // its failures in a row. Leave it null for provider or connection errors.
+    // its failures in a row, or the one Microsoft did not let the app read (FORBIDDEN or
+    // GRAPH_UNAVAILABLE), so SQL keeps since when. Null for any other error.
     async defer(
       row: EmailConnectionState,
       errorCode: EmailConnectionErrorCode,

@@ -14,7 +14,7 @@ import {
   canRetryInboxItem, emailInboxAttention, emailInboxItemState, emailInboxLayout, emailInboxReason, emailInboxRequestLabel,
   emailInboxRequestStage, isSameInboxEmail,
 } from '../utils/emailInboxPresentation.js'
-import { formatEmailImportDate } from '../utils/emailImportProblems.js'
+import { filesNotSaved, formatEmailImportDate } from '../utils/emailImportProblems.js'
 import { proposalQueueOf, requestLocationLabel, requestWorkflowStages } from '../utils/requestInbox.js'
 import Pill from './Pill.jsx'
 
@@ -162,7 +162,8 @@ export default function EmailInboxPanel({ inboxRepository = repository, requests
           <Button disabled={busy} onClick={() => { void navigateToRequest(selected) }}>Open request {selected.requestFolio}</Button>
           <Typography variant="caption">{emailInboxRequestStage(selected.requestWorkflowStage)}</Typography>
         </Stack>}
-        {canRetryInboxItem(selected) && <Button variant="contained" disabled={mutationBlocked} onClick={() => startConfirmation('RETRY')}>Retry analysis</Button>}
+        {canRetryInboxItem(selected) && <Button variant="contained" disabled={mutationBlocked} onClick={() => startConfirmation('RETRY')}>
+          {filesNotSaved(selected) ? 'Retry' : 'Retry analysis'}</Button>}
         {selected.sourceKind === 'IMPORT' && selected.state === 'REQUIRES_ACTION' && onRecover && <Button variant="outlined" disabled={mutationBlocked} onClick={() => { void openRecovery() }}>
           {selected.reasonCode === 'RECOVERY_PDF_PENDING' ? 'Complete PDF recovery' : 'Complete details / recover with PDF'}
         </Button>}
@@ -263,7 +264,7 @@ export default function EmailInboxPanel({ inboxRepository = repository, requests
     <Dialog open={Boolean(confirmation)} onClose={() => { if (!busy) setConfirmation(null) }} fullWidth maxWidth="sm"
       aria-labelledby="email-inbox-confirm-title">
       <DialogTitle id="email-inbox-confirm-title">{{ CONFIRM: 'Match this email to a request', DISMISS: 'Mark this email as not a request' }[confirmation?.kind]
-        ?? 'Retry this email analysis'}</DialogTitle>
+        ?? (filesNotSaved(confirmation?.item) ? 'Retry this email' : 'Retry this email analysis')}</DialogTitle>
       <DialogContent>
         <DialogContentText sx={{ mb: 2 }}>{confirmation?.item.subject}</DialogContentText>
         {confirmation?.kind === 'CONFIRM' ? <Stack spacing={2}>
@@ -298,7 +299,10 @@ export default function EmailInboxPanel({ inboxRepository = repository, requests
             It leaves review without creating a request, and it is listed in History, under Imported emails, with your name.
             This cannot be undone.
           </DialogContentText>
-        </Stack> : <DialogContentText>
+        </Stack> : filesNotSaved(confirmation?.item) ? <DialogContentText>
+          The email will be read from Outlook again to save its files. If they are saved, its request is prepared
+          on its own in a minute or two. Human review of the request remains pending.
+        </DialogContentText> : <DialogContentText>
           This import will resume using its completed valid analyses. It may require another AI service call.
           The saved result will be checked afterward. Human review of the request remains pending.
         </DialogContentText>}

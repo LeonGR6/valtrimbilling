@@ -195,7 +195,7 @@ Deno.test("binary model echoes are rejected before contact name validation can m
   assertEquals(error.message.includes("data:image"), false);
 });
 
-Deno.test("contact validation preserves the complete schema limit without truncating existing warnings", async () => {
+Deno.test("a full list of warnings never rejects the email, and the missing name is still said (finding 12)", async () => {
   const facts = importFacts(null);
   facts.contacts = [{
     role: "HOMEOWNER",
@@ -210,13 +210,12 @@ Deno.test("contact validation preserves the complete schema limit without trunca
     (_entry, index) => `Source warning ${index + 1}`,
   );
   const f = contactNameFixture(facts);
-  const error = await assertRejects(
-    () => f.extractor.text("Homeowner: phone (951) 555-0100. Adjust door."),
-    MistralOcrError,
+  const { warnings } = (await f.extractor.text("Homeowner: phone (951) 555-0100. Adjust door.")).structuredData;
+  assertEquals([warnings.length, warnings[48]], [50, "Source warning 49"]);
+  assertEquals(
+    warnings[49],
+    "The homeowner name is missing from the extracted data; review the original before continuing.",
   );
-  assertEquals(error.diagnosticCode, "INVALID_SCHEMA");
-  assertEquals(error.validationPath, "warnings");
-  assertEquals(facts.warnings.length, 50);
 });
 
 Deno.test("invalid model data reports only known schema paths, never unexpected source keys", async () => {

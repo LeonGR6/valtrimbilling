@@ -121,7 +121,7 @@ Deno.test("a visit email with emails off or no customer email is skipped; withou
 
 Deno.test("a picked-day notice applies while the day is held, the call notice while the call is pending (M1, M2)", async () => {
   const proposal = { id: 81, request_id: 9, status: "COUNTER_PROPOSED", sender_mailbox: "anelda@valtriminc.com" };
-  const notice = (kind: "CUSTOMER_PICKED_DAY" | "CALL_CUSTOMER" | "PICKED_DAY_SOON" | "PICKED_DAY_STARTED", tables: Record<string, unknown>) =>
+  const notice = (kind: "CUSTOMER_PICKED_DAY" | "CALL_CUSTOMER" | "OFFERED_DAY_UNAVAILABLE" | "PICKED_DAY_SOON" | "PICKED_DAY_STARTED", tables: Record<string, unknown>) =>
     sendAnswerNotice(fakeAdmin({ service_proposals: proposal, service_requests: request, ...tables }), kind, 81, {
       delivery: live,
       now,
@@ -136,6 +136,10 @@ Deno.test("a picked-day notice applies while the day is held, the call notice wh
   });
   assertEquals(await notice("CALL_CUSTOMER", { service_reminder_deliveries: { payload: { bestTime: "After 5 PM" } } }), {
     sent: false, retryable: false, skipped: true, message: "The request is no longer waiting for a call.",
+  });
+  // Finding 10: the customer answered with another day before the notice went out.
+  assertEquals(await notice("OFFERED_DAY_UNAVAILABLE", { service_reminder_deliveries: { payload: { startsAt: "2026-12-29T16:00:00Z" } } }), {
+    sent: false, retryable: false, skipped: true, message: "The proposal is no longer waiting for the customer.",
   });
   const off = await sendAnswerNotice(fakeAdmin({}), "PICKED_DAY_STARTED", 81, {
     delivery: { mode: "OFF" },

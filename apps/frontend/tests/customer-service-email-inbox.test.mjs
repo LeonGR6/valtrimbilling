@@ -278,6 +278,11 @@ test('retry availability honors due time and successful import state stays disti
   assert.equal(canRetryInboxItem(toEmailInboxItem(row()), now), true)
   assert.equal(canRetryInboxItem(toEmailInboxItem(row({ nextAttemptAt: '2026-11-02T18:00:00Z' })), now), false)
   assert.equal(canRetryInboxItem(success(), now), false)
+  // Finding 13: an email whose files could not be saved can be retried; a rejected one cannot.
+  const unsaved = toEmailInboxItem(row({ sourceStatus: 'UPLOADING', reasonCode: 'SOURCE_STORAGE_FAILED' }))
+  assert.equal(canRetryInboxItem(unsaved, now), true)
+  assert.match(emailInboxReason(unsaved), /files of this email could not be saved .* Retry to save them/)
+  assert.equal(canRetryInboxItem(toEmailInboxItem(row({ sourceStatus: 'REJECTED' })), now), false)
   assert.equal(canRetryInboxItem(toEmailInboxItem(row({ sourceKind: 'FOLDER_MESSAGE' })), now), false)
   assert.equal(emailInboxRequestStage('NEEDS_REVIEW'), 'Awaiting human review')
   assert.match(emailInboxReason(toEmailInboxItem(row({ sourceKind: 'FOLDER_MESSAGE', reasonCode: 'NO_IMPORT' }))), /match it to that request/)

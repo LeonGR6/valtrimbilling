@@ -130,7 +130,7 @@ test('reminders that failed for good can be resent; their earlier attempts are n
   assert.deepEqual(toFailedReminders([
     { id: 50, kind: 'CUSTOMER_CONFIRMATION' }, { id: 51, kind: 'VISIT_MOVED' }, { id: 52, kind: 'VISIT_CANCELLED' },
     { id: 53, kind: 'CUSTOMER_PICKED_DAY' }, { id: 54, kind: 'CALL_CUSTOMER' }, { id: 55, kind: 'PICKED_DAY_SOON' },
-    { id: 56, kind: 'PICKED_DAY_STARTED' },
+    { id: 56, kind: 'PICKED_DAY_STARTED' }, { id: 57, kind: 'OFFERED_DAY_UNAVAILABLE' },
   ]).map((email) => [email.label, email.deliveryId]), [
     ['Confirmation to the customer', 50],
     ['Visit moved email', 51],
@@ -139,6 +139,7 @@ test('reminders that failed for good can be resent; their earlier attempts are n
     ['Call-the-customer notice to the coordinator', 54],
     ['Picked day not approved notice to the coordinator', 55],
     ['Picked day started notice to the coordinator', 56],
+    ['Offered day not available notice to the coordinator', 57],
   ])
   assert.equal(failedEmailLabel('COORDINATOR_NOTICE', 'PICKED_DAY_SOON'), 'Picked day not approved notice to the coordinator')
   // A failed invitation closed its proposal (plan v2 step 1.4): no Resend, send a new one.

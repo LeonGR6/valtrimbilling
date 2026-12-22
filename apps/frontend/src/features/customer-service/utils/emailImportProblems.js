@@ -13,14 +13,18 @@ const reasons = {
   WORKER_RETRIES_EXHAUSTED: 'Automatic retry attempts have been exhausted',
   WORKER_ERROR: 'Processing needs review',
   SOURCE_UNAVAILABLE: 'The source is unavailable for analysis',
+  SOURCE_STORAGE_FAILED: 'The files of this email could not be saved',
   WORKER_CONTINUATION_REQUIRED: 'Analysis needs another run to finish',
   WORKER_TEMPORARY_FAILURE: 'Wait before continuing the retry',
   RECOVERY_PDF_PENDING: 'The request is saved; its PDF is incomplete',
 }
 
+// Finding 13 (22 Dec 2026): an email whose files could not be saved (UPLOADING) can be retried
+// too. The server reads it from Outlook again and saves them.
+export const filesNotSaved = (receipt) => receipt?.sourceStatus === 'UPLOADING'
 export function canRetryEmailImport(receipt) {
   return Boolean(receipt?.updatedAt) && receipt?.requestId == null
-    && receipt?.status === 'NEEDS_ATTENTION' && receipt?.sourceStatus === 'AVAILABLE'
+    && receipt?.status === 'NEEDS_ATTENTION' && (receipt?.sourceStatus === 'AVAILABLE' || filesNotSaved(receipt))
 }
 
 export function emailImportProblemTitle(code) {

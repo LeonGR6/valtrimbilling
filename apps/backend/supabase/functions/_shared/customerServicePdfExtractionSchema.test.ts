@@ -258,6 +258,56 @@ Deno.test("preserves partial contacts, leading-zero lots and multiple work-order
   assertEquals(parsed.contacts[1].role, "PRIMARY_CONTACT");
 });
 
+Deno.test("an empty or too long text never rejects the whole email (finding 12)", () => {
+  const fixture = warrantyRequestFixture();
+  const before = parseCustomerServicePdfExtraction(structuredClone(fixture));
+  const document = fixture.document as Record<string, unknown>;
+  const property = fixture.property as Record<string, Record<string, unknown>>;
+  const contact = (fixture.contacts as Array<Record<string, unknown>>)[0];
+  const item = (fixture.serviceItems as Array<Record<string, unknown>>)[0];
+  document.documentTitle = "  ";
+  document.workOrderNumbers = ["", "W-1", ...Array(25).fill("W-2")];
+  property.address.unit = "";
+  contact.phones = [{ type: "MOBILE", number: "" }, { type: "HOME", number: "(951) 555-0100" }];
+  contact.email = `${"a".repeat(200)}@example.com`;
+  item.location = "";
+  item.suggestedWorkType = "";
+  // The cut falls in the middle of the emoji.
+  item.description = `${"d".repeat(3999)}🔧 and more`;
+  item.reviewReasons = ["", "Check the size"];
+  const parsed = parseCustomerServicePdfExtraction(fixture);
+  assertEquals(parsed.document.documentTitle, null);
+  assertEquals(parsed.document.workOrderNumbers.length, 20);
+  assertEquals(parsed.document.workOrderNumbers[0], "W-1");
+  assertEquals(parsed.property.address.unit, null);
+  assertEquals(parsed.contacts[0].phones, [{ type: "HOME", number: "(951) 555-0100" }]);
+  assertEquals(parsed.contacts[0].email, null);
+  assertEquals(parsed.serviceItems[0].location, null);
+  assertEquals(parsed.serviceItems[0].suggestedWorkType, null);
+  assertEquals(parsed.serviceItems[0].description, "d".repeat(3999));
+  assertEquals(parsed.serviceItems[0].reviewReasons, ["Check the size"]);
+  // Only what was cut leaves a note; an empty field is just pending.
+  assertEquals(parsed.warnings.slice(before.warnings.length), [
+    "The document.workOrderNumbers had more than 20 values; only the first ones were kept. Check the original.",
+    "The contacts[0].email was longer than 200 characters; it was left empty. Check the original.",
+    "The serviceItems[0].description was longer than 4000 characters; only its beginning was kept. Check the original.",
+  ]);
+  // Read again from what was saved, it stays the same.
+  assertEquals(parseCustomerServicePdfExtraction(structuredClone(parsed)), parsed);
+});
+
+Deno.test("the notes about cut texts are never left out by the model's own warnings", () => {
+  const fixture = warrantyRequestFixture();
+  fixture.warnings = Array.from({ length: 60 }, (_, index) => `Warning ${index}`);
+  (fixture.document as Record<string, unknown>).documentTitle = "t".repeat(251);
+  const { warnings } = parseCustomerServicePdfExtraction(fixture);
+  assertEquals([warnings.length, warnings[0], warnings[48]], [50, "Warning 0", "Warning 48"]);
+  assertEquals(
+    warnings[49],
+    "The document.documentTitle was longer than 250 characters; only its beginning was kept. Check the original.",
+  );
+});
+
 Deno.test("rejects catalog suggestions outside the current New Request options", () => {
   const fixture = warrantyRequestFixture();
   const item = (fixture.serviceItems as Array<Record<string, unknown>>)[0];

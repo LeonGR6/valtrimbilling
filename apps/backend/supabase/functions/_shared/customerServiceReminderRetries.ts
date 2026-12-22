@@ -13,7 +13,7 @@
 // M1 (7 Dec 2026; migration 20261207180000): the emails sent when someone acts (the
 // confirmation, visit moved and visit cancelled emails, and the coordinator's notices when the
 // customer answers) follow them too, with their retries at any hour. Their first attempt is
-// claimed when they are sent (sendActionEmail). M2: the picked-day notices are claimed like
+// claimed in the same step that saves what was done (saveWithEmail, finding 15). M2: the picked-day notices are claimed like
 // the reminders.
 // An email that no longer applies when its turn comes (the visit moved, emails are off) is
 // SKIPPED: closed without sending and never listed as failed.
@@ -32,6 +32,7 @@ export const ACTION_EMAIL_KINDS = [
   "VISIT_CANCELLED",
   "CUSTOMER_PICKED_DAY",
   "CALL_CUSTOMER",
+  "OFFERED_DAY_UNAVAILABLE",
 ] as const;
 export type ActionEmailKind = (typeof ACTION_EMAIL_KINDS)[number];
 export type ReminderKind =
@@ -194,32 +195,44 @@ export type ActionEmailResult =
   | { status: "SENT"; to?: string; testMode?: boolean }
   | { status: "RETRY" | "FAILED" | "NOT_SENT"; message: string };
 
-// The first attempt of an email sent when someone acts (M1, 7 Dec 2026): it is claimed with
-// what a retry needs (payload), sent and recorded. A passing error is tried again on its own,
-// at any hour; one that fails for good shows in the system status with Resend. Nothing is
-// sent when it was already started. It never throws: what the person did is already saved.
+// Saves what someone did together with the email it sends (finding 15, 22 Dec 2026; migration
+// 20261222190000): action is the RPC that saves it and email is claimed in the same
+// transaction, with what a retry needs (payload). A function that stops right after leaves the
+// email to the next run. Without an email, only the action runs. emailStarted: the email is
+// this call's to send; false when it was already recorded or sent.
+export async function saveWithEmail(
+  admin: Rpc,
+  action: string,
+  args: Record<string, unknown>,
+  email: { kind: ActionEmailKind; payload?: Record<string, unknown> | null } | null,
+) {
+  if (!email) return { ...await admin.rpc(action, args), emailStarted: false };
+  const { data, error } = await admin.rpc("save_customer_service_action_with_email", {
+    p_action: action,
+    p_args: args,
+    p_email_kind: email.kind,
+    p_email_payload: email.payload ?? null,
+    p_lease_minutes: REMINDER_CLAIM_MINUTES,
+  });
+  if (error) return { data, error, emailStarted: false };
+  const { emailStarted, ...saved } = data;
+  return { data: saved, error, emailStarted: emailStarted === true };
+}
+
+// The first attempt of an email sent when someone acts (M1, 7 Dec 2026), claimed by
+// saveWithEmail: it is sent and recorded. A passing error is tried again on its own, at any
+// hour; one that fails for good shows in the system status with Resend. Nothing is sent when
+// it was already started. It never throws: what the person did is already saved.
 // send gets the mark its email must carry (finding 2).
-export async function sendActionEmail({ admin, kind, targetId, requestId, payload = null, send, now = new Date() }: {
+export async function sendActionEmail({ admin, kind, targetId, started, send, now = new Date() }: {
   admin: Rpc;
   kind: ActionEmailKind;
   targetId: number;
-  requestId: number;
-  payload?: Record<string, unknown> | null;
+  started: boolean;
   send: (mark: SendMark) => Promise<SendOutcome>;
   now?: Date;
 }): Promise<ActionEmailResult> {
-  const started = await admin.rpc("start_customer_service_email", {
-    p_kind: kind,
-    p_target_id: targetId,
-    p_request_id: requestId,
-    p_payload: payload,
-    p_lease_minutes: REMINDER_CLAIM_MINUTES,
-  });
-  if (started.error) {
-    console.error(`A ${kind} email could not be started.`, targetId, started.error.message);
-    return { status: "FAILED", message: "The email could not be sent. Try again in a few minutes." };
-  }
-  if (!started.data) return { status: "NOT_SENT", message: "This email was already sent." };
+  if (!started) return { status: "NOT_SENT", message: "This email was already sent." };
 
   let result: SendOutcome;
   try {

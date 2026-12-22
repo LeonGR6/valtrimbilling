@@ -14,6 +14,9 @@ export function createCustomerServiceEmailRetryHandler(options: {
   enabled: boolean;
   hasProviderKey: boolean;
   run: (importId: string) => Promise<RetryResult>;
+  // Finding 13 (22 Dec 2026): an email whose files could not be saved is read and saved again
+  // first. Null when its files are already saved, so only the analysis is retried.
+  saveFiles?: (importId: string, expectedUpdatedAt: string) => Promise<RetryResult | null>;
   now?: () => number;
 }) {
   return async (request: Request): Promise<Response> => {
@@ -56,6 +59,8 @@ export function createCustomerServiceEmailRetryHandler(options: {
         || !Number.isFinite(Date.parse(body.expectedUpdatedAt))) {
         return reply(400, "Send a valid import identity and version.");
       }
+      const saved = await options.saveFiles?.(body.importId, body.expectedUpdatedAt);
+      if (saved) return Response.json(saved);
       const queued = await actor.queue(body.importId, body.expectedUpdatedAt);
       if (queued.requestId != null || queued.status !== "PENDING") {
         return Response.json(queued);

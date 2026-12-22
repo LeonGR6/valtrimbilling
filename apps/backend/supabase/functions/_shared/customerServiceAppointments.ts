@@ -437,7 +437,14 @@ export function statusForDatabaseError(code: string | undefined) {
 export const SAVED_AT_THE_SAME_TIME =
   "Someone else was saving a change here at the same moment, so nothing was saved. Try again.";
 
-// The message a refused database call shows: the database's own, except for that case.
+// Finding 10 (22 Dec 2026): the database refused a day because one of its technicians was
+// deactivated after it was offered.
+export function technicianInactive(error: { code?: string; message: string }) {
+  return error.code === "23514" && error.message.startsWith("Technicians must be distinct, active");
+}
+
+// The message a refused database call shows: the database's own, except for those cases.
 export function databaseErrorMessage(error: { code?: string; message: string }) {
+  if (technicianInactive(error)) return "A technician of this day is no longer active. Plan another day.";
   return error.code === "40P01" ? SAVED_AT_THE_SAME_TIME : error.message;
 }

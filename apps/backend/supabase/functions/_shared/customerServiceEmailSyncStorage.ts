@@ -79,7 +79,7 @@ export function customerServiceEmailSyncStorage(
         p_import_id: importId,
         p_error_message: reason === "LEGACY_IMAGES"
           ? "The email has images pinned under the legacy contract. Its files and manifest were kept; manual recovery is required. No new images were uploaded."
-          : "The original pinned file set could not be recovered. Review the email and complete the manual recovery.",
+          : "The files of this email could not be saved. Its content was kept: retry the import, or complete the manual recovery.",
       }) as ImportSourceResult,
   };
 }

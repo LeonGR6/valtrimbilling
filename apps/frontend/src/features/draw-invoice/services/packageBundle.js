@@ -22,12 +22,15 @@ export async function mergePdfs(pdfs) {
   return { bytes: await output.save(), pageCount: output.getPageCount() }
 }
 
-/** Name of the joined file, e.g. "Package - Job 1318 - DP-00000046.pdf". */
-export function buildPackageBundleFileName({ jobCode, packageNumber }) {
+/**
+ * Name of the joined file, e.g. "Package - Job 1318 - 15031.pdf". The Builder receives it, so it has the invoice
+ * number, or the Phase while there is no invoice, and never the Package's own number (DP-...), which is internal.
+ */
+export function buildPackageBundleFileName({ jobCode, invoiceNumber = null, phases = '' }) {
   const parts = [
     'Package',
     jobCode ? `Job ${cleanNamePart(jobCode)}` : '',
-    cleanNamePart(packageNumber),
+    cleanNamePart(invoiceNumber || phases),
   ].filter(Boolean)
 
   // 255 is the database limit for a file name, including ".pdf".

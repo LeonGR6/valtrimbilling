@@ -2,8 +2,6 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   MAX_EMAIL_ATTACHMENT_BYTES,
-  defaultSubmissionMessage,
-  defaultSubmissionSubject,
   addRecipients,
   describeBundleContents,
   describeSentHistory,
@@ -63,22 +61,6 @@ test('only a PDF that fits is sent as an attachment', () => {
   assert.equal(fitsAsAttachment(new Uint8Array(10)), true)
   assert.equal(fitsAsAttachment(new Uint8Array(0)), false)
   assert.equal(fitsAsAttachment({ length: MAX_EMAIL_ATTACHMENT_BYTES + 1 }), false)
-})
-
-test('the email starts with a subject and message that name the Package', () => {
-  const context = { packageNumber: 'DP-00000004', jobCode: '1319', community: 'El Monte', netAmount: 53138.25 }
-
-  assert.equal(defaultSubmissionSubject(context), 'Draw Package DP-00000004 · Job #1319 · El Monte')
-  const message = defaultSubmissionMessage(context)
-  assert.match(message, /DP-00000004/)
-  assert.match(message, /\$53,138\.25/)
-  assert.equal(defaultSubmissionMessage({ ...context, netAmount: null }).includes('Invoice amount'), false)
-
-  // Once the Package has an invoice, the email speaks of the invoice by its number.
-  const invoiced = { ...context, invoiceNumber: '15001' }
-  assert.equal(defaultSubmissionSubject(invoiced), 'Invoice 15001 · Job #1319 · El Monte')
-  assert.match(defaultSubmissionMessage(invoiced), /attached Invoice 15001/)
-  assert.doesNotMatch(defaultSubmissionMessage(invoiced), /DP-00000004/)
 })
 
 test('a Package that was emailed says to whom and when, and how many more addresses', () => {

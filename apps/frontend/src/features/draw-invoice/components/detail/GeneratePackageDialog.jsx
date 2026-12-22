@@ -40,7 +40,8 @@ import {
   movesToAwaitingPaymentOnGenerate,
 } from '../../services/packageSubmissionRecord.js'
 import { markPackageSubmitted } from '../../services/packageSubmissionRepository.js'
-import { packageDocumentNumber } from '../../utils/packageInvoiceLabel.js'
+import { displayInvoiceNumber } from '../../utils/packageInvoiceLabel.js'
+import { emailPhasesText, packageEmailScope } from '../../utils/packageEmailScope.js'
 import { useQuickbooksInvoicePdf } from '../../hooks/useQuickbooksInvoicePdf.js'
 import { downloadQuickbooksInvoicePdf, saveQuickbooksInvoicePdf } from '../../services/quickbooksRepository.js'
 import { isQuickbooksTestPackage } from '../../services/quickbooksRecord.js'
@@ -59,6 +60,7 @@ import { downloadPurchaseOrderPdf } from '../../services/packagePurchaseOrders.j
 import { usePackagePurchaseOrders } from '../../hooks/usePackagePurchaseOrders.js'
 import { describeOrderOptions, describePurchaseOrderCount, joinableOrders } from '../../utils/packagePurchaseOrders.js'
 import PackagePurchaseOrderWarning from '../shared/PackagePurchaseOrderWarning.jsx'
+import { useChangeOrderLines } from '../../../change-orders/hooks/useChangeOrderData.js'
 import { useChangeOrderPackagePos } from '../../../change-orders/hooks/useChangeOrderPackagePos.js'
 import { changeOrderPoBytes, describeChangeOrderPo } from '../../../change-orders/services/changeOrderPackagePos.js'
 import { saveToDisk } from '../../../../utils/downloadFile.js'
@@ -196,9 +198,14 @@ export default function GeneratePackageDialog({
   // generated to review it, but never sent or marked as submitted.
   const isTestPackage = isQuickbooksTestPackage(packageRecord)
   const invoiceDocumentId = invoicePdf.pdf?.documentId ?? null
-  const bundleFileName = buildPackageBundleFileName({
+  // What the Package bills, for the email to the Builder and the name of the file.
+  const changeOrderLines = useChangeOrderLines(isChangeOrderPackage ? packageRecord.changeOrderId : null)
+  const emailScope = packageEmailScope(packageRecord, { packages, changeOrderLines: changeOrderLines.lines })
+  // An invoice created while generating is not on the Package yet, so its number is given.
+  const nameBundle = (invoiceNumber = displayInvoiceNumber(packageRecord)) => buildPackageBundleFileName({
     jobCode: job.code,
-    packageNumber: packageDocumentNumber(packageRecord),
+    invoiceNumber,
+    phases: emailPhasesText(emailScope),
   })
 
   // The next step appears under the documents once the Package is generated.
@@ -388,7 +395,7 @@ export default function GeneratePackageDialog({
       if (useSchedule) parts.schedule = (await scheduleRef.current.build()).bytes
       const documents = [...inJoinOrder(parts), ...await loadOrderBytes()]
       const { bytes } = await mergePdfs(documents)
-      setPreview({ bytes, fileName: bundleFileName })
+      setPreview({ bytes, fileName: nameBundle() })
     } catch (previewError) {
       setError(previewError.message)
     } finally {
@@ -479,11 +486,16 @@ export default function GeneratePackageDialog({
       const documents = [...inJoinOrder(parts), ...orderPdfs]
       setStep('merging')
       const { bytes, pageCount } = await mergePdfs(documents)
+      const invoiceNumber = createdInvoice
+        ? createdInvoice.invoiceNumber || createdInvoice.docNumber || null
+        : displayInvoiceNumber(packageRecord)
+      const bundleFileName = nameBundle(invoiceNumber)
       saveToDisk(new Blob([bytes], { type: 'application/pdf' }), bundleFileName)
       finish('merging')
       setGenerated({
         bytes,
         fileName: bundleFileName,
+        invoiceNumber,
         contents: await describeBundleContents({ parts, orders: useOrders ? orders : [] }),
       })
 
@@ -1114,6 +1126,8 @@ export default function GeneratePackageDialog({
                 bundle={generated}
                 packageRecord={packageRecord}
                 job={job}
+                scope={emailScope}
+                scopeLoading={isChangeOrderPackage && changeOrderLines.loading}
                 onDownload={() => saveToDisk(
                   new Blob([generated.bytes], { type: 'application/pdf' }),
                   generated.fileName,
@@ -1150,7 +1164,7 @@ export default function GeneratePackageDialog({
               color="text.secondary"
               sx={{ display: 'block', mt: 2, overflowWrap: 'anywhere' }}
             >
-              File name: {bundleFileName}
+              File name: {nameBundle()}
             </Typography>
             {movesToAwaitingPaymentOnGenerate(packageRecord, { isTestInvoice: isTestPackage }) && (
               <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>

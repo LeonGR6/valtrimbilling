@@ -16,18 +16,20 @@ const context = {
   netAmount: 53138.25,
 };
 
-Deno.test("the default email names the Package, Job and amount", () => {
+Deno.test("the default email names the community and the amount, never the Package's own number", () => {
   const rendered = renderPackageSubmissionEmail(context);
-  assertEquals(rendered.subject, "Draw Package DP-00000004 · Job #1319 · El Monte");
+  assertEquals(rendered.subject, "El Monte - INVOICE");
   assertEquals(rendered.text.includes("$53,138.25"), true);
-  assertEquals(rendered.html.includes("DP-00000004"), true);
+  assertEquals(/DP-/u.test(rendered.subject + rendered.text + rendered.html), false);
 });
 
-Deno.test("once the Package has an invoice, the email names the invoice by its number", () => {
-  const rendered = renderPackageSubmissionEmail({ ...context, invoiceNumber: "15001" });
-  assertEquals(rendered.subject, "Invoice 15001 · Job #1319 · El Monte");
-  assertEquals(rendered.text.includes("attached Invoice 15001"), true);
-  assertEquals(rendered.text.includes("DP-00000004"), false);
+Deno.test("once the Package has an invoice, the email names it by its number, whatever its type", () => {
+  for (const packageType of ["DRAW", "PRICE_ADJUSTMENT", "OPTIONS", "RETENTION_RELEASE", "CHANGE_ORDER"]) {
+    const rendered = renderPackageSubmissionEmail({ ...context, packageType, invoiceNumber: "15001" });
+    assertEquals(rendered.subject, "El Monte - INVOICE 15001");
+    assertEquals(rendered.text.includes("attached Invoice 15001"), true);
+    assertEquals(rendered.text.includes("DP-00000004"), false);
+  }
 });
 
 Deno.test("an edited subject and message replace the defaults and are escaped", () => {
@@ -61,34 +63,5 @@ Deno.test("recipients are cleaned, limited and checked", () => {
   assertThrows(() => parseRecipients("ap@builder.com"));
   assertThrows(() =>
     parseRecipients(Array.from({ length: 11 }, (_, index) => `a${index}@builder.com`))
-  );
-});
-
-Deno.test("a Price Adjustment without an invoice number is named as one, and by invoice once it has it", () => {
-  const adjustment = { ...context, packageNumber: "PA-00000301", packageType: "PRICE_ADJUSTMENT" };
-
-  assertEquals(
-    defaultSubmissionSubject(adjustment),
-    "Price Adjustment PA-00000301 · Job #1319 · El Monte",
-  );
-  assertEquals(
-    defaultSubmissionSubject({ ...adjustment, invoiceNumber: "15042" }),
-    "Invoice 15042 · Job #1319 · El Monte",
-  );
-  // A Draw Package, and a record with no type, keep the original wording.
-  assertEquals(defaultSubmissionSubject({ ...context, packageType: "DRAW" }).startsWith("Draw Package"), true);
-  assertEquals(defaultSubmissionSubject(context).startsWith("Draw Package"), true);
-});
-
-Deno.test("a Package of Options only is named as one until it has an invoice number", () => {
-  const options = { ...context, packageNumber: "OP-00000012", packageType: "OPTIONS" };
-
-  assertEquals(
-    defaultSubmissionSubject(options),
-    "Options Package OP-00000012 · Job #1319 · El Monte",
-  );
-  assertEquals(
-    defaultSubmissionSubject({ ...options, invoiceNumber: "15043" }),
-    "Invoice 15043 · Job #1319 · El Monte",
   );
 });

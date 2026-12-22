@@ -29,12 +29,16 @@ test('a single document comes back whole, and nothing to join is an error', asyn
   await assert.rejects(() => mergePdfs([]), /no documents to join/)
 })
 
-test('the joined file is named after the Job and the Package', () => {
+test('the joined file is named after the Job and the invoice, or the Phase before there is one', () => {
   assert.equal(
-    buildPackageBundleFileName({ jobCode: '1318', packageNumber: 'DP-00000046' }),
-    'Package - Job 1318 - DP-00000046.pdf',
+    buildPackageBundleFileName({ jobCode: '1318', invoiceNumber: '15031', phases: 'Phase 5' }),
+    'Package - Job 1318 - 15031.pdf',
   )
-  assert.equal(buildPackageBundleFileName({ jobCode: 'A/B', packageNumber: '' }), 'Package - Job A B.pdf')
+  assert.equal(
+    buildPackageBundleFileName({ jobCode: '1318', phases: 'Phase 5' }),
+    'Package - Job 1318 - Phase 5.pdf',
+  )
+  assert.equal(buildPackageBundleFileName({ jobCode: 'A/B' }), 'Package - Job A B.pdf')
 })
 
 const stored = (name, completedAt) => ({ id: name, completedAt, file: { name, bucket: 'package-documents', storagePath: name } })

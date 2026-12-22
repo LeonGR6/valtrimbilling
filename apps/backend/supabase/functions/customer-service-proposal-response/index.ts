@@ -14,13 +14,14 @@
 // must act (decided 23 Nov 2026); after accept nothing, the visit is already registered.
 // M1 (7 Dec 2026): the confirmation and those notices are claimed when sent, so a passing
 // Microsoft error is tried again on its own and one that fails for good shows in the system
-// status with Resend.
+// status with Resend. They are claimed in the same step that saves the answer (finding 15).
 // Opening the page never records anything: mail scanners open links on their own, so
 // every answer is a separate POST the customer makes with a button.
 import { handlePreflight, json } from "../_shared/cors.ts";
 import {
   AppointmentInputError,
   type RequestRow,
+  technicianInactive,
   type TechnicianRow,
   validateRegistration,
 } from "../_shared/customerServiceAppointments.ts";
@@ -43,7 +44,7 @@ import {
   type ProposalAftermath,
   parseResponseInput,
 } from "../_shared/customerServiceProposalResponse.ts";
-import { sendActionEmail } from "../_shared/customerServiceReminderRetries.ts";
+import { REMINDER_CLAIM_MINUTES, saveWithEmail, sendActionEmail } from "../_shared/customerServiceReminderRetries.ts";
 import { sendAnswerNotice, sendVisitEmail } from "../_shared/customerServiceReminderSenders.ts";
 import { travelLegKey } from "../_shared/customerServiceScheduling.mjs";
 import { serviceClient } from "../_shared/supabase.ts";
@@ -115,7 +116,7 @@ function databaseFailure(error: { code?: string; message: string }): never {
     throw new PageError("This proposal was already answered, or that day has already started.", 409);
   }
   // The technicians' schedule changed between the check and the hold.
-  if (error.code === "40001") throw new PageError(DAY_TAKEN, 409);
+  if (error.code === "40001" || technicianInactive(error)) throw new PageError(DAY_TAKEN, 409);
   // The coordinator changed this proposal at the same moment (finding 1): nothing was saved.
   if (error.code === "40P01") {
     throw new PageError("Your answer could not be saved because this proposal was being updated at the same moment. Please try again.", 409);
@@ -181,31 +182,50 @@ async function pageView(admin: Admin, token: string) {
 
 // The confirmation the customer gets after accepting, from the mailbox of the proposal, with
 // the default text.
-async function confirmAccepted(admin: Admin, proposal: ProposalRecord, appointmentId: number) {
-  const delivery = await customerEmailDeliveryFromEnv(admin);
+async function confirmAccepted(admin: Admin, appointmentId: number, started: boolean) {
   await sendActionEmail({
     admin,
     kind: "CUSTOMER_CONFIRMATION",
     targetId: appointmentId,
-    requestId: proposal.request_id,
-    payload: { mailbox: proposal.sender_mailbox, from: "CUSTOMER_LINK" },
-    send: (mark) => sendVisitEmail(admin, "CUSTOMER_CONFIRMATION", appointmentId, { delivery, mark }),
+    started,
+    send: async (mark) => await sendVisitEmail(admin, "CUSTOMER_CONFIRMATION", appointmentId, {
+      delivery: await customerEmailDeliveryFromEnv(admin), mark,
+    }),
   });
 }
 
-// The email to the coordinator who sent the proposal: the customer picked another day, or
-// asked for a call (with when and where).
-async function notifyAnswer(admin: Admin, proposal: ProposalRecord, kind: "CUSTOMER_PICKED_DAY" | "CALL_CUSTOMER",
-  call: { bestTime: string; phone: string } | null) {
-  const delivery = await customerEmailDeliveryFromEnv(admin);
+// The email to the coordinator who sent the proposal: the customer picked another day, asked
+// for a call (with when and where), or tried to accept a day that is no longer available.
+async function notifyAnswer(
+  admin: Admin,
+  proposal: ProposalRecord,
+  kind: "CUSTOMER_PICKED_DAY" | "CALL_CUSTOMER" | "OFFERED_DAY_UNAVAILABLE",
+  started: boolean,
+) {
   await sendActionEmail({
     admin,
     kind,
     targetId: proposal.id,
-    requestId: proposal.request_id,
-    payload: call,
-    send: (mark) => sendAnswerNotice(admin, kind, proposal.id, { delivery, mark }),
+    started,
+    send: async (mark) => await sendAnswerNotice(admin, kind, proposal.id, {
+      delivery: await customerEmailDeliveryFromEnv(admin), mark,
+    }),
   });
+}
+
+// Finding 10 (22 Dec 2026): the day's technician was deactivated after it was offered, so the
+// customer cannot accept it. The coordinator is told once per proposal. A failure here never
+// changes what the customer reads.
+async function notifyDayUnavailable(admin: Admin, proposal: ProposalRecord, startsAt: string) {
+  const { data, error } = await admin.rpc("start_customer_service_email", {
+    p_kind: "OFFERED_DAY_UNAVAILABLE",
+    p_target_id: proposal.id,
+    p_request_id: proposal.request_id,
+    p_payload: { startsAt },
+    p_lease_minutes: REMINDER_CLAIM_MINUTES,
+  });
+  if (error) console.error("The coordinator could not be told about a day that is no longer available.", proposal.id, error);
+  else await notifyAnswer(admin, proposal, "OFFERED_DAY_UNAVAILABLE", data === true);
 }
 
 Deno.serve(async (req) => {
@@ -225,13 +245,16 @@ Deno.serve(async (req) => {
       if (input.action === "accept") {
         const option = proposal.service_proposal_options?.find((entry) => entry.option_number === input.optionNumber);
         if (!option) throw new PageError("That day is not part of this proposal.", 404);
-        const { data, error } = await admin.rpc("accept_customer_service_proposal", {
+        const { data, error, emailStarted } = await saveWithEmail(admin, "accept_customer_service_proposal", {
           p_actor_id: null,
           p_proposal_id: proposal.id,
           p_option_id: option.id,
-        });
-        if (error) databaseFailure(error);
-        if (!data.alreadyRecorded) await confirmAccepted(admin, proposal, data.appointmentId);
+        }, { kind: "CUSTOMER_CONFIRMATION", payload: { mailbox: proposal.sender_mailbox, from: "CUSTOMER_LINK" } });
+        if (error) {
+          if (technicianInactive(error)) await notifyDayUnavailable(admin, proposal, option.window_starts_at);
+          databaseFailure(error);
+        }
+        if (!data.alreadyRecorded) await confirmAccepted(admin, data.appointmentId, emailStarted);
       } else {
         const alternative = input.action === "choose" ? proposal.alternatives?.[input.alternative] : undefined;
         const note = customerAnswerNote(
@@ -248,32 +271,27 @@ Deno.serve(async (req) => {
             throw new PageError(DAY_TAKEN, 409);
           }
           const { acceptance: _acceptance, ...option } = check.rpcArgs.p_appointment;
-          answer = await admin.rpc("choose_customer_service_proposal_day", {
+          answer = await saveWithEmail(admin, "choose_customer_service_proposal_day", {
             p_proposal_id: proposal.id,
             p_option: option,
             p_counter_day_part: dayPartForWindow(alternative.windowStart),
             p_note: note,
             p_expected_appointment_ids: check.rpcArgs.p_expected_appointment_ids,
             p_expected_option_ids: check.rpcArgs.p_expected_option_ids,
-          });
+          }, { kind: "CUSTOMER_PICKED_DAY" });
         } else {
-          answer = await admin.rpc("decline_customer_service_proposal", {
+          answer = await saveWithEmail(admin, "decline_customer_service_proposal", {
             p_actor_id: null,
             p_proposal_id: proposal.id,
             p_counter_dates: null,
             p_counter_day_part: null,
             p_note: note,
-          });
+          }, { kind: "CALL_CUSTOMER", payload: { bestTime: input.bestTime, phone: input.phone } });
         }
-        const { data, error } = answer;
+        const { data, error, emailStarted } = answer;
         if (error) databaseFailure(error);
         if (!data.alreadyRecorded) {
-          await notifyAnswer(
-            admin,
-            proposal,
-            input.action === "none" ? "CALL_CUSTOMER" : "CUSTOMER_PICKED_DAY",
-            input.action === "none" ? { bestTime: input.bestTime, phone: input.phone } : null,
-          );
+          await notifyAnswer(admin, proposal, input.action === "none" ? "CALL_CUSTOMER" : "CUSTOMER_PICKED_DAY", emailStarted);
         }
       }
     }

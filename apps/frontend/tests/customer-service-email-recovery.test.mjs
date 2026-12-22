@@ -34,9 +34,11 @@ function pdfFile() {
   return new File(['%PDF-1'], 'recovery.pdf', { type: 'application/pdf' })
 }
 
-test('only unlinked errors with AVAILABLE original sources can be retried', () => {
+test('only unlinked errors whose email was kept can be retried', () => {
   assert.equal(canRetryEmailImport(receipt), true)
-  for (const patch of [{ sourceStatus: 'REJECTED' }, { sourceStatus: 'UPLOADING' }, { requestId: 596 },
+  // Finding 13 (22 Dec 2026): its files could not be saved; Retry saves them.
+  assert.equal(canRetryEmailImport({ ...receipt, sourceStatus: 'UPLOADING' }), true)
+  for (const patch of [{ sourceStatus: 'REJECTED' }, { requestId: 596 },
     { status: 'PENDING' }, { status: 'PROCESSING' }, { updatedAt: null }]) {
     assert.equal(canRetryEmailImport({ ...receipt, ...patch }), false)
   }

@@ -15,6 +15,7 @@ import {
   MAX_MESSAGE_FAILURES,
   syncCustomerServiceEmailPage,
 } from "./customerServiceEmailSync.ts";
+import { SourceStorageError } from "./customerServiceGraphSourceStorage.ts";
 import {
   createCustomerServiceMicrosoftGraph,
   graphEmailSource,
@@ -81,6 +82,7 @@ function state(
 }
 function fixture(overrides: Partial<EmailConnectionState> = {}) {
   let row = state(overrides);
+  const clock = { now: 0 };
   const events: string[] = [];
   const receipts = new Map<string, EmailSyncReceipt>();
   const baselineIds = new Set<string>();
@@ -146,6 +148,7 @@ function fixture(overrides: Partial<EmailConnectionState> = {}) {
             ? {
               initialized_at: "2026-10-27T12:00:01Z",
               last_success_at: "2026-10-27T12:00:01Z",
+              last_error_code: null,
               sync_token: null,
             }
             : {}),
@@ -186,12 +189,18 @@ function fixture(overrides: Partial<EmailConnectionState> = {}) {
         failedMessages.push(failingMessageId);
         if (deferFailure) throw deferFailure;
         // Same counting as defer_customer_service_email_sync in SQL.
+        const unreadable = failingMessageId !== null && ["FORBIDDEN", "GRAPH_UNAVAILABLE"].includes(code ?? "");
+        const sinceBefore = row.last_error_code && row.unreadable_message_id === failingMessageId
+          ? row.unreadable_message_since
+          : null;
         row = {
           ...row,
           sync_token: null,
           last_error_code: code,
           retry_not_before: delay ? new Date(delay * 1000).toISOString() : null,
-          ...(failingMessageId
+          unreadable_message_id: unreadable ? failingMessageId : null,
+          unreadable_message_since: unreadable ? sinceBefore ?? new Date(clock.now).toISOString() : null,
+          ...(failingMessageId && !unreadable
             ? {
               failing_message_id: failingMessageId,
               failing_message_attempts: row.failing_message_id === failingMessageId
@@ -309,6 +318,7 @@ function fixture(overrides: Partial<EmailConnectionState> = {}) {
     retainedSources,
     failedMessages,
     ports,
+    clock,
     read: () => row,
     failMessage: (fn: typeof messageFailure) => {
       messageFailure = fn;
@@ -334,7 +344,7 @@ function fixture(overrides: Partial<EmailConnectionState> = {}) {
     },
     run: () =>
       syncCustomerServiceEmailPage(
-        { connectionId, ...ports, now: () => 0 } as unknown as Parameters<
+        { connectionId, ...ports, now: () => clock.now } as unknown as Parameters<
           typeof syncCustomerServiceEmailPage
         >[0],
       ),
@@ -793,6 +803,86 @@ Deno.test("One email that keeps failing is set aside after a few tries and the f
   assertEquals(f.receipts.get("Next")!.sourceStatus, "AVAILABLE");
   assertEquals(f.passedImports, [[idFor(1), idFor(2)]]);
   assertEquals(f.read().cursor_url, delta.url);
+});
+
+Deno.test("An email Microsoft never lets the app read is set aside after an hour, and the ones after it come in (finding 8)", async () => {
+  // A 403, or a 5xx / no answer.
+  for (const failure of [new MicrosoftGraphSyncError("FORBIDDEN"), new MicrosoftGraphSyncError("GRAPH_UNAVAILABLE", 60)]) {
+    const f = fixture({ initialized_at: "2026-10-27T12:00:01Z" });
+    f.failMessage((id) => {
+      if (id === "Locked") throw failure;
+    });
+    const page = { messages: [message("Locked"), message("Next")], cursor: delta };
+    const at = async (minute: number) => {
+      f.clock.now = Date.parse("2026-12-22T17:00:00Z") + minute * 60_000;
+      f.read().retry_not_before = null;
+      f.pages.push(page);
+      return await f.run();
+    };
+    for (const minute of [0, 1, 30, 59]) {
+      assertEquals((await at(minute)).errorCode, failure.code);
+      assertEquals(f.receipts.get("Locked")!.status, "PENDING");
+    }
+    // Its own failures are counted apart: an outage never adds to them.
+    assertEquals(f.read().failing_message_attempts ?? 0, 0);
+    const result = await at(60);
+    assertEquals([result.status, result.setAside, result.retained], ["ROUND_COMPLETE", 1, 2]);
+    assertEquals(f.receipts.get("Locked")!.status, "NEEDS_ATTENTION");
+    assertEquals(f.receipts.get("Next")!.sourceStatus, "AVAILABLE");
+  }
+});
+
+Deno.test("A short outage never sets a healthy email aside (finding 8)", async () => {
+  const f = fixture({ initialized_at: "2026-10-27T12:00:01Z" });
+  let down = true;
+  f.failMessage(() => {
+    if (down) throw new MicrosoftGraphSyncError("GRAPH_UNAVAILABLE", 60);
+  });
+  for (let minute = 0; minute < 20; minute++) {
+    f.clock.now = minute * 60_000;
+    f.read().retry_not_before = null;
+    f.pages.push({ messages: [message("Healthy")], cursor: delta });
+    assertEquals((await f.run()).status, "FAILED");
+  }
+  // The folder itself stops answering: the wait starts over.
+  f.read().retry_not_before = null;
+  assertEquals((await f.run()).status, "FAILED");
+  assertEquals(f.read().unreadable_message_id, null);
+  down = false;
+  f.clock.now = 3 * 60 * 60_000;
+  f.read().retry_not_before = null;
+  f.pages.push({ messages: [message("Healthy")], cursor: delta });
+  assertEquals((await f.run()).setAside, undefined);
+  assertEquals(f.receipts.get("Healthy")!.sourceStatus, "AVAILABLE");
+});
+
+Deno.test("A brief failure saving the PDFs is tried again on its own; a lasting one keeps the email for Retry (finding 13)", async () => {
+  for (const failures of [1, MAX_MESSAGE_FAILURES]) {
+    const f = fixture({ initialized_at: "2026-10-27T12:00:01Z" });
+    const retain = f.ports.sources.retain;
+    let left = failures;
+    f.ports.sources.retain = (id, source, files) => {
+      if (left-- > 0) return Promise.reject(new SourceStorageError());
+      return retain(id, source, files);
+    };
+    let result = null;
+    for (let run = 0; run < failures; run++) {
+      f.pages.push({ messages: [message("M")], cursor: delta });
+      result = await f.run();
+    }
+    if (failures === 1) {
+      assertEquals(result!.status, "FAILED");
+      f.pages.push({ messages: [message("M")], cursor: delta });
+      assertEquals((await f.run()).status, "ROUND_COMPLETE");
+      assertEquals(f.receipts.get("M")!.sourceStatus, "AVAILABLE");
+      assert(!f.events.some((event) => event.startsWith("failPinned") || event.startsWith("reject")));
+    } else {
+      // Never rejected: its pinned snapshot is what Retry finishes.
+      assertEquals([result!.status, result!.setAside], ["ROUND_COMPLETE", 1]);
+      assert(f.events.includes("failPinned:MISMATCH") && !f.events.some((event) => event.startsWith("reject")));
+      assertEquals(f.receipts.get("M")!.status, "NEEDS_ATTENTION");
+    }
+  }
 });
 
 Deno.test("An email that cannot even get a receipt is skipped on its last try, for the folder scan to list", async () => {

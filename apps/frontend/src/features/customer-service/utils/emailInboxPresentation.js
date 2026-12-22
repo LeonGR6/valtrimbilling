@@ -60,6 +60,7 @@ export function emailInboxReason(item) {
   if (item.reasonCode === 'NO_IMPORT') return 'This email has no confirmed request link. If its original or forwarded copy already created a request, match it to that request to clear this review.'
   if (item.reasonCode === 'LINKED_REQUEST_REMOVED') return `Request${item.previousRequestFolio ? ` ${item.previousRequestFolio}` : ''} is no longer available. Review the email before matching it again.`
   if (item.reasonCode === 'ANALYSIS_INCOMPLETE') return 'Required details could not be completed. Review the email, then retry the analysis or complete the details.'
+  if (item.reasonCode === 'SOURCE_STORAGE_FAILED') return 'The files of this email could not be saved after several tries. Retry to save them, or complete the details with its PDF.'
   if (item.reasonCode === 'RECOVERY_PDF_PENDING') return 'The request exists, but its PDF recovery is incomplete.'
   return emailImportProblemTitle(item.reasonCode)
 }

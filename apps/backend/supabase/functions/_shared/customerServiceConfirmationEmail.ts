@@ -235,7 +235,7 @@ export function prepareConfirmation({ input, request, date, windowStart, deliver
 // leaves it unknown: the email may still have been sent.
 export function sendFailureIsCertain(error: unknown): boolean {
   if (error instanceof MicrosoftGraphSendError) return error.code !== "UNAVAILABLE";
-  // Sign-in refusals happen before anything is posted; a network error may come from either step.
+  // Sign-in failures happen before anything is posted; sendMail names them apart (finding 11).
   return error instanceof MicrosoftGraphSyncError && ["AUTH_FAILED", "GRAPH_THROTTLED"].includes(error.code);
 }
 
@@ -244,7 +244,7 @@ export function sendFailureIsCertain(error: unknown): boolean {
 // and the cause usually passes (busy, or the sign-in). A wrong address, a missing mailbox
 // or an unknown result are not retried.
 export function sendFailureIsTemporary(error: unknown): boolean {
-  if (error instanceof MicrosoftGraphSendError) return error.code === "THROTTLED";
+  if (error instanceof MicrosoftGraphSendError) return ["THROTTLED", "SIGN_IN_UNAVAILABLE"].includes(error.code);
   return error instanceof MicrosoftGraphSyncError && ["AUTH_FAILED", "GRAPH_THROTTLED"].includes(error.code);
 }
 
@@ -265,6 +265,9 @@ export function confirmationFailureMessage(error: unknown, mailbox: string): str
   }
   if (code === "AUTH_FAILED") {
     return "The app could not sign in to Microsoft 365, so the email was not sent.";
+  }
+  if (code === "SIGN_IN_UNAVAILABLE") {
+    return "Microsoft 365 did not answer when the app signed in, so the email was not sent. Try again in a few minutes.";
   }
   if (code === "THROTTLED" || code === "GRAPH_THROTTLED") {
     return "Microsoft 365 is busy and did not take the email. Try again in a few minutes.";

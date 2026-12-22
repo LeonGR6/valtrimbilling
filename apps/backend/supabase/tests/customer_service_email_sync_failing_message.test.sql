@@ -54,6 +54,37 @@ reset role;
 
 insert into failing_tap select throws_ok(format('update private.customer_service_email_connections set failing_message_id = null where id = %L',data ->> 'id'),
   '23514',null,'A count without its email is impossible') from failing_state;
+
+-- Finding 8 (22 Dec 2026): an email Microsoft does not let the app read keeps since when.
+create function pg_temp.fail(p_code text, p_delay integer, p_message text) returns void language sql as $fn$
+  update private.customer_service_email_connections set retry_not_before = null where id = (select (data ->> 'id')::uuid from failing_state);
+  update failing_state set data = valtrim.claim_customer_service_email_sync((data ->> 'id')::uuid);
+  update failing_state set data = valtrim.defer_customer_service_email_sync((data ->> 'id')::uuid,(data ->> 'sync_token')::uuid,(data ->> 'revision')::bigint,p_code,p_delay,p_message);
+$fn$;
+create temporary table unreadable_since(at timestamptz);
+select pg_temp.fail('FORBIDDEN',0,'Locked');
+insert into unreadable_since select (data ->> 'unreadable_message_since')::timestamptz from failing_state;
+insert into failing_tap select ok(data ->> 'unreadable_message_id' = 'Locked' and data ->> 'unreadable_message_since' is not null
+  and data ->> 'failing_message_id' = 'Other' and (data ->> 'failing_message_attempts')::int = 1,
+  'An email Microsoft refuses is kept with its time, apart from the failures of an email') from failing_state;
+select pg_temp.fail('GRAPH_UNAVAILABLE',60,'Locked');
+insert into failing_tap select ok((data ->> 'unreadable_message_since')::timestamptz = (select at from unreadable_since)
+  and (data ->> 'retry_not_before')::timestamptz > clock_timestamp(),
+  'While it keeps failing the time does not move, and Microsoft''s wait is respected') from failing_state;
+select pg_temp.fail('GRAPH_UNAVAILABLE',60,'Another');
+insert into failing_tap select ok(data ->> 'unreadable_message_id' = 'Another'
+  and (data ->> 'unreadable_message_since')::timestamptz > (select at from unreadable_since),
+  'Another email starts its own wait') from failing_state;
+select pg_temp.fail('GRAPH_UNAVAILABLE',60,null);
+insert into failing_tap select ok(data -> 'unreadable_message_id' = 'null'::jsonb and data -> 'unreadable_message_since' = 'null'::jsonb,
+  'An outage of the whole folder starts the wait over') from failing_state;
+select pg_temp.fail('FORBIDDEN',0,'Another');
+update private.customer_service_email_connections
+set unreadable_message_since = now() - interval '5 hours', last_error_code = null, last_error_message = null, last_error_at = null
+where id = (select (data ->> 'id')::uuid from failing_state);
+select pg_temp.fail('FORBIDDEN',0,'Another');
+insert into failing_tap select ok((data ->> 'unreadable_message_since')::timestamptz > now() - interval '1 hour',
+  'After a completed round, a new failure starts a new wait') from failing_state;
 select result from failing_tap;
 select * from finish();
 rollback;

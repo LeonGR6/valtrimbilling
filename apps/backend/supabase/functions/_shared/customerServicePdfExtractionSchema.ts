@@ -182,10 +182,15 @@ function field(value: UnknownRecord, key: string, path: string): unknown {
   return value[key];
 }
 
+// Finding 12 (22 Dec 2026): an empty text stays pending and one that is too long keeps its
+// beginning, with a note for the reviewer, instead of failing the whole email. An email address
+// is never cut (keepStart false): half an address could belong to someone else.
 function nullableText(
   value: unknown,
   path: string,
   maximumLength: number,
+  notes: string[],
+  keepStart = true,
 ): string | null {
   if (value === null) return null;
   if (typeof value !== "string") {
@@ -195,25 +200,14 @@ function nullableText(
     );
   }
   const normalized = value.trim();
-  if (!normalized || normalized.length > maximumLength) {
-    throw new CustomerServicePdfExtractionValidationError(path);
-  }
-  return normalized;
-}
-
-function requiredText(
-  value: unknown,
-  path: string,
-  maximumLength: number,
-): string {
-  const normalized = nullableText(value, path, maximumLength);
-  if (normalized === null) {
-    throw new CustomerServicePdfExtractionValidationError(
-      path,
-      "must be text",
-    );
-  }
-  return normalized;
+  if (normalized.length <= maximumLength) return normalized || null;
+  notes.push(
+    `The ${path} was longer than ${maximumLength} characters; ${
+      keepStart ? "only its beginning was kept" : "it was left empty"
+    }. Check the original.`,
+  );
+  // Never end in half a character: the database refuses it.
+  return keepStart ? normalized.slice(0, maximumLength).replace(/[\uD800-\uDBFF]$/, "").trim() : null;
 }
 
 function textArray(
@@ -221,16 +215,18 @@ function textArray(
   path: string,
   maximumItems: number,
   maximumItemLength: number,
+  notes: string[],
 ): string[] {
-  if (!Array.isArray(value) || value.length > maximumItems) {
-    throw new CustomerServicePdfExtractionValidationError(
-      path,
-      `must be an array with at most ${maximumItems} items`,
-    );
+  if (!Array.isArray(value)) {
+    throw new CustomerServicePdfExtractionValidationError(path, "must be an array");
   }
-  return value.map((item, index) =>
-    requiredText(item, `${path}[${index}]`, maximumItemLength)
-  );
+  const items = value
+    .map((item, index) => nullableText(item, `${path}[${index}]`, maximumItemLength, notes))
+    .filter((item) => item !== null);
+  if (items.length > maximumItems) {
+    notes.push(`The ${path} had more than ${maximumItems} values; only the first ones were kept. Check the original.`);
+  }
+  return items.slice(0, maximumItems);
 }
 
 function enumValue<const T extends readonly string[]>(
@@ -252,7 +248,7 @@ function nullableEnumValue<const T extends readonly string[]>(
   options: T,
   path: string,
 ): T[number] | null {
-  return value === null ? null : enumValue(value, options, path);
+  return value === null || value === "" ? null : enumValue(value, options, path);
 }
 
 function nullableInteger(value: unknown, path: string): number | null {
@@ -366,17 +362,20 @@ function parseDocument(value: unknown, warnings: string[]): CustomerServicePdfDo
       field(source, "issuerName", path),
       `${path}.issuerName`,
       200,
+      warnings,
     ),
     documentTitle: nullableText(
       field(source, "documentTitle", path),
       `${path}.documentTitle`,
       250,
+      warnings,
     ),
     workOrderNumbers: textArray(
       field(source, "workOrderNumbers", path),
       `${path}.workOrderNumbers`,
       20,
       100,
+      warnings,
     ),
     orderDate: documentDate(
       field(source, "orderDate", path),
@@ -397,16 +396,18 @@ function parseDocument(value: unknown, warnings: string[]): CustomerServicePdfDo
       field(source, "sourceEmailFrom", path),
       `${path}.sourceEmailFrom`,
       200,
+      warnings,
     ),
     sourceEmailSubject: nullableText(
       field(source, "sourceEmailSubject", path),
       `${path}.sourceEmailSubject`,
       250,
+      warnings,
     ),
   };
 }
 
-function parseAddress(value: unknown): CustomerServicePdfAddress {
+function parseAddress(value: unknown, warnings: string[]): CustomerServicePdfAddress {
   const path = "property.address";
   const source = record(value, path);
   onlyKeys(source, [
@@ -418,29 +419,31 @@ function parseAddress(value: unknown): CustomerServicePdfAddress {
     "formatted",
   ], path);
   return {
-    street: nullableText(field(source, "street", path), `${path}.street`, 250),
-    unit: nullableText(field(source, "unit", path), `${path}.unit`, 100),
-    city: nullableText(field(source, "city", path), `${path}.city`, 120),
-    state: nullableText(field(source, "state", path), `${path}.state`, 80),
+    street: nullableText(field(source, "street", path), `${path}.street`, 250, warnings),
+    unit: nullableText(field(source, "unit", path), `${path}.unit`, 100, warnings),
+    city: nullableText(field(source, "city", path), `${path}.city`, 120, warnings),
+    state: nullableText(field(source, "state", path), `${path}.state`, 80, warnings),
     postalCode: nullableText(
       field(source, "postalCode", path),
       `${path}.postalCode`,
       20,
+      warnings,
     ),
     formatted: nullableText(
       field(source, "formatted", path),
       `${path}.formatted`,
       500,
+      warnings,
     ),
   };
 }
 
-function parseCoordinates(value: unknown): CustomerServicePdfCoordinates {
+function parseCoordinates(value: unknown, warnings: string[]): CustomerServicePdfCoordinates {
   const path = "property.coordinates";
   const source = record(value, path);
   onlyKeys(source, ["raw", "latitude", "longitude"], path);
   return {
-    raw: nullableText(field(source, "raw", path), `${path}.raw`, 100),
+    raw: nullableText(field(source, "raw", path), `${path}.raw`, 100, warnings),
     latitude: nullableCoordinate(
       field(source, "latitude", path),
       `${path}.latitude`,
@@ -456,7 +459,7 @@ function parseCoordinates(value: unknown): CustomerServicePdfCoordinates {
   };
 }
 
-function parseProperty(value: unknown): CustomerServicePdfProperty {
+function parseProperty(value: unknown, warnings: string[]): CustomerServicePdfProperty {
   const path = "property";
   const source = record(value, path);
   onlyKeys(source, [
@@ -472,26 +475,30 @@ function parseProperty(value: unknown): CustomerServicePdfProperty {
       field(source, "builderName", path),
       `${path}.builderName`,
       200,
+      warnings,
     ),
     communityName: nullableText(
       field(source, "communityName", path),
       `${path}.communityName`,
       200,
+      warnings,
     ),
     lotNumber: nullableText(
       field(source, "lotNumber", path),
       `${path}.lotNumber`,
       80,
+      warnings,
     ),
-    model: nullableText(field(source, "model", path), `${path}.model`, 100),
-    address: parseAddress(field(source, "address", path)),
-    coordinates: parseCoordinates(field(source, "coordinates", path)),
+    model: nullableText(field(source, "model", path), `${path}.model`, 100, warnings),
+    address: parseAddress(field(source, "address", path), warnings),
+    coordinates: parseCoordinates(field(source, "coordinates", path), warnings),
   };
 }
 
 function parsePhones(
   value: unknown,
   contactPath: string,
+  warnings: string[],
 ): CustomerServicePdfPhone[] {
   const path = `${contactPath}.phones`;
   if (!Array.isArray(value) || value.length > 10) {
@@ -500,26 +507,26 @@ function parsePhones(
       "must be an array with at most 10 items",
     );
   }
-  return value.map((item, index) => {
+  return value.flatMap((item, index) => {
     const itemPath = `${path}[${index}]`;
     const source = record(item, itemPath);
     onlyKeys(source, ["type", "number"], itemPath);
-    return {
-      type: enumValue(
-        field(source, "type", itemPath),
-        customerServicePdfPhoneTypes,
-        `${itemPath}.type`,
-      ),
-      number: requiredText(
-        field(source, "number", itemPath),
-        `${itemPath}.number`,
-        50,
-      ),
-    };
+    const type = enumValue(
+      field(source, "type", itemPath),
+      customerServicePdfPhoneTypes,
+      `${itemPath}.type`,
+    );
+    const number = nullableText(
+      field(source, "number", itemPath),
+      `${itemPath}.number`,
+      50,
+      warnings,
+    );
+    return number === null ? [] : [{ type, number }];
   });
 }
 
-function parseContacts(value: unknown): CustomerServicePdfContact[] {
+function parseContacts(value: unknown, warnings: string[]): CustomerServicePdfContact[] {
   const path = "contacts";
   if (!Array.isArray(value) || value.length > 20) {
     throw new CustomerServicePdfExtractionValidationError(
@@ -548,17 +555,21 @@ function parseContacts(value: unknown): CustomerServicePdfContact[] {
         field(source, "name", itemPath),
         `${itemPath}.name`,
         200,
+        warnings,
       ),
-      phones: parsePhones(field(source, "phones", itemPath), itemPath),
+      phones: parsePhones(field(source, "phones", itemPath), itemPath, warnings),
       email: nullableText(
         field(source, "email", itemPath),
         `${itemPath}.email`,
         200,
+        warnings,
+        false,
       ),
       sourceLabel: nullableText(
         field(source, "sourceLabel", itemPath),
         `${itemPath}.sourceLabel`,
         100,
+        warnings,
       ),
       sourcePage: nullableInteger(
         field(source, "sourcePage", itemPath),
@@ -568,7 +579,7 @@ function parseContacts(value: unknown): CustomerServicePdfContact[] {
   });
 }
 
-function parseServiceItems(value: unknown): CustomerServicePdfServiceItem[] {
+function parseServiceItems(value: unknown, warnings: string[]): CustomerServicePdfServiceItem[] {
   const path = "serviceItems";
   if (!Array.isArray(value) || value.length > 100) {
     throw new CustomerServicePdfExtractionValidationError(
@@ -598,26 +609,31 @@ function parseServiceItems(value: unknown): CustomerServicePdfServiceItem[] {
         field(source, "sourceItemNumber", itemPath),
         `${itemPath}.sourceItemNumber`,
         100,
+        warnings,
       ),
       description: nullableText(
         field(source, "description", itemPath),
         `${itemPath}.description`,
         4000,
+        warnings,
       ),
       requestedAction: nullableText(
         field(source, "requestedAction", itemPath),
         `${itemPath}.requestedAction`,
         2000,
+        warnings,
       ),
       location: nullableText(
         field(source, "location", itemPath),
         `${itemPath}.location`,
         500,
+        warnings,
       ),
       assignedVendor: nullableText(
         field(source, "assignedVendor", itemPath),
         `${itemPath}.assignedVendor`,
         200,
+        warnings,
       ),
       assignedToValtrim: nullableBoolean(
         field(source, "assignedToValtrim", itemPath),
@@ -627,6 +643,7 @@ function parseServiceItems(value: unknown): CustomerServicePdfServiceItem[] {
         field(source, "sourceCategory", itemPath),
         `${itemPath}.sourceCategory`,
         200,
+        warnings,
       ),
       suggestedServiceKind: nullableEnumValue(
         field(source, "suggestedServiceKind", itemPath),
@@ -652,6 +669,7 @@ function parseServiceItems(value: unknown): CustomerServicePdfServiceItem[] {
         `${itemPath}.reviewReasons`,
         20,
         500,
+        [],
       ),
     };
   });
@@ -678,21 +696,26 @@ export function parseCustomerServicePdfExtraction(
     );
   }
 
-  const dateWarnings: string[] = [];
-  const document = parseDocument(field(source, "document", "root"), dateWarnings);
+  // What could not be read as it came: unreadable dates and texts that were too long.
+  const notes: string[] = [];
+  const document = parseDocument(field(source, "document", "root"), notes);
+  const property = parseProperty(field(source, "property", "root"), notes);
+  const contacts = parseContacts(field(source, "contacts", "root"), notes);
+  const serviceItems = parseServiceItems(field(source, "serviceItems", "root"), notes);
   const warnings = textArray(
     field(source, "warnings", "root"),
     "warnings",
     50,
     500,
+    [],
   );
   return {
     schemaVersion,
     document,
-    property: parseProperty(field(source, "property", "root")),
-    contacts: parseContacts(field(source, "contacts", "root")),
-    serviceItems: parseServiceItems(field(source, "serviceItems", "root")),
-    // The model's own warnings first; the unreadable dates after, within the limit.
-    warnings: [...warnings, ...dateWarnings].slice(0, 50),
+    property,
+    contacts,
+    serviceItems,
+    // The model's own warnings first; the notes after, within the limit and never left out.
+    warnings: [...warnings.slice(0, Math.max(0, 50 - notes.length)), ...notes].slice(0, 50),
   };
 }

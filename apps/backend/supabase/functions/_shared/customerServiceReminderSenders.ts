@@ -250,6 +250,7 @@ type ActionPayload = {
   from?: string;
   bestTime?: string;
   phone?: string;
+  startsAt?: string;
 };
 
 async function actionPayload(admin: AdminClient, kind: ReminderKind, targetId: number): Promise<ActionPayload> {
@@ -351,10 +352,11 @@ export async function sendVisitEmail(
 // The coordinator's notices about the customer's answer on the proposal page (M1) and about
 // the day the customer picked that is still not approved (M2), to the mailbox that sent the
 // proposal. A picked-day notice applies while that day is still held for the customer (the
-// "soon" one only before it starts); the call notice while the request waits for the call.
+// "soon" one only before it starts); the call notice while the request waits for the call; the
+// one about a day whose technician was deactivated (finding 10) while the proposal waits.
 export async function sendAnswerNotice(
   admin: AdminClient,
-  kind: "CUSTOMER_PICKED_DAY" | "CALL_CUSTOMER" | "PICKED_DAY_SOON" | "PICKED_DAY_STARTED",
+  kind: "CUSTOMER_PICKED_DAY" | "CALL_CUSTOMER" | "OFFERED_DAY_UNAVAILABLE" | "PICKED_DAY_SOON" | "PICKED_DAY_STARTED",
   proposalId: number,
   { delivery, actorId = null, now = new Date(), mark }: Options,
 ) {
@@ -367,13 +369,14 @@ export async function sendAnswerNotice(
   const row = proposal.data as { request_id: number; status: string; sender_mailbox: string } | null;
   if (!row) return skipped("The proposal was not found.");
   const call = kind === "CALL_CUSTOMER";
+  const unavailable = kind === "OFFERED_DAY_UNAVAILABLE";
   const [request, hold, payload] = await Promise.all([
     admin.from("service_requests").select(NOTICE_REQUEST_COLUMNS).eq("id", row.request_id).maybeSingle(),
-    call
+    call || unavailable
       ? Promise.resolve({ data: null, error: null })
       : admin.from("service_proposal_holds").select("window_starts_at")
         .eq("proposal_id", proposalId).eq("picked_by_customer", true).maybeSingle(),
-    call ? actionPayload(admin, kind, proposalId) : Promise.resolve({} as ActionPayload),
+    call || unavailable ? actionPayload(admin, kind, proposalId) : Promise.resolve({} as ActionPayload),
   ]);
   if (request.error) throw request.error;
   if (hold.error) throw hold.error;
@@ -386,6 +389,9 @@ export async function sendAnswerNotice(
     if (row.status !== "REJECTED" || data.workflow_stage !== "NEEDS_CONTACT" || data.closed_at) {
       return skipped("The request is no longer waiting for a call.");
     }
+  } else if (unavailable) {
+    if (row.status !== "SENT") return skipped("The proposal is no longer waiting for the customer.");
+    if (payload.startsAt) picked = californiaClockAt(new Date(payload.startsAt));
   } else {
     const held = hold.data as { window_starts_at: string } | null;
     if (!held) return skipped("The day the customer picked was already approved or replaced.");

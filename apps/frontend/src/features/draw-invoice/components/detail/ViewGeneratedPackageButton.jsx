@@ -10,7 +10,8 @@ import { buildStoredPackageBundle, listStoredPackageDocuments } from '../../serv
 import { loadPackagePurchaseOrders } from '../../services/packagePurchaseOrders.js'
 import { loadChangeOrderPackagePos } from '../../../change-orders/services/changeOrderPackagePos.js'
 import { joinableOrders } from '../../utils/packagePurchaseOrders.js'
-import { packageDocumentNumber } from '../../utils/packageInvoiceLabel.js'
+import { displayInvoiceNumber } from '../../utils/packageInvoiceLabel.js'
+import { emailPhasesText, packageEmailScope } from '../../utils/packageEmailScope.js'
 import { savePdfToDisk } from '../../../../utils/downloadFile.js'
 
 const PdfPreviewDialog = lazy(() => import('../../../release-templates/components/PdfPreviewDialog.jsx'))
@@ -71,7 +72,8 @@ export default function ViewGeneratedPackageButton({ packageRecord, job, optionR
         ...built,
         fileName: buildPackageBundleFileName({
           jobCode: job.code,
-          packageNumber: packageDocumentNumber(packageRecord),
+          invoiceNumber: displayInvoiceNumber(packageRecord),
+          phases: emailPhasesText(packageEmailScope(packageRecord)),
         }),
       })
     } catch (openError) {

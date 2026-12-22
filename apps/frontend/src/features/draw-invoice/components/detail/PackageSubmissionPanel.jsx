@@ -31,6 +31,8 @@ import {
   sendPackageSubmissionEmail,
 } from '../../services/packageSubmissionRepository.js'
 import {
+  MAX_MESSAGE_LENGTH,
+  MAX_SUBJECT_LENGTH,
   addRecipients,
   defaultSubmissionMessage,
   defaultSubmissionSubject,
@@ -112,21 +114,25 @@ function RecipientsField({ recipients, onChange, disabled, problem }) {
   )
 }
 
-function EmailSubmission({ destination, bundle, packageRecord, job, submissions, onSent }) {
+function EmailSubmission({ destination, bundle, packageRecord, job, scope, scopeLoading, submissions, onSent }) {
   const { profile } = useAuth()
   const canOpenBuilderSetup = canOpenPage(profile?.roles, 'billing')
   const context = {
-    packageNumber: packageRecord.packageNumber,
-    invoiceNumber: displayInvoiceNumber(packageRecord),
+    // The invoice may have just been created with this PDF, before the Package is read again.
+    invoiceNumber: displayInvoiceNumber(packageRecord) ?? bundle.invoiceNumber,
     jobCode: job.code,
     community: job.community,
     netAmount: packageRecord.persistedInvoice?.netAmount ?? null,
+    scope,
   }
   // The Builder's saved address is where the list starts.
   const defaultRecipients = splitRecipientText(destination)
   const [recipients, setRecipients] = useState(defaultRecipients)
-  const [subject, setSubject] = useState(() => defaultSubmissionSubject(context))
-  const [message, setMessage] = useState(() => defaultSubmissionMessage(context))
+  // What the person typed; until then the suggested text, which follows the Package as it is read again.
+  const [typedSubject, setTypedSubject] = useState(null)
+  const [typedMessage, setTypedMessage] = useState(null)
+  const subject = typedSubject ?? defaultSubmissionSubject(context)
+  const message = typedMessage ?? defaultSubmissionMessage(context)
   const [confirming, setConfirming] = useState(false)
   // The addresses the server does not know as the Builder's or the company's: sent only once confirmed.
   const [external, setExternal] = useState(null)
@@ -137,7 +143,8 @@ function EmailSubmission({ destination, bundle, packageRecord, job, submissions,
   const requestId = useRef(newSubmissionRequestId())
   const canAttach = fitsAsAttachment(bundle.bytes)
   const problem = recipientsProblem(recipients)
-  const canSend = problem === '' && canAttach && subject.trim() !== '' && !sending
+  const canSend = problem === '' && canAttach && subject.trim() !== '' && message.trim() !== ''
+    && !scopeLoading && !sending
   const isDefaultList = recipients.length === defaultRecipients.length
     && recipients.every((email, index) => email === defaultRecipients[index])
 
@@ -220,20 +227,20 @@ function EmailSubmission({ destination, bundle, packageRecord, job, submissions,
         label="Subject"
         size="small"
         value={subject}
-        onChange={(event) => setSubject(event.target.value)}
+        onChange={(event) => setTypedSubject(event.target.value)}
         disabled={sending}
-        slotProps={{ htmlInput: { maxLength: 200 } }}
+        slotProps={{ htmlInput: { maxLength: MAX_SUBJECT_LENGTH } }}
         fullWidth
       />
       <TextField
         label="Message"
         size="small"
         value={message}
-        onChange={(event) => setMessage(event.target.value)}
+        onChange={(event) => setTypedMessage(event.target.value)}
         disabled={sending}
         multiline
         minRows={5}
-        slotProps={{ htmlInput: { maxLength: 3000 } }}
+        slotProps={{ htmlInput: { maxLength: MAX_MESSAGE_LENGTH } }}
         fullWidth
       />
 
@@ -429,6 +436,9 @@ export default function PackageSubmissionPanel({
   bundle,
   packageRecord,
   job,
+  // What the Package bills (packageEmailScope), for the email; `scopeLoading` while part of it is read.
+  scope = [],
+  scopeLoading = false,
   submissions = [],
   onSent = null,
   onDownload,
@@ -482,6 +492,8 @@ export default function PackageSubmissionPanel({
             bundle={bundle}
             packageRecord={packageRecord}
             job={job}
+            scope={scope}
+            scopeLoading={scopeLoading}
             submissions={submissions}
             onSent={onSent}
           />

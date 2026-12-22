@@ -21,8 +21,8 @@ insert into auth.users(id, email, raw_user_meta_data)
 select actor_id, actor_id::text || '@example.com', '{"name":"Ready Admin Test"}'::jsonb from ready_fixture
 union all select scheduling_id, scheduling_id::text || '@example.com', '{"name":"Ready Scheduling Test"}'::jsonb from ready_fixture
 union all select denied_id, denied_id::text || '@example.com', '{"name":"Ready Read Only Test"}'::jsonb from ready_fixture;
-update valtrim.app_users set role = 'ADMIN' where id = (select actor_id from ready_fixture);
-update valtrim.app_users set role = 'CUSTOMER_SERVICE' where id = (select scheduling_id from ready_fixture);
+update valtrim.app_users set role = 'ADMIN', is_active = true where id = (select actor_id from ready_fixture);
+update valtrim.app_users set role = 'CUSTOMER_SERVICE', is_active = true where id = (select scheduling_id from ready_fixture);
 select ok(job_id is not null, 'The linked project has a valid active Job') from ready_fixture;
 select set_config('request.jwt.claim.sub', actor_id::text, true) from ready_fixture;
 update ready_fixture set payload = jsonb_build_object(

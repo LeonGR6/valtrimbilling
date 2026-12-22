@@ -26,8 +26,8 @@ insert into auth.users(id, email, raw_user_meta_data)
 select actor_id, actor_id::text || '@example.com', '{"name":"Intake Admin Test"}'::jsonb from intake_update_fixture
 union all select scheduling_id, scheduling_id::text || '@example.com', '{"name":"Intake Scheduling Test"}'::jsonb from intake_update_fixture
 union all select denied_id, denied_id::text || '@example.com', '{"name":"Intake Read Only Test"}'::jsonb from intake_update_fixture;
-update valtrim.app_users set role = 'ADMIN' where id = (select actor_id from intake_update_fixture);
-update valtrim.app_users set role = 'CUSTOMER_SERVICE' where id = (select scheduling_id from intake_update_fixture);
+update valtrim.app_users set role = 'ADMIN', is_active = true where id = (select actor_id from intake_update_fixture);
+update valtrim.app_users set role = 'CUSTOMER_SERVICE', is_active = true where id = (select scheduling_id from intake_update_fixture);
 select ok(job_id is not null, 'The linked project has an active Job with verified coordinates') from intake_update_fixture;
 select set_config('request.jwt.claim.sub', actor_id::text, true) from intake_update_fixture;
 

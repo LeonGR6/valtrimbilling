@@ -27,7 +27,7 @@ create temporary table mark_fixture as select
   null::bigint as request_id, null::bigint as tech, null::bigint as proposal_id;
 insert into auth.users(id, email, raw_user_meta_data)
 select admin_id, admin_id::text || '@example.com', '{"name":"Sending Mark Admin Test"}'::jsonb from mark_fixture;
-update valtrim.app_users set role = 'ADMIN' where id = (select admin_id from mark_fixture);
+update valtrim.app_users set role = 'ADMIN', is_active = true where id = (select admin_id from mark_fixture);
 select set_config('request.jwt.claim.sub', admin_id::text, true) from mark_fixture;
 update mark_fixture set request_id = (valtrim.create_customer_service_request_intake(gen_random_uuid(), jsonb_build_object(
   'property', jsonb_build_object('jobId', job_id),

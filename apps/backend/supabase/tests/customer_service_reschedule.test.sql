@@ -47,8 +47,8 @@ create temporary table move_fixture as select
 insert into auth.users(id, email, raw_user_meta_data)
 select admin_id, admin_id::text || '@example.com', '{"name":"Reschedule Admin Test"}'::jsonb from move_fixture
 union all select field_id, field_id::text || '@example.com', '{"name":"Reschedule Field Test"}'::jsonb from move_fixture;
-update valtrim.app_users set role = 'ADMIN' where id = (select admin_id from move_fixture);
-update valtrim.app_users set role = 'FIELD' where id = (select field_id from move_fixture);
+update valtrim.app_users set role = 'ADMIN', is_active = true where id = (select admin_id from move_fixture);
+update valtrim.app_users set role = 'FIELD', is_active = true where id = (select field_id from move_fixture);
 select ok(job_id is not null, 'The linked project has a valid active Job') from move_fixture;
 
 create function pg_temp.new_request() returns bigint language sql as $fn$

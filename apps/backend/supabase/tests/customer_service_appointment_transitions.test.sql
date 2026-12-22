@@ -28,7 +28,7 @@ create temporary table transition_fixture as select
 grant select on transition_fixture to authenticated;
 insert into auth.users(id, email, raw_user_meta_data)
 select admin_id, admin_id::text || '@example.com', '{"name":"Transition Admin Test"}'::jsonb from transition_fixture;
-update valtrim.app_users set role = 'ADMIN' where id = (select admin_id from transition_fixture);
+update valtrim.app_users set role = 'ADMIN', is_active = true where id = (select admin_id from transition_fixture);
 
 create function pg_temp.new_request() returns bigint language sql as $fn$
   select (valtrim.create_customer_service_request_intake(gen_random_uuid(), jsonb_build_object(

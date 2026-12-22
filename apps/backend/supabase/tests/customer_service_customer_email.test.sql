@@ -21,8 +21,8 @@ create temporary table email_fixture as select
 insert into auth.users(id, email, raw_user_meta_data)
 select admin_id, admin_id::text || '@example.com', '{"name":"Email Admin Test"}'::jsonb from email_fixture
 union all select field_id, field_id::text || '@example.com', '{"name":"Email Field Test"}'::jsonb from email_fixture;
-update valtrim.app_users set role = 'ADMIN' where id = (select admin_id from email_fixture);
-update valtrim.app_users set role = 'FIELD' where id = (select field_id from email_fixture);
+update valtrim.app_users set role = 'ADMIN', is_active = true where id = (select admin_id from email_fixture);
+update valtrim.app_users set role = 'FIELD', is_active = true where id = (select field_id from email_fixture);
 
 select set_config('request.jwt.claim.sub', admin_id::text, true) from email_fixture;
 update email_fixture set request_id = (valtrim.create_customer_service_request_intake(gen_random_uuid(), jsonb_build_object(

@@ -43,9 +43,9 @@ create temporary table source_fixture as select gen_random_uuid() tenant_id,gen_
 insert into auth.users(id,email,raw_user_meta_data)
 select actor_id,actor_id::text || '@example.com','{"name":"Import Source Test"}'::jsonb
 from source_fixture cross join lateral (values(admin_id),(scheduler_id),(denied_id),(inactive_id)) actors(actor_id);
-update valtrim.app_users set role = 'ADMIN' where id = (select admin_id from source_fixture);
-update valtrim.app_users set role = 'CUSTOMER_SERVICE' where id = (select scheduler_id from source_fixture);
-update valtrim.app_users set role = 'READ_ONLY' where id = (select denied_id from source_fixture);
+update valtrim.app_users set role = 'ADMIN', is_active = true where id = (select admin_id from source_fixture);
+update valtrim.app_users set role = 'CUSTOMER_SERVICE', is_active = true where id = (select scheduler_id from source_fixture);
+update valtrim.app_users set role = 'READ_ONLY', is_active = true where id = (select denied_id from source_fixture);
 update valtrim.app_users set role = 'ADMIN',is_active = false where id = (select inactive_id from source_fixture);
 
 create function pg_temp.import_file(p_id text,p_name text default 'order.pdf',p_mime text default 'application/pdf',p_size bigint default 24)

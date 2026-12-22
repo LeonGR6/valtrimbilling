@@ -13,7 +13,7 @@ create temporary table contact_edit_fixture as select
   null::bigint as request_id, null::jsonb as payload;
 insert into auth.users(id, email, raw_user_meta_data)
 select actor_id, actor_id::text || '@example.com', '{"name":"Contact Edit Admin Test"}'::jsonb from contact_edit_fixture;
-update valtrim.app_users set role = 'ADMIN' where id = (select actor_id from contact_edit_fixture);
+update valtrim.app_users set role = 'ADMIN', is_active = true where id = (select actor_id from contact_edit_fixture);
 select set_config('request.jwt.claim.sub', actor_id::text, true) from contact_edit_fixture;
 
 update contact_edit_fixture set payload = jsonb_build_object(

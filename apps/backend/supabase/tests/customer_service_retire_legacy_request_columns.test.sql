@@ -40,7 +40,7 @@ create temporary table cleanup_fixture as select gen_random_uuid() actor_id, gen
 select ok(job_id is not null, 'A valid remote Job is available for the behavior checks') from cleanup_fixture;
 insert into auth.users(id, email, raw_user_meta_data)
 select actor_id, actor_id::text || '@example.com', '{"name":"Cleanup Test"}'::jsonb from cleanup_fixture;
-update valtrim.app_users set role = 'ADMIN' where id = (select actor_id from cleanup_fixture);
+update valtrim.app_users set role = 'ADMIN', is_active = true where id = (select actor_id from cleanup_fixture);
 select set_config('request.jwt.claim.sub', actor_id::text, true) from cleanup_fixture;
 update cleanup_fixture set payload = jsonb_build_object(
   'property', jsonb_build_object('jobId', job_id),

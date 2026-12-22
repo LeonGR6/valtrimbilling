@@ -51,9 +51,9 @@ insert into auth.users(id, email, raw_user_meta_data)
 select actor_id, actor_id::text || '@example.com', '{"name":"Import Registry Test"}'::jsonb
 from import_fixture cross join lateral
   (values (admin_id), (scheduler_id), (denied_id), (inactive_id)) actors(actor_id);
-update valtrim.app_users set role = 'ADMIN' where id = (select admin_id from import_fixture);
-update valtrim.app_users set role = 'CUSTOMER_SERVICE' where id = (select scheduler_id from import_fixture);
-update valtrim.app_users set role = 'READ_ONLY' where id = (select denied_id from import_fixture);
+update valtrim.app_users set role = 'ADMIN', is_active = true where id = (select admin_id from import_fixture);
+update valtrim.app_users set role = 'CUSTOMER_SERVICE', is_active = true where id = (select scheduler_id from import_fixture);
+update valtrim.app_users set role = 'READ_ONLY', is_active = true where id = (select denied_id from import_fixture);
 update valtrim.app_users set role = 'ADMIN', is_active = false where id = (select inactive_id from import_fixture);
 select set_config('request.jwt.claim.sub', admin_id::text, true) from import_fixture;
 update import_fixture set baseline_counts = valtrim.count_customer_service_email_imports();

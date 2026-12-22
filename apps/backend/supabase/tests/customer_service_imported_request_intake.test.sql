@@ -29,9 +29,9 @@ insert into auth.users(id,email,raw_user_meta_data)
 select actor_id,actor_id::text || '@example.com','{"name":"Imported Intake Test"}'::jsonb
 from imported_intake_fixture cross join lateral
   (values(admin_id),(scheduler_id),(denied_id),(inactive_id)) actors(actor_id);
-update valtrim.app_users set role = 'ADMIN' where id = (select admin_id from imported_intake_fixture);
-update valtrim.app_users set role = 'CUSTOMER_SERVICE' where id = (select scheduler_id from imported_intake_fixture);
-update valtrim.app_users set role = 'READ_ONLY' where id = (select denied_id from imported_intake_fixture);
+update valtrim.app_users set role = 'ADMIN', is_active = true where id = (select admin_id from imported_intake_fixture);
+update valtrim.app_users set role = 'CUSTOMER_SERVICE', is_active = true where id = (select scheduler_id from imported_intake_fixture);
+update valtrim.app_users set role = 'READ_ONLY', is_active = true where id = (select denied_id from imported_intake_fixture);
 update valtrim.app_users set role = 'ADMIN',is_active = false where id = (select inactive_id from imported_intake_fixture);
 update imported_intake_fixture set complete_payload = jsonb_build_object(
   'property',jsonb_build_object('jobId',job_id,'lotNumber','12','latitude',0,'longitude',0),

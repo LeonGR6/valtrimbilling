@@ -214,3 +214,54 @@ test('the order is read from the database row', () => {
   const read = toSheetOrder({ order_id: '5', job_id: null, po_number: 'P', lines: null })
   assert.deepEqual([read.orderId, read.jobId, read.lines], [5, null, []])
 })
+
+// --- Options written in the lines ------------------------------------------------------------------------
+
+const codedPlans = [{ id: 1, code: '4D', name: 'AD7', options: [option(1, 'DOOR-FIN001', 'Hardware - Upg 1', 0), option(2, 'DOOR-FIN002', 'Hardware - Upg 2', 0), option(3, 'CLOS-OMIT01', 'Omit Shelves', -50), option(4, 'ROOM-NEXT01', 'Next room', 900)] }]
+const codedLine = (code, description, total, quantity = 1) => line(`${code}_${code}: ${description}`, total, null, quantity)
+const codedLot = (orders, lotChanges = {}) => {
+  const target = { ...job([lot({ planId: 1, optionIds: [4], ...lotChanges })]) }
+  target.sequenceSheet = { ...target.sequenceSheet, plans: codedPlans }
+  const mine = orders.map((changes, index) => order({ orderId: 10 + index, plan: '4D', elevation: 'D', ...changes }))
+  return { target, found: proposeCommunity({ orders: mine, mine, job: target, jobs: [target] }).lots[0] }
+}
+
+test('the Options of every order of the Lot are filled in together, and saved with what the Lot had', () => {
+  const { target, found } = codedLot([
+    { lines: [codedLine('CLOS-OMIT01', 'Omit Shelves', -50)] },
+    { lines: [codedLine('DOOR-FIN002', 'Hardware - Upg 2', 0), codedLine('BATH-PKG000', 'Bathroom - Std', 0)] },
+  ])
+  assert.deepEqual(optionsToWrite(found).map((row) => row.code), ['DOOR-FIN002', 'CLOS-OMIT01'])
+  // These orders list only a part: an Option that only the Sheet has is not a question.
+  assert.deepEqual(attentionOf(found), [])
+  const [{ form }] = confirmedForms({ phases: target.sequenceSheet.phases, lots: [found], included: new Set([found.key]) })
+  assert.deepEqual([...form.lots[0].optionIds].sort(), [2, 3, 4])
+})
+
+test('another price, an Option out of the Plan or another finish on the Lot is asked and not written', () => {
+  const { found } = codedLot([{
+    lines: [codedLine('CLOS-OMIT01', 'Omit Shelves', -60), codedLine('HOUS-ADU002', 'Detached unit', 900), codedLine('DOOR-FIN002', 'Hardware - Upg 2', 0)],
+  }], { optionIds: [1, 4] })
+  assert.deepEqual(optionsToWrite(found), [])
+  assert.deepEqual(attentionOf(found), [
+    'CLOS-OMIT01 Omit Shelves, -$60.00: -$50.00 in Valtrim, and not on the Lot.',
+    'HOUS-ADU002 Detached unit, $900.00: Not an Option of its Plan.',
+    'DOOR-FIN002 Hardware - Upg 2, $0.00: The Lot has DOOR-FIN001.',
+  ])
+})
+
+test('the newest order decides the finish, and a line taken out is not filled in', () => {
+  const { found } = codedLot([
+    { lines: [codedLine('DOOR-FIN001', 'Hardware - Upg 1', 0)] },
+    { lines: [codedLine('DOOR-FIN002', 'Hardware - Upg 2', 0), codedLine('CLOS-OMIT01', 'Omit Shelves', -50), codedLine('CLOS-OMIT01', 'Omit Shelves', 50, -1)] },
+  ])
+  assert.deepEqual(optionsToWrite(found).map((row) => row.code), ['DOOR-FIN002'])
+})
+
+test('a different quantity is changed, and nothing is asked once the Lot has it all', () => {
+  const twice = [{ lines: [codedLine('CLOS-OMIT01', 'Omit Shelves', -100, 2)] }]
+  const [row] = optionsToWrite(codedLot(twice, { optionIds: [3] }).found)
+  assert.deepEqual([row.state, row.quantity, row.today.quantity], [FIELD_STATE.CHANGE, 2, 1])
+  const done = codedLot(twice, { optionIds: [3], optionDetails: { 3: { quantity: 2, locations: [] } } }).found
+  assert.equal(lotWork(done), 'DONE')
+})

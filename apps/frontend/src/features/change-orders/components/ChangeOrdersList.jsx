@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Link as RouterLink, useNavigate } from 'react-router-dom'
+import { Link as RouterLink, useNavigate, useSearchParams } from 'react-router-dom'
 import {
   Alert,
   Box,
@@ -63,6 +63,8 @@ import { useHyphenExtras } from '../hooks/useHyphenExtras.js'
 import { usePoImportCards } from '../hooks/usePoImportCards.jsx'
 import { pendingPoItems } from '../utils/poImport.js'
 
+const isSection = (value) => ['orders', 'pending', 'documents'].includes(value)
+
 /**
  * Every Extra / Change Order, newest first; a row opens its detail. The last column has what can be done
  * with each one without opening it (edit, move it between statuses, cancel, delete a Draft), for the
@@ -88,12 +90,16 @@ export default function ChangeOrdersList() {
   })
   const columns = canEdit ? 9 : 8
   // The list of Extras / COs, the ones still to create from a builder's PO, or their documents grouped by Job.
-  const [savedSection, setSection] = usePersistentState(
-    'change-orders:section',
-    'orders',
-    (value) => ['orders', 'pending', 'documents'].includes(value),
-  )
-  const section = savedSection === 'pending' && !canEdit ? 'orders' : savedSection
+  const [savedSection, setSavedSection] = usePersistentState('change-orders:section', 'orders', isSection)
+  // A link from another screen opens its section: `?section=pending`.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const linkedSection = searchParams.get('section')
+  const wantedSection = isSection(linkedSection) ? linkedSection : savedSection
+  const section = wantedSection === 'pending' && !canEdit ? 'orders' : wantedSection
+  const setSection = (value) => {
+    setSavedSection(value)
+    if (linkedSection) setSearchParams({}, { replace: true })
+  }
   // The builder POs uploaded whose Extras / COs are not created yet (waiting for their Job, or orders to review),
   // for the roles that create them. What is created there shows up in the list right away.
   const poImport = usePoImport({ enabled: canEdit, days: 365 })

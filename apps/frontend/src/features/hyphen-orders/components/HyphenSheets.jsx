@@ -26,6 +26,7 @@ import { alpha } from '@mui/material/styles'
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded'
 
 import { useBuilderDrawSchedules } from '../../builder-draw-schedules/context/useBuilderDrawSchedules.js'
+import { formatUsd } from '../../../utils/format.js'
 import { useJobs } from '../../jobs/context/useJobs.js'
 import { jobSequenceSheetPath } from '../../jobs/utils/jobRoutes.js'
 import { createPhaseByLotSchema } from '../../sequence-sheets/schemas/phaseByLotSchema.js'
@@ -34,11 +35,11 @@ import { formatPhaseBuilding } from '../../sequence-sheets/utils/phaseBuildingCo
 import {
   FIELD_STATE,
   attentionOf,
-  communitiesOf,
   confirmedForms,
+  describeSheetWork,
+  groupSheets,
   lotWork,
   optionsToWrite,
-  proposeCommunity,
   suggestPhase,
 } from '../services/hyphenSheetProposal.js'
 import { listSheetOrders, relinkSheetOrders } from '../services/hyphenOrdersRepository.js'
@@ -46,15 +47,7 @@ import { listSheetOrders, relinkSheetOrders } from '../services/hyphenOrdersRepo
 const NEW_PHASE = 'new'
 
 const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`
-const joined = (parts) => parts.filter(Boolean).join(' and ')
 const planLabel = (plan) => [plan.code, plan.name].filter(Boolean).join(' · ')
-
-/** "4 new Lots and 8 Options" for the Lots that would be saved. */
-function summaryOf(lots, planIds = {}) {
-  const added = lots.filter((lot) => lot.isNew).length
-  const options = lots.reduce((total, lot) => total + optionsToWrite(lot, planIds[lot.key] ?? null).length, 0)
-  return joined([added > 0 && plural(added, 'new Lot'), options > 0 && plural(options, 'Option')])
-}
 
 /** A value Hyphen fills in is tinted; what the Sheet already had is plain. */
 function Filled({ on, children }) {
@@ -86,7 +79,7 @@ function OptionList({ lot, writing }) {
         const detail = describeOptionDetail(shown)
         return (
           <Typography key={row.key} variant="body2" component="div" sx={{ lineHeight: 1.7 }}>
-            <Filled on={fills}><strong>{row.code}</strong> {row.description}{detail ? ` · ${detail}` : ''}</Filled>
+            <Filled on={fills}><strong>{row.code}</strong> {row.description}{detail ? ` · ${detail}` : ''}{row.total ? `, ${formatUsd(row.total)}` : ''}</Filled>
             {fills && row.state === FIELD_STATE.CHANGE && (
               <Typography variant="caption" color="textSecondary"> was {describeOptionDetail(row.today) ?? '×1'}</Typography>
             )}
@@ -268,7 +261,7 @@ function CommunityReview({ community, onSaved }) {
       // Ties the orders to the new Lots, which also fills their addresses.
       await relinkSheetOrders(job.id)
       await refreshJob(job.id)
-      onSaved({ job, text: `Saved in Job ${job.code}: ${summaryOf(chosen, planIds)}.` })
+      onSaved({ job, text: `Saved in Job ${job.code}: ${describeSheetWork(chosen, planIds)}.` })
     } catch (saveError) {
       setSaving(false)
       setError(savedPhases > 0 && savedPhases < forms.length
@@ -281,7 +274,7 @@ function CommunityReview({ community, onSaved }) {
     <Stack spacing={2}>
       <Box>
         <Typography sx={{ fontWeight: 600 }}>
-          Hyphen filled in {summaryOf(pending)}. Check that it is right and confirm.
+          Hyphen filled in {describeSheetWork(pending)}. Check that it is right and confirm.
         </Typography>
         <Typography variant="body2" color="textSecondary">
           <Filled on>Green</Filled> is what will be added.
@@ -371,17 +364,7 @@ export default function HyphenSheets({ version = 0, onSaved }) {
 
   const groups = useMemo(() => {
     if (!orders || jobs.length === 0) return null
-    const found = { ready: [], waiting: [], check: [], done: [] }
-    for (const community of communitiesOf(orders, jobs)) {
-      const proposal = proposeCommunity({ orders, mine: community.orders, job: community.job, jobs })
-      const item = { ...community, proposal }
-      if (proposal.lots.length === 0) continue // Orders of a whole building fill no Lot.
-      if (!community.job || (community.job.sequenceSheet?.plans ?? []).length === 0) found.waiting.push(item)
-      else if (community.job.isActive && proposal.lots.some((lot) => lotWork(lot) !== 'DONE')) found.ready.push(item)
-      else if (proposal.lots.some((lot) => attentionOf(lot).length > 0)) found.check.push(item)
-      else found.done.push(item)
-    }
-    return found
+    return groupSheets(orders, jobs)
   }, [orders, jobs])
 
   if (error) return <Alert severity="error">{error}</Alert>
@@ -429,7 +412,7 @@ export default function HyphenSheets({ version = 0, onSaved }) {
                 <Box>
                   <Typography sx={{ fontWeight: 700 }}>Job {community.job.code} · {community.job.community}</Typography>
                   <Typography variant="body2" color="textSecondary">
-                    {summaryOf(community.proposal.lots)} from Hyphen
+                    {describeSheetWork(community.proposal.lots)} from Hyphen
                   </Typography>
                 </Box>
               </AccordionSummary>

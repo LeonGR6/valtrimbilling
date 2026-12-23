@@ -6,12 +6,16 @@
 // - Lot, Plan and address: every builder sends them.
 // - Elevation: a letter for some builders (it is part of our Plan code), Toll's own number ("38") for Toll. The
 //   letter of a Toll number is learned from Lots already matched, never guessed.
-// - Options: only in the lines that carry itemOptions (Toll's Finish Carpentry orders, so far).
+// - Options: in the lines that carry itemOptions (Toll), which list all of them, or written in the line itself
+//   (Trumark), where each order has only a part: those are put together and never say that one is missing.
 // - Phase: Toll always sends "Phase 001". It is only offered when the builder's other orders got it right.
 // - Swing (L / R): NOT our Reverse. It is shown, never written.
 
 import { normalizePhaseCode } from '../../sequence-sheets/utils/phaseBuildingCodes.js'
 import { detailOf } from '../../sequence-sheets/utils/optionDetails.js'
+import { formatUsd } from '../../../utils/format.js'
+import { CODED_STATE, codeStem, compareCodedOptions, describeCoded } from './hyphenCodedOptions.js'
+import { linesInForce } from './hyphenLines.js'
 
 /** What happens with one field of a Lot. */
 export const FIELD_STATE = {
@@ -153,24 +157,6 @@ function wholeLocation(cut, description) {
   return cut && upper(last).startsWith(upper(cut)) ? last : text(cut)
 }
 
-// The lines in force: a quantity change comes as a -1 line that cancels an earlier one.
-function linesInForce(lines) {
-  const kept = []
-  const problems = []
-  for (const line of lines) {
-    if (Number(line.quantity) >= 0) {
-      kept.push(line)
-      continue
-    }
-    const cancelled = kept.findLastIndex((other) => (
-      text(other.description) === text(line.description) && Number(other.total) === -Number(line.total)
-    ))
-    if (cancelled >= 0) kept.splice(cancelled, 1)
-    else if (line.item_options || Number(line.total) < 0) problems.push('A line that takes something out could not be paired with its original line.')
-  }
-  return { kept, problems }
-}
-
 /** The Options of an order: [{ code, words, locations, quantity }], one entry per code and finish. */
 export function orderOptions(lines) {
   const { kept, problems } = linesInForce(lines ?? [])
@@ -226,6 +212,38 @@ export function matchOption(option, planOptions) {
 const samePlaces = (left, right) => (
   left.map(flat).sort().join('|') === right.map(flat).sort().join('|')
 )
+
+/**
+ * The Options written in the lines ("CODE_CODE: name"), of every order of the Lot, the newest first. An Option of the
+ * Plan at the Plan's own price is filled in; anything else is asked, and the Lot stays as it is.
+ */
+function proposeCodedOptions({ orders, plan, lot }) {
+  if (!plan) return []
+  const place = { plan, lot: lot ?? { optionIds: [] } }
+  const stems = new Map()
+  const rows = []
+  for (const order of orders) {
+    for (const row of compareCodedOptions(linesInForce(order.lines ?? []).kept, place)) {
+      // An older order with another finish of the same thing was replaced by the newer one.
+      const stem = codeStem(row.code)
+      if (stems.has(stem) && (stems.get(stem) !== order.orderId || rows.some((other) => other.code === row.code))) continue
+      stems.set(stem, order.orderId)
+      if (row.state === CODED_STATE.STANDARD) continue
+      let state = { [CODED_STATE.SAME]: FIELD_STATE.SAME, [CODED_STATE.MISSING]: FIELD_STATE.FILL }[row.state] ?? FIELD_STATE.ASK
+      const today = state === FIELD_STATE.SAME ? detailOf(lot?.optionDetails, row.optionId) : null
+      if (today && today.quantity !== row.quantity) state = FIELD_STATE.CHANGE
+      const asks = state === FIELD_STATE.ASK
+      rows.push({
+        key: asks ? `${row.code}|ask` : String(row.optionId), state, code: row.code, optionId: asks ? null : row.optionId,
+        description: asks ? '' : row.description, quantity: row.quantity, locations: today?.locations ?? [], total: row.total,
+        ...(today && { today }),
+        coded: { ...row, orderId: order.orderId },
+        note: asks ? `${row.code} ${row.description}, ${formatUsd(row.total)}: ${describeCoded(row, formatUsd)}.` : null,
+      })
+    }
+  }
+  return rows
+}
 
 function proposeOptions({ lines, plan, lot }) {
   const { options, problems } = orderOptions(lines)
@@ -366,7 +384,9 @@ export function proposeCommunity({ orders, mine: communityOrders, job, jobs }) {
     }
 
     // The Options are compared on the Plan the Lot has; a Lot that is not there yet uses the proposed one.
-    const options = proposeOptions({ lines: withOptions?.lines ?? [], plan: todayPlan ?? match.plan, lot })
+    const listed = proposeOptions({ lines: withOptions?.lines ?? [], plan: todayPlan ?? match.plan, lot })
+    const coded = proposeCodedOptions({ orders: byNewest, plan: todayPlan ?? match.plan, lot })
+    const options = { ...listed, listed: listed.listed || coded.length > 0, rows: [...listed.rows, ...coded] }
     const problems = [...options.problems]
     if (found.length > 1) problems.unshift(`Lot ${key} is ${found.length} times in this Job.`)
 
@@ -556,4 +576,31 @@ export function communitiesOf(orders, jobs) {
     found.set(key, community)
   }
   return [...found.values()].sort((left, right) => left.name.localeCompare(right.name))
+}
+
+/**
+ * The communities by what their Sequence Sheet needs: `ready` to confirm, `check` (only something to look at),
+ * `waiting` for a Job or its price list, and `done`.
+ */
+export function groupSheets(orders, jobs) {
+  const found = { ready: [], waiting: [], check: [], done: [] }
+  for (const community of communitiesOf(orders, jobs)) {
+    const proposal = proposeCommunity({ orders, mine: community.orders, job: community.job, jobs })
+    const item = { ...community, proposal }
+    if (proposal.lots.length === 0) continue // Orders of a whole building fill no Lot.
+    if (!community.job || (community.job.sequenceSheet?.plans ?? []).length === 0) found.waiting.push(item)
+    else if (community.job.isActive && proposal.lots.some((lot) => lotWork(lot) !== 'DONE')) found.ready.push(item)
+    else if (proposal.lots.some((lot) => attentionOf(lot).length > 0)) found.check.push(item)
+    else found.done.push(item)
+  }
+  return found
+}
+
+const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`
+
+/** "4 new Lots and 8 Options": what would be saved of these Lots. */
+export function describeSheetWork(lots, planIds = {}) {
+  const added = lots.filter((lot) => lot.isNew).length
+  const options = lots.reduce((total, lot) => total + optionsToWrite(lot, planIds[lot.key] ?? null).length, 0)
+  return [added > 0 && plural(added, 'new Lot'), options > 0 && plural(options, 'Option')].filter(Boolean).join(' and ')
 }

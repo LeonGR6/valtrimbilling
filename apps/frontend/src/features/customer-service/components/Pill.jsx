@@ -1,13 +1,6 @@
 import { alpha } from '@mui/material/styles'
 import { Box } from '@mui/material'
-
-// The theme has no grey with a `.main`, so a closed request borrows the muted
-// text colour instead of getting a hardcoded hex.
-function tone(theme, color) {
-  return color === 'neutral'
-    ? theme.palette.text.secondary
-    : theme.palette[color].main
-}
+import { labelColor } from '../utils/labelColor.js'
 
 // Tinted label used for the flag under a request number and for the workflow
 // status, in the table and in the detail panel. `color` is a palette key so
@@ -26,15 +19,15 @@ export default function Pill({ label, color, dense = false, icon = null }) {
         // Literal pixels have to be a string: MUI multiplies plain numbers by
         // theme.shape.borderRadius.
         borderRadius: '4px',
-        fontSize: dense ? 10 : 11,
+        fontSize: 12,
         fontWeight: 700,
         lineHeight: 1.5,
-        letterSpacing: '0.04em',
+        letterSpacing: '0.02em',
         textTransform: 'uppercase',
         whiteSpace: 'nowrap',
-        color: tone(theme, color),
-        bgcolor: alpha(tone(theme, color), 0.16),
-        '& svg': { fontSize: dense ? 12 : 14 },
+        color: labelColor(theme, color),
+        bgcolor: alpha(color === 'neutral' ? theme.palette.text.secondary : theme.palette[color].main, 0.16),
+        '& svg': { fontSize: 14 },
       })}
     >
       {icon}

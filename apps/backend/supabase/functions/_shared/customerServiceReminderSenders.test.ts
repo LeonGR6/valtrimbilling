@@ -1,5 +1,6 @@
-import { assertEquals, assertMatch, assertObjectMatch, assertStringIncludes } from "@std/assert";
-import type { AdminClient } from "./customerServiceCoordinator.ts";
+import { assert, assertEquals, assertMatch, assertObjectMatch, assertRejects, assertStringIncludes } from "@std/assert";
+import { type AdminClient, customerEmailDeliveryFromEnv, RequestError } from "./customerServiceCoordinator.ts";
+import { sendActionEmail } from "./customerServiceReminderRetries.ts";
 import { PROPOSAL_LINK_SECRET_ENV, PUBLIC_APP_URL_ENV } from "./customerServiceProposalLink.ts";
 import { sendAnswerNotice, sendProposalInvitation, sendVisitEmail } from "./customerServiceReminderSenders.ts";
 
@@ -186,7 +187,7 @@ Deno.test("an email is marked as being sent right before Microsoft 365, and its 
 
 // Correction plan, points 2 and 3 (22 Dec 2026): an invitation sent again after its first day
 // started. answer: how Microsoft 365 takes the email; the sign-in always works.
-async function sendInvitationAgain(answer: () => Promise<Response>) {
+async function sendInvitationAgain(answer: (init?: RequestInit) => Promise<Response>) {
   const settings: Record<string, string> = {
     [PROPOSAL_LINK_SECRET_ENV]: "a-test-secret-with-at-least-32-bytes",
     [PUBLIC_APP_URL_ENV]: "https://app.example.com",
@@ -199,10 +200,10 @@ async function sendInvitationAgain(answer: () => Promise<Response>) {
   for (const [name, value] of Object.entries(settings)) Deno.env.set(name, value);
   console.error = () => {};
   console.warn = () => {};
-  globalThis.fetch = (input) =>
+  globalThis.fetch = (input, init) =>
     String(input).startsWith("https://login.microsoftonline.com/")
       ? Promise.resolve(Response.json({ access_token: "token", expires_in: 3600, token_type: "Bearer" }))
-      : answer();
+      : answer(init);
   const recorded = recordingAdmin({
     service_proposals: {
       id: 81, public_id: "33333333-3333-4333-8333-333333333333", request_id: 9, status: "SENT",
@@ -227,12 +228,20 @@ async function sendInvitationAgain(answer: () => Promise<Response>) {
 }
 
 Deno.test("an invitation sent again with only its second day left keeps its buttons (22 Dec 2026)", async () => {
-  const { result, record } = await sendInvitationAgain(() => Promise.resolve(new Response(null, { status: 202 })));
+  let emailed = "";
+  const { result, record } = await sendInvitationAgain((init) => {
+    emailed = String(init?.body);
+    return Promise.resolve(new Response(null, { status: 202 }));
+  });
   assertEquals(result, { sent: true });
   assertEquals(record.status, "SENT");
+  // The customer's email has the working buttons; the saved copy does not (D5, 23 Dec 2026).
+  assertMatch(emailed, /https:\/\/app\.example\.com\/customer-service\/respond\?token=[^\s"]+choice=option-2/);
+  assertMatch(emailed, /choice=none/);
   assertStringIncludes(record.metadata.text, "Confirm this day with the button above.");
-  assertMatch(record.metadata.text, /Accept this day: https:\/\/app\.example\.com\/customer-service\/respond\?token=\S+&choice=option-2\n/);
-  assertMatch(record.metadata.text, /None of these days work: https:\/\/\S+&choice=none$/);
+  assertStringIncludes(record.metadata.text, "Accept this day: [button in the email]\n");
+  assert(record.metadata.text.endsWith("None of these days work: [button in the email]"));
+  assert(!JSON.stringify(record).includes("token="));
 });
 
 Deno.test("an invitation sent again without an answer from Microsoft 365 is not reported as sent (22 Dec 2026)", async () => {
@@ -245,4 +254,50 @@ Deno.test("an invitation sent again without an answer from Microsoft 365 is not 
   // One that Microsoft 365 refused is a plain failure.
   const refused = await sendInvitationAgain(() => Promise.resolve(new Response(null, { status: 400 })));
   assertEquals(refused.result.sent, false);
+});
+
+Deno.test("when test_mode cannot be read the customer's email waits for its retry, not closed unsent (23 Dec 2026)", async () => {
+  const env = {
+    CUSTOMER_SERVICE_TEST_RECIPIENT: "", CUSTOMER_SERVICE_CUSTOMER_EMAILS: "LIVE", [PUBLIC_APP_URL_ENV]: "https://app.example.com",
+  };
+  const before = Object.keys(env).map((name) => [name, Deno.env.get(name)] as const);
+  const original = console.error;
+  console.error = () => {};
+  try {
+    for (const [name, value] of Object.entries(env)) Deno.env.set(name, value);
+    const outcomes: unknown[] = [];
+    const adminReading = (settings: { data: unknown; error: { message: string } | null }) => {
+      const query = { select: () => query, eq: () => query, maybeSingle: () => Promise.resolve(settings) };
+      return {
+        from: () => query,
+        rpc: (_name: string, args: Record<string, unknown>) => {
+          outcomes.push(args.p_outcome);
+          return Promise.resolve({ data: true, error: null });
+        },
+      } as unknown as AdminClient;
+    };
+    const confirm = (admin: AdminClient) =>
+      sendActionEmail({
+        admin,
+        kind: "CUSTOMER_CONFIRMATION",
+        targetId: 41,
+        started: true,
+        now,
+        send: async () => {
+          const delivery = await customerEmailDeliveryFromEnv(admin);
+          return delivery.mode === "OFF" ? { sent: false, retryable: false, skipped: true, message: delivery.reason ?? "" } : { sent: true };
+        },
+      });
+    const unreadable = adminReading({ data: null, error: { message: "timeout" } });
+    assertEquals((await confirm(unreadable)).status, "RETRY");
+    // Resend and a new proposal answer it as it is: they read it before saving anything.
+    await assertRejects(() => customerEmailDeliveryFromEnv(unreadable), RequestError, "nothing was sent");
+    assertEquals((await confirm(adminReading({ data: { test_mode: false }, error: null }))).status, "SENT");
+    // Test mode really on: live emails are still blocked.
+    assertEquals((await confirm(adminReading({ data: { test_mode: true }, error: null }))).status, "NOT_SENT");
+    assertEquals(outcomes, ["RETRY", "SENT", "SKIPPED"]);
+  } finally {
+    console.error = original;
+    for (const [name, value] of before) value === undefined ? Deno.env.delete(name) : Deno.env.set(name, value);
+  }
 });

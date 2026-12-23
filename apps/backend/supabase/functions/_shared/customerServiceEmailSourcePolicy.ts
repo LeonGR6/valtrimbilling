@@ -33,6 +33,28 @@ export function containsEmailBinary(value: unknown): boolean {
   return false;
 }
 
+// An email body without the images written inside it as "data:…;base64,…", and about how many
+// bytes each one had. The rest of the text is not touched, and an image in any other form is
+// still refused by assertEmailSourceWithoutBinary.
+export function withoutEmbeddedImages(content: string): { content: string; images: number[] } {
+  const images: number[] = [];
+  const drop = (data: string) => {
+    images.push(Math.floor(data.slice(data.indexOf(",") + 1).replace(/[^A-Za-z0-9+/]/g, "").length * 3 / 4));
+  };
+  const text = content
+    // A whole quoted attribute, whose data may be cut in lines.
+    .replace(/(["'])\s*(data:[^,"'\s]*;base64\s*,[^"']*)\1/gi, (_match, quote: string, data: string) => {
+      drop(data);
+      return quote + quote;
+    })
+    // Without quotes, as in url(data:…): its data and the full lines that follow it.
+    .replace(/data:[^,\s]*;base64\s*,[A-Za-z0-9+/=%]*(?:\s+[A-Za-z0-9+/=%]{40,})*/gi, (data) => {
+      drop(data);
+      return "";
+    });
+  return { content: text, images };
+}
+
 export function assertEmailSourceWithoutBinary(value: unknown): void {
   if (containsEmailBinary(value)) {
     throw new EmailAttachmentValidationError(

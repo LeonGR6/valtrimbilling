@@ -87,6 +87,15 @@ insert into not_a_request_tap select is(
   '2', 'Each mark is in the audit history, the repeated click is not');
 insert into not_a_request_tap select ok(not has_function_privilege(role_name,'valtrim.dismiss_customer_service_email(text,uuid)','EXECUTE'),
   role_name || ' cannot mark emails') from unnest(array['anon','service_role']) role_name;
+-- Marked before the sync reached it: the sync skips it instead of importing it (23 Dec 2026).
+select set_config('request.jwt.claim.sub','',true);
+set local role service_role;
+insert into not_a_request_tap select is(valtrim.read_customer_service_email_resolved_matches(connection_id,
+    (claim ->> 'sync_token')::uuid,(claim ->> 'revision')::bigint,array['Thanks reply','Out of office','Another']),
+  '["Thanks reply"]'::jsonb,'The sync skips only the email marked "Not a request"')
+  from (select connection_id,valtrim.claim_customer_service_email_sync(connection_id) claim from not_a_request_fixture) f;
+reset role;
+select set_config('request.jwt.claim.sub',actor::text,true) from not_a_request_fixture;
 update valtrim.app_users set role = 'READ_ONLY', is_active = true where id = (select actor from not_a_request_fixture);
 set local role authenticated;
 insert into not_a_request_tap select throws_ok(

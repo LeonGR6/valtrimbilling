@@ -69,10 +69,13 @@ type ProposalRecord = CustomerProposalRow & {
 
 // Finding H-06 (14 Dec 2026): what happened since the customer answered (or the proposal was
 // cancelled), so an old link shows the visit as it is now.
+// A newer proposal whose invitation never went out is not one: the customer's answer still
+// waits for the coordinator (D7, 23 Dec 2026).
 async function loadAftermath(admin: Admin, proposal: ProposalRecord): Promise<ProposalAftermath> {
   const since = proposal.responded_at ?? proposal.cancelled_at;
   const [newer, visits, held] = await Promise.all([
-    admin.from("service_proposals").select("id").eq("request_id", proposal.request_id).gt("id", proposal.id).limit(1),
+    admin.from("service_proposals").select("id").eq("request_id", proposal.request_id).gt("id", proposal.id)
+      .is("invitation_failed_at", null).limit(1),
     since
       ? admin.from("service_appointments").select("window_starts_at, is_current")
         .eq("request_id", proposal.request_id).gte("created_at", since)

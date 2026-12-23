@@ -251,6 +251,7 @@ function createPrototypeCalendarEvent(request) {
       homeowner: request.contactName,
       // The email Resend goes to, shown before sending (10 Dec 2026).
       customerEmail: request.contactEmail ?? '',
+      customerPhone: request.contactPhone ?? '',
       community: request.community,
       lotNumber: request.lotNumber,
       address: request.address ?? '',
@@ -311,6 +312,7 @@ export function proposedServiceCalendarEvent(request, visit, status = 'PROPOSED'
       homeowner: request.contactName,
       // The email Resend goes to, shown before sending (10 Dec 2026).
       customerEmail: request.contactEmail ?? '',
+      customerPhone: request.contactPhone ?? '',
       community: request.community,
       lotNumber: request.lotNumber,
       address: request.address ?? '',
@@ -563,6 +565,7 @@ export function createServiceCalendarEvent({
       homeowner: request.contactName,
       // The email Resend goes to, shown before sending (10 Dec 2026).
       customerEmail: request.contactEmail ?? '',
+      customerPhone: request.contactPhone ?? '',
       community: request.community,
       lotNumber: request.lotNumber,
       address: `${request.street}, ${request.city}, ${request.state} ${request.postalCode}`,

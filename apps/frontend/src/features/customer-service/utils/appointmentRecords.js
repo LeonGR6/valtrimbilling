@@ -128,6 +128,8 @@ function toProposal(row, followUps) {
     reminder: proposalReminder(row, followUps.reminders ?? [], followUps.reminderDeliveries ?? []),
     invitation: proposalInvitation(row, followUps.reminderDeliveries ?? []),
     builderContact: proposalBuilderContact(row, followUps.builderContacts ?? []),
+    // They could not be read: unknown, not "did not go out" or "not recorded" (finding 18).
+    emailsUnknown: Boolean(followUps.failed?.emails), builderContactUnknown: Boolean(followUps.failed?.builderContacts),
   }
 }
 
@@ -143,17 +145,30 @@ export function applyAppointmentsToRequests(
   // The proposal waiting for the customer (one at most per request) is the current one;
   // otherwise the newest, whose answer shows while the request is planned again.
   const latestByRequest = new Map()
+  // The same without the ones whose invitation never went out: the customer did not get them (D7).
+  const receivedByRequest = new Map()
   const current = (row, other) => (row.status === 'SENT') !== (other.status === 'SENT')
     ? row.status === 'SENT'
     : row.sent_at > other.sent_at
-  for (const row of proposals) {
+  const keepLatest = (map, row) => {
     const key = String(row.request_id)
-    if (!latestByRequest.has(key) || current(row, latestByRequest.get(key))) latestByRequest.set(key, row)
+    if (!map.has(key) || current(row, map.get(key))) map.set(key, row)
+  }
+  for (const row of proposals) {
+    keepLatest(latestByRequest, row)
+    if (!row.invitation_failed_at) keepLatest(receivedByRequest, row)
   }
   const names = new Map(technicians.map((person) => [String(person.id), person.name]))
   return requests.map((original) => {
-    const latest = latestByRequest.get(String(original.id))
-    const request = latest ? { ...original, latestProposal: toProposal(latest, followUps) } : original
+    const newest = latestByRequest.get(String(original.id))
+    const received = receivedByRequest.get(String(original.id))
+    // A proposal that never went out does not replace the answer the customer had given, which
+    // waits for the coordinator again (decision D7, 23 Dec 2026).
+    const answerWaits = Boolean(newest?.invitation_failed_at) && received?.status === 'COUNTER_PROPOSED' && !received.answer_handled_at
+    const latest = answerWaits ? received : newest
+    const request = latest
+      ? { ...original, latestProposal: { ...toProposal(latest, followUps), nextNotSent: answerWaits } }
+      : original
     const holds = holdsByRequest.get(String(request.id))
     if (holds) {
       return { ...request, proposalHolds: holds.map(toProposalHold).sort((left, right) => left.optionNumber - right.optionNumber) }

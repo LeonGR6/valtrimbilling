@@ -91,7 +91,7 @@ export function PropertySection({
   control, setValue, clearErrors, visibleErrors, isFormDataReadOnly, canSaveIncomplete,
   canSavePartialImport, catalogLoading, catalogError, onRetryCatalog, builderOptions,
   selectedBuilderOption, jobOptions, selectedJob, offers, onRememberBuilder, onRememberCommunity,
-  coordinates, duplicateDraft,
+  coordinates, duplicateDraft, unknownBuilder,
 }) {
   const { builderOffer, builderOfferId, rememberBuilder, communityOffer, communityOfferId, rememberCommunity } = offers
   return (
@@ -99,7 +99,7 @@ export function PropertySection({
       <SectionHeading
         title="Property"
         description={!isFormDataReadOnly && canSaveIncomplete
-          ? 'Builder and Project / Job come from the registered Supabase catalog. The selected Job supplies its Community coordinates.'
+          ? 'Builder and Project / Job come from the catalog. The selected Job supplies its Community coordinates.'
           : 'Project / Job and coordinates identify the service location.'}
       />
       {catalogLoading && (
@@ -127,7 +127,7 @@ export function PropertySection({
       )}
       {!catalogLoading && !catalogError && builderOptions.length === 0 && (
         <Alert severity="warning" variant="outlined" sx={{ mt: 2 }}>
-          No active Builders are registered in Supabase.
+          There are no active Builders in the catalog.
         </Alert>
       )}
       {!catalogLoading
@@ -135,7 +135,13 @@ export function PropertySection({
         && selectedBuilderOption
         && selectedBuilderOption.jobs.length === 0 && (
         <Alert severity="warning" variant="outlined" sx={{ mt: 2 }}>
-          This Builder has no active Jobs registered in Supabase.
+          This Builder has no active Jobs in the catalog.
+        </Alert>
+      )}
+      {unknownBuilder && (
+        <Alert severity="warning" variant="outlined" sx={{ mt: 2 }}>
+          The source names the Builder “{unknownBuilder}”, which is not in the catalog, so no Project / Job was
+          suggested. Choose the Builder and the Project / Job.
         </Alert>
       )}
       <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} sx={{ mt: 2 }}>
@@ -148,7 +154,7 @@ export function PropertySection({
           noOptionsText="No active Builder matches that search."
           helperText={catalogLoading
             ? 'Loading registered Builders…'
-            : 'Type a code or name to search active Builders registered in Supabase.'}
+            : 'Type a code or name to search the active Builders.'}
           required={!canSavePartialImport}
           onValueChange={() => {
             clearErrors(['builderName', 'jobId', 'community', 'coordinates'])

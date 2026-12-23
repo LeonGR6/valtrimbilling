@@ -5,7 +5,6 @@ import {
   Badge,
   Box,
   Button,
-  Chip,
   CircularProgress,
   Divider,
   Dialog,
@@ -53,9 +52,11 @@ import {
   inboxSortOptions,
   paginateRequestInbox,
   proposalWorkspacePath,
+  noticeDuration,
   noticePlacement,
   requestHomeView,
   requestsForView,
+  holidayListNotice,
   scheduleErrorNotice,
   waitingOnValtrimText,
 } from '../utils/requestInbox.js'
@@ -121,6 +122,7 @@ export default function CustomerServiceCatalog() {
     completeRecovery,
     markRequestReady: persistApproval,
     proposalDrafts, setProposalDrafts, technicians, scheduleError, scheduleReady, closeRequest, loadRequestDetail,
+    holidays, holidaysFailed,
   } = useCustomerServicePrototype()
   const { addCommunityAlias } = useJobs()
   const { addBuilderAlias } = useBuilders()
@@ -237,8 +239,10 @@ export default function CustomerServiceCatalog() {
   }
 
   const scheduleNotice = scheduleErrorNotice({ view: activeView, scheduleError, scheduleReady, requestsError: error })
+  const holidaysNotice = holidayListNotice({ holidaysFailed, holidays, scheduleError })
   const reviewRequests = useMemo(() => requestsForView(requests), [requests])
-  const waitingOnValtrim = useMemo(() => countWaitingOnValtrim(requests), [requests])
+  // The customers' answers come with the schedule: until it loads there is no number to give.
+  const waitingOnValtrim = useMemo(() => (scheduleReady ? countWaitingOnValtrim(requests) : 0), [requests, scheduleReady])
   // The community chosen stays in the list even when its last request leaves it.
   const areaOptions = useMemo(
     () => [...new Set([
@@ -339,8 +343,8 @@ export default function CustomerServiceCatalog() {
     setViewRequest(request)
     setNotice({
       ...noticeWithAlias(request.sourceDocument?.storage
-        ? `${request.requestNumber} was saved in Supabase and its private PDF was retained.`
-        : `${request.requestNumber} was saved in Supabase.`, builderNote, alias),
+        ? `${request.requestNumber} was saved with its PDF.`
+        : `${request.requestNumber} was saved.`, builderNote, alias),
       requestId: request.id,
     })
   }
@@ -498,7 +502,6 @@ export default function CustomerServiceCatalog() {
               <Typography variant="h5" sx={{ fontWeight: 800, color: 'text.primary' }}>
                 {viewCopy[activeView].title}
               </Typography>
-              <Chip size="small" label="Requests saved" color="info" variant="outlined" />
               {/* System status (30 Nov 2026): automatic processes, Outlook and failed
                   automatic emails, on all four tabs. A failed email opens its request from
                   any tab, like the Outlook inbox does. */}
@@ -580,6 +583,11 @@ export default function CustomerServiceCatalog() {
         {scheduleNotice && (
           <Alert severity={scheduleNotice.severity} sx={{ mb: 2 }} action={<Button color="inherit" onClick={reloadRequests}>Retry</Button>}>
             {scheduleNotice.text}
+          </Alert>
+        )}
+        {holidaysNotice && (
+          <Alert severity={holidaysNotice.severity} sx={{ mb: 2 }} action={<Button color="inherit" onClick={reloadRequests}>Retry</Button>}>
+            {holidaysNotice.text}
           </Alert>
         )}
         {activeView === 'REQUESTS' && canReviewEmails && (
@@ -675,6 +683,7 @@ export default function CustomerServiceCatalog() {
             placeholder="Search request, customer, property, issue or coordinates..."
             sx={{ flex: 1, minWidth: { md: 300 } }}
             slotProps={{
+              htmlInput: { 'aria-label': 'Search requests' },
               input: {
                 startAdornment: (
                   <InputAdornment position="start">
@@ -972,10 +981,9 @@ export default function CustomerServiceCatalog() {
       <Snackbar
         // overWindow: about the request window that is open (a refused approval, finding H-08).
         open={noticePlace === 'PAGE'}
-        // A warning (for example a confirmation email that failed) or a notice with a button
-        // stays long enough to read.
-        autoHideDuration={notice?.severity === 'success' && !notice.open ? 3500 : 10000}
-        onClose={() => setNotice(null)}
+        autoHideDuration={noticeDuration(notice)}
+        // A click somewhere else does not close it (22 Dec 2026): it was gone before being read.
+        onClose={(_event, reason) => { if (reason !== 'clickaway') setNotice(null) }}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
       >
         <Alert

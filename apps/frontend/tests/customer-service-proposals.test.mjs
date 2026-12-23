@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { formatCaliforniaDateTime } from '../src/features/customer-service/utils/dates.js'
 import { applyAppointmentsToRequests } from '../src/features/customer-service/utils/appointmentRecords.js'
 import {
   buildAppointmentRegistration, buildProposalSend, normalizeCustomerEmail, proposalSentNotice,
@@ -7,7 +8,7 @@ import {
 import {
   bestTimeToCall, buildProposalAcceptance, customerAnswerLine, buildProposalDecline, cancelNotice, counterProposalLabel, counterProposalProblems,
   customerChosenSlot, declineNotice,
-  formatCaliforniaDateTime, hoursSinceSent, latestProposalAnswer, proposalFollowUp, proposalListFlag, proposalOptionsStatus,
+  hoursSinceSent, latestProposalAnswer, proposalFollowUp, proposalListFlag, proposalOptionsStatus,
   sentAgoLabel,
 } from '../src/features/customer-service/utils/proposalAnswers.js'
 import { customerServiceEmailTime } from '../src/features/customer-service/utils/customerServiceScheduling.js'
@@ -74,7 +75,7 @@ test('the last answer shows while the request is planned again', () => {
   }
   assert.equal(counterProposalLabel(counter.latestProposal), 'Tue, Dec 1, Wed, Dec 2 · morning')
   assert.deepEqual(latestProposalAnswer(counter, 'READY_TO_PROPOSE'), {
-    severity: 'success', color: 'answered', title: 'The customer asked for other dates', detail: 'Tue, Dec 1, Wed, Dec 2 · morning', note: 'After 9',
+    severity: 'success', color: 'answered', title: 'The customer asked for other dates', detail: 'Tue, Dec 1, Wed, Dec 2 · morning', note: 'After 9', warning: '',
   })
   assert.equal(latestProposalAnswer(counter, 'AWAITING_CUSTOMER'), null)
   assert.equal(latestProposalAnswer({ latestProposal: { status: 'REJECTED', customerNote: '' } }, 'NEEDS_CONTACT').severity, 'warning')
@@ -184,6 +185,21 @@ test('each waiting proposal gets its last reminder attempt and its Builder conta
   assert.equal(bare.latestProposal.reminder, null)
   assert.equal(bare.latestProposal.builderContact, null)
   assert.equal(bare.latestProposal.invitation, null)
+})
+
+test('emails or a Builder contact that could not be read are unknown, not missing (finding 18, 22 Dec 2026)', () => {
+  const sent = proposalRow({ reminder_sent_at: '2026-11-20T15:15:00Z' })
+  const read = (failed) => applyAppointmentsToRequests([{ id: 20 }], [], [], [holdRow()], [sent],
+    { reminders: [], builderContacts: [], reminderDeliveries: [], failed })[0].latestProposal
+  const at = new Date('2026-11-21T18:00:00Z')
+  // It read "The automatic reminder was not emailed. Send another reminder or call the customer."
+  const unknown = proposalFollowUp(read({ emails: true, builderContacts: true }), at)
+  assert.deepEqual(unknown.reminder,
+    { severity: 'warning', unknown: true, text: 'The status of the automatic emails could not be loaded.' })
+  assert.equal(unknown.builderContactUnknown, true)
+  const known = proposalFollowUp(read({ emails: false, builderContacts: false }), at)
+  assert.match(known.reminder.text, /^The automatic reminder was not emailed/u)
+  assert.equal(known.builderContactUnknown, false)
 })
 
 test('an invitation that did not go out yet shows first, with its retry (plan v2 step 1.4)', () => {
@@ -364,22 +380,64 @@ test('a customer answer a visit already handled no longer waits for the coordina
   assert.equal(latestProposalAnswer(handled, 'READY_TO_PROPOSE'), null)
 })
 
-test('the proposals are read with answer_handled_at, and without it before its migration (H-03)', async () => {
+test('the proposals are read with their newer columns, and without them before their migrations (H-03, D7)', async () => {
   const { loadProposals } = await import('../src/features/customer-service/services/customerServiceProposalsRead.js')
   const reads = []
-  const client = (missing) => ({ from: (table) => ({ select: (columns) => ({ order: async () => {
+  const client = (...missing) => ({ from: (table) => ({ select: (columns) => ({ order: () => ({ range: async () => {
     reads.push({ table, columns })
-    return missing && columns.includes('answer_handled_at')
-      ? { data: null, error: { code: '42703', message: 'column service_proposals.answer_handled_at does not exist' } }
+    const column = missing.find((name) => columns.includes(name))
+    return column
+      ? { data: null, error: { code: '42703', message: `column service_proposals.${column} does not exist` } }
       : { data: [{ id: 1 }], error: null }
-  } }) }) })
-  assert.deepEqual((await loadProposals(client(false))).data, [{ id: 1 }])
+  } }) }) }) })
+  assert.deepEqual((await loadProposals(client())).data, [{ id: 1 }])
   assert.equal(reads.length, 1)
-  assert.match(reads[0].columns, /, answer_handled_at$/)
+  assert.match(reads[0].columns, /, answer_handled_at, invitation_failed_at$/)
   reads.length = 0
-  assert.deepEqual((await loadProposals(client(true))).data, [{ id: 1 }])
+  assert.deepEqual((await loadProposals(client('invitation_failed_at'))).data, [{ id: 1 }])
   assert.equal(reads.length, 2)
-  assert.doesNotMatch(reads[1].columns, /answer_handled_at/)
+  assert.match(reads[1].columns, /, answer_handled_at$/)
+  reads.length = 0
+  assert.deepEqual((await loadProposals(client('invitation_failed_at', 'answer_handled_at'))).data, [{ id: 1 }])
+  assert.equal(reads.length, 3)
+  assert.doesNotMatch(reads[2].columns, /answer_handled_at/)
+})
+
+// Decision D7 (23 Dec 2026): the customer picked a day, the coordinator sent another proposal
+// and Microsoft 365 refused it. The customer never got it and still waits for the day they picked.
+test('a proposal that never went out does not replace the day the customer picked (D7)', async () => {
+  const { isCustomerAnswered } = await import('../src/features/customer-service/utils/requestInbox.js')
+  const { pickedDayTaken } = await import('../src/features/customer-service/utils/proposalAnswers.js')
+  const answered = proposalRow({ id: 30, status: 'COUNTER_PROPOSED', responded_at: '2026-11-20T18:00:00Z', response_via: 'CUSTOMER_LINK',
+    counter_dates: ['2026-11-27'], counter_day_part: 'AFTERNOON',
+    alternatives: [{ date: '2026-11-27', windowStart: '12:00', workStart: '12:00', technicianIds: [5] }] })
+  const failed = proposalRow({ id: 31, status: 'CANCELLED', sent_at: '2026-11-21T17:00:00Z', cancelled_at: '2026-11-21T17:00:05Z',
+    cancel_reason: 'The invitation email could not be sent.', invitation_failed_at: '2026-11-21T17:00:05Z' })
+  const read = (holds, ...rows) => applyAppointmentsToRequests(
+    [{ id: 20, workflowStage: 'READY_TO_PROPOSE' }], [], [], holds, rows)[0]
+  const held = read([holdRow({ option_number: 3, proposal_id: 30, picked_by_customer: true })], failed, answered)
+  assert.equal(held.latestProposal.id, 30)
+  assert.equal(isCustomerAnswered(held), true)
+  const answer = latestProposalAnswer(held, 'READY_TO_PROPOSE')
+  assert.equal(answer.title, 'The customer picked another day')
+  assert.equal(answer.warning, 'The next proposal could not be sent, so this day is held again.')
+  assert.equal(pickedDayTaken(held), false)
+  const taken = read([], failed, answered)
+  assert.match(latestProposalAnswer(taken, 'READY_TO_PROPOSE').warning, /taken in the meantime/)
+  assert.equal(pickedDayTaken(taken), true)
+  assert.equal(pickedDayTaken(read([], answered)), false)
+  const dates = { ...answered, counter_dates: ['2026-11-27', '2026-11-30'] }
+  assert.match(latestProposalAnswer(read([], failed, dates), 'READY_TO_PROPOSE').warning, /this answer waits for you again/)
+  // Without a refused proposal after it there is nothing to explain.
+  assert.equal(latestProposalAnswer(read([], answered), 'READY_TO_PROPOSE').warning, '')
+
+  // An answer a visit already handled, or no answer before it: the refused proposal is the latest.
+  const handled = read([], failed, { ...answered, answer_handled_at: '2026-11-20T20:00:00Z' })
+  assert.equal(handled.latestProposal.id, 31)
+  assert.equal(latestProposalAnswer(handled, 'READY_TO_PROPOSE').title, 'The last proposal was cancelled')
+  assert.equal(read([], failed).latestProposal.id, 31)
+  // A later proposal that did go out is the one that counts.
+  assert.equal(read([], proposalRow({ id: 32, sent_at: '2026-11-22T17:00:00Z' }), failed, answered).latestProposal.id, 32)
 })
 
 // Finding H-22a (14 Dec 2026): other days that were not saved are told, not only logged.

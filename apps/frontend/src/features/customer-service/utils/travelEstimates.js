@@ -105,6 +105,44 @@ export function mergeTravelEstimateResults(current = {}, results = []) {
   }
 }
 
+// The travel calculated on this screen, before the schedule is read again: its minutes, which of
+// them Google gave, their traffic details, and what was saved for each leg until then
+// (savedBefore, null when nothing was).
+export const noCalculatedTravel = { minutes: {}, routes: {}, details: {}, savedBefore: {} }
+
+export function addCalculatedTravel(current, results = [], savedMinutes = {}) {
+  const answered = results.filter((result) => Number.isInteger(result.minutes))
+    .map((result) => [travelLegKey(result.fromRequestId, result.toRequestId), result.minutes])
+  return {
+    ...current,
+    ...mergeTravelEstimateResults(current, results),
+    minutes: { ...current.minutes, ...Object.fromEntries(answered) },
+    savedBefore: { ...current.savedBefore, ...Object.fromEntries(answered.map(([key]) => [key, savedMinutes[key] ?? null])) },
+  }
+}
+
+// False once other minutes were saved for the leg after it was calculated here (another
+// coordinator, or the day-before traffic check): the saved ones are newer.
+export function isLatestCalculation(calculated, key, savedMinutes = {}) {
+  return savedMinutes[key] === undefined || savedMinutes[key] === calculated.savedBefore?.[key]
+}
+
+// The travel a plan uses: what is saved, what was calculated here since and what the coordinator
+// typed (null: left blank on purpose). known is the same without what was typed. The saved
+// minutes are read every time, so one that Google calculated again never stays behind as an old
+// number that looks typed (finding 7, 22 Dec 2026). saved: { minutes, routes, details }.
+export function currentTravel({ saved, calculated = noCalculatedTravel, typedMinutes = {} }) {
+  const latest = (entries) => Object.fromEntries(Object.entries(entries ?? {})
+    .filter(([key]) => isLatestCalculation(calculated, key, saved.minutes)))
+  const known = { ...saved.minutes, ...latest(calculated.minutes) }
+  return {
+    known,
+    minutes: Object.fromEntries(Object.entries({ ...known, ...typedMinutes }).filter(([, minutes]) => minutes !== null)),
+    routes: { ...saved.routes, ...latest(calculated.routes) },
+    details: { ...saved.details, ...latest(calculated.details) },
+  }
+}
+
 // Warnings to show: legs Google could not fill, and moved legs Google could not
 // refresh (the server keeps their saved minutes and returns them as STORED).
 export function travelEstimateMessages(results = []) {

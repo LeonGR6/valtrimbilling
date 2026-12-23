@@ -1,4 +1,4 @@
-import { assertEquals } from "@std/assert";
+import { assertEquals, assertRejects } from "@std/assert";
 import {
   ACTION_EMAIL_KINDS,
   claimReminders,
@@ -10,6 +10,8 @@ import {
   saveWithEmail,
   sendActionEmail,
   sendClaimedReminders,
+  settleStoppedEmails,
+  tryEach,
   visitReminderClosesAt,
   waitingDeliveries,
 } from "./customerServiceReminderRetries.ts";
@@ -316,4 +318,113 @@ Deno.test("an invitation with no answer from Microsoft counts as sent, so the cu
     }).outcome,
     "FAILED",
   );
+});
+
+Deno.test("every item is tried even when one fails, and the first failure is thrown (23 Dec 2026)", async () => {
+  const tried: number[] = [];
+  await assertRejects(
+    () =>
+      quiet(() =>
+        tryEach([1, 2, 3], (item) => {
+          tried.push(item);
+          return item < 3 ? Promise.reject(new Error(`item ${item}`)) : Promise.resolve();
+        })
+      ),
+    Error,
+    "item 1",
+  );
+  assertEquals(tried, [1, 2, 3]);
+});
+
+Deno.test("an email whose result cannot be recorded does not keep the rest from going out (23 Dec 2026)", async () => {
+  const sent: number[] = [];
+  const recorded: unknown[] = [];
+  const admin = {
+    rpc: (_name: string, args: Record<string, unknown>) => {
+      if (args.p_target_id === 1) return Promise.resolve({ data: null, error: new Error("database down") });
+      recorded.push([args.p_target_id, args.p_outcome]);
+      return Promise.resolve({ data: true, error: null });
+    },
+  } as unknown as Rpc;
+  await assertRejects(
+    () =>
+      sendClaimedReminders({
+        admin,
+        kind: "VISIT_REMINDER",
+        claimed: new Map([[1, 1], [2, 1]]),
+        now,
+        send: (id) => {
+          sent.push(id);
+          return Promise.resolve({ sent: true });
+        },
+      }),
+    Error,
+    "database down",
+  );
+  assertEquals([sent, recorded], [[1, 2], [[2, "SENT"]]]);
+});
+
+// The emails left claimed (deliveries) and the ids of the requests whose record says it was sent.
+function stoppedAdmin(deliveries: Record<string, unknown>[], sentRequests: number[] = []) {
+  const filters: Record<string, unknown[][]> = {};
+  const finished: unknown[] = [];
+  const from = (table: string) => {
+    const used: unknown[][] = [];
+    filters[table] = used;
+    const add = (name: string) => (...args: unknown[]) => {
+      used.push([name, ...args]);
+      return query;
+    };
+    const query: Record<string, unknown> = {
+      then: (resolve: (value: unknown) => void) => {
+        const request = used.find((filter) => filter[1] === "request_id")?.[2] as number;
+        resolve({ data: table === "service_communications" ? (sentRequests.includes(request) ? [{ id: 1 }] : []) : deliveries, error: null });
+      },
+    };
+    for (const name of ["select", "in", "eq", "lte", "gte", "or", "contains", "limit"]) query[name] = add(name);
+    return query;
+  };
+  const rpc = (name: string, args: Record<string, unknown>) => {
+    finished.push([name, args.p_kind, args.p_target_id, args.p_outcome, args.p_error]);
+    return Promise.resolve({ data: true, error: null });
+  };
+  return { admin: { from, rpc } as unknown as Parameters<typeof settleStoppedEmails>[0], filters, finished };
+}
+
+Deno.test("a Resend that stopped goes back to the failed list, or is closed as sent when its record says so (23 Dec 2026)", async () => {
+  const row = { kind: "PROPOSAL_REMINDER", sending_started_at: null, sending_mailbox: null };
+  const marked = { ...row, sending_started_at: "2026-11-30T22:40:00Z", sending_mailbox: "anelda@valtriminc.com" };
+  const { admin, filters, finished } = stoppedAdmin([
+    { ...row, target_id: 1, request_id: 11 },
+    { ...marked, target_id: 2, request_id: 12 },
+    { ...marked, target_id: 3, request_id: 13 },
+  ], [12]);
+  assertEquals(await settleStoppedEmails(admin, ["PROPOSAL_REMINDER", "BUILDER_CALL"], now), 3);
+  const finish = "finish_customer_service_reminder";
+  assertEquals(finished, [
+    [finish, "PROPOSAL_REMINDER", 1, "FAILED", "The sending stopped before this email went out. Resend it."],
+    [finish, "PROPOSAL_REMINDER", 2, "SENT", null],
+    [
+      finish,
+      "PROPOSAL_REMINDER",
+      3,
+      "FAILED",
+      "It is not known whether this email went out: the sending stopped before its result was recorded. " +
+      "Check the Sent folder of anelda@valtriminc.com before resending it.",
+    ],
+  ]);
+  // Only claims that ended, and never a first attempt that did not reach Microsoft 365.
+  assertEquals(filters.service_reminder_deliveries.slice(1), [
+    ["in", "kind", ["PROPOSAL_REMINDER", "BUILDER_CALL"]],
+    ["eq", "status", "CLAIMED"],
+    ["lte", "claimed_until", now.toISOString()],
+    ["or", "failed_at.not.is.null,sending_started_at.not.is.null"],
+  ]);
+  // The record of that attempt, not of an earlier email about the same proposal.
+  assertEquals(filters.service_communications.slice(1, 5), [
+    ["eq", "request_id", 13],
+    ["eq", "status", "SENT"],
+    ["gte", "occurred_at", "2026-11-30T22:40:00Z"],
+    ["contains", "metadata", { delivery: { kind: "PROPOSAL_REMINDER", targetId: 3 } }],
+  ]);
 });

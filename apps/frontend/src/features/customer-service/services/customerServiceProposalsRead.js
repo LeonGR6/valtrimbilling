@@ -1,3 +1,5 @@
+import { readAllRows } from './readAllRows.js'
+
 // The proposals the schedule reads. Apart from the repository so the tests can load it without
 // a Supabase client.
 const PROPOSAL_COLUMNS = [
@@ -6,10 +8,17 @@ const PROPOSAL_COLUMNS = [
   'alternatives',
 ].join(', ')
 
-// answer_handled_at (finding H-03, 14 Dec 2026) arrives with migration 20270108135300. Until it
-// is applied the proposals are read without it, so this screen works in either order.
+// answer_handled_at (finding H-03, 14 Dec 2026) arrives with migration 20270108135300 and
+// invitation_failed_at (D7, 23 Dec 2026) with 20270108137600. Until they are applied the
+// proposals are read without them, so this screen works in either order.
+const NEWER_COLUMNS = [', answer_handled_at, invitation_failed_at', ', answer_handled_at', '']
+
 export async function loadProposals(client) {
-  const read = (columns) => client.from('service_proposals').select(columns).order('sent_at', { ascending: false })
-  const result = await read(`${PROPOSAL_COLUMNS}, answer_handled_at`)
-  return result.error?.code === '42703' ? read(PROPOSAL_COLUMNS) : result
+  let result
+  for (const newer of NEWER_COLUMNS) {
+    result = await readAllRows((from, to) => client.from('service_proposals').select(`${PROPOSAL_COLUMNS}${newer}`)
+      .order('id', { ascending: false }).range(from, to))
+    if (result.error?.code !== '42703') break
+  }
+  return result
 }

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createCustomerServiceEmailImportRepository } from '../src/features/customer-service/services/customerServiceEmailImportRepository.js'
-import { createCustomerServiceIntakeRepository } from '../src/features/customer-service/services/customerServiceIntakeRepository.js'
+import { createCustomerServiceIntakeRepository } from './fixtures/intakeRepository.mjs'
 import { createCustomerServiceRequestStore } from '../src/features/customer-service/context/customerServiceRequestStore.js'
 import { toCustomerServiceEmailRecoveryPayload } from '../src/features/customer-service/utils/customerServiceIntake.js'
 import { canRetryEmailImport } from '../src/features/customer-service/utils/emailImportProblems.js'

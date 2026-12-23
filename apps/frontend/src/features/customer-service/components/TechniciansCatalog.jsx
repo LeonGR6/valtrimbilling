@@ -14,11 +14,11 @@ import { FormPhoneInput } from '../../../components/common/InternationalPhoneInp
 import {
   formatPhoneNumber, getNationalPhoneNumber, getPhoneCountry,
 } from '../../../utils/phoneNumbers.js'
-import { useCustomerServicePrototype } from '../context/customerServicePrototypeContext.js'
 import { technicianSchema } from '../schemas/technicianSchema.js'
 import {
   createTechnician, listTechnicians, loadTechnicianCommitments, updateTechnician,
 } from '../services/techniciansRepository.js'
+import { noticeDuration } from '../utils/requestInbox.js'
 import { deactivationBlockText } from '../utils/technicianCommitments.js'
 
 function TechnicianDialog({ technician, onClose, onSave, saving }) {
@@ -128,7 +128,6 @@ function DeactivateDialog({ technician, saving, onClose, onConfirm }) {
 }
 
 export default function TechniciansCatalog() {
-  const { reloadRequests } = useCustomerServicePrototype()
   const [technicians, setTechnicians] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -150,13 +149,6 @@ export default function TechniciansCatalog() {
       setLoading(false)
     }
   }, [])
-
-  // The planner keeps its own copy of the roster, loaded when the app opens. Its errors are
-  // shown there, so a failed reload does not undo what was saved here.
-  const refreshEverywhere = async () => {
-    reloadRequests().catch(() => {})
-    await refresh()
-  }
 
   useEffect(() => {
     // The remote roster is synchronized when this tab opens.
@@ -181,7 +173,7 @@ export default function TechniciansCatalog() {
         await createTechnician(values)
       }
       setEditing(null)
-      await refreshEverywhere()
+      await refresh()
       setNotice({ severity: 'success', message: editing?.id ? 'Technician updated.' : 'Technician created.' })
     } catch (saveError) {
       setNotice({ severity: 'error', message: saveError.message })
@@ -194,7 +186,7 @@ export default function TechniciansCatalog() {
     setSaving(true)
     try {
       await updateTechnician(technician.id, { ...technician, isActive: !technician.isActive })
-      await refreshEverywhere()
+      await refresh()
       setDeactivateTarget(null)
       setNotice({
         severity: 'success',
@@ -222,7 +214,7 @@ export default function TechniciansCatalog() {
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ px: 2.5, pb: 2.5 }}>
         <TextField size="small" placeholder="Search name, email or phone..." value={search}
           onChange={(event) => setSearch(event.target.value)} sx={{ flex: 1 }}
-          slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchRoundedIcon fontSize="small" /></InputAdornment> } }} />
+          slotProps={{ htmlInput: { 'aria-label': 'Search technicians' }, input: { startAdornment: <InputAdornment position="start"><SearchRoundedIcon fontSize="small" /></InputAdornment> } }} />
         <TextField select size="small" label="Status" value={status}
           onChange={(event) => setStatus(event.target.value)} sx={{ minWidth: 150 }}>
           <MenuItem value="active">Active</MenuItem>
@@ -267,7 +259,8 @@ export default function TechniciansCatalog() {
         onClose={() => setEditing(null)} onSave={save} saving={saving} />}
       {deactivateTarget && <DeactivateDialog key={deactivateTarget.id} technician={deactivateTarget} saving={saving}
         onClose={() => setDeactivateTarget(null)} onConfirm={() => toggleActive(deactivateTarget)} />}
-      <Snackbar open={Boolean(notice)} autoHideDuration={4000} onClose={() => setNotice(null)}
+      <Snackbar open={Boolean(notice)} autoHideDuration={noticeDuration(notice)}
+        onClose={(_event, reason) => { if (reason !== 'clickaway') setNotice(null) }}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}>
         <Alert variant="filled" severity={notice?.severity ?? 'success'} onClose={() => setNotice(null)}>{notice?.message}</Alert>
       </Snackbar>

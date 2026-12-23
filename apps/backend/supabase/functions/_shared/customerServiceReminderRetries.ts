@@ -21,6 +21,8 @@
 // before Microsoft 365 is called (SendMark), and its record names the claimed email. A run that
 // stops after the mark is never followed by the same email again: the next claim closes it as
 // sent when its record says so, and otherwise fails it for good with Resend.
+// 23 Dec 2026: a Resend that stopped comes back to the failed list (settleStoppedEmails), and one
+// email or one kind that fails never keeps the next ones from going out (tryEach).
 // The database keeps the record (service_reminder_deliveries); these rules live here.
 import type { AdminClient } from "./customerServiceCoordinator.ts";
 import { californiaInstant, customerServiceEmailHours } from "./customerServiceScheduling.mjs";
@@ -143,9 +145,25 @@ export async function finishReminder(admin: Rpc, kind: ReminderKind, targetId: n
   if (error) throw error;
 }
 
+// Does the work for every item, even when one fails, and then throws the first failure, so the run
+// is still recorded as an error (23 Dec 2026).
+export async function tryEach<T>(items: Iterable<T>, work: (item: T) => Promise<void>) {
+  const failures: unknown[] = [];
+  for (const item of items) {
+    try {
+      await work(item);
+    } catch (error) {
+      failures.push(error);
+    }
+  }
+  if (failures.length > 1) console.error("More than one part of a run failed.", failures);
+  if (failures.length) throw failures[0];
+}
+
 // Sends each claimed reminder and records how it ended. A send that throws (a read that
 // failed before the email) sent nothing, so it counts as a passing error. send gets the mark
-// its email must carry (finding 2).
+// its email must carry (finding 2). One whose result cannot be recorded keeps its claim, which
+// the next run settles, and the rest are still sent.
 export async function sendClaimedReminders({ admin, kind, claimed, send, now, closesAt = () => null }: {
   admin: Rpc;
   kind: ReminderKind;
@@ -155,7 +173,7 @@ export async function sendClaimedReminders({ admin, kind, claimed, send, now, cl
   closesAt?: (targetId: number) => Date | null;
 }) {
   const counts = { sent: 0, retrying: 0, failed: 0, skipped: 0 };
-  for (const [targetId, attempt] of claimed) {
+  await tryEach(claimed, async ([targetId, attempt]) => {
     let result: SendOutcome;
     try {
       result = await send(targetId, { kind, targetId });
@@ -169,8 +187,66 @@ export async function sendClaimedReminders({ admin, kind, claimed, send, now, cl
     else if (settlement.outcome === "RETRY") counts.retrying += 1;
     else if (settlement.outcome === "SKIPPED") counts.skipped += 1;
     else counts.failed += 1;
-  }
+  });
   return counts;
+}
+
+// The emails whose own run never looks at them again once they failed: only Resend claims them
+// then. The rest (ACTION_EMAIL_KINDS and the picked-day notices) are taken again by their run.
+export const PROPOSAL_FOLLOW_UP_KINDS = ["PROPOSAL_REMINDER", "BUILDER_CALL", "DAYS_PASSED"] as const;
+
+// Closes the emails of these kinds left claimed by a sending that stopped and that no run takes
+// again (23 Dec 2026). Before, a Resend cut halfway stayed claimed for good: it left the failed
+// list, so nobody knew the customer had not been written to. Now it is closed as sent when its
+// record says so, and otherwise goes back to the failed list with Resend. Nothing is sent here.
+// A first attempt that stopped before its email was handed to Microsoft 365 is left to its run.
+export async function settleStoppedEmails(
+  admin: Pick<AdminClient, "from" | "rpc">,
+  kinds: readonly ReminderKind[],
+  now: Date,
+) {
+  const { data, error } = await admin.from("service_reminder_deliveries")
+    .select("kind, target_id, request_id, sending_started_at, sending_mailbox")
+    .in("kind", [...kinds])
+    .eq("status", "CLAIMED")
+    .lte("claimed_until", now.toISOString())
+    .or("failed_at.not.is.null,sending_started_at.not.is.null");
+  if (error) throw error;
+  type Row = {
+    kind: ReminderKind; target_id: number; request_id: number; sending_started_at: string | null; sending_mailbox: string | null;
+  };
+  const rows = (data ?? []) as unknown as Row[];
+  await tryEach(rows, async (row) => {
+    const targetId = Number(row.target_id);
+    await finishReminder(admin, row.kind, targetId, await stoppedEmailWentOut(admin, row, targetId)
+      ? { outcome: "SENT" }
+      : { outcome: "FAILED", error: stoppedEmailMessage(row) });
+  });
+  return rows.length;
+}
+
+// Whether the attempt that stopped left its record of an email that went out.
+async function stoppedEmailWentOut(
+  admin: Pick<AdminClient, "from">,
+  row: { kind: ReminderKind; request_id: number; sending_started_at: string | null },
+  targetId: number,
+) {
+  if (!row.sending_started_at) return false;
+  const { data, error } = await admin.from("service_communications").select("id")
+    .eq("request_id", row.request_id)
+    .eq("status", "SENT")
+    .gte("occurred_at", row.sending_started_at)
+    .contains("metadata", { delivery: { kind: row.kind, targetId } })
+    .limit(1);
+  if (error) throw error;
+  return (data ?? []).length > 0;
+}
+
+function stoppedEmailMessage({ sending_started_at, sending_mailbox }: { sending_started_at: string | null; sending_mailbox: string | null }) {
+  return sending_started_at
+    ? "It is not known whether this email went out: the sending stopped before its result was recorded. " +
+      `Check the Sent folder of ${sending_mailbox || "the mailbox it is sent from"} before resending it.`
+    : "The sending stopped before this email went out. Resend it.";
 }
 
 // The emails of these kinds waiting for their next attempt, by kind: a retry whose time

@@ -1,10 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import customerServiceMockDatabase from '../src/features/customer-service/data/customerServiceMockDatabase.js'
+import customerServiceMockDatabase from './fixtures/customerServiceMockDatabase.mjs'
 import { createServiceCalendarEventsFromRequests } from '../src/features/customer-service/data/serviceCalendarEvents.js'
 import {
-  changePrototypeProposalWindow, changePrototypeTravelMinutes, createPrototypeProposalDraft, getPrototypePlanningTechnicians, getPrototypeTechnicianAgenda,
-  proposalDraftFormValues, proposalDraftHasChanges, proposalPlanningSignature, prototypePickupMinutes, prototypePlanningHours,
+  changePrototypeProposalWindow, changePrototypeTravelMinutes, createPrototypeProposalDraft, fillBlankTravel, getPrototypePlanningTechnicians, getPrototypeTechnicianAgenda,
+  proposalDraftFormValues, proposalDraftHasChanges, proposalPlanningSignature, prototypePickupMinutes, prototypePlanningHours, sameProposalSlot,
   validatePrototypeProposalDraft,
 } from '../src/features/customer-service/utils/proposalDraft.js'
 import { getCustomerServiceClock } from '../src/features/customer-service/utils/dates.js'
@@ -79,7 +79,8 @@ test('saving a draft preserves the request, review, calendar and source without 
   const collection = [{ ...ready, sourceDocument: { file: new File(['original PDF'], 'source.pdf') } }, previous, other]
   const before = JSON.stringify(collection)
   const beforeCalendar = createServiceCalendarEventsFromRequests(collection)
-  const draftValues = { ...values, travelMinutes: { [`${previous.id}>${ready.id}`]: 10 } }
+  const leg = `${previous.id}>${ready.id}`
+  const draftValues = { ...values, travelMinutes: { [leg]: 10 }, typedMinutes: { [leg]: 10 } }
   const draft = createPrototypeProposalDraft({ requestId: ready.id, values: draftValues, requests: collection, now })
   assert.equal(draft.requestId, ready.id)
   assert.deepEqual(draft.internalSlot, { start: '10:00', end: '11:00' })
@@ -92,10 +93,10 @@ test('saving a draft preserves the request, review, calendar and source without 
   assert.equal(JSON.stringify(collection), before)
   assert.deepEqual(createServiceCalendarEventsFromRequests(collection), beforeCalendar)
   assert.equal(Object.hasOwn(draft, 'workflowStage'), false)
-  assert.deepEqual(draft.travelMinutes, { [`${previous.id}>${ready.id}`]: 10 })
+  assert.deepEqual(draft.typedMinutes, { [leg]: 10 })
   assert.deepEqual(proposalDraftFormValues(draft), {
     technicianIds: [jorge], date: values.date, windowStart: '10:00', internalStart: '10:00',
-    travelMinutes: { [`${previous.id}>${ready.id}`]: 10 },
+    typedMinutes: { [leg]: 10 },
   })
   draft.technicianIds.push(hilario)
   assert.deepEqual(values.technicianIds, [jorge])
@@ -111,27 +112,61 @@ test('the validation lists each travel leg once, with the technicians who share 
     { key: `${ready.id}>${after.id}`, technicianNames: ['Jorge Murillo'], minutes: null },
   ])
   assert.equal(result.pickupEnd, '11:10')
-  // Only the estimates for the current sequence are kept in the draft.
+  // The draft keeps what was typed and what was calculated, never the saved travel, which is read
+  // again when it opens. A leg typed for another day stays, so saving leaves nothing unsaved.
+  const calculatedTravel = { minutes: { 'other>leg': 9 }, routes: {}, details: {}, savedBefore: {} }
+  const form = { ...values, technicianIds: [jorge, hilario], typedMinutes: { 'old>leg': 5 } }
   const draft = createPrototypeProposalDraft({
     requestId: ready.id, requests: [twoPeople, before, after], now,
-    values: { ...values, technicianIds: [jorge, hilario], travelMinutes: { [`${before.id}>${ready.id}`]: 15, 'old>leg': 5 } },
+    values: { ...form, travelMinutes: { [`${before.id}>${ready.id}`]: 15, 'old>leg': 5 }, calculatedTravel },
   })
-  assert.deepEqual(draft.travelMinutes, { [`${before.id}>${ready.id}`]: 15 })
+  assert.deepEqual(draft.typedMinutes, { 'old>leg': 5 })
+  assert.equal(draft.calculatedTravel, calculatedTravel)
+  assert.equal(Object.hasOwn(draft, 'travelMinutes'), false)
+  assert.equal(proposalDraftHasChanges(form, proposalDraftFormValues(draft)), false)
   assert.equal(validate({}, [ready]).travelLegs.length, 0)
 })
 
 test('manual travel input accepts whole minutes only, and an empty value is unknown rather than zero', () => {
   const key = 'mock-1062>mock-1061'
-  assert.deepEqual(changePrototypeTravelMinutes(values, key, '25').travelMinutes, { [key]: 25 })
-  assert.deepEqual(changePrototypeTravelMinutes(values, key, '0').travelMinutes, { [key]: 0 })
+  assert.deepEqual(changePrototypeTravelMinutes(values, key, '25').typedMinutes, { [key]: 25 })
+  assert.deepEqual(changePrototypeTravelMinutes(values, key, '0').typedMinutes, { [key]: 0 })
   for (const input of ['', ' ', '-5', '2.5', 'abc', '1000']) {
-    assert.deepEqual(changePrototypeTravelMinutes({ ...values, travelMinutes: { [key]: 10 } }, key, input).travelMinutes, {}, input)
+    assert.deepEqual(changePrototypeTravelMinutes({ ...values, typedMinutes: { [key]: 10 } }, key, input).typedMinutes, {}, input)
+    // Over minutes already known, a blank leg stays blank on purpose.
+    assert.deepEqual(changePrototypeTravelMinutes(values, key, input, { [key]: 18 }).typedMinutes, { [key]: null }, input)
   }
-  assert.equal(Object.hasOwn(values, 'travelMinutes'), false, 'the current values are not mutated')
-  const baseline = { ...values, travelMinutes: { [key]: 10 } }
-  assert.equal(proposalDraftHasChanges({ ...baseline, travelMinutes: { [key]: 10 } }, baseline), false)
-  assert.equal(proposalDraftHasChanges({ ...baseline, travelMinutes: { [key]: 12 } }, baseline), true)
-  assert.equal(proposalDraftHasChanges({ ...baseline, travelMinutes: {} }, baseline), true)
+  // Typing the minutes that were already there is not a change.
+  assert.deepEqual(changePrototypeTravelMinutes({ ...values, typedMinutes: { [key]: 1 } }, key, '18', { [key]: 18 }).typedMinutes, {})
+  assert.equal(Object.hasOwn(values, 'typedMinutes'), false, 'the current values are not mutated')
+  const baseline = { ...values, typedMinutes: { [key]: 10 } }
+  assert.equal(proposalDraftHasChanges({ ...baseline, typedMinutes: { [key]: 10 } }, baseline), false)
+  assert.equal(proposalDraftHasChanges({ ...baseline, typedMinutes: { [key]: 12 } }, baseline), true)
+  assert.equal(proposalDraftHasChanges({ ...baseline, typedMinutes: {} }, baseline), true)
+})
+
+test('travel saved or calculated again meanwhile is not an unsaved change (finding 7, 22 Dec 2026)', () => {
+  const key = 'mock-1062>mock-1061'
+  const opened = { ...values, typedMinutes: {}, travelMinutes: { [key]: 18 } }
+  assert.equal(proposalDraftHasChanges({ ...opened, travelMinutes: { [key]: 27 } }, opened), false)
+  assert.equal(proposalDraftHasChanges({ ...opened, internalStart: '10:15' }, opened), true)
+})
+
+test('Google Maps fills the legs left blank and never the typed ones', () => {
+  const results = [
+    { fromRequestId: 1, toRequestId: 2, minutes: 18 }, { fromRequestId: 2, toRequestId: 3, minutes: 9 },
+    { fromRequestId: 3, toRequestId: 4, minutes: null },
+  ]
+  assert.deepEqual(fillBlankTravel({ ...values, typedMinutes: { '1>2': null, '2>3': 12, '3>4': null } }, results).typedMinutes,
+    { '2>3': 12, '3>4': null })
+})
+
+test('a search for a time only fills a form that still has the same day, technicians, window and start (finding 4)', () => {
+  const started = { ...values, technicianIds: [jorge, hilario], typedMinutes: {} }
+  assert.equal(sameProposalSlot({ ...started, technicianIds: [hilario, jorge], typedMinutes: { '1>2': 5 } }, started), true)
+  for (const change of [{ date: '2026-10-16' }, { technicianIds: [jorge] }, { windowStart: '08:00' }, { internalStart: '10:30' }]) {
+    assert.equal(sameProposalSlot({ ...started, ...change }, started), false)
+  }
 })
 
 test('only fully reviewed Ready to propose or Needs contact requests can be planned', () => {

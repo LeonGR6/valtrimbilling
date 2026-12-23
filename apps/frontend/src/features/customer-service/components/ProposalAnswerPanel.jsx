@@ -10,7 +10,7 @@ import { formatPhoneNumber } from '../../../utils/phoneNumbers.js'
 import {
   confirmationEmail, confirmationTextProblems, defaultConfirmationText, mailingAddress,
 } from '../utils/customerServiceEmailTemplates.js'
-import { formatTime, formatWeekdayDate, getCustomerServiceClock } from '../utils/dates.js'
+import { formatLongCaliforniaDateTime, formatTime, formatWeekdayDate, getCustomerServiceClock } from '../utils/dates.js'
 import {
   buildProposalAcceptance, buildProposalDecline, builderCallAfterHours, builderContactedNotice, cancelNotice,
   counterDayParts, counterNoteLimit, counterProposalProblems, declineNotice, proposalFollowUp,
@@ -21,10 +21,11 @@ import { serviceWorkTypeLabel } from '../utils/customerServicePlanning.js'
 import CheckCircleOutlineRoundedIcon from '@mui/icons-material/CheckCircleOutlineRounded'
 import ErrorOutlineRoundedIcon from '@mui/icons-material/ErrorOutlineRounded'
 import {
-  anotherReminderState, formatEmailDateTime, proposalEmailTimeline, proposalNextStep, resendTargetOf, resendWording,
+  anotherReminderState, proposalEmailTimeline, proposalNextStep, resendTargetOf, resendWording,
 } from '../utils/customerServiceEmailResend.js'
 import { useRequestEmails } from '../hooks/useRequestEmails.js'
 import CustomerEmailEditor from './CustomerEmailEditor.jsx'
+import EmailsNotLoaded from './EmailsNotLoaded.jsx'
 import Pill from './Pill.jsx'
 import RequestEmailsButton from './RequestEmailsButton.jsx'
 import SendEmailNowButton from './SendEmailNowButton.jsx'
@@ -99,7 +100,7 @@ function AcceptDialog({ request, option, summary, senderEmail, onClose, onAccept
 
 // The Builder to call when the customer has not answered in 48 hours (step B7): the
 // Job's jobsite superintendent, decided 23 Nov 2026.
-function BuilderCall({ contact, onContacted }) {
+function BuilderCall({ contact, unknown, onContacted }) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const record = async () => {
@@ -128,7 +129,9 @@ function BuilderCall({ contact, onContacted }) {
         </Typography>
       ) : (
         <Typography variant="body2" sx={{ mt: 0.5 }}>
-          This request&apos;s Job has no jobsite superintendent recorded. Find the Builder contact in Jobs.
+          {unknown
+            ? 'The Builder contact could not be loaded. Find it in Jobs.'
+            : 'This request’s Job has no jobsite superintendent recorded. Find the Builder contact in Jobs.'}
         </Typography>
       )}
       {error && <Typography variant="body2" color="error" sx={{ mt: 0.5 }}>{error}</Typography>}
@@ -256,14 +259,16 @@ function CancelDialog({ onClose, onCancel }) {
 // what the customer got without opening anything: each one with ✓ or ✗, when it went out and
 // whether the system or a person sent it; then what happens next and "Send another reminder"
 // (decisions D1 and D2). View emails opens the request's Emails window on the latest one.
-function ProposalEmails({ request, proposal, emails, followUp, allStarted, onAnswered }) {
+function ProposalEmails({ request, proposal, emails, followUp, allStarted, onRetry, onAnswered }) {
   const timeline = emails.ready ? proposalEmailTimeline(emails.emails, proposal.id) : []
+  const unread = Boolean(emails.error)
   // Shown from the start (the proposal's sent time), so nothing jumps when its emails load.
   const rows = timeline.length || followUp.invitation
     ? timeline
     : [{ id: 'invitation', name: 'Invitation', at: proposal.sentAt, sent: true, by: '', message: '' }]
   const another = anotherReminderState({ proposal, emails: emails.emails, allStarted })
-  const next = proposalNextStep({ followUp, anotherReminder: another, allStarted })
+  // Without the emails, what goes out next and whether one already went out today are not known.
+  const next = unread ? '' : proposalNextStep({ followUp, anotherReminder: another, allStarted })
   const newest = emails.emails.find((email) => {
     const target = resendTargetOf(email)
     return target && ['PROPOSAL_INVITATION', 'PROPOSAL_REMINDER'].includes(target.kind)
@@ -271,7 +276,7 @@ function ProposalEmails({ request, proposal, emails, followUp, allStarted, onAns
   })
   const wording = resendWording('PROPOSAL_REMINDER')
   const to = request.contactEmail?.trim() ?? ''
-  if (!rows.length && !next) return null
+  if (!rows.length && !next && !unread) return null
 
   return (
     <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1, p: 1.5 }}>
@@ -280,29 +285,31 @@ function ProposalEmails({ request, proposal, emails, followUp, allStarted, onAns
         <RequestEmailsButton request={request} focus={newest ? resendTargetOf(newest) : null} label="View emails"
           variant="text" onChanged={emails.reload} />
       </Stack>
-      <Stack component="ul" spacing={0.5} sx={{ listStyle: 'none', p: 0, m: 0, mt: 0.5 }}>
-        {rows.map((row) => (
-          <Stack key={row.id} component="li" direction="row" spacing={1} sx={{ alignItems: 'flex-start' }}>
-            {row.sent
-              ? <CheckCircleOutlineRoundedIcon fontSize="small" sx={{ color: 'success.main', mt: '2px' }} titleAccess="Sent" />
-              : <ErrorOutlineRoundedIcon fontSize="small" sx={{ color: 'error.main', mt: '2px' }} titleAccess="Did not go out" />}
-            <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
-              <Box component="span" sx={{ fontWeight: 700 }}>{row.name}</Box>
-              {` · ${row.sent ? '' : 'did not go out · '}${formatEmailDateTime(row.at)}`}
-              {row.by && <Box component="span" sx={{ color: 'text.secondary' }}>{` · ${row.by}`}</Box>}
-              {!row.sent && row.message && (
-                <Box component="span" sx={{ color: 'text.secondary', display: 'block' }}>{row.message}</Box>
-              )}
-            </Typography>
-          </Stack>
-        ))}
-      </Stack>
+      {unread ? <EmailsNotLoaded onRetry={onRetry} sx={{ mt: 1 }} /> : (
+        <Stack component="ul" spacing={0.5} sx={{ listStyle: 'none', p: 0, m: 0, mt: 0.5 }}>
+          {rows.map((row) => (
+            <Stack key={row.id} component="li" direction="row" spacing={1} sx={{ alignItems: 'flex-start' }}>
+              {row.sent
+                ? <CheckCircleOutlineRoundedIcon fontSize="small" sx={{ color: 'success.main', mt: '2px' }} titleAccess="Sent" />
+                : <ErrorOutlineRoundedIcon fontSize="small" sx={{ color: 'error.main', mt: '2px' }} titleAccess="Did not go out" />}
+              <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
+                <Box component="span" sx={{ fontWeight: 700 }}>{row.name}</Box>
+                {` · ${row.sent ? '' : 'did not go out · '}${formatLongCaliforniaDateTime(row.at)}`}
+                {row.by && <Box component="span" sx={{ color: 'text.secondary' }}>{` · ${row.by}`}</Box>}
+                {!row.sent && row.message && (
+                  <Box component="span" sx={{ color: 'text.secondary', display: 'block' }}>{row.message}</Box>
+                )}
+              </Typography>
+            </Stack>
+          ))}
+        </Stack>
+      )}
       {next && (
         <Typography variant="body2" sx={{ color: 'text.secondary', mt: 1 }}>
           <Box component="span" sx={{ fontWeight: 700, color: 'text.primary' }}>Next: </Box>{next}
         </Typography>
       )}
-      {another.offered && emails.ready && (
+      {another.offered && emails.ready && !unread && (
         <Box sx={{ mt: 1.5 }}>
           <SendEmailNowButton target={{ kind: 'PROPOSAL_REMINDER', targetId: proposal.id }} label={wording.action}
             to={to} question={wording.question(to)} detail={wording.detail} confirmLabel={wording.confirm}
@@ -321,7 +328,7 @@ function ProposalEmails({ request, proposal, emails, followUp, allStarted, onAns
 // it was sent and its held days, with the answers a coordinator records from the
 // customer's email reply or call. onAnswered(request, notice) reports the outcome.
 export default function ProposalAnswerPanel({ request, technicians, onAnswered }) {
-  const { answerProposal, cancelProposal, markBuilderContacted, testMode } = useCustomerServicePrototype()
+  const { answerProposal, cancelProposal, markBuilderContacted, testMode, reloadRequests } = useCustomerServicePrototype()
   const { profile } = useAuth()
   const [dialog, setDialog] = useState(null)
   const proposal = request.latestProposal?.status === 'SENT' ? request.latestProposal : null
@@ -378,13 +385,18 @@ export default function ProposalAnswerPanel({ request, technicians, onAnswered }
         {followUp.invitation && (followUp.invitation.severity === 'warning'
           ? <Alert severity="warning" variant="outlined">{followUp.invitation.text}</Alert>
           : <Typography variant="body2" sx={{ color: 'text.secondary' }}>{followUp.invitation.text}</Typography>)}
-        {followUp.reminder.severity === 'warning' && (
-          <Alert severity="warning" variant="outlined">{followUp.reminder.text}</Alert>
+        {/* When the list below did not load either, it says so for both, with one Retry. */}
+        {followUp.reminder.severity === 'warning' && !(followUp.reminder.unknown && emails.error) && (
+          <Alert severity="warning" variant="outlined"
+            action={followUp.reminder.unknown ? <Button color="inherit" size="small" onClick={reloadRequests}>Retry</Button> : null}>
+            {followUp.reminder.text}
+          </Alert>
         )}
         <ProposalEmails request={request} proposal={proposal} emails={emails} followUp={followUp} allStarted={allStarted}
+          onRetry={() => Promise.all([emails.reload(), followUp.reminder.unknown && reloadRequests()])}
           onAnswered={onAnswered} />
         {followUp.builderCallDue && !allStarted && (
-          <BuilderCall contact={followUp.builderContact} onContacted={builderContacted} />
+          <BuilderCall contact={followUp.builderContact} unknown={followUp.builderContactUnknown} onContacted={builderContacted} />
         )}
         {followUp.builderContacted && (
           <Typography variant="body2" sx={{ color: 'text.secondary' }}>{followUp.builderContacted}</Typography>

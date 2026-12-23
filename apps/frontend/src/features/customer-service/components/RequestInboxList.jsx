@@ -10,7 +10,6 @@ import {
   TableCell,
   TableContainer,
   TableHead,
-  TablePagination,
   TableRow,
   Typography,
 } from '@mui/material'
@@ -19,9 +18,10 @@ import PictureAsPdfRoundedIcon from '@mui/icons-material/PictureAsPdfRounded'
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined'
 import { formatPhoneNumber } from '../../../utils/phoneNumbers.js'
+import ListPagination from './ListPagination.jsx'
 import RequestEmailsButton from './RequestEmailsButton.jsx'
-import { formatLongDate, formatTime } from '../utils/dates.js'
-import { customerAnswerLine, formatCaliforniaDateTime, proposalListFlag, sentAgoLabel } from '../utils/proposalAnswers.js'
+import { formatCaliforniaDateTime, formatLongDate, formatTime, formatWeekdayDate } from '../utils/dates.js'
+import { customerAnswerLine, proposalListFlag, sentAgoLabel } from '../utils/proposalAnswers.js'
 import {
   effectiveRequestWorkflowStage,
   proposalQueueOf,
@@ -75,7 +75,7 @@ function PossibleDuplicateChip({ request }) {
 
 function customerWindowLabel(window) {
   if (!window) return ''
-  return `${formatLongDate(window.date)} · ${formatTime(window.start)}–${formatTime(window.end)}`
+  return `${formatWeekdayDate(window.date)} · ${formatTime(window.start)}–${formatTime(window.end)}`
 }
 
 // "Sent 26 hours ago" under a request waiting on a proposal (block B, step B6), and a
@@ -190,7 +190,7 @@ function DesktopRequestTable({ requests, technicians, onView, onEdit, canEdit, o
                     <PriorityIndicator priority={request.priority} />
                   </Box>
                 </TableCell>
-                <TableCell sx={{ minWidth: 145, maxWidth: 260, verticalAlign: 'top', overflowWrap: 'anywhere' }}>
+                <TableCell sx={{ minWidth: 138, maxWidth: 260, verticalAlign: 'top', overflowWrap: 'anywhere' }}>
                   <Typography variant="body2" sx={{ fontWeight: 700 }}>
                     {requestLocationLabel(request) || 'Location not provided'}
                   </Typography>
@@ -200,7 +200,7 @@ function DesktopRequestTable({ requests, technicians, onView, onEdit, canEdit, o
                     </Typography>
                   )}
                 </TableCell>
-                <TableCell sx={{ minWidth: 140, verticalAlign: 'top', overflowWrap: 'anywhere' }}>
+                <TableCell sx={{ minWidth: 135, verticalAlign: 'top', overflowWrap: 'anywhere' }}>
                   <Typography variant="body2" sx={{ fontWeight: 700 }}>
                     {request.contactName || 'Customer not provided'}
                   </Typography>
@@ -208,7 +208,7 @@ function DesktopRequestTable({ requests, technicians, onView, onEdit, canEdit, o
                     {formatPhoneNumber(request.contactPhone) || 'No phone'}
                   </Typography>
                 </TableCell>
-                <TableCell sx={{ minWidth: 168, maxWidth: 330, verticalAlign: 'top', overflowWrap: 'anywhere' }}>
+                <TableCell sx={{ minWidth: 156, maxWidth: 330, verticalAlign: 'top', overflowWrap: 'anywhere' }}>
                   <Typography variant="body2" title={requestWorkFullText(request)} sx={{ fontWeight: 700 }}>
                     {requestWorkTitle(request)}
                   </Typography>
@@ -216,14 +216,14 @@ function DesktopRequestTable({ requests, technicians, onView, onEdit, canEdit, o
                     {requestWorkDetails(request)}
                   </Typography>
                 </TableCell>
-                <TableCell sx={{ minWidth: 140, verticalAlign: 'top' }}>
+                <TableCell sx={{ minWidth: 130, verticalAlign: 'top' }}>
                   <Typography variant="body2" sx={{ fontWeight: 700 }}>
                     {request.customerWindow
                       ? customerWindowLabel(request.customerWindow)
                       : stage.nextAction}
                   </Typography>
                   <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>
-                    {request.dueOn ? `Due ${formatLongDate(request.dueOn)}` : 'Due date pending'}
+                    {request.dueOn ? `Due ${formatWeekdayDate(request.dueOn)}` : 'Due date pending'}
                   </Typography>
                   {request.technicianName && (
                     <Typography variant="caption" sx={{ color: 'text.secondary' }}>
@@ -282,7 +282,7 @@ function MobileRequestCards({ requests, technicians, onView, onEdit, canEdit, on
               </Typography>
               <Stack direction="row" spacing={2} sx={{ mt: 1 }}>
                 <Typography variant="caption" sx={{ color: 'text.secondary' }}>
-                  {request.dueOn ? `Due ${formatLongDate(request.dueOn)}` : 'Due date pending'}
+                  {request.dueOn ? `Due ${formatWeekdayDate(request.dueOn)}` : 'Due date pending'}
                 </Typography>
                 <PriorityIndicator priority={request.priority} />
               </Stack>
@@ -353,8 +353,7 @@ export default function RequestInboxList({
         onOpenProposal={onOpenProposal}
       />
       <Divider />
-      <TablePagination
-        component="div"
+      <ListPagination
         count={totalCount}
         page={page}
         rowsPerPage={rowsPerPage}

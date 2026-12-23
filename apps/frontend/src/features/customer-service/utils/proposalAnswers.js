@@ -1,7 +1,7 @@
 // Proposals waiting for the customer and the answers a coordinator records (block B,
 // step B6). Until the customer page exists (step B5) the customer answers by replying to
 // the invitation or by phone, and the coordinator records it here.
-import { customerServiceTimeZone, formatWeekdayDate, getCustomerServiceClock } from './dates.js'
+import { formatCaliforniaDateTime, formatWeekdayDate, getCustomerServiceClock } from './dates.js'
 import { customerServiceEmailTime, customerServiceReminderAfterHours, customerServiceWindows } from './customerServiceScheduling.js'
 
 export const counterDayParts = [
@@ -28,17 +28,9 @@ export function hoursSinceSent(proposal, now = new Date()) {
 // with the schedule: customerServiceReminderAfterHours.
 export const builderCallAfterHours = 48
 
-const californiaDateTime = new Intl.DateTimeFormat('en-US', {
-  timeZone: customerServiceTimeZone, weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
-})
-// "Tue, Nov 24, 9:00 AM", in California time.
-export function formatCaliforniaDateTime(value) {
-  const time = Date.parse(value ?? '')
-  return Number.isFinite(time) ? californiaDateTime.format(new Date(time)) : ''
-}
-
 // What the coordinator sees about a waiting proposal's reminder and Builder call.
-// reminder.severity: 'info' (scheduled or sent) or 'warning' (failed or not emailed).
+// reminder.severity: 'info' (scheduled or sent) or 'warning' (failed or not emailed); unknown
+// when the emails could not be read, which says nothing about whether they went out.
 // options: the held days ({ date, windowStart } in California); the server sends no
 // reminder once every day has started, so none is promised then.
 export function proposalFollowUp(proposal, now = new Date(), options = []) {
@@ -51,7 +43,9 @@ export function proposalFollowUp(proposal, now = new Date(), options = []) {
     : null
   const attempt = proposal?.reminder
   let reminder
-  if (attempt?.status === 'SENT') {
+  if (proposal?.emailsUnknown) {
+    reminder = { severity: 'warning', unknown: true, text: 'The status of the automatic emails could not be loaded.' }
+  } else if (attempt?.status === 'SENT') {
     reminder = { severity: 'info', text: `Reminder emailed ${formatCaliforniaDateTime(attempt.at)}.` }
   } else if (attempt?.status === 'FAILED' && attempt.retryAt) {
     // A passing error is tried again on its own (plan v2 step 1.3).
@@ -96,6 +90,7 @@ export function proposalFollowUp(proposal, now = new Date(), options = []) {
       ? `Builder contacted ${formatCaliforniaDateTime(proposal.builderContactedAt)}.`
       : '',
     builderContact: proposal?.builderContact ?? null,
+    builderContactUnknown: Boolean(proposal?.builderContactUnknown),
   }
 }
 
@@ -129,6 +124,19 @@ export function counterProposalLabel(proposal) {
 // handles it, even if that visit is cancelled later (finding H-03, 14 Dec 2026).
 export const isOpenCounterProposal = (proposal) => proposal?.status === 'COUNTER_PROPOSED' && !proposal.answerHandledAt
 
+// Somebody took the picked day while the proposal that was never sent waited (D7).
+export const pickedDayTaken = (request) => Boolean(request?.latestProposal?.nextNotSent)
+  && Boolean(customerChosenSlot(request)) && !request.proposalHolds?.length
+
+// Why an answer waits again after the coordinator had sent another proposal (D7, 23 Dec 2026).
+function nextProposalNotSent(request) {
+  if (!request.latestProposal.nextNotSent) return ''
+  if (!customerChosenSlot(request)) return 'The next proposal could not be sent, so this answer waits for you again.'
+  return pickedDayTaken(request)
+    ? 'The next proposal could not be sent, and this day was taken in the meantime. Plan another one.'
+    : 'The next proposal could not be sent, so this day is held again.'
+}
+
 // The customer's last answer while the request is planned again: their dates after a
 // counter-proposal, a rejection while it needs contact, or a cancelled proposal.
 export function latestProposalAnswer(request, stage) {
@@ -142,6 +150,7 @@ export function latestProposalAnswer(request, stage) {
       title: customerChosenSlot(request) ? 'The customer picked another day' : 'The customer asked for other dates',
       detail: counterProposalLabel(proposal),
       note: proposal.customerNote,
+      warning: nextProposalNotSent(request),
     }
   }
   if (proposal.status === 'REJECTED' && stage === 'NEEDS_CONTACT') {

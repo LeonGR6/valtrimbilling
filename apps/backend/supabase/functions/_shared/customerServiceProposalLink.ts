@@ -87,6 +87,12 @@ export async function proposalLinksFromEnv(publicId: string, optionNumbers: numb
   return proposalResponseLinks(settings.base, await createProposalToken(publicId, settings.secret), optionNumbers);
 }
 
+// The saved copy of an email without the customer's links (decision D5, 23 Dec 2026): whoever
+// opened one could answer in the customer's name. The email the customer gets keeps them, and a
+// retry or a resend builds them again. The same label as the Emails window's emailPreviewText.
+export const withoutCustomerLinks = (text: string) =>
+  text.replace(/https?:\/\/\S+\/customer-service\/respond\?\S+/gu, "[button in the email]");
+
 // One link per offered day and one for "None of these days work". Each opens the
 // customer page, where the customer confirms: opening a link never records anything,
 // because mail scanners open links on their own.

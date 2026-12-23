@@ -143,7 +143,7 @@ export async function sendCoordinatorNotice(
   admin: AdminClient,
   kind: "BUILDER_CALL" | "DAYS_PASSED",
   proposalId: number,
-  { actorId = null, mark }: { actorId?: string | null; mark: SendMark },
+  { delivery, actorId = null, mark }: Options,
 ) {
   const proposal = await admin.from("service_proposals")
     .select("id, request_id, status, sender_mailbox").eq("id", proposalId).maybeSingle();
@@ -162,6 +162,7 @@ export async function sendCoordinatorNotice(
     mailbox: row.sender_mailbox,
     requestId: row.request_id,
     actorId,
+    delivery,
     email: coordinatorNoticeEmail({
       kind,
       folio: data?.folio ?? "",
@@ -433,7 +434,7 @@ export function sendReminder(admin: AdminClient, kind: ReminderKind, targetId: n
     return sendVisitEmail(admin, kind, targetId, options);
   }
   if (kind === "BUILDER_CALL" || kind === "DAYS_PASSED") {
-    return sendCoordinatorNotice(admin, kind, targetId, { actorId: options.actorId, mark: options.mark });
+    return sendCoordinatorNotice(admin, kind, targetId, options);
   }
   return sendAnswerNotice(admin, kind, targetId, options);
 }

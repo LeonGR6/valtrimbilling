@@ -1,12 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import customerServiceMockDatabase from '../src/features/customer-service/data/customerServiceMockDatabase.js'
+import customerServiceMockDatabase from './fixtures/customerServiceMockDatabase.mjs'
 import {
   applyAppointmentsToRequests, manualTravelChecks, toPlanningTechnicians,
 } from '../src/features/customer-service/utils/appointmentRecords.js'
 import { californiaInstant } from '../src/features/customer-service/utils/customerServiceScheduling.js'
 import { scheduledDelayMargins, scheduledLegKeys } from '../src/features/customer-service/utils/proposalDraft.js'
-import { travelCheckSummary, upcomingTravelCheck } from '../src/features/customer-service/utils/travelCheck.js'
+import { lateVisitsNote, travelCheckSummary, upcomingTravelCheck } from '../src/features/customer-service/utils/travelCheck.js'
 
 // Thursday 12 Nov 2026 with Jorge (docs/customer-service-proposal-fit-plan.md, section 3):
 // CS-2496 8:00–8:30, CS-2022 8:45–9:15 (both 8–10) and CS-2497 10:00–10:45 (10–12).
@@ -55,14 +55,34 @@ test('the traffic check note lists only the visits whose day no longer fits (no 
   const slow = travelCheckSummary({ check, requests, technicians, travelMinutes: { '1496>1022': 0, '1022>1497': 92 } })
   assert.deepEqual(slow.late, [])
 
-  // With 160 minutes CS-2497 would finish 60 min after its window closes at 12:00, so the
-  // visits before it are listed, worst first.
-  const stuck = travelCheckSummary({ check, requests, technicians, travelMinutes: { '1496>1022': 0, '1022>1497': 160 } })
-  assert.deepEqual(stuck.late.map((visit) => [visit.requestNumber, visit.margin]), [['CS-2022', -60], ['CS-2496', -55]])
+  // With 160 minutes CS-2497 would finish 60 min after its window closes at 12:00: it is the
+  // customer to call. The two visits before it finish on time, with no margin left (22 Dec 2026).
+  const late = { '1496>1022': 0, '1022>1497': 160 }
+  const stuck = travelCheckSummary({ check, requests, technicians, travelMinutes: late })
+  assert.deepEqual(stuck.late.map((visit) => [visit.requestNumber, visit.margin]), [['CS-2497', -60]])
+  assert.deepEqual(scheduledDelayMargins({ requests, technicians, date: '2026-11-12', travelMinutes: late }), {
+    1496: 0, 1022: 0, 1497: -60,
+  })
 
   // A leg without minutes leaves the visits before it unknown.
   const pending = travelCheckSummary({ check, requests, technicians, travelMinutes: { '1496>1022': 0 } })
   assert.deepEqual(pending.unknown.map((visit) => visit.requestNumber), ['CS-2022', 'CS-2496'])
+})
+
+test('a late visit is listed even if the travel after it is unknown', () => {
+  // 80 minutes to CS-2022, from 8:40: it works 10:00–10:30 and finishes, with pickup, at 10:40.
+  const margins = scheduledDelayMargins({ requests, technicians, date: '2026-11-12', travelMinutes: { '1496>1022': 80 } })
+  assert.deepEqual(margins, { 1496: null, 1022: -40, 1497: 65 })
+})
+
+test('the note names each late visit with its own minutes', () => {
+  assert.equal(lateVisitsNote([]), '')
+  assert.equal(lateVisitsNote([{ requestNumber: 'CS-2497', margin: -60 }]),
+    'CS-2497: with this traffic, the visit would finish 60 min after its customer window closes. '
+      + 'Tell the customer or move a visit to another technician.')
+  assert.equal(lateVisitsNote([{ requestNumber: 'CS-2497', margin: -60 }, { requestNumber: 'CS-2022', margin: -5 }]),
+    'CS-2497 (60 min), CS-2022 (5 min): with this traffic, these visits would finish after their customer windows close. '
+      + 'Tell the customers or move a visit to another technician.')
 })
 
 test('the note shows the next checked date from today on', () => {

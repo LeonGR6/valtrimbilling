@@ -106,6 +106,28 @@ select is((select status || ':' || attempts || ':' || (sending_started_at is nul
     from pg_temp.delivery('CUSTOMER_CONFIRMATION', -202)),
   'CLAIMED:2:true:true', 'Resend starts a clean attempt');
 
+-- A Resend that stops halfway (23 Dec 2026): it left the failed list when it was claimed. The
+-- scheduled follow-ups find it (settleStoppedEmails, same filter as here) and put it back there;
+-- a first attempt that stopped before its mark is left to its own run.
+create function pg_temp.left_by_a_stop() returns text language sql as $fn$
+  select coalesce(string_agg(target_id::text, ',' order by target_id), '') from valtrim.service_reminder_deliveries
+  where target_id < 0 and status = 'CLAIMED' and claimed_until <= now()
+    and (failed_at is not null or sending_started_at is not null);
+$fn$;
+select is(pg_temp.left_by_a_stop(), '', 'A Resend still running is left alone');
+select pg_temp.stop('CUSTOMER_CONFIRMATION', -202);
+select ok(pg_temp.start('VISIT_CANCELLED', -205), 'A cancelled visit email is claimed for the first time');
+select pg_temp.stop('VISIT_CANCELLED', -205);
+select is(pg_temp.left_by_a_stop(), '-202', 'Only the Resend that stopped is found');
+select ok(valtrim.finish_customer_service_reminder('CUSTOMER_CONFIRMATION', -202, 'FAILED',
+    'The sending stopped before this email went out. Resend it.', null), 'It is closed as failed');
+select is((select status || ':' || (failed_at is not null) || ':' || (claimed_until is null) || ':' || last_error
+    from pg_temp.delivery('CUSTOMER_CONFIRMATION', -202)),
+  'FAILED:true:true:The sending stopped before this email went out. Resend it.', 'It is back in the failed list');
+select is((select kind || ':' || target_id from valtrim.claim_customer_service_reminder_resend(
+    (select id from pg_temp.delivery('CUSTOMER_CONFIRMATION', -202)), 10)),
+  'CUSTOMER_CONFIRMATION:-202', 'And it can be resent again');
+
 -- Without the mark, a claim left by a run that stopped is taken again, as before; the mark of
 -- an attempt ends with it.
 select ok(pg_temp.start('CUSTOMER_PICKED_DAY', -203), 'A picked-day notice is claimed');

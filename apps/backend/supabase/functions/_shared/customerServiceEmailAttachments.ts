@@ -74,6 +74,28 @@ export function importFileType(
     : null;
 }
 
+// The type its first bytes give, or null when it is none of the three. An email may call a
+// file anything ("order", "photo.png" for a JPEG, "image/jpg"): only this decides (finding 20).
+export function importContentType(
+  bytes: Uint8Array,
+): EmailImportFileManifest["mimeType"] | null {
+  return (["application/pdf", "image/jpeg", "image/png"] as const)
+    .find((type) => validSignature(bytes, type)) ?? null;
+}
+
+// The name a file is kept with: the email's own when it already says its type, or with the
+// right ending ("photo.png" that is a JPEG is kept as "photo.jpg", "order" as "order.pdf").
+export function importFilename(
+  name: string,
+  type: EmailImportFileManifest["mimeType"],
+): string {
+  const named = importFileType(name);
+  if (named === type) return name;
+  const ending = { "application/pdf": ".pdf", "image/jpeg": ".jpg", "image/png": ".png" }[type];
+  const base = named ? name.replace(/\.[^.]+$/, "") : name;
+  return [...base].slice(0, 255 - ending.length).join("") + ending;
+}
+
 function mimeType(file: File): EmailImportFileManifest["mimeType"] {
   const expected = importFileType(file.name);
   const declared = file.type.toLowerCase();

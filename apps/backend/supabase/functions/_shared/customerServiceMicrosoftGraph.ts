@@ -1,11 +1,12 @@
 import {
   EmailAttachmentValidationError,
   type EmailImportAttachment,
+  importContentType,
+  importFilename,
   importFileType,
   MAX_IMPORT_ATTACHMENT_BYTES,
   MAX_IMPORT_ATTACHMENTS,
   MAX_IMPORT_TOTAL_BYTES,
-  validSignature,
 } from "./customerServiceEmailAttachments.ts";
 import {
   type EmailConnectionErrorCode,
@@ -14,7 +15,12 @@ import {
   graphMailFolderPathSegments,
   validateEmailSyncCursor,
 } from "./customerServiceEmailConnection.ts";
-import { containsEmailBinary, assertEmailSourceWithoutBinary } from "./customerServiceEmailSourcePolicy.ts";
+import {
+  assertEmailSourceWithoutBinary,
+  containsEmailBinary,
+  withoutEmbeddedImages,
+} from "./customerServiceEmailSourcePolicy.ts";
+import { PHOTO_MIN_BYTES } from "./customerServiceEmailPhotos.ts";
 
 export class MicrosoftGraphSyncError extends Error {
   constructor(
@@ -136,6 +142,8 @@ export const skippedAttachmentReasons = {
   total: "the email's files pass 50 MB",
   signature: "its content does not match its format",
   limit: "over the 10-file limit",
+  small: "small image inside the text, such as a logo",
+  embedded: "part of the email's text, not a file",
 } as const;
 // Beyond this the listing itself is suspect: the whole email still goes to review.
 export const MAX_LISTED_ATTACHMENTS = 50;
@@ -338,19 +346,58 @@ export function graphEmailSource(message: GraphMessage, includeBody = true) {
       !object(message.body) || typeof message.body.content !== "string" ||
       !["text", "html"].includes(String(message.body.contentType).toLowerCase())
     ) sourceError("Microsoft did not return the complete email body.");
+    // An image written inside the text ("data:") is taken out of it: the text is kept without
+    // it, and one large enough to be a photo is listed for the review.
+    const text = withoutEmbeddedImages(withoutNul(message.body.content) as string);
     source.body = {
       contentType: String(message.body.contentType).toLowerCase(),
-      content: withoutNul(message.body.content),
+      content: text.content,
     };
+    const photos = text.images.filter((bytes) => bytes >= PHOTO_MIN_BYTES).length;
+    if (photos) {
+      source.skippedAttachments = [{
+        name: photos === 1 ? "Image pasted in the text" : `${photos} images pasted in the text`,
+        reason: skippedAttachmentReasons.embedded,
+      }];
+    }
     assertEmailSourceWithoutBinary(source);
   }
   return source;
 }
 
+// Adds the files a read left out to the ones its text already lists, up to what an email keeps.
+export function addSkippedAttachments(source: Record<string, unknown>, skipped: SkippedAttachment[] = []) {
+  const all = [...(source.skippedAttachments as SkippedAttachment[] | undefined ?? []), ...skipped];
+  if (all.length) source.skippedAttachments = all.slice(0, MAX_LISTED_ATTACHMENTS);
+}
+
+// What a file may be, from its name or the type the email declares; "unknown" when neither
+// says anything, and null when it is another format. Its content has the last word once it is
+// downloaded (finding 20).
+function possibleFileType(file: GraphAttachmentMetadata) {
+  const named = importFileType(file.name);
+  if (named) return named;
+  const declared = file.contentType.split(";")[0].trim().toLowerCase();
+  if (["application/pdf", "application/x-pdf"].includes(declared)) return "application/pdf";
+  if (["image/jpeg", "image/jpg", "image/pjpeg"].includes(declared)) return "image/jpeg";
+  if (["image/png", "image/x-png"].includes(declared)) return "image/png";
+  return (!declared || declared === "application/octet-stream") && !/\.[a-z][a-z0-9]{1,4}$/i.test(file.name)
+    ? "unknown"
+    : null;
+}
+// True unless its name and its declared type both say it is something else.
+export function mayBePdf(file: GraphAttachmentMetadata) {
+  return ["application/pdf", "unknown"].includes(possibleFileType(file) ?? "") ||
+    /^application\/(x-)?pdf\b/i.test(file.contentType);
+}
+
 // The attachments to import and the ones skipped. Real attachments go first, PDFs
-// before images, and inline images (signature logos) last, so when an email has more
-// than 10 usable files the logos are the ones left out. Contradictory metadata from
-// Microsoft still sends the whole email to review.
+// before images, and images inside the text last, so when an email has more than 10 usable
+// files those are the ones left out. A small image inside the text is a logo or a signature,
+// not a photo: it is not downloaded or analyzed (finding 6). The same limit as the photos:
+// of the 38 images received up to 23 Dec 2026, the 27 logos weigh 71 KB or less and the 11
+// photos 158 KB or more. Contradictory metadata from Microsoft still sends the whole email
+// to review.
 export function selectGraphAttachments(value: unknown[]): {
   files: GraphAttachmentMetadata[];
   skipped: SkippedAttachment[];
@@ -382,19 +429,18 @@ export function selectGraphAttachments(value: unknown[]): {
     }
     // A file attachment still needs complete metadata.
     const [file] = validateGraphAttachmentMetadata([raw], false);
-    const type = importFileType(file.name);
-    const declared = file.contentType.toLowerCase();
-    if (
-      !type ||
-      (declared && declared !== "application/octet-stream" && declared !== type)
-    ) {
+    if (!possibleFileType(file)) {
       skipped.push({ name: file.name, reason: skippedAttachmentReasons.format });
+      continue;
+    }
+    if (file.isInline && file.size < PHOTO_MIN_BYTES && !mayBePdf(file)) {
+      skipped.push({ name: file.name, reason: skippedAttachmentReasons.small });
       continue;
     }
     usable.push(file);
   }
   const rank = (file: GraphAttachmentMetadata) =>
-    file.isInline ? 2 : importFileType(file.name) === "application/pdf" ? 0 : 1;
+    mayBePdf(file) ? 0 : file.isInline ? 2 : 1;
   const ordered = usable.map((file, index) => ({ file, index }))
     .sort((a, b) => rank(a.file) - rank(b.file) || a.index - b.index)
     .map(({ file }) => file);
@@ -962,16 +1008,17 @@ export function createCustomerServiceMicrosoftGraph(options: {
       }
       return selectGraphAttachments(files);
     },
-    // With skipped, a file too large, empty or whose content does not match its name
-    // is left out and added there (M7); without it, as for a pinned manifest or a
-    // single photo, any such file still fails the whole read.
+    // With skipped, a file too large, empty or whose content is not a PDF, JPG or PNG is left
+    // out and added there (M7), and the others are kept with the type their content gives
+    // (finding 20); without it, as for a pinned manifest or a single photo, any file that is
+    // not what it was still fails the whole read.
     async files(
       target: EmailConnectionIdentity,
       id: string,
       metadata: GraphAttachmentMetadata[],
       skipped?: SkippedAttachment[],
     ): Promise<EmailImportAttachment[]> {
-      validateGraphAttachmentMetadata(metadata);
+      validateGraphAttachmentMetadata(metadata, !skipped);
       const files: EmailImportAttachment[] = [];
       let totalBytes = 0;
       for (const attachment of metadata) {
@@ -1006,17 +1053,22 @@ export function createCustomerServiceMicrosoftGraph(options: {
             "A downloaded attachment is empty.",
           );
         }
-        const type = importFileType(attachment.name);
-        if (skipped && (!type || !validSignature(bytes.subarray(0, 8), type))) {
-          skipped.push({ name: attachment.name, reason: skippedAttachmentReasons.signature });
+        const type = importContentType(bytes.subarray(0, 8));
+        if (skipped && !type) {
+          skipped.push({
+            name: attachment.name,
+            reason: importFileType(attachment.name)
+              ? skippedAttachmentReasons.signature
+              : skippedAttachmentReasons.format,
+          });
           continue;
         }
         totalBytes += bytes.byteLength;
         files.push({
           id: attachment.id,
-          file: new File([bytes], attachment.name, {
-            type: attachment.contentType,
-          }),
+          file: skipped && type
+            ? new File([bytes], importFilename(attachment.name, type), { type })
+            : new File([bytes], attachment.name, { type: attachment.contentType }),
           isInline: attachment.isInline,
           contentId: attachment.contentId ?? null,
           attachmentType: "file",

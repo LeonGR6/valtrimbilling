@@ -3,8 +3,7 @@
 // and their last error in service_automation_runs (part M2). This decides which tasks are
 // late and describes the automatic emails that failed, for the notice above the four tabs
 // (P2) and the request view (P3).
-import { formatLongDate, getCustomerServiceClock } from './dates.js'
-import { formatCaliforniaDateTime } from './proposalAnswers.js'
+import { formatCaliforniaDateTime, formatLongDate, getCustomerServiceClock } from './dates.js'
 
 // P1 (27 Nov 2026): a bit more than two missed runs, so one stray error does not warn.
 // impact: what stops happening, in words the coordinator reads (30 Nov 2026).

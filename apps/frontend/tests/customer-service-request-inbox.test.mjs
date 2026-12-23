@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import customerServiceMockDatabase from '../src/features/customer-service/data/customerServiceMockDatabase.js'
+import customerServiceMockDatabase from './fixtures/customerServiceMockDatabase.mjs'
 import { toCustomerServiceIntakeRecord } from '../src/features/customer-service/services/customerServiceIntakeRecord.js'
 import {
   newRequestPrototypeSchema,
@@ -27,9 +27,11 @@ import {
   proposalQueueOf,
   proposalSelectionNotice,
   proposalWorkspacePath,
+  noticeDuration,
   noticePlacement,
   requestLocationLabel,
   requestPropertyLabel,
+  holidayListNotice,
   scheduleErrorNotice,
   requestsForView,
   summarizeRequestInbox,
@@ -367,9 +369,21 @@ test('Requests says when the customer answers could not be read; the other tabs 
   assert.match(notice({ scheduleReady: true }).text, /^Customer answers could not be refreshed, so a customer who just answered may/)
   assert.equal(notice({ requestsError: 'Failed to fetch' }), null, 'one notice, not two, when nothing could be read')
   for (const view of ['PROPOSALS', 'CALENDAR', 'HISTORY']) {
+    // Without a first load nothing is planned (finding 31, 22 Dec 2026); after it, the last one stays.
     assert.deepEqual(notice({ view, requestsError: 'Failed to fetch' }), { severity: 'error',
-      text: 'Appointments and days held by sent proposals could not be loaded, so technicians may look free when they are not. Retry before planning. Failed to fetch' })
+      text: 'The schedule could not be loaded, so technicians, visits and sent proposals are not shown. Failed to fetch' })
+    assert.deepEqual(notice({ view, scheduleReady: true }), { severity: 'error',
+      text: 'Appointments and days held by sent proposals could not be refreshed, so a technician may look free when they are not. Retry before planning. Failed to fetch' })
   }
+})
+
+test('a holiday list that could not be read says so, once (finding 17, 22 Dec 2026)', () => {
+  const holidays = [{ date: '2026-12-25', name: 'Christmas Day' }]
+  assert.equal(holidayListNotice({ holidaysFailed: false, holidays: [] }), null)
+  assert.equal(holidayListNotice({ holidaysFailed: true, holidays, scheduleError: 'Failed to fetch' }), null)
+  assert.equal(holidayListNotice({ holidaysFailed: true, holidays }).severity, 'info')
+  assert.deepEqual(holidayListNotice({ holidaysFailed: true, holidays: [] }), { severity: 'warning',
+    text: 'The holiday list could not be loaded, so a day Valtrim is closed may look like a business day. Retry before planning.' })
 })
 
 test('what was just saved shows inside the window of its request, never in another one (15 Dec 2026)', () => {
@@ -389,6 +403,16 @@ test('what was just saved shows inside the window of its request, never in anoth
   assert.equal(place(closed, null, true), null, 'New request or Edit is open')
   assert.equal(place({ ...closed, severity: 'error' }, 3), 'PAGE')
   assert.equal(place({ ...closed, severity: 'warning', overWindow: true }, 3), 'PAGE')
+})
+
+test('a warning or an error stays until it is closed; the rest goes away on its own (22 Dec 2026)', () => {
+  // The visit was saved, but its confirmation email did not go out.
+  assert.equal(noticeDuration({ severity: 'warning', message: 'The confirmation email failed.' }), null)
+  assert.equal(noticeDuration({ severity: 'warning', open: { view: 'REQUESTS', requestId: 3 } }), null)
+  assert.equal(noticeDuration({ severity: 'error', message: 'Jorge has 2 upcoming visits.' }), null)
+  assert.equal(noticeDuration({ severity: 'success', message: 'Draft saved.' }), 3500)
+  assert.equal(noticeDuration({ severity: 'success', open: { view: 'REQUESTS', requestId: 3 } }), 10_000, 'time to use its button')
+  assert.equal(noticeDuration({ severity: 'info', message: 'CS-2003 was closed.' }), 10_000)
 })
 
 test('a request just typed in with an older Reported on is first in the order the list goes back to (15 Dec 2026)', () => {

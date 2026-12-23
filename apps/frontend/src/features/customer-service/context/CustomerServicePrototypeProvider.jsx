@@ -21,11 +21,13 @@ import {
   applyAppointmentsToRequests, manualTravelChecks, toPlanningTechnicians, toRosterTechnicians, travelEstimateDetails,
   travelEstimateRoutes, travelEstimatesToMinutes,
 } from '../utils/appointmentRecords.js'
+import { createLatestLoad } from '../utils/latestLoad.js'
 import { reloadedConflictError } from '../utils/versionConflicts.js'
 
 const emptySchedule = {
   roster: [], appointments: [], proposalHolds: [], proposals: [], proposalFollowUps: { reminders: [], builderContacts: [] },
   travelEstimates: [], travelTrafficMode: 'OFF', distanceBands: null, travelChecks: [], testMode: false, holidays: [],
+  holidaysFailed: false,
 }
 const emptyDuplicateSignals = { importRows: [], notDuplicatePairs: [] }
 
@@ -73,23 +75,27 @@ export default function CustomerServicePrototypeProvider({ children }) {
     void reloadDuplicateSignals()
   }, [reloadDuplicateSignals, requestsKey, state.loading])
 
+  const [latestSchedule] = useState(createLatestLoad)
   const reloadSchedule = useCallback(async () => {
     if (!canSchedule) return
-    try {
-      const [roster, loaded] = await Promise.all([listTechnicians(), loadCustomerServiceSchedule()])
-      // The business day rules read the holidays, and the planner the workday and the
-      // reminder delay (M3, 7 Dec 2026); they are set before the schedule renders.
-      setCustomerServiceHolidays(loaded.holidays ?? [])
-      setCustomerServiceSettings(loaded.calendarSettings)
-      setSchedule({ roster, ...loaded })
-      setScheduleError(null)
-    } catch (error) {
-      setScheduleError(error.message)
-    }
-  }, [canSchedule])
+    await latestSchedule({
+      read: () => Promise.all([listTechnicians(), loadCustomerServiceSchedule()]),
+      onLoaded: ([roster, loaded]) => {
+        // The business day rules read the holidays, and the planner the workday and the
+        // reminder delay (M3, 7 Dec 2026); they are set before the schedule renders. A holiday
+        // list that could not be read (null) leaves the last one in use (finding 17, 22 Dec 2026).
+        if (loaded.holidays) setCustomerServiceHolidays(loaded.holidays)
+        setCustomerServiceSettings(loaded.calendarSettings)
+        setSchedule((current) => ({
+          roster, ...loaded, holidays: loaded.holidays ?? current.holidays, holidaysFailed: !loaded.holidays,
+        }))
+        setScheduleError(null)
+      },
+      onError: (error) => setScheduleError(error.message),
+    })
+  }, [canSchedule, latestSchedule])
   useEffect(() => {
     // Loading external data on mount; the state update happens after the request resolves.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     void reloadSchedule()
   }, [reloadSchedule])
 
@@ -148,7 +154,9 @@ export default function CustomerServicePrototypeProvider({ children }) {
   const possibleDuplicates = useMemo(() => possibleDuplicatesByRequest(requests, duplicateSignals),
     [requests, duplicateSignals])
 
-  const value = useMemo(() => {
+  // Apart from the status below, which is read every minute: with both in one object, the planner
+  // got new lists and calculated everything again although nothing had changed (23 Dec 2026).
+  const shared = useMemo(() => {
     // After a write, both the request stages and the appointments change.
     const afterScheduleChange = async (result) => {
       await Promise.all([store.reloadRequests(), reloadSchedule()])
@@ -176,7 +184,6 @@ export default function CustomerServicePrototypeProvider({ children }) {
         await markRequestsNotDuplicate(requestId, otherRequestId)
         await reloadDuplicateSignals()
       },
-      emailAutomation, emailAutomationError, automationHealth,
       refreshEmailAutomation: () => automationMonitor.current?.refresh(),
       // ADMIN's way out of CURSOR_EXPIRED. The database refuses it unless the cursor is
       // really expired; the status is read again so the panel stops showing the error.
@@ -211,6 +218,7 @@ export default function CustomerServicePrototypeProvider({ children }) {
       testMode: schedule.testMode === true,
       // US holidays Valtrim closes: shown in Calendar, not business days.
       holidays: schedule.holidays ?? [],
+      holidaysFailed: schedule.holidaysFailed,
       // Expiry of the Microsoft 365 key, for ADMIN's system status (plan v2 step 1.7).
       microsoftKeyExpiresOn: schedule.microsoftKeyExpiresOn ?? null,
       estimateTravel: estimateCustomerServiceTravel,
@@ -232,7 +240,9 @@ export default function CustomerServicePrototypeProvider({ children }) {
       markBuilderContacted: reloadingOnFailure(markProposalBuilderContacted),
     }
   }, [state, store, requests, possibleDuplicates, duplicateSignals, reloadDuplicateSignals, proposalDrafts,
-    emailAutomation, emailAutomationError, automationHealth, schedule, scheduleError, reloadSchedule])
+    schedule, scheduleError, reloadSchedule])
+  const value = useMemo(() => ({ ...shared, emailAutomation, emailAutomationError, automationHealth }),
+    [shared, emailAutomation, emailAutomationError, automationHealth])
   return (
     <CustomerServicePrototypeContext.Provider value={value}>
       {children}

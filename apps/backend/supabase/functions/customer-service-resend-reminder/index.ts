@@ -9,6 +9,8 @@
 // M1 and M2 (7 Dec 2026): the emails sent when someone acts and the picked-day notices can be
 // resent too. One that no longer applies (the visit moved, the day was approved) is closed
 // without sending and leaves the failed list. Nothing is claimed while emails are off.
+// 23 Dec 2026: one that stops halfway comes back to the failed list within half an hour: the
+// scheduled follow-ups settle its claim (settleStoppedEmails).
 // 10 Dec 2026 (docs/customer-service-notificaciones-plan.md): with { kind, targetId } instead
 // of a deliveryId, an email that already went out to the customer is sent again, for example
 // when they say it never came. The same senders build it with today's data; it needs a
@@ -89,11 +91,16 @@ Deno.serve(async (req) => {
       console.error("A reminder could not be resent.", deliveryId, error);
       result = { sent: false, retryable: false, message: "The email could not be prepared. Try again in a few minutes." };
     }
-    if (result.sent) {
-      await finishReminder(admin, row.kind, targetId, { outcome: "SENT" });
-      return json({ status: "SENT", message: "The email was sent." });
+    try {
+      await finishReminder(admin, row.kind, targetId, result.sent
+        ? { outcome: "SENT" }
+        : { outcome: result.skipped ? "SKIPPED" : "FAILED", error: result.message });
+    } catch (error) {
+      // How it went is still answered: "could not be resent" after an email that did go out would
+      // get it sent twice. Its claim is settled by the scheduled follow-ups.
+      console.error("The result of a resent email was not recorded.", deliveryId, error);
     }
-    await finishReminder(admin, row.kind, targetId, { outcome: result.skipped ? "SKIPPED" : "FAILED", error: result.message });
+    if (result.sent) return json({ status: "SENT", message: "The email was sent." });
     return result.skipped
       ? json({ status: "SKIPPED", message: `It no longer applies, so it was not sent: ${result.message}` })
       : json({ status: "FAILED", message: result.message });

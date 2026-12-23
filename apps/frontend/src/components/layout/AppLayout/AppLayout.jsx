@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
-import { AppBar, Box, IconButton, Toolbar, Typography } from '@mui/material'
+import { AppBar, Box, Button, IconButton, Toolbar, Typography } from '@mui/material'
 import MenuRoundedIcon from '@mui/icons-material/MenuRounded'
 import Sidebar from '../Sidebar'
 import { navigationRoutes } from '../../../routes/navigation.jsx'
@@ -17,8 +17,26 @@ function useCurrentRouteLabel() {
   )
 }
 
+// The first stop of the Tab key: goes to the page without passing through the whole menu. It shows
+// only while it has the focus (23 Dec 2026).
+function SkipToContent({ contentRef }) {
+  return (
+    <Button
+      variant="contained"
+      onClick={() => contentRef.current?.focus()}
+      sx={{
+        position: 'fixed', top: 8, left: 8, zIndex: 'tooltip',
+        '&:not(:focus)': { transform: 'translateY(-200%)' },
+      }}
+    >
+      Skip to content
+    </Button>
+  )
+}
+
 export default function AppLayout() {
   const [mobileOpen, setMobileOpen] = useState(false)
+  const contentRef = useRef(null)
   const routeLabel = useCurrentRouteLabel()
 
   return (
@@ -30,6 +48,7 @@ export default function AppLayout() {
         bgcolor: 'background.default',
       }}
     >
+      <SkipToContent contentRef={contentRef} />
       <AppBar
         position="fixed"
         elevation={0}
@@ -71,9 +90,12 @@ export default function AppLayout() {
         {/* Spacer matching the fixed AppBar, mobile only. */}
         <Toolbar variant="dense" sx={{ display: { xs: 'block', md: 'none' } }} />
         <Box
+          ref={contentRef}
+          tabIndex={-1}
           sx={{
             flexGrow: 1,
             minHeight: 0,
+            outline: 'none',
             bgcolor: 'background.paper',
             border: 1,
             borderColor: 'divider',

@@ -410,8 +410,11 @@ export function scheduleErrorNotice({ view, scheduleError, scheduleReady, reques
   if (view !== 'REQUESTS') {
     return {
       severity: 'error',
-      text: 'Appointments and days held by sent proposals could not be loaded, so technicians may look free when they are '
-        + `not. Retry before planning. ${scheduleError}`,
+      // Without a first load nothing is planned or shown as free (finding 31, 22 Dec 2026).
+      text: scheduleReady
+        ? 'Appointments and days held by sent proposals could not be refreshed, so a technician may look free when they '
+          + `are not. Retry before planning. ${scheduleError}`
+        : `The schedule could not be loaded, so technicians, visits and sent proposals are not shown. ${scheduleError}`,
     }
   }
   if (requestsError) return null
@@ -423,6 +426,18 @@ export function scheduleErrorNotice({ view, scheduleError, scheduleReady, reques
   }
 }
 
+// When the holiday list could not be read (finding 17, 22 Dec 2026). The last one loaded stays in
+// use; without any, Christmas would look like a business day. The schedule's own error says more.
+export function holidayListNotice({ holidaysFailed, holidays = [], scheduleError }) {
+  if (!holidaysFailed || scheduleError) return null
+  return holidays.length
+    ? { severity: 'info', text: 'The holiday list could not be refreshed, so the last one loaded is used.' }
+    : {
+      severity: 'warning',
+      text: 'The holiday list could not be loaded, so a day Valtrim is closed may look like a business day. Retry before planning.',
+    }
+}
+
 // Where a notice shows. What was just saved in a request says so inside its window, at the top,
 // while that window is open (15 Dec 2026): at the bottom it waited until the window closed, and
 // over the window it would cover its buttons. Any other notice waits for the windows to close,
@@ -431,6 +446,13 @@ export function noticePlacement({ notice, openRequestId, windowOpen }) {
   if (!notice) return null
   if (notice.requestId != null && openRequestId != null && String(notice.requestId) === String(openRequestId)) return 'WINDOW'
   return !windowOpen || notice.severity === 'error' || notice.overWindow ? 'PAGE' : null
+}
+
+// How long a notice stays: a warning or an error until it is closed (22 Dec 2026), because it says
+// something did not happen. One with a button stays long enough to use it.
+export function noticeDuration(notice) {
+  if (['warning', 'error'].includes(notice?.severity)) return null
+  return notice?.severity === 'success' && !notice.open ? 3500 : 10_000
 }
 
 const requestPhones = (request) => [request.contactPhone, ...(request.additionalContacts ?? []).map((contact) => contact.phone)]

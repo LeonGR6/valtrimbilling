@@ -12,9 +12,9 @@ export function upcomingTravelCheck(travelChecks = [], now = new Date()) {
     .sort((left, right) => left.targetDate.localeCompare(right.targetDate))[0] ?? null
 }
 
-// Visits of the checked date whose day no longer fits with the refreshed traffic: a
-// negative margin means this visit or a later one would finish outside its customer
-// window, by that many minutes (worst first). There is no minimum margin since 17 Nov
+// Visits of the checked date that no longer fit with the refreshed traffic: a negative
+// margin means that visit would finish outside its customer window, by that many minutes
+// (worst first). There is no minimum margin since 17 Nov
 // 2026: pessimistic traffic and pickup already cover a late start. Also the visits whose
 // margin is unknown because a leg has no minutes, and legs typed by hand that are shorter
 // than what Google gave for that departure (decision P5).
@@ -46,4 +46,16 @@ export function travelCheckSummary({ check, requests, technicians, travelMinutes
         }
       }),
   }
+}
+
+// What the note says about the visits that would finish late: only the customers to call
+// (22 Dec 2026), each with its own minutes when there are several.
+export function lateVisitsNote(late) {
+  if (!late.length) return ''
+  if (late.length === 1) {
+    return `${late[0].requestNumber}: with this traffic, the visit would finish ${-late[0].margin} min after its customer window`
+      + ' closes. Tell the customer or move a visit to another technician.'
+  }
+  return `${late.map((visit) => `${visit.requestNumber} (${-visit.margin} min)`).join(', ')}: with this traffic, these visits`
+    + ' would finish after their customer windows close. Tell the customers or move a visit to another technician.'
 }

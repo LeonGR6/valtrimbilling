@@ -7,12 +7,14 @@
 // 2026): a run that stops leaves its claims to the next run, and a passing error is tried
 // again 15 minutes later, up to 3 attempts. One that cannot be sent before 6:00 PM fails
 // then, as anything else that fails, and shows in Customer Service with Resend.
+// 23 Dec 2026: a Resend that stopped halfway goes back to the failed list, and what fails while
+// closing yesterday's reminders never keeps today's from going out.
 // Each run is recorded in service_automation_runs (monitoring, M2).
 //
 // Only pg_cron runs it (plan v2 step 1.5, 30 Nov 2026): each call carries a single-use pass
 // for this task, valid for 3 minutes. A call without a valid one gets 401 and does nothing.
 import { json } from "../_shared/cors.ts";
-import { runAutomation } from "../_shared/customerServiceAutomationRuns.ts";
+import { runAutomation, runSteps } from "../_shared/customerServiceAutomationRuns.ts";
 import { refuseUnscheduledCall } from "../_shared/customerServiceScheduledCall.ts";
 import { type AdminClient as Admin, customerEmailDeliveryFromEnv } from "../_shared/customerServiceCoordinator.ts";
 import { loadCustomerServiceCalendarRules } from "../_shared/customerServiceHolidays.ts";
@@ -20,6 +22,7 @@ import {
   claimReminders,
   finishReminder,
   sendClaimedReminders,
+  settleStoppedEmails,
   visitReminderClosesAt,
 } from "../_shared/customerServiceReminderRetries.ts";
 import { sendVisitReminder } from "../_shared/customerServiceReminderSenders.ts";
@@ -53,15 +56,21 @@ async function closeLateReminders(admin: Admin, now: Date) {
   return late.length;
 }
 
-async function sendVisitReminders(admin: Admin) {
+async function sendVisitReminders(admin: Admin, failed: (error: unknown) => void) {
+  const now = new Date();
+  // Before the late ones are closed: one that may have gone out must say so, not "could not be
+  // sent". It sends nothing, so it also runs while emails are off.
+  const settled = await runSteps({ stopped: () => settleStoppedEmails(admin, ["VISIT_REMINDER"], now) }, failed);
   const delivery = await customerEmailDeliveryFromEnv(admin);
   // Nothing is claimed while customer emails are off or blocked, so the reminders wait.
-  if (delivery.mode === "OFF") return { status: "EMAILS_OFF", reason: delivery.reason ?? null };
+  if (delivery.mode === "OFF") return { status: "EMAILS_OFF", reason: delivery.reason ?? null, ...settled };
 
   // The business day before a visit skips holidays.
   await loadCustomerServiceCalendarRules(admin);
-  const now = new Date();
-  const closedLate = await closeLateReminders(admin, now);
+  // Not when the step above failed: the late ones wait for the next run, unread.
+  const { closedLate } = settled.stopped === "FAILED"
+    ? { closedLate: 0 }
+    : await runSteps({ closedLate: () => closeLateReminders(admin, now) }, failed);
   // Up to the end of the next business day, so holidays next to a weekend never hide a
   // visit (plan v2 step 1.8, 2 Dec 2026).
   const searchEnd = visitReminderSearchEnd(now);
@@ -86,7 +95,7 @@ async function sendVisitReminders(admin: Admin) {
     closesAt: () => closesAt,
     send: (appointmentId, mark) => sendVisitReminder(admin, appointmentId, { delivery, now, mark }),
   });
-  return { status: due.length || closedLate ? "DONE" : "NONE_DUE", ...counts, closedLate };
+  return { status: due.length || closedLate ? "DONE" : "NONE_DUE", ...counts, closedLate, ...settled };
 }
 
 Deno.serve(async (req) => {
@@ -98,7 +107,7 @@ Deno.serve(async (req) => {
     admin,
     job: "VISIT_REMINDERS",
     failure: "The visit reminders could not be sent.",
-    work: () => sendVisitReminders(admin),
+    work: (failed) => sendVisitReminders(admin, failed),
   });
   return json(run.body, run.status);
 });

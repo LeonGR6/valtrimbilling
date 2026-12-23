@@ -5,7 +5,8 @@
 // reduces it to a 1600 px WebP and stores it in the private customer-service-photos
 // bucket. One photo per call keeps it well inside the 2 s CPU limit (about 0.75 s each).
 // Each run is recorded in service_automation_runs (monitoring, M2); a photo that could
-// not be downloaded or converted counts as an error.
+// not be downloaded or converted counts as an error. While Outlook does not answer, a photo
+// waits without using its attempts, for up to a week (finding 14).
 //
 // Only pg_cron runs it (plan v2 step 1.5, 30 Nov 2026): each call carries a single-use pass
 // for this task, valid for 3 minutes. A call without a valid one gets 401 and does nothing.
@@ -15,8 +16,11 @@ import { refuseUnscheduledCall } from "../_shared/customerServiceScheduledCall.t
 import { serviceClient } from "../_shared/supabase.ts";
 import { createCustomerServiceMicrosoftGraph } from "../_shared/customerServiceMicrosoftGraph.ts";
 import {
+  isOutlookProblem,
+  outlookWaitMinutes,
   PHOTO_LOOKBACK_DAYS,
   PHOTO_MAX_ATTEMPTS,
+  PHOTO_OUTLOOK_WAIT_DAYS,
   photoCandidates,
   type PhotoImport,
   photoRetryMinutes,
@@ -30,10 +34,10 @@ const BUCKET = "customer-service-photos";
 // when the platform stops it), so it is retried until its attempts run out.
 const CLAIM_MINUTES = 10;
 const COLUMNS = "id, import_id, attachment_id, request_id, original_filename, original_mime_type, " +
-  "original_size_bytes, original_sha256, original_is_inline, original_content_id, attempts";
+  "original_size_bytes, original_sha256, original_is_inline, original_content_id, attempts, created_at";
 
 type Admin = ReturnType<typeof serviceClient>;
-type PhotoRecord = PhotoRow & { id: number; attempts: number };
+type PhotoRecord = PhotoRow & { id: number; attempts: number; created_at: string };
 
 async function enqueue(admin: Admin, now: Date) {
   const since = new Date(now.getTime() - PHOTO_LOOKBACK_DAYS * 86_400_000).toISOString();
@@ -65,6 +69,20 @@ async function fail(admin: Admin, photo: PhotoRecord, message: string, now: Date
     next_attempt_at: new Date(now.getTime() + photoRetryMinutes(photo.attempts) * 60_000).toISOString(),
   });
   return { status: final ? "FAILED" : "RETRY", photoId: photo.id };
+}
+
+// Outlook did not give the photo: it goes back to the queue with the attempt it had used.
+async function waitForOutlook(admin: Admin, photo: PhotoRecord, message: string, now: Date, retryAfterSeconds = 0) {
+  const minutes = outlookWaitMinutes(photo.created_at, now, retryAfterSeconds);
+  if (minutes === null) {
+    return fail(admin, photo, `${message} It was tried for ${PHOTO_OUTLOOK_WAIT_DAYS} days.`, now, false);
+  }
+  await update(admin, photo.id, {
+    attempts: photo.attempts - 1,
+    last_error: message,
+    next_attempt_at: new Date(now.getTime() + minutes * 60_000).toISOString(),
+  });
+  return { status: "WAITING_FOR_OUTLOOK", photoId: photo.id };
 }
 
 // The oldest due photo, taken only if no other call took it meanwhile.
@@ -100,7 +118,9 @@ async function convert(admin: Admin, photo: PhotoRecord, now: Date) {
   const source = await admin.rpc("read_customer_service_photo_source", { p_import_id: photo.import_id });
   if (source.error) throw source.error;
   const origin = source.data as Record<string, string | boolean | null> | null;
-  if (!origin?.connectionAvailable) return fail(admin, photo, "The email is not available in Outlook.", now);
+  if (!origin?.connectionAvailable) {
+    return waitForOutlook(admin, photo, "The connection to Outlook is not available.", now);
+  }
   // Microsoft asked to wait: the photo goes back to the queue without using an attempt.
   const resumeAt = origin.retryNotBefore ? Date.parse(String(origin.retryNotBefore)) : NaN;
   if (Number.isFinite(resumeAt) && resumeAt > now.getTime()) {
@@ -109,7 +129,7 @@ async function convert(admin: Admin, photo: PhotoRecord, now: Date) {
   }
   const tenantId = Deno.env.get("MS365_TENANT_ID") ?? "";
   if (tenantId.toLowerCase() !== String(origin.tenantId).toLowerCase()) {
-    return fail(admin, photo, "The Microsoft connection is not configured for this mailbox.", now);
+    return waitForOutlook(admin, photo, "The Microsoft connection is not configured for this mailbox.", now);
   }
   const graph = createCustomerServiceMicrosoftGraph({
     tenantId,
@@ -170,6 +190,10 @@ Deno.serve(async (req) => {
         // The photo goes back to the queue, and the run counts as an error.
         console.error("An email photo could not be converted.", photo.id, error);
         failed(error);
+        if (isOutlookProblem(error)) {
+          return await waitForOutlook(admin, photo, "Outlook did not give the photo.", now,
+            (error as { retryAfterSeconds?: number }).retryAfterSeconds);
+        }
         return await fail(admin, photo, "The photo could not be downloaded or converted.", now);
       }
     },

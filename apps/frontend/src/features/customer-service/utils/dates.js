@@ -1,5 +1,4 @@
 // One time zone for all of Customer Service, fixed on purpose (M3, 7 Dec 2026).
-import { formatDay } from '../../../utils/format.js'
 import { customerServiceTimeZone } from './customerServiceScheduling.js'
 
 export { customerServiceTimeZone }
@@ -29,15 +28,11 @@ export function toIsoDate(date) {
 }
 
 // The same trap in reverse: new Date(iso) reads the string as UTC, so the date
-// has to be rebuilt from its parts to stay on the local day (formatDay does the same).
+// has to be rebuilt from its parts to stay on the local day.
 function parseDate(value) {
   const [year, month, day] = value.split('-').map(Number)
 
   return new Date(year, month - 1, day)
-}
-
-export function formatShortDate(value) {
-  return formatDay(value, { style: 'numeric' })
 }
 
 export function formatUsDateInput(value) {
@@ -60,18 +55,34 @@ export function parseUsDateInput(value) {
   return toIsoDate(parsed) === isoDate ? isoDate : ''
 }
 
-export function formatLongDate(value) {
-  return formatDay(value)
-}
+// One way to write a date in all of Customer Service (23 Dec 2026), the same as in the customer's
+// emails: there were five, such as "12/4/26" and "Dec 4, 2026" for the same day. The year goes only
+// where the date can be from another year: history, emails and records. Fields that are typed in
+// keep MM/DD/YYYY.
+const weekdayDate = { weekday: 'short', month: 'short', day: 'numeric' }
+const time = { hour: 'numeric', minute: '2-digit' }
 
 // '2026-11-12' reads as 'Thu, Nov 12' in any browser time zone.
-export function formatWeekdayDate(value) {
-  if (!value) return ''
-
-  return new Date(`${value}T12:00:00Z`).toLocaleDateString('en-US', {
-    weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC',
-  })
+function formatDay(value, options) {
+  return value ? new Date(`${value}T12:00:00Z`).toLocaleDateString('en-US', { ...options, timeZone: 'UTC' }) : ''
 }
+export const formatWeekdayDate = (value) => formatDay(value, weekdayDate)
+// 'Thu, Nov 12, 2026'
+export const formatLongDate = (value) => formatDay(value, { ...weekdayDate, year: 'numeric' })
+
+// A moment in time, such as when an email went out, in California: 'Tue, Nov 24, 9:00 AM'.
+const inCalifornia = (options) => {
+  const format = new Intl.DateTimeFormat('en-US', { timeZone: customerServiceTimeZone, ...options })
+  return (value) => {
+    const moment = Date.parse(value ?? '')
+    return Number.isFinite(moment) ? format.format(new Date(moment)) : ''
+  }
+}
+export const formatCaliforniaDateTime = inCalifornia({ ...weekdayDate, ...time })
+// 'Tue, Nov 24, 2026, 9:00 AM', and its day and its time on their own.
+export const formatLongCaliforniaDateTime = inCalifornia({ ...weekdayDate, year: 'numeric', ...time })
+export const formatLongCaliforniaDate = inCalifornia({ ...weekdayDate, year: 'numeric' })
+export const formatCaliforniaTime = inCalifornia(time)
 
 // '09:00' reads as '9:00 AM'. The date only exists to carry the clock.
 export function formatTime(value) {

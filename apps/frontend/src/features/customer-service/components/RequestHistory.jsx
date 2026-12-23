@@ -1,14 +1,15 @@
 import { useMemo, useState } from 'react'
 import {
   Box, Button, FormControl, InputAdornment, InputLabel, MenuItem, Paper, Select, Stack, Table, TableBody, TableCell,
-  TableContainer, TableHead, TablePagination, TableRow, TextField, Typography,
+  TableContainer, TableHead, TableRow, TextField, Typography,
 } from '@mui/material'
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded'
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
 import { closedDate, completedRequestHistory, historyOutcome, historyTechnicianOptions } from '../utils/requestHistory.js'
 import { historyPageSizeOptions, paginateRequestInbox, requestLocationLabel } from '../utils/requestInbox.js'
 import { serviceWorkTypeLabel } from '../utils/customerServicePlanning.js'
-import { formatTime, formatWeekdayDate } from '../utils/dates.js'
+import { formatLongDate, formatTime } from '../utils/dates.js'
+import ListPagination from './ListPagination.jsx'
 import Pill from './Pill.jsx'
 
 const emptyFilters = { search: '', technicianId: 'all', from: '', to: '' }
@@ -102,8 +103,8 @@ export default function RequestHistory({ requests, onViewRequest }) {
                 <TableCell sx={{ whiteSpace: 'nowrap' }}>
                   <Typography variant="body2">
                     {request.customerWindow?.date
-                      ? formatWeekdayDate(request.customerWindow.date)
-                      : request.closedAt ? `Closed ${formatWeekdayDate(closedDate(request))}` : 'No visit date'}
+                      ? formatLongDate(request.customerWindow.date)
+                      : request.closedAt ? `Closed ${formatLongDate(closedDate(request))}` : 'No visit date'}
                   </Typography>
                   {request.customerWindow?.start && (
                     <Typography variant="caption" sx={{ color: 'text.secondary' }}>
@@ -137,8 +138,7 @@ export default function RequestHistory({ requests, onViewRequest }) {
           </TableBody>
         </Table>
         {rows.length > 0 && (
-          <TablePagination
-            component="div"
+          <ListPagination
             count={rows.length}
             page={visible.page}
             rowsPerPage={visible.rowsPerPage}

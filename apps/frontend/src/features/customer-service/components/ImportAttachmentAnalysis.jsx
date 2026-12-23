@@ -49,7 +49,8 @@ export default function ImportAttachmentAnalysis({ attachment }) {
     <Typography variant="subtitle2">Extracted text</Typography>
     {analysis.text?.trim() ? <TextReference>{analysis.text}</TextReference>
       : <Typography variant="body2" sx={{ color: 'text.secondary' }}>{attachment.mimeType.startsWith('image/')
-        ? 'No relevant text was extracted from this image. The image analysis completed successfully.'
+        ? warnings.length ? 'No text was extracted from this image.'
+          : 'No relevant text was extracted from this image. The image analysis completed successfully.'
         : 'No extracted text is available for this document.'}</Typography>}
     <Typography variant="subtitle2">Extracted information</Typography>
     <FactRows rows={factRows} />

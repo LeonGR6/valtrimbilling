@@ -19,6 +19,7 @@ import {
   Switch,
   Tooltip,
   Typography,
+  useMediaQuery,
 } from '@mui/material'
 import { useColorScheme, useTheme } from '@mui/material/styles'
 import ArrowBackIosNewRoundedIcon from '@mui/icons-material/ArrowBackIosNewRounded'
@@ -112,7 +113,10 @@ export default function CustomerServiceCalendar({ requests, settings, onViewRequ
   const resolvedColorMode = mode === 'system' ? systemMode : mode
   const colorMode = resolvedColorMode === 'dark' ? 'dark' : 'light'
   const [viewTitle, setViewTitle] = useState(initialCalendarTitle)
-  const [viewType, setViewType] = useState(serviceCalendarInitialView)
+  // A phone opens on Day: five columns do not fit there (finding 34, 23 Dec 2026).
+  const isPhone = useMediaQuery(theme.breakpoints.down('sm'), { noSsr: true })
+  const [initialView] = useState(isPhone ? 'timeGridDay' : serviceCalendarInitialView)
+  const [viewType, setViewType] = useState(initialView)
   // The period shown ([start, end) as YYYY-MM-DD), for the summary line.
   const [period, setPeriod] = useState(null)
   const [technicianFilter, setTechnicianFilter] = useState('all')
@@ -329,7 +333,7 @@ export default function CustomerServiceCalendar({ requests, settings, onViewRequ
               <FullCalendar
                 ref={calendarRef}
                 plugins={[dayGridPlugin, interactionPlugin, listPlugin, timeGridPlugin]}
-                initialView={serviceCalendarInitialView}
+                initialView={initialView}
                 initialDate={getCustomerServiceClock().date}
                 now={() => {
                   const clock = getCustomerServiceClock()

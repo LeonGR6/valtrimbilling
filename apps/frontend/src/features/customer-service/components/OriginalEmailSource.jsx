@@ -4,7 +4,7 @@ import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded'
 import { requireSupabase } from '../../../services/api.js'
 import { canOpenImportSource, createCustomerServiceImportSourceRepository } from '../services/customerServiceImportSourceRepository.js'
 import { safeEmailWebLink } from '../services/customerServiceEmailImportRepository.js'
-import { customerServiceTimeZone } from '../utils/dates.js'
+import { formatEmailImportDate, splitSkippedAttachments } from '../utils/emailImportProblems.js'
 import SourceFilePreview from './SourceFilePreview.jsx'
 import ImportAttachmentAnalysis from './ImportAttachmentAnalysis.jsx'
 
@@ -23,11 +23,6 @@ function readableEmail(body, format) {
   return template.content.textContent.replaceAll('\u00a0', ' ').replace(/\n[\t ]+/g, '\n').replace(/\n{3,}/g, '\n\n').trim()
 }
 
-function emailDate(value) {
-  if (!value || !Number.isFinite(Date.parse(value))) return 'Not available'
-  return new Intl.DateTimeFormat('en-US', { timeZone: customerServiceTimeZone, dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
-}
-
 function fileSize(bytes) {
   const [value, unit] = bytes < 1000 ? [bytes, 'bytes'] : bytes < 1000000 ? [bytes / 1000, 'KB'] : [bytes / 1000000, 'MB']
   return `${new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(value)} ${unit}`
@@ -39,20 +34,31 @@ function OutlookLink({ webLink }) {
     size="small" variant="outlined" startIcon={<OpenInNewRoundedIcon />} sx={{ alignSelf: 'flex-start' }}>Open in Outlook</Button>
 }
 
-// M7: the files the import left out, e.g. "logo.gif: not a PDF, JPG or PNG".
-function SkippedAttachments({ files }) {
-  if (!files?.length) return null
+// M7: the files the import left out, e.g. "logo.gif: not a PDF, JPG or PNG". The small images
+// inside the text are only counted (finding 6).
+function SkippedAttachments({ skipped }) {
+  const { files, smallImages } = splitSkippedAttachments(skipped)
+  const small = smallImages > 0 && (
+    <Typography variant="caption" component="p" sx={{ color: 'text.secondary' }}>
+      {smallImages} small {smallImages === 1 ? 'image' : 'images'} inside the text (logos or signatures)
+      {smallImages === 1 ? ' was' : ' were'} not analyzed.
+    </Typography>
+  )
+  if (!files.length) return small || null
   return (
-    <Alert severity="warning">
-      {files.length} {files.length === 1 ? 'file was' : 'files were'} skipped and not analyzed. Open the original email in Outlook to see {files.length === 1 ? 'it' : 'them'}.
-      <Box component="ul" sx={{ my: 0.5, pl: 2.5 }}>
-        {files.map((file, index) => (
-          <Typography component="li" variant="body2" key={`${file.name}-${index}`} sx={{ overflowWrap: 'anywhere' }}>
-            {file.name}: {file.reason}
-          </Typography>
-        ))}
-      </Box>
-    </Alert>
+    <>
+      <Alert severity="warning">
+        {files.length} {files.length === 1 ? 'file was' : 'files were'} skipped and not analyzed. Open the original email in Outlook to see {files.length === 1 ? 'it' : 'them'}.
+        <Box component="ul" sx={{ my: 0.5, pl: 2.5 }}>
+          {files.map((file, index) => (
+            <Typography component="li" variant="body2" key={`${file.name}-${index}`} sx={{ overflowWrap: 'anywhere' }}>
+              {file.name}: {file.reason}
+            </Typography>
+          ))}
+        </Box>
+      </Alert>
+      {small}
+    </>
   )
 }
 
@@ -127,7 +133,7 @@ export default function OriginalEmailSource({ request }) {
           ['To', email.to?.join(', ') || 'Not available'],
           ...(email.cc?.length ? [['Cc', email.cc.join(', ')]] : []),
           ['Subject', email.subject || 'No subject'],
-          ['Sent', emailDate(email.sentAt)], ['Received', emailDate(email.receivedAt)],
+          ['Sent', formatEmailImportDate(email.sentAt)], ['Received', formatEmailImportDate(email.receivedAt)],
         ].map(([label, value]) => <Box key={label} sx={{ display: 'contents' }}>
           <Typography component="dt" variant="body2" sx={{ fontWeight: 700 }}>{label}</Typography>
           <Typography component="dd" variant="body2" sx={{ m: 0, overflowWrap: 'anywhere' }}>{value}</Typography>
@@ -139,7 +145,7 @@ export default function OriginalEmailSource({ request }) {
       {readableBody ? <Box component="pre" sx={{ m: 0, p: 2, maxHeight: '55vh', overflow: 'auto', whiteSpace: 'pre-wrap',
         overflowWrap: 'anywhere', fontSize: '0.875rem', fontFamily: 'inherit', border: 1, borderColor: 'divider', borderRadius: 1 }}>{readableBody}</Box>
         : <Alert severity="warning">The original email body is not available. No substitute content has been generated.</Alert>}
-      <SkippedAttachments files={email.skippedAttachments} />
+      <SkippedAttachments skipped={email.skippedAttachments} />
       {request.emailImportId && <ImportedAttachments key={request.emailImportId} importId={request.emailImportId}
         originalNames={email.attachmentNames ?? []} webLink={webLink} />}
     </Stack>

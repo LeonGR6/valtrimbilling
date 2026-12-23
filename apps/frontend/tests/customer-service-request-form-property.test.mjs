@@ -12,6 +12,7 @@ import {
   propertyAliasOffers,
   reportedAtHelperText,
   resolveRequestProperty,
+  unknownSourceBuilder,
 } from '../src/features/customer-service/utils/requestFormProperty.js'
 
 // The Request, Property and Customer sections of the request window (M9 block 4, 8 Dec 2026).
@@ -51,6 +52,18 @@ test('the form finds its Builder and Job by name, id or the community a source r
   assert.ok(!none.builderOption)
   assert.deepEqual(none.jobOptions, [])
   assert.equal(none.job, null, 'without a Builder there is no Job')
+})
+
+test('the review names the Builder of the email when the catalog does not know it (finding 19)', () => {
+  const unknown = (over = {}) => unknownSourceBuilder({
+    locked: false, sourceProperty: { builderName: 'Lennar', communityName: 'Arroyo' }, builderOption: null, builderOptions, ...over,
+  })
+  assert.equal(unknown(), 'Lennar')
+  assert.equal(unknown({ sourceProperty: { builderName: 'KB Homes' } }), '', 'a saved name is known')
+  assert.equal(unknown({ sourceProperty: { builderName: '' } }), '', 'the email names none')
+  assert.equal(unknown({ builderOption: kb }), '', 'a Builder is already chosen')
+  assert.equal(unknown({ locked: true }), '')
+  assert.equal(unknown({ builderOptions: [] }), '', 'the catalog has not loaded')
 })
 
 test('a Builder name being remembered makes the community of that source offerable (finding 3)', () => {

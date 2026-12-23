@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import {
-  Alert, Box, Button, Chip, FormControl, InputLabel, Link, MenuItem,
+  Alert, Box, Button, Chip, CircularProgress, FormControl, InputLabel, Link, MenuItem,
   Paper, Select, Stack, TextField, Typography,
 } from '@mui/material'
 import { formatPhoneNumber } from '../../../utils/phoneNumbers.js'
@@ -11,16 +11,39 @@ import {
   requestsForView, requestWorkflowStages,
 } from '../utils/requestInbox.js'
 import { latestProposalAnswer, proposalOptionsStatus } from '../utils/proposalAnswers.js'
+import { useCustomerServicePrototype } from '../context/customerServicePrototypeContext.js'
 import RequestInboxList from './RequestInboxList.jsx'
 import ProposalAnswerPanel from './ProposalAnswerPanel.jsx'
 import ProposalDraftPlanner from './ProposalDraftPlanner.jsx'
+import { labelColor } from '../utils/labelColor.js'
 import Pill from './Pill.jsx'
 import RequestEmailsButton from './RequestEmailsButton.jsx'
+
+// In place of the planner and the answer panel until the technicians, visits and proposals load
+// for the first time: with none of them it said "No active technicians are registered" and
+// offered times as free (finding 31, 22 Dec 2026).
+function ScheduleNotLoaded({ error, onRetry }) {
+  return (
+    <Paper variant="outlined" sx={{ p: { xs: 2, md: 3 } }}>
+      {error ? (
+        <Alert severity="warning" variant="outlined" action={<Button color="inherit" size="small" onClick={onRetry}>Retry</Button>}>
+          The schedule could not be loaded, so this request cannot be planned or answered yet.
+        </Alert>
+      ) : (
+        <Stack direction="row" spacing={1.5} role="status" sx={{ alignItems: 'center' }}>
+          <CircularProgress size={22} aria-hidden />
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>Loading the schedule…</Typography>
+        </Stack>
+      )}
+    </Paper>
+  )
+}
 
 export default function ProposalWorkspace({
   requests, selectedRequestId, onSelectRequest, onView, onEdit, onViewSource, onBackToRequests,
   proposalDrafts, onSaveDraft, technicians, onDraftDirtyChange, onBeforeLeave, onRegistered, onProposalSent, onProposalAnswered,
 }) {
+  const { scheduleReady, scheduleError, reloadRequests } = useCustomerServicePrototype()
   const [search, setSearch] = useState('')
   const [stage, setStage] = useState(() => {
     const initial = findRequestForView(requests, selectedRequestId, 'PROPOSALS')
@@ -80,12 +103,18 @@ export default function ProposalWorkspace({
           return (
           <Chip
             key={option.value}
-            label={`${option.label} (${count})`}
+            // Which ones the customer answered comes with the schedule.
+            label={scheduleReady || !['READY_TO_PROPOSE', 'CUSTOMER_ANSWERED'].includes(option.value)
+              ? `${option.label} (${count})` : option.label}
             color={requestWorkflowStages[option.value].color}
             title={option.value === 'CUSTOMER_ANSWERED' ? 'Customers who answered and wait for you to confirm' : undefined}
             variant={stage === option.value ? 'filled' : 'outlined'}
             aria-pressed={stage === option.value}
             onClick={() => changeStage(option.value)}
+            sx={(theme) => {
+              const color = labelColor(theme, requestWorkflowStages[option.value].color)
+              return stage === option.value ? { bgcolor: color, color: theme.palette.getContrastText(color) } : { color }
+            }}
           />
           )
         })}
@@ -126,7 +155,7 @@ export default function ProposalWorkspace({
               <Pill dense color={selectedWorkflow.color} label={selectedWorkflow.label} />
               {isRequestOverdue(selected) && <Pill dense color="error" label="Overdue" />}
             </Stack>
-            {selectedStage === 'NEEDS_CONTACT' && !lastAnswer && (
+            {selectedStage === 'NEEDS_CONTACT' && scheduleReady && !lastAnswer && (
               <Alert severity="warning" variant="outlined">
                 Request review is complete. Contact the customer before continuing with a new proposal.
               </Alert>
@@ -135,6 +164,7 @@ export default function ProposalWorkspace({
               <Alert severity={lastAnswer.severity} color={lastAnswer.color} variant="outlined">
                 <Typography variant="body2" sx={{ fontWeight: 700 }}>{lastAnswer.title}</Typography>
                 {lastAnswer.detail}
+                {lastAnswer.warning && <Typography variant="body2" sx={{ mt: 0.5 }}>{lastAnswer.warning}</Typography>}
                 {lastAnswer.note && <Typography variant="body2" sx={{ mt: 0.5 }}>Customer note: {lastAnswer.note}</Typography>}
               </Alert>
             )}
@@ -182,12 +212,14 @@ export default function ProposalWorkspace({
         </Paper>
       )}
 
-      {selectedStage === 'AWAITING_CUSTOMER' && (
+      {selected && !scheduleReady && <ScheduleNotLoaded error={scheduleError} onRetry={reloadRequests} />}
+
+      {selectedStage === 'AWAITING_CUSTOMER' && scheduleReady && (
         <ProposalAnswerPanel key={`answer-${selected.id}`} request={selected} technicians={technicians} onAnswered={onProposalAnswered} />
       )}
 
       {/* After a rejection the coordinator calls the customer, then plans again from Needs contact. */}
-      {(['READY_TO_PROPOSE', 'NEEDS_CONTACT'].includes(selectedStage) || daysPassed) && (
+      {scheduleReady && (['READY_TO_PROPOSE', 'NEEDS_CONTACT'].includes(selectedStage) || daysPassed) && (
         <ProposalDraftPlanner
           // Its own key: with every offered day started it shows next to the answer panel, and
           // the same key on both made React repeat the panel (10 Dec 2026).

@@ -16,12 +16,14 @@
 //   error or whose sending stopped, at any hour: they answer something that just happened.
 // - M2 (7 Dec 2026): the notices to the coordinator about a day the customer picked that is
 //   still not approved, the business day before it and when it starts.
+// - 23 Dec 2026: a Resend that stopped halfway goes back to the failed list, and a step that
+//   fails never keeps the next ones from running.
 // Each run is recorded in service_automation_runs (monitoring, M2).
 //
 // Only pg_cron runs it (plan v2 step 1.5, 30 Nov 2026): each call carries a single-use pass
 // for this task, valid for 3 minutes. A call without a valid one gets 401 and does nothing.
 import { json } from "../_shared/cors.ts";
-import { runAutomation } from "../_shared/customerServiceAutomationRuns.ts";
+import { runAutomation, runSteps } from "../_shared/customerServiceAutomationRuns.ts";
 import { refuseUnscheduledCall } from "../_shared/customerServiceScheduledCall.ts";
 import { type AdminClient, customerEmailDeliveryFromEnv } from "../_shared/customerServiceCoordinator.ts";
 import {
@@ -35,7 +37,10 @@ import { dueReminders, reminderCutoff, type ReminderProposalRow } from "../_shar
 import {
   ACTION_EMAIL_KINDS,
   claimReminders,
+  PROPOSAL_FOLLOW_UP_KINDS,
   sendClaimedReminders,
+  settleStoppedEmails,
+  tryEach,
   waitingDeliveries,
 } from "../_shared/customerServiceReminderRetries.ts";
 import {
@@ -93,7 +98,7 @@ async function remindCustomers(admin: AdminClient, delivery: Delivery, now: Date
 // M1: the emails sent when someone acts that wait for another attempt, at any hour.
 async function retryActionEmails(admin: AdminClient, delivery: Delivery, now: Date) {
   const counts = none();
-  for (const [kind, due] of await waitingDeliveries(admin, ACTION_EMAIL_KINDS, now)) {
+  await tryEach(await waitingDeliveries(admin, ACTION_EMAIL_KINDS, now), async ([kind, due]) => {
     const claimed = await claimReminders(admin, kind, due);
     add(counts, await sendClaimedReminders({
       admin,
@@ -102,7 +107,7 @@ async function retryActionEmails(admin: AdminClient, delivery: Delivery, now: Da
       now,
       send: (targetId, mark) => sendReminder(admin, kind, targetId, { delivery, now, mark }),
     }));
-  }
+  });
   return counts;
 }
 
@@ -119,12 +124,12 @@ async function noticePickedDays(admin: AdminClient, delivery: Delivery, now: Dat
   if (answered.error) throw answered.error;
   const respondedAt = new Map((answered.data ?? []).map((row) => [Number(row.id), row.responded_at as string | null]));
   // Holidays are not business days: the "soon" notice goes out the business day before
-  // (the calendar rules are loaded at the start of the run).
+  // (the calendar rules are loaded before this step).
   const due = duePickedDayNotices(
     holds.map((row): PickedDayRow => ({ ...row, responded_at: respondedAt.get(Number(row.proposal_id)) ?? null })),
     now,
   );
-  for (const [kind, ids] of [["PICKED_DAY_SOON", due.soon], ["PICKED_DAY_STARTED", due.started]] as const) {
+  await tryEach([["PICKED_DAY_SOON", due.soon], ["PICKED_DAY_STARTED", due.started]] as const, async ([kind, ids]) => {
     const claimed = await claimReminders(admin, kind, ids);
     add(counts, await sendClaimedReminders({
       admin,
@@ -133,11 +138,11 @@ async function noticePickedDays(admin: AdminClient, delivery: Delivery, now: Dat
       now,
       send: (proposalId, mark) => sendAnswerNotice(admin, kind, proposalId, { delivery, now, mark }),
     }));
-  }
+  });
   return counts;
 }
 
-async function notifyCoordinators(admin: AdminClient, now: Date) {
+async function notifyCoordinators(admin: AdminClient, delivery: Delivery, now: Date) {
   const waiting = await admin.from("service_proposals")
     .select(`id, request_id, status, sender_mailbox, sent_at, builder_contacted_at, builder_call_notified_at, days_passed_notified_at, ${OPTIONS}(window_starts_at)`)
     .eq("status", "SENT")
@@ -145,17 +150,17 @@ async function notifyCoordinators(admin: AdminClient, now: Date) {
   if (waiting.error) throw waiting.error;
   const due = dueCoordinatorNotices((waiting.data ?? []) as unknown as NoticeProposalRow[], now);
   const counts = none();
-  for (const [kind, rows] of [["BUILDER_CALL", due.builderCall], ["DAYS_PASSED", due.daysPassed]] as const) {
+  await tryEach([["BUILDER_CALL", due.builderCall], ["DAYS_PASSED", due.daysPassed]] as const, async ([kind, rows]) => {
     const claimed = await claimReminders(admin, kind, rows.map((row) => row.id));
     const result = await sendClaimedReminders({
       admin,
       kind,
       claimed,
       now,
-      send: (proposalId, mark) => sendCoordinatorNotice(admin, kind, proposalId, { mark }),
+      send: (proposalId, mark) => sendCoordinatorNotice(admin, kind, proposalId, { delivery, mark }),
     });
     add(counts, result);
-  }
+  });
   return counts;
 }
 
@@ -168,21 +173,30 @@ Deno.serve(async (req) => {
     admin,
     job: "PROPOSAL_REMINDERS",
     failure: "The follow-ups could not be sent.",
-    work: async () => {
+    work: async (failed) => {
+      const now = new Date();
+      // Sends nothing, so it also runs while emails are off.
+      const settled = await runSteps({ stopped: () => settleStoppedEmails(admin, PROPOSAL_FOLLOW_UP_KINDS, now) }, failed);
       const delivery = await customerEmailDeliveryFromEnv(admin);
       // Nothing is claimed while emails are off or blocked, so everything waits.
-      if (delivery.mode === "OFF") return { status: "EMAILS_OFF", reason: delivery.reason ?? null };
+      if (delivery.mode === "OFF") return { status: "EMAILS_OFF", reason: delivery.reason ?? null, ...settled };
 
-      const now = new Date();
-      // Holidays, workday and the reminder delay, before anything is picked (M3, 7 Dec 2026).
-      await loadCustomerServiceCalendarRules(admin);
-      // Invitations first: a proposal's reminder and notices wait until its invitation is sent.
-      const invitations = await sendPendingInvitations(admin, delivery, now);
-      const reminders = await remindCustomers(admin, delivery, now);
-      const notices = await notifyCoordinators(admin, now);
-      const actionEmails = await retryActionEmails(admin, delivery, now);
-      const pickedDays = await noticePickedDays(admin, delivery, now);
-      return { status: "DONE", invitations, reminders, notices, actionEmails, pickedDays };
+      // Holidays, workday and the reminder delay (M3, 7 Dec 2026), before a step that counts days or
+      // hours picks anything. The invitations and what answers someone's action do not need them.
+      let rules: Promise<void> | undefined;
+      const withRules = async (step: () => Promise<Counts>) => {
+        await (rules ??= loadCustomerServiceCalendarRules(admin));
+        return await step();
+      };
+      const steps = await runSteps({
+        // Invitations first: a proposal's reminder and notices wait until its invitation is sent.
+        invitations: () => sendPendingInvitations(admin, delivery, now),
+        reminders: () => withRules(() => remindCustomers(admin, delivery, now)),
+        notices: () => withRules(() => notifyCoordinators(admin, delivery, now)),
+        actionEmails: () => retryActionEmails(admin, delivery, now),
+        pickedDays: () => withRules(() => noticePickedDays(admin, delivery, now)),
+      }, failed);
+      return { status: "DONE", ...settled, ...steps };
     },
   });
   return json(run.body, run.status);

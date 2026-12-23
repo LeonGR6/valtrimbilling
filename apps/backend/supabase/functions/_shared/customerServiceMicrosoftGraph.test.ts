@@ -500,7 +500,7 @@ Deno.test("Graph lists attachments even without hasAttachments and checks pagina
   const { client, calls } = fixture([
     auth(),
     Response.json({
-      value: [attachment({ isInline: true })],
+      value: [attachment({ name: "photo.png", contentType: "image/png", size: 150_000, isInline: true })],
       "@odata.nextLink": firstAttachmentPage,
     }),
     Response.json({ value: [attachment({ id: "second" })] }),
@@ -559,12 +559,12 @@ Deno.test("Graph keeps the first 10 files and lists the rest, but refuses a list
   assertEquals(tooMany.calls.length, 2);
 });
 
-Deno.test("Graph skips a GIF logo, an Outlook item, a link and a mislabeled file instead of the whole email (M7)", () => {
+Deno.test("Graph skips a GIF logo, an Outlook item and a link instead of the whole email (M7)", () => {
   const { files, skipped } = selectGraphAttachments([
     attachment({ id: "Logo", name: "logo.gif", contentType: "image/gif", isInline: true }),
     attachment({ id: "Item", name: "Fwd: order", "@odata.type": "#microsoft.graph.itemAttachment" }),
     { id: "Link", "@odata.type": "#microsoft.graph.referenceAttachment" },
-    attachment({ id: "Wrong", name: "photo.png", contentType: "application/pdf" }),
+    attachment({ id: "Text", name: "notes.txt", contentType: "text/plain" }),
     attachment({ id: "Order", name: "order.pdf" }),
   ]);
   assertEquals(files.map((file) => file.id), ["Order"]);
@@ -572,18 +572,91 @@ Deno.test("Graph skips a GIF logo, an Outlook item, a link and a mislabeled file
     { name: "logo.gif", reason: skippedAttachmentReasons.format },
     { name: "Fwd: order", reason: skippedAttachmentReasons.item },
     { name: "Outlook item", reason: skippedAttachmentReasons.item },
-    { name: "photo.png", reason: skippedAttachmentReasons.format },
+    { name: "notes.txt", reason: skippedAttachmentReasons.format },
   ]);
 });
 
-Deno.test("Signature logos do not take the place of real files in the 10-file limit (M7)", () => {
+Deno.test("A file whose name or declared type may be a PDF, JPG or PNG is downloaded to see what it is (finding 20)", () => {
+  const { files, skipped } = selectGraphAttachments([
+    attachment({ id: "Jpg", name: "IMG_1.JPG", contentType: "image/jpg" }),
+    attachment({ id: "Mixed", name: "photo.png", contentType: "application/pdf" }),
+    attachment({ id: "Params", name: "scan", contentType: "application/pdf; name=scan" }),
+    attachment({ id: "Bare", name: "Work Order 12.5", contentType: "application/octet-stream" }),
+    attachment({ id: "Zip", name: "plans.zip", contentType: "application/octet-stream" }),
+  ]);
+  // The ones that may be a PDF go first.
+  assertEquals(files.map((file) => file.id), ["Mixed", "Params", "Bare", "Jpg"]);
+  assertEquals(skipped, [{ name: "plans.zip", reason: skippedAttachmentReasons.format }]);
+});
+
+Deno.test("The content decides the type of a file, and its kept name says it (finding 20)", async () => {
+  const jpeg = Uint8Array.from([255, 216, 255, 224, 0, 16, 74, 70]);
+  const metadata = [
+    attachment({ id: "Order", name: "Work Order", contentType: "application/octet-stream" }),
+    attachment({ id: "Photo", name: "photo.png", contentType: "image/png" }),
+    attachment({ id: "Jpg", name: "IMG_1.JPG", contentType: "image/jpg" }),
+    attachment({ id: "Zip", name: "plans", contentType: "" }),
+  ];
+  const { client } = fixture([
+    auth(), new Response("%PDF-1.7"), new Response(jpeg), new Response(jpeg), new Response("PK-zip-file"),
+  ]);
+  const skipped: SkippedAttachment[] = [];
+  const files = await client.files(target, "M", metadata, skipped);
+  assertEquals(files.map((file) => [file.file.name, file.file.type]), [
+    ["Work Order.pdf", "application/pdf"], ["photo.jpg", "image/jpeg"], ["IMG_1.JPG", "image/jpeg"],
+  ]);
+  assertEquals(skipped, [{ name: "plans", reason: skippedAttachmentReasons.format }]);
+  // The same contract the database checks: the name, the type and the content agree.
+  assertEquals((await validateEmailImportAttachments(files)).map((file) => file.mimeType),
+    ["image/jpeg", "application/pdf", "image/jpeg"]);
+});
+
+Deno.test("Small images inside the text are not downloaded; a pasted photo and any PDF are (finding 6)", () => {
+  const { files, skipped } = selectGraphAttachments([
+    attachment({ id: "Logo", name: "image001.png", contentType: "image/png", size: 5_000, isInline: true }),
+    attachment({ id: "Footer", name: "footer.jpg", contentType: "image/jpeg", size: 71_000, isInline: true }),
+    attachment({ id: "Pasted", name: "image0.jpeg", contentType: "image/jpeg", size: 3_571_000, isInline: true }),
+    attachment({ id: "Small", name: "small.jpg", contentType: "image/jpeg", size: 40_000 }),
+    attachment({ id: "Order", name: "order.pdf", size: 20_000, isInline: true }),
+  ]);
+  assertEquals(files.map((file) => file.id), ["Order", "Small", "Pasted"]);
+  assertEquals(skipped, [
+    { name: "image001.png", reason: skippedAttachmentReasons.small },
+    { name: "footer.jpg", reason: skippedAttachmentReasons.small },
+  ]);
+});
+
+Deno.test("An image written inside the text is taken out instead of refusing the email", () => {
+  const logo = "iVBORw0KGgo" + "A".repeat(200);
+  const photo = "/9j/" + "B".repeat(200_000);
+  const source = (content: string) => graphEmailSource({ id: "M", body: { contentType: "html", content } });
+  const mail = source(
+    `<p>Owner: Ana</p><img src="data:image/png;base64,${logo}"><p style="background:url(data:image/png;base64,${logo})">Repair door</p>`,
+  );
+  assertEquals((mail.body as { content: string }).content,
+    '<p>Owner: Ana</p><img src=""><p style="background:url()">Repair door</p>');
+  assertEquals("skippedAttachments" in mail, false);
+  // One the size of a photo is listed for the review, and cut lines do not leave its data behind.
+  const cut = photo.replace(/.{76}/g, "$&\r\n");
+  const withPhoto = source(`<img alt='x' src='data:image/jpeg;base64,${cut}'><p>Repair door</p>`);
+  assertEquals((withPhoto.body as { content: string }).content, "<img alt='x' src=''><p>Repair door</p>");
+  assertEquals(withPhoto.skippedAttachments, [
+    { name: "Image pasted in the text", reason: skippedAttachmentReasons.embedded },
+  ]);
+  const plain = source(`Repair door data:image/png;base64,${logo} before Friday`);
+  assertEquals((plain.body as { content: string }).content, "Repair door  before Friday");
+  // Anything else that is not text still sends the email to review.
+  assertThrows(() => source(`<p>${logo}</p>`), EmailAttachmentValidationError, "embedded binary");
+});
+
+Deno.test("Images inside the text do not take the place of real files in the 10-file limit (M7)", () => {
   const logos = Array.from({ length: 4 }, (_, i) =>
-    attachment({ id: `Logo${i}`, name: `logo${i}.png`, contentType: "image/png", isInline: true }));
+    attachment({ id: `Logo${i}`, name: `logo${i}.png`, contentType: "image/png", size: 150_000, isInline: true }));
   const photos = Array.from({ length: 6 }, (_, i) =>
     attachment({ id: `Photo${i}`, name: `photo${i}.jpg`, contentType: "image/jpeg" }));
   const order = attachment({ id: "Order", name: "order.pdf" });
   const { files, skipped } = selectGraphAttachments([...logos, ...photos, order]);
-  // The PDF first, then the photos; the logos fill what is left.
+  // The PDF first, then the photos; the images of the text fill what is left.
   assertEquals(files.map((file) => file.id), [
     "Order", ...photos.map((file) => file.id), "Logo0", "Logo1", "Logo2",
   ]);
@@ -877,7 +950,7 @@ Deno.test("With a skipped list, a file too large, empty or not what its name say
       }),
     ),
     new Response(null),
-    new Response("%PDF-1.7"),
+    new Response("GIF89a-logo"),
     new Response("%PDF-1.7"),
   ]);
   const skipped: SkippedAttachment[] = [];

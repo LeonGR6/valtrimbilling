@@ -95,12 +95,14 @@ async function send(actor: Actor, body: unknown) {
   input = { ...input, expectedRequestUpdatedAt: corrected.expectedRequestUpdatedAt };
   const request = corrected.request;
 
-  // Checked before holding anything: an invitation needs somewhere to go.
+  // Checked before holding anything: an invitation needs somewhere to go. Read once: after the
+  // days are held, a failed read must not leave the coordinator thinking nothing was saved.
+  const delivery = await customerEmailDeliveryFromEnv(admin);
   const invitation = request && prepareInvitation({
     input: input.invitation,
     request,
     options: input.options.map((option) => ({ date: option.date, windowStart: option.windowStart })),
-    delivery: await customerEmailDeliveryFromEnv(admin),
+    delivery,
   });
   if (invitation && !invitation.send) throw new RequestError(invitation.message, 422);
 
@@ -156,7 +158,7 @@ async function send(actor: Actor, body: unknown) {
       input: input.invitation,
       request,
       options: input.options.map((option) => ({ date: option.date, windowStart: option.windowStart })),
-      delivery: await customerEmailDeliveryFromEnv(admin),
+      delivery,
       links,
     })
     : invitation;
@@ -229,6 +231,10 @@ async function send(actor: Actor, body: unknown) {
       502,
     );
   }
+  // Without the mark, the day the customer had picked before is not held again (D7).
+  const { error: markError } = await admin.from("service_proposals")
+    .update({ invitation_failed_at: new Date().toISOString() }).eq("id", data.proposalId);
+  if (markError) console.error("A proposal that was not sent was not marked.", markError.message);
   throw new RequestError(
     `The invitation was not sent, so the proposal was cancelled and its days released. ${delivered.message}`,
     502,

@@ -7,6 +7,7 @@ import {
   proposalResponseLinks,
   verifyProposalToken,
   verifyProposalTokenWithPrevious,
+  withoutCustomerLinks,
 } from "./customerServiceProposalLink.ts";
 import {
   customerAnswerNote,
@@ -30,6 +31,22 @@ Deno.test("a proposal link is signed and only our signature opens it", async () 
   assertEquals(await verifyProposalToken(`${publicId}.${"A".repeat(43)}`, secret), null);
   assertEquals(await verifyProposalToken("not-a-token", secret), null);
   assertEquals(await verifyProposalToken(`${token}.extra`, secret), null);
+});
+
+// Decision D5 (23 Dec 2026): whoever opened the link of a saved email could answer as the customer.
+Deno.test("the saved copy of an email leaves out the customer's links and nothing else (D5)", async () => {
+  const links = proposalResponseLinks("https://app.example.com", await createProposalToken(publicId, secret), [1, 2]);
+  const email = invitationEmail({
+    folio: "CS-4401", homeownerName: "Marta", address: "1 Main St", work: "Doors", greeting: "Hi Marta,",
+    message: "See https://valtriminc.com for photos.", links,
+    options: [{ date: "2026-12-28", windowStart: "08:00" }, { date: "2026-12-29", windowStart: "10:00" }],
+  });
+  assert(email.text.includes("token="));
+  const saved = withoutCustomerLinks(email.text);
+  assert(!saved.includes("token=") && !saved.includes(publicId));
+  assertEquals(saved.split("[button in the email]").length - 1, 3);
+  assert(saved.includes("Accept option 2: [button in the email]"));
+  assert(saved.includes("See https://valtriminc.com for photos."));
 });
 
 Deno.test("links need a long secret and an http address; each opens the customer page", () => {

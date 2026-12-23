@@ -70,6 +70,18 @@ select is((valtrim.update_customer_service_customer_email(admin_id, request_id,
     (select updated_at from valtrim.service_requests where id = request_id), 'right@example.com') ->> 'changed')::boolean,
   false, 'The same email again changes nothing') from email_fixture;
 
+-- Finding 5 (23 Dec 2026): the audit log says who changed it, from which email to which.
+select is((select jsonb_agg(jsonb_build_object('actor', audit.actor_user_id, 'before', audit.previous_values,
+      'after', audit.new_values, 'summary', audit.summary))
+    from valtrim.audit_events audit, email_fixture fixture
+    where audit.entity_type = 'SERVICE_REQUEST' and audit.entity_id = fixture.request_id::text
+      and audit.new_values ? 'homeowner_email'),
+  (select jsonb_build_array(jsonb_build_object('actor', fixture.admin_id,
+      'before', '{"homeowner_email": "wrong@exmaple.com"}'::jsonb, 'after', '{"homeowner_email": "right@example.com"}'::jsonb,
+      'summary', format('The customer email of %s was changed.', request.folio)))
+    from email_fixture fixture join valtrim.service_requests request on request.id = fixture.request_id),
+  'One audit event keeps the previous email, the new one and who changed it; creating the request logs no email');
+
 -- A confirmed visit (10 Dec 2026): corrected from Resend in the Emails window.
 update valtrim.service_requests set workflow_stage = 'CONFIRMED' where id = (select request_id from email_fixture);
 select is((valtrim.update_customer_service_customer_email(admin_id, request_id,

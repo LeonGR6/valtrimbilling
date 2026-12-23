@@ -1,4 +1,4 @@
-import { canRetryEmailImport, emailImportProblemTitle, formatEmailImportDate } from './emailImportProblems.js'
+import { canRetryEmailImport, emailImportProblemTitle, filesNotSaved, formatEmailImportDate } from './emailImportProblems.js'
 import { emailInboxImportReceipt } from '../services/customerServiceEmailInboxRepository.js'
 import { requestLocationLabel } from './requestInbox.js'
 
@@ -69,6 +69,20 @@ export function canRetryInboxItem(item, now = Date.now()) {
   return item?.sourceKind === 'IMPORT' && item.state === 'REQUIRES_ACTION'
     && canRetryEmailImport(emailInboxImportReceipt(item))
     && (!item.nextAttemptAt || Date.parse(item.nextAttemptAt) <= now)
+}
+
+// What can be done with an email in review: the buttons of the list, so nobody has to open its
+// details to find them (finding 33, 23 Dec 2026), and of the details.
+export function emailInboxActions(item, now = Date.now()) {
+  if (item?.state !== 'REQUIRES_ACTION') return []
+  return [
+    canRetryInboxItem(item, now) && { kind: 'RETRY', label: filesNotSaved(item) ? 'Retry' : 'Retry analysis', primary: true },
+    item.sourceKind === 'IMPORT' && { kind: 'RECOVER',
+      label: item.reasonCode === 'RECOVERY_PDF_PENDING' ? 'Complete PDF recovery' : 'Complete details' },
+    item.sourceKind === 'FOLDER_MESSAGE' && { kind: 'CONFIRM', label: 'Match existing request', primary: true },
+    // Finding H-10 (14 Dec 2026): a thank-you reply or an out-of-office leaves review.
+    { kind: 'DISMISS', label: 'Not a request' },
+  ].filter(Boolean)
 }
 
 export const isSameInboxEmail = (left, right) => Boolean(left && right)

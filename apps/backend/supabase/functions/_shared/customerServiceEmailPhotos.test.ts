@@ -3,7 +3,9 @@ import { encode as encodeJpeg } from "npm:@jsquash/jpeg@1.6.0";
 import {
   applyOrientation,
   downscale,
+  isOutlookProblem,
   jpegOrientation,
+  outlookWaitMinutes,
   PHOTO_MIN_BYTES,
   photoCandidates,
   photoRetryMinutes,
@@ -44,6 +46,19 @@ Deno.test("photos are the JPEG and PNG images of 100 KB or more of a processed e
 
 Deno.test("a failed photo is tried again after 5 and then 30 minutes", () => {
   assertEquals([photoRetryMinutes(1), photoRetryMinutes(2), photoRetryMinutes(3)], [5, 30, 30]);
+});
+
+Deno.test("a photo waits for Outlook up to a week without using its attempts (finding 14)", () => {
+  assertEquals(
+    [{ code: "GRAPH_UNAVAILABLE" }, { code: "AUTH_FAILED" }, { code: "ATTACHMENT_SIZE" }, new Error("Not an image"), null]
+      .map(isOutlookProblem),
+    [true, true, false, false, false],
+  );
+  const now = new Date("2026-12-23T18:00:00Z");
+  assertEquals(outlookWaitMinutes("2026-12-23T17:00:00Z", now), 30);
+  assertEquals(outlookWaitMinutes("2026-12-23T17:00:00Z", now, 7200), 120);
+  assertEquals(outlookWaitMinutes("2026-12-16T18:00:01Z", now), 30);
+  assertEquals(outlookWaitMinutes("2026-12-16T18:00:00Z", now), null);
 });
 
 Deno.test("the SHA-256 is lowercase hex", async () => {

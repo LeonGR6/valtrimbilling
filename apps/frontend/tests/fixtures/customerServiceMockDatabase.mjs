@@ -1,5 +1,5 @@
-import { getCustomerServiceClock, toIsoDate } from '../utils/dates.js'
-import { prototypeTechnicians } from './prototypeTechnicians.js'
+import { getCustomerServiceClock, toIsoDate } from '../../src/features/customer-service/utils/dates.js'
+import { prototypeTechnicians } from '../../src/features/customer-service/data/prototypeTechnicians.js'
 
 function addDays(dayOffset) {
   const value = new Date(`${getCustomerServiceClock().date}T12:00:00`)
@@ -26,8 +26,7 @@ function emailFixture({
 
 const today = addDays(0)
 
-// Frontend-only fixture. Customer Service reads this object as if it were the
-// database while the workflow and visual language are being validated.
+// Invented requests for the Customer Service tests; the app reads Supabase.
 export const customerServiceMockDatabase = {
   generatedAt: `${today}T07:00:00-07:00`,
   technicians: prototypeTechnicians,

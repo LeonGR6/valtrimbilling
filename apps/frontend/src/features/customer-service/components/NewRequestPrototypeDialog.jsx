@@ -38,6 +38,7 @@ import {
   previewDueOn,
   propertyAliasOffers,
   resolveRequestProperty,
+  unknownSourceBuilder,
 } from '../utils/requestFormProperty.js'
 import { readImportedProperty } from '../services/customerServiceImportProperty.js'
 import { requestFormMode, requestFormSchemas } from '../utils/requestFormMode.js'
@@ -47,6 +48,8 @@ import {
 } from '../utils/requestInbox.js'
 import RequestSourcePdfViewer from './RequestSourcePdfViewer.jsx'
 import useRequestSourcePdfs from '../hooks/useRequestSourcePdfs.js'
+import useWorkItemSources from '../hooks/useWorkItemSources.js'
+import { possiblyRepeatedWorkItems } from '../utils/repeatedWorkItems.js'
 import { CustomerSection, PropertySection, RequestDetailsSection } from './RequestFormDataSections.jsx'
 import ServiceRequestSection from './ServiceRequestSection.jsx'
 import SourceEmailSection from './SourceEmailSection.jsx'
@@ -310,6 +313,12 @@ export default function NewRequestPrototypeDialog({
     () => findDuplicateRequestedWorkItemDescriptions(requestedWorkItems),
     [requestedWorkItems],
   )
+  // Works read from the email's text, its PDF or its photos that may be the same one (23 Dec 2026).
+  const itemSources = useWorkItemSources(request, initialRequestedWorkItems)
+  const repeatedWorkItems = useMemo(
+    () => possiblyRepeatedWorkItems(requestedWorkItems, itemSources),
+    [itemSources, requestedWorkItems],
+  )
   const visibleErrors = showValidationSummary ? errors : {}
   const validationErrorSummary = summarizeNewRequestFormErrors(visibleErrors)
   const {
@@ -355,6 +364,9 @@ export default function NewRequestPrototypeDialog({
     job: selectedJob,
     rememberedBuilder,
     rememberedCommunity,
+  })
+  const unknownBuilder = unknownSourceBuilder({
+    locked: isFormDataReadOnly, sourceProperty, builderOption: selectedBuilderOption, builderOptions,
   })
   const hasUnsavedChanges = !isReadOnlyMode && (isDirty || (!isEditMode && (
     Boolean(sourcePdf)
@@ -635,6 +647,22 @@ export default function NewRequestPrototypeDialog({
     if (leaving) onStay()
   }
 
+  const sourceSection = (
+    <SourceEmailSection
+      control={control}
+      formMode={formMode}
+      visibleErrors={visibleErrors}
+      request={request}
+      isEditMode={isEditMode}
+      isReadOnlyMode={isReadOnlyMode}
+      planningLocked={planningLocked}
+      onViewSource={onViewSource}
+      source={source}
+      workItemCount={requestedWorkItems.length}
+      onIncludeExcludedItem={includeExcludedSourceItem}
+    />
+  )
+
   return (
     <Dialog
       open
@@ -735,6 +763,9 @@ export default function NewRequestPrototypeDialog({
               onApprove={approveRequest}
             />
           )}
+          {/* A request not saved yet starts with its PDF or email text, because it fills in the
+              rest (23 Dec 2026). It was at the end of the form. */}
+          {!formMode.saved && <>{sourceSection}<Divider /></>}
           <RequestDetailsSection
             control={control}
             formMode={formMode}
@@ -772,6 +803,7 @@ export default function NewRequestPrototypeDialog({
             jobOptions={jobOptions}
             selectedJob={selectedJob}
             offers={aliasOffers}
+            unknownBuilder={unknownBuilder}
             onRememberBuilder={setRememberedBuilder}
             onRememberCommunity={setRememberedCommunity}
             coordinates={coordinates}
@@ -809,6 +841,8 @@ export default function NewRequestPrototypeDialog({
             describedWorkItemCount={describedWorkItemCount}
             suggestedGeneralFixDuration={suggestedGeneralFixDuration}
             duplicateRequestedWorkItems={duplicateRequestedWorkItems}
+            repeatedWorkItems={repeatedWorkItems}
+            workItemSources={itemSources}
             expandedWorkItemIndex={expandedWorkItemIndex}
             onExpandedWorkItemChange={setExpandedWorkItemIndex}
             selectedServiceTask={selectedServiceTask}
@@ -822,21 +856,7 @@ export default function NewRequestPrototypeDialog({
             addWorkItemButtonRef={addWorkItemButtonRef}
           />
 
-          <Divider />
-
-          <SourceEmailSection
-            control={control}
-            formMode={formMode}
-            visibleErrors={visibleErrors}
-            request={request}
-            isEditMode={isEditMode}
-            isReadOnlyMode={isReadOnlyMode}
-            planningLocked={planningLocked}
-            onViewSource={onViewSource}
-            source={source}
-            workItemCount={requestedWorkItems.length}
-            onIncludeExcludedItem={includeExcludedSourceItem}
-          />
+          {formMode.saved && <><Divider />{sourceSection}</>}
           </Stack>
         </Box>
         </Box>

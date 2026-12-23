@@ -3,7 +3,11 @@ import assert from 'node:assert/strict'
 import {
   createCustomerServiceEmailImportRepository, safeEmailWebLink, toEmailImportDetail, toEmailImportSummary,
 } from '../src/features/customer-service/services/customerServiceEmailImportRepository.js'
-import { emailImportProblemTitle, formatEmailImportDate } from '../src/features/customer-service/utils/emailImportProblems.js'
+import {
+  emailImportProblemTitle, formatEmailImportDate, missingPhotosMessage, skippedAttachmentsWarning,
+  splitSkippedAttachments, waitingPhotosMessage,
+} from '../src/features/customer-service/utils/emailImportProblems.js'
+import { readFile } from 'node:fs/promises'
 
 const id = 'ea7461c0-0b79-4bc9-85bf-fa6910fd7d5b'
 function receipt(overrides = {}) {
@@ -42,6 +46,26 @@ test('only NEEDS_ATTENTION summaries are loaded in bounded pages, without fetchi
   } }])
   assert.equal(summary.requestId, 596)
   assert.equal(summary.requestFolio, 'CS-1596')
+})
+
+test('the logos inside the text are counted apart and never warned about (finding 6)', async () => {
+  const graph = await readFile(new URL('../../backend/supabase/functions/_shared/customerServiceMicrosoftGraph.ts', import.meta.url), 'utf8')
+  const reason = graph.match(/^ {2}small: "([^"]+)"/mu)[1]
+  const logo = { name: 'image001.png', reason }
+  const gif = { name: 'plan.gif', reason: 'not a PDF, JPG or PNG' }
+  assert.deepEqual(splitSkippedAttachments([logo, gif, logo]), { files: [gif], smallImages: 2 })
+  assert.deepEqual(splitSkippedAttachments(undefined), { files: [], smallImages: 0 })
+  assert.equal(skippedAttachmentsWarning([logo, logo]), '')
+  assert.equal(skippedAttachmentsWarning([logo, gif]),
+    '1 file was skipped: plan.gif. Open the original email in Outlook to see them.')
+})
+
+test('the request says how many photos could not be copied or are still waiting (finding 14)', () => {
+  assert.deepEqual([missingPhotosMessage(0), waitingPhotosMessage(0)], ['', ''])
+  assert.equal(missingPhotosMessage(1), '1 photo could not be copied. Open the original email in Outlook to see it.')
+  assert.equal(missingPhotosMessage(3), '3 photos could not be copied. Open the original email in Outlook to see them.')
+  assert.equal(waitingPhotosMessage(1), '1 photo is still being copied from Outlook.')
+  assert.equal(waitingPhotosMessage(2), '2 photos are still being copied from Outlook.')
 })
 
 test('invalid paging arguments make no network request', async () => {
@@ -128,7 +152,7 @@ test('original email links allow HTTPS only, without credentials; markup is not 
 test('dates use the California operating timezone and unknown error codes have a safe fallback', () => {
   assert.equal(formatEmailImportDate(null), 'Not available')
   assert.equal(formatEmailImportDate('invalid'), 'Not available')
-  assert.match(formatEmailImportDate('2026-10-23T01:00:00Z'), /10\/22\/26/)
+  assert.match(formatEmailImportDate('2026-10-23T01:00:00Z'), /Oct 22, 2026/)
   assert.match(emailImportProblemTitle('ATTACHMENT_SIZE'), /file size/)
   assert.match(emailImportProblemTitle('ANALYSIS_INCOMPLETE'), /Required details/)
   assert.equal(emailImportProblemTitle('toString'), 'The import needs attention')

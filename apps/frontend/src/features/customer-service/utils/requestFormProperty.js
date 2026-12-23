@@ -27,6 +27,14 @@ export function resolveRequestProperty({ builderOptions, builderName, jobId, com
   return { builderOption, jobOptions, job }
 }
 
+// The Builder the email named when the catalog does not identify it (finding 19, decided 23 Dec
+// 2026): its Job stays pending, even if another Builder has a community with that name.
+export function unknownSourceBuilder({ locked, sourceProperty, builderOption, builderOptions }) {
+  const name = String(sourceProperty.builderName ?? '').trim()
+  if (locked || !name || builderOption || !builderOptions.length) return ''
+  return resolveCustomerServiceBuilder(name, builderOptions).match ? '' : name
+}
+
 // The Builder and community names the source used that the catalog does not know yet, offered
 // to be remembered (26 Nov 2026 and finding 3). Only one the coordinator checked counts.
 export function propertyAliasOffers({

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createCustomerServiceEmailInboxRepository, toEmailInboxItem, toEmailInboxCounts } from '../src/features/customer-service/services/customerServiceEmailInboxRepository.js'
 import { createCustomerServiceEmailInboxStore } from '../src/features/customer-service/context/customerServiceEmailInboxStore.js'
 import { toCustomerServiceIntakeRecord } from '../src/features/customer-service/services/customerServiceIntakeRecord.js'
-import { canRetryInboxItem, emailInboxItemState, emailInboxReason, emailInboxAttention, emailInboxLayout, emailInboxRequestLabel, emailInboxRequestStage, importedEmailLinkLabel } from '../src/features/customer-service/utils/emailInboxPresentation.js'
+import { canRetryInboxItem, emailInboxActions, emailInboxItemState, emailInboxReason, emailInboxAttention, emailInboxLayout, emailInboxRequestLabel, emailInboxRequestStage, importedEmailLinkLabel } from '../src/features/customer-service/utils/emailInboxPresentation.js'
 
 const id = '11111111-1111-4111-8111-111111111111'
 const otherId = '22222222-2222-4222-8222-222222222222'
@@ -348,4 +348,17 @@ test('the inbox shows a marked email as done, without a warning, and it leaves t
   assert.equal(snapshot.selected.state, 'DISMISSED')
   assert.equal(snapshot.items.length, 0)
   assert.equal(snapshot.busy, false)
+})
+
+// Finding 33 (23 Dec 2026): the list has the buttons, not only the details.
+test('an email in review lists what can be done with it, and the others nothing', () => {
+  const kinds = (extra, now) => emailInboxActions(toEmailInboxItem(row(extra)), now).map(({ kind, label }) => [kind, label])
+  assert.deepEqual(kinds(), [['RETRY', 'Retry analysis'], ['RECOVER', 'Complete details'], ['DISMISS', 'Not a request']])
+  assert.deepEqual(kinds({ reasonCode: 'SOURCE_STORAGE_FAILED', sourceStatus: 'UPLOADING' })[0], ['RETRY', 'Retry'])
+  // Waiting for its next attempt, there is nothing to retry yet.
+  assert.deepEqual(kinds({ nextAttemptAt: '2026-11-02T18:00:00Z' }, Date.parse(stamp)).map(([kind]) => kind), ['RECOVER', 'DISMISS'])
+  assert.deepEqual(kinds({ sourceKind: 'FOLDER_MESSAGE', reasonCode: 'NO_IMPORT', importStatus: null, sourceStatus: null }),
+    [['CONFIRM', 'Match existing request'], ['DISMISS', 'Not a request']])
+  assert.deepEqual(emailInboxActions(success()), [])
+  assert.deepEqual(emailInboxActions(null), [])
 })

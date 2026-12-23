@@ -11,7 +11,7 @@ import { requireSupabase } from '../../../services/api.js'
 import { createCustomerServiceEmailInboxRepository, emailInboxImportReceipt } from '../services/customerServiceEmailInboxRepository.js'
 import { createCustomerServiceEmailInboxStore, EMAIL_INBOX_PAGE_SIZE } from '../context/customerServiceEmailInboxStore.js'
 import {
-  canRetryInboxItem, emailInboxAttention, emailInboxItemState, emailInboxLayout, emailInboxReason, emailInboxRequestLabel,
+  emailInboxActions, emailInboxAttention, emailInboxItemState, emailInboxLayout, emailInboxReason, emailInboxRequestLabel,
   emailInboxRequestStage, isSameInboxEmail,
 } from '../utils/emailInboxPresentation.js'
 import { filesNotSaved, formatEmailImportDate } from '../utils/emailImportProblems.js'
@@ -28,6 +28,14 @@ const barSx = { flexWrap: { xs: 'wrap', sm: 'nowrap' }, '& .MuiAlert-message': {
 function RequestStage({ request }) {
   const stage = requestWorkflowStages[proposalQueueOf(request)] ?? requestWorkflowStages.NEEDS_REVIEW
   return <Pill dense label={stage.label} color={stage.color} />
+}
+
+// subject: the email each button is for, so a list of them reads apart in a screen reader.
+function EmailActions({ actions, size, subject, disabled, onAct }) {
+  return actions.map(({ kind, label, primary }) => (
+    <Button key={kind} size={size} variant={primary ? 'contained' : 'outlined'} color={kind === 'DISMISS' ? 'inherit' : 'primary'}
+      aria-label={subject ? `${label}: ${subject}` : undefined} disabled={disabled} onClick={() => onAct(kind)}>{label}</Button>
+  ))
 }
 
 function Loading({ children }) {
@@ -84,9 +92,9 @@ export default function EmailInboxPanel({ inboxRepository = repository, requests
     catch (error) { setNavigationError(error.message || 'The request could not be opened. Refresh the status.') }
     finally { setOpening(false) }
   }
-  const openRecovery = async () => {
+  const openRecovery = async (item) => {
     setOpening(true); setNavigationError(null)
-    try { await onRecover?.(emailInboxImportReceipt(selected)) }
+    try { await onRecover?.(emailInboxImportReceipt(item)) }
     catch (error) { setNavigationError(error.message || 'Recovery could not be opened.') }
     finally { setOpening(false) }
   }
@@ -105,24 +113,24 @@ export default function EmailInboxPanel({ inboxRepository = repository, requests
     }
     await onRefreshAutomation?.()
   }
-  const startConfirmation = (kind) => {
+  const actionsOf = (item) => emailInboxActions(item).filter(({ kind }) => kind !== 'RECOVER' || onRecover)
+  const startAction = (kind, item) => {
+    if (kind === 'RECOVER') { void openRecovery(item); return }
     setTarget(null); setReviewed(false)
-    setConfirmation({ kind, item: selected })
+    setConfirmation({ kind, item })
   }
   const openDetails = (item) => {
     setClicked(item)
     revealDetails.current = true
     void store.select(item)
   }
-  const matchEmail = async (item) => {
+  const actFromList = async (kind, item) => {
     setClicked(item)
     revealDetails.current = false
-    // Capture the current server version before the user reviews a match.
+    // Capture the current server version first: somebody else may have handled the email.
     const current = await store.select(item)
-    if (current?.sourceKind === 'FOLDER_MESSAGE' && current.state === 'REQUIRES_ACTION') {
-      setTarget(null); setReviewed(false)
-      setConfirmation({ kind: 'CONFIRM', item: current })
-    } else if (current) await store.refresh()
+    if (actionsOf(current).some((action) => action.kind === kind)) startAction(kind, current)
+    else if (current) await store.refresh()
   }
   const result = state.result
   const attention = emailInboxAttention(state.counts)
@@ -162,16 +170,7 @@ export default function EmailInboxPanel({ inboxRepository = repository, requests
           <Button disabled={busy} onClick={() => { void navigateToRequest(selected) }}>Open request {selected.requestFolio}</Button>
           <Typography variant="caption">{emailInboxRequestStage(selected.requestWorkflowStage)}</Typography>
         </Stack>}
-        {canRetryInboxItem(selected) && <Button variant="contained" disabled={mutationBlocked} onClick={() => startConfirmation('RETRY')}>
-          {filesNotSaved(selected) ? 'Retry' : 'Retry analysis'}</Button>}
-        {selected.sourceKind === 'IMPORT' && selected.state === 'REQUIRES_ACTION' && onRecover && <Button variant="outlined" disabled={mutationBlocked} onClick={() => { void openRecovery() }}>
-          {selected.reasonCode === 'RECOVERY_PDF_PENDING' ? 'Complete PDF recovery' : 'Complete details / recover with PDF'}
-        </Button>}
-        {selected.sourceKind === 'FOLDER_MESSAGE' && selected.state === 'REQUIRES_ACTION'
-          && <Button variant="contained" disabled={mutationBlocked} onClick={() => startConfirmation('CONFIRM')}>Match existing request</Button>}
-        {/* Finding H-10 (14 Dec 2026): a thank-you reply or an out-of-office leaves review. */}
-        {selected.state === 'REQUIRES_ACTION'
-          && <Button variant="outlined" color="inherit" disabled={mutationBlocked} onClick={() => startConfirmation('DISMISS')}>Not a request</Button>}
+        <EmailActions actions={actionsOf(selected)} disabled={mutationBlocked} onAct={(kind) => startAction(kind, selected)} />
       </Stack>
       {selected.sourceKind === 'FOLDER_MESSAGE' && selected.state === 'REQUIRES_ACTION' && <Typography variant="body2" sx={{ color: 'text.secondary' }}>
         For a new case, create a request from New Request, then return here to match the email. Compare the actual case details before confirming.
@@ -241,10 +240,10 @@ export default function EmailInboxPanel({ inboxRepository = repository, requests
                     <Typography variant="caption" sx={{ color: 'text.secondary' }}>
                       {item.receivedAt ? 'Received' : 'Detected'}: {formatEmailImportDate(item.receivedAt ?? item.createdAt)}
                     </Typography>
-                    {!hasDetails && item.sourceKind === 'FOLDER_MESSAGE' && item.state === 'REQUIRES_ACTION' && <Box>
-                      <Button size="small" variant="outlined" disabled={busy || state.unconfirmedAction?.item.id === item.id}
-                        onClick={() => { void matchEmail(item) }}>Match existing request</Button>
-                    </Box>}
+                    {!hasDetails && item.state === 'REQUIRES_ACTION' && <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+                      <EmailActions size="small" actions={actionsOf(item)} subject={item.subject}
+                        disabled={busy || isSameInboxEmail(state.unconfirmedAction?.item, item)} onAct={(kind) => { void actFromList(kind, item) }} />
+                    </Stack>}
                     {!hasDetails && item.requestId && <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
                       <Button size="small" disabled={busy} onClick={() => { void navigateToRequest(item) }}>Open request {item.requestFolio}</Button>
                       <Typography variant="caption">{emailInboxRequestStage(item.requestWorkflowStage)}</Typography>

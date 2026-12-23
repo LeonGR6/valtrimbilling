@@ -10,6 +10,7 @@ import {
   failedEmailDays, failedEmailsShown, failedEmailText, lateTaskImpact, lateTaskText, microsoftKeyText, systemStatus,
 } from '../utils/automationHealth.js'
 import { formatLongDate } from '../utils/dates.js'
+import { labelColor } from '../utils/labelColor.js'
 import EmailAutomationStatus from './EmailAutomationStatus.jsx'
 import ResendReminderButton from './ResendReminderButton.jsx'
 
@@ -19,7 +20,7 @@ const icons = {
   error: <ErrorOutlineRoundedIcon />,
 }
 
-const keyColors = { OK: 'text.secondary', NOT_RECORDED: 'text.secondary', ENDS_SOON: 'warning.main', EXPIRED: 'error.main' }
+const keyColors = { OK: 'text.secondary', NOT_RECORDED: 'text.secondary', ENDS_SOON: (theme) => labelColor(theme, 'warning'), EXPIRED: 'error.main' }
 
 function Section({ title, children }) {
   return (
@@ -79,6 +80,7 @@ export default function SystemStatus({ requests, onOpenRequest }) {
         onClick={(event) => setAnchor(event.currentTarget)}
         aria-haspopup="dialog"
         aria-label={`System status: ${status.label}`}
+        sx={{ '& .MuiChip-label': { color: (theme) => labelColor(theme, status.severity) } }}
       />
       <Popover
         open={Boolean(anchor)}
@@ -115,7 +117,7 @@ export default function SystemStatus({ requests, onOpenRequest }) {
               would read the same line for years. */}
           {status.admin && status.holidayList?.endsSoon && (
             <Section title="Holidays">
-              <Typography variant="body2" sx={{ color: 'warning.main' }}>
+              <Typography variant="body2" sx={{ color: (theme) => labelColor(theme, 'warning') }}>
                 The holiday list ends on {formatLongDate(status.holidayList.lastDate)}. Add the next year&apos;s
                 holidays to service_holidays: after the last one, due dates, proposals and reminders count every
                 weekday as a business day.

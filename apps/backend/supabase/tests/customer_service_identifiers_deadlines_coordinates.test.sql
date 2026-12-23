@@ -175,7 +175,7 @@ $$;
 
 select ok(
   (
-    select request.folio ~ '^CS-[0-9]{4,}$'
+    select request.folio ~ '^CS-[0-9]{4,}$' and request.folio > 'CS-900000000'
       and request.due_on = date '2026-09-28'
     from valtrim.service_requests request
     join point_two_fixture fixture on fixture.request_id = request.id

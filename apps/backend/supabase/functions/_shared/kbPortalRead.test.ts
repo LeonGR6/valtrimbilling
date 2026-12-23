@@ -79,6 +79,21 @@ Deno.test('three odd communities in a row mean the page changed', async () => {
   assertEquals(log.includes('read 4 3'), false)
 })
 
+Deno.test('some odd communities after good ones do not stop the rest, unless the columns are others', async () => {
+  const odd = (sample?: { columns: string[]; rows: string[][] }) => setUp({
+    due: ['1', '2', '3', '4', '5'],
+    orders: (id: string) => {
+      if (id === '1' || id === '5') return { orders: [], pages: 1 }
+      throw new KbPortalError('PORTAL_CHANGED', 'odd', sample)
+    },
+  })
+  const some = odd()
+  assertEquals((await readPart(some.portal, some.store, ACCOUNT)).read, 2)
+  assertEquals(some.log.filter((line) => line.startsWith('fail')).length, 3)
+  const page = odd({ columns: ['Order'], rows: [['1']] })
+  assertEquals((await assertRejects(() => readPart(page.portal, page.store, ACCOUNT), KbPortalError)).code, 'PORTAL_CHANGED')
+})
+
 Deno.test('losing the session, or the sign-in of another division, ends the part at once', async () => {
   const lost = setUp({
     due: ['1', '2'],

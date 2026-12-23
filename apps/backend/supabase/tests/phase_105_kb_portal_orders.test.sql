@@ -5,7 +5,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(47);
+select plan(48);
 
 -- ---------------------------------------------------------------- Permissions
 
@@ -280,6 +280,11 @@ select is(
 insert into valtrim.kb_portal_runs (division, trigger, status, started_at, finished_at, error_code)
 values ('3022', 'SCHEDULED', 'FAILED', '2026-12-15 08:00-08', '2026-12-15 08:01-08', 'LOGIN_FAILED');
 select ok(not private.kb_portal_schedule_due('3022', pg_temp.at_1030()), 'A refused sign-in is not tried again by the schedule');
+
+-- An order of the whole community has no Lot: it is kept, and compared with none.
+insert into valtrim.kb_portal_orders (order_number, division, community_id, lot, lot_key, description, type, amount, pay_sequence)
+values ('900000099', '3022', '999001', '', '', 'Sample order', 'Work Order', 10, '300');
+select is((select count(*)::integer from private.kb_portal_lots('3022') where coalesce(lot_key, '') = ''), 0, 'An order without a Lot makes no Lot');
 
 select * from finish();
 rollback;

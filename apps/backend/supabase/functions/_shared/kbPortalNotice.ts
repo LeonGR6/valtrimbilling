@@ -145,8 +145,8 @@ export function buildKbNotice(content: NoticeContent, { appUrl = null, test = fa
   const place = (item: NoticeOrder | NoticeLot) =>
     `${
       link(
-        `${escapeHtml(item.community)} · Lot ${escapeHtml(item.lotKey)}`,
-        `?view=lots&lot=${[item.division, item.communityId, item.lotKey].map(encodeURIComponent).join('_')}`,
+        `${escapeHtml(item.community)} · ${item.lotKey ? `Lot ${escapeHtml(item.lotKey)}` : 'no Lot'}`,
+        item.lotKey ? `?view=lots&lot=${[item.division, item.communityId, item.lotKey].map(encodeURIComponent).join('_')}` : '',
       )
     }${item.jobCode ? small(`Job ${escapeHtml(item.jobCode)}`) : ''}`
   const rest = (total: number, shown: number) => (total > shown ? `<p>And ${total - shown} more in KB Orders.</p>` : '')

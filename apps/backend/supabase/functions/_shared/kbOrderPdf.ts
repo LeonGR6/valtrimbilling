@@ -189,11 +189,14 @@ export function readKbOrder(pages: PageContent[]): KbPdfOrder | null {
           detailColumns = found
           continue
         }
-        // The last text of the line, under "Quantity"; the lines without a code are the description.
-        const quantity = row.runs.at(-1)!
-        if (detailColumns && row.runs.length > 1 && right(quantity) >= detailColumns.get('Quantity')!.x && /^\d+(\.\d+)?$/.test(texts.at(-1)!)) {
+        // The number under "Quantity"; a revised order also has a "Change" column after it. The lines without a code are
+        // the description.
+        const from = detailColumns?.get('Quantity')?.x ?? Infinity
+        const until = detailColumns?.get('Change')?.x ?? Infinity
+        const quantity = row.runs.find((run) => right(run) >= from && run.x < until && /^\d+(\.\d+)?$/.test(clean(run.text)))
+        if (quantity && row.runs.length > 1) {
           const code = texts[0].toUpperCase()
-          quantities.set(code, (quantities.get(code) ?? 0) + Number(texts.at(-1)))
+          quantities.set(code, (quantities.get(code) ?? 0) + Number(clean(quantity.text)))
         }
         continue
       }
@@ -231,7 +234,8 @@ export function readKbOrder(pages: PageContent[]): KbPdfOrder | null {
         continue
       }
       titleOpen = false
-      const amountCents = toCents(amountText)
+      // An Option at no cost has a word there: STD (standard), N/C (no charge) or N/A, with a unit price of 0.00.
+      const amountCents = toCents(amountText) ?? (/^(STD|N\/C|N\/A)$/i.test(amountText) && toCents(cells.get('Unit price') ?? '') === 0 ? 0 : null)
       if (amountCents === null || !grouped) {
         problems.push('A line of the order could not be read.')
         continue

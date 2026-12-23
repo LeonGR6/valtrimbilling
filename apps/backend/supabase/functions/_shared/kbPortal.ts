@@ -308,9 +308,11 @@ export function readOrdersPage(source: string, layouts: KbLayout[] = []): KbOrde
     if (cells.length !== layout.columns.length) throw changed('a row has other columns')
     const cell = (field: KbField) => cells[layout.fields[field] ?? -1]?.text ?? ''
     const [community, lot, description, type, orderNumber] = [cell('community'), cell('lot'), cell('description'), cell('type'), cell('orderNumber')]
-    if (!/^\d+$/.test(orderNumber) || !lot || !community || !description || !type) throw changed('an order is incomplete')
+    // Some orders are of the whole community, with no Lot (the model homes), so only what names an order is a must.
+    const without = [!/^\d+$/.test(orderNumber) && 'number', !community && 'community', !type && 'type'].filter(Boolean)
+    if (without.length > 0) throw changed(`an order has no ${without.join(' nor ')}`)
     return {
-      orderNumber, community, lot, description,
+      orderNumber, community, lot, description: description || type,
       tract: cell('tract'),
       address: cell('address'),
       amountCents: parseAmountCents(cell('amount')),

@@ -678,7 +678,7 @@ begin
         order_number, division, community_id, lot, lot_key, tract, address, description, type, amount,
         date_sent, date_viewed, current_sequence, pay_sequence, attention, attention_at
       ) values (
-        v_item.order_number, v_run.division, p_community_id, v_item.lot, private.spconnect_lot_key(v_item.lot),
+        v_item.order_number, v_run.division, p_community_id, v_item.lot, coalesce(private.spconnect_lot_key(v_item.lot), ''),
         v_item.tract, v_item.address, v_item.description, v_item.type, v_item.amount,
         v_item.date_sent, v_item.date_viewed, v_item.current_sequence, v_item.pay_sequence,
         case when v_community.first_read_at is not null then 'NEW' end,
@@ -715,7 +715,7 @@ begin
     end if;
 
     update valtrim.kb_portal_orders o
-    set community_id = p_community_id, lot = v_item.lot, lot_key = private.spconnect_lot_key(v_item.lot),
+    set community_id = p_community_id, lot = v_item.lot, lot_key = coalesce(private.spconnect_lot_key(v_item.lot), ''),
         tract = v_item.tract, address = v_item.address, description = v_item.description, type = v_item.type,
         amount = v_item.amount, date_sent = v_item.date_sent, date_viewed = v_item.date_viewed,
         current_sequence = v_item.current_sequence, pay_sequence = v_item.pay_sequence,
@@ -859,7 +859,8 @@ as $$
     from valtrim.kb_portal_orders o
     join linked on linked.division = o.division and linked.community_id = o.community_id
     left join private.kb_portal_draws() rule on rule.division = o.division and rule.pay_sequence = o.pay_sequence
-    where o.type = 'Work Order' and o.gone_at is null and (p_lot_key is null or o.lot_key = p_lot_key)
+    -- An order of the whole community has no Lot to compare.
+    where o.type = 'Work Order' and o.gone_at is null and o.lot_key <> '' and (p_lot_key is null or o.lot_key = p_lot_key)
   ),
   kb_lots as (
     select o.division, o.community_id, o.lot_key, sum(o.amount) as total, max(o.address) as address,

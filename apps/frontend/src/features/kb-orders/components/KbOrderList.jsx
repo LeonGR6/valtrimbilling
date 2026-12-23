@@ -77,6 +77,9 @@ export default function KbOrderList({ toReview, total, problems, version, neverR
     : [...current, orderNumber]))
 
   const seen = result?.orders ?? []
+  const withLot = seen.filter((order) => order.lotKey)
+  // An order of the whole community has no Lot to open: its PDF tells what it is.
+  const open = (order) => (order.lotKey ? onOpen(order, withLot) : onOpenPdf(order.orderNumber))
   return (
     <>
       <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} sx={{ mb: 2, alignItems: { md: 'center' }, justifyContent: 'space-between' }}>
@@ -135,7 +138,7 @@ export default function KbOrderList({ toReview, total, problems, version, neverR
               </TableRow>
             )}
             {seen.map((order) => (
-              <TableRow key={order.orderNumber} hover selected={selected.includes(order.orderNumber)} sx={{ cursor: 'pointer' }} onClick={() => onOpen(order, seen)}>
+              <TableRow key={order.orderNumber} hover selected={selected.includes(order.orderNumber)} sx={{ cursor: 'pointer' }} onClick={() => open(order)}>
                 <TableCell padding="checkbox" onClick={(event) => event.stopPropagation()}>
                   {order.attention && (
                     <Checkbox
@@ -145,7 +148,7 @@ export default function KbOrderList({ toReview, total, problems, version, neverR
                   )}
                 </TableCell>
                 <TableCell>
-                  <OpenLot lot={order.lotKey} community={order.community} onClick={() => onOpen(order, seen)} />
+                  <OpenLot lot={order.lotKey} community={order.community} onClick={() => open(order)} />
                   <Typography variant="body2" color="textSecondary">
                     {order.address}{order.jobCode ? '' : `${order.address ? ', ' : ''}not in Valtrim`}
                   </Typography>

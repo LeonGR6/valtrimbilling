@@ -98,7 +98,7 @@ export function OpenLot({ lot, community, onClick }) {
       component="button" type="button" underline="hover" color="text.primary" variant="body2"
       onClick={(event) => { event.stopPropagation(); onClick() }} sx={{ ...focusRingSx, fontWeight: 700, textAlign: 'left', whiteSpace: { lg: 'nowrap' } }}
     >
-      <Box component="span" sx={{ whiteSpace: 'nowrap' }}>Lot {lot}</Box>, {community}
+      <Box component="span" sx={{ whiteSpace: 'nowrap' }}>{lot ? `Lot ${lot}` : 'No Lot'}</Box>, {community}
     </Link>
   )
 }

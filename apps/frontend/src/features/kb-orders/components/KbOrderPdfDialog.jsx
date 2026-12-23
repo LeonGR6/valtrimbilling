@@ -125,7 +125,7 @@ export default function KbOrderPdfDialog({ orderNumber, onClose, onChanged }) {
           </Typography>
           {order && (
             <Typography variant="body2" color="textSecondary">
-              {[order.community, `Lot ${order.lotKey}`, order.description, formatMoney(order.amount), order.dateSent && `sent ${formatDay(order.dateSent)}`]
+              {[order.community, order.lotKey && `Lot ${order.lotKey}`, order.description, formatMoney(order.amount), order.dateSent && `sent ${formatDay(order.dateSent)}`]
                 .filter(Boolean).join(' · ')}
             </Typography>
           )}

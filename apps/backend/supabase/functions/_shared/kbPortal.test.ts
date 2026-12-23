@@ -145,6 +145,12 @@ Deno.test('a page that is not as expected stops the read', async () => {
   }
 })
 
+Deno.test('an order of the whole community has no Lot, and one without its number is refused', () => {
+  const [order] = readOrdersPage(grid(row(0, '101', '$5.00', '').replace('Trim Carpentry Labor Draw 2', ''))).orders
+  assertEquals([order.lot, order.description, order.amountCents], ['', 'Work Order', 500])
+  assertEquals(assertThrows(() => readOrdersPage(grid(row(0, ''))), KbPortalError).message, 'The KB Home page is not as expected: an order has no number.')
+})
+
 Deno.test('a community of another account is not searched', async () => {
   const { portal } = fakePortal()
   await portal.signIn('vendor', 'right & ready')

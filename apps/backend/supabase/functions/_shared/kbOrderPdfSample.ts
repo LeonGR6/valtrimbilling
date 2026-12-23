@@ -13,7 +13,10 @@ export interface SampleOrder {
   orientation?: string
   color?: string
   base?: number
-  options?: { code: string; name: string; amount: number; quantity?: number }[]
+  /** `word`: printed as the amount of an Option at no cost (STD, N/C, N/A). */
+  options?: { code: string; name: string; amount: number; quantity?: number; word?: string }[]
+  /** A revised order: one more column in "Option details". */
+  change?: boolean
   /** Printed as the total instead of the sum of the lines. */
   total?: number
   note?: string
@@ -75,13 +78,13 @@ export async function sampleKbOrderPdf(order: SampleOrder): Promise<Uint8Array> 
     headings(y)
     y -= 14.65
   }
-  const line = (item: string, amount: number) => {
+  const line = (item: string, amount: number, word = money(amount)) => {
     next()
     put(item, 20, y)
     put('1.0000 LS', 331, y)
     endAt(money(amount), 433, y)
     endAt('0.00', 484, y)
-    endAt(money(amount), 592, y)
+    endAt(word, 592, y)
   }
   next()
   put('Base house', 20, y)
@@ -89,7 +92,7 @@ export async function sampleKbOrderPdf(order: SampleOrder): Promise<Uint8Array> 
   for (const option of options) {
     next()
     put(`${option.code} - ${option.name}`, 20, y)
-    line('Interior Trim Options', option.amount)
+    line('Interior Trim Options', option.amount, option.word)
   }
   next()
   endAt(`${place} total`, 484, y)
@@ -100,11 +103,13 @@ export async function sampleKbOrderPdf(order: SampleOrder): Promise<Uint8Array> 
     put('Option details', 20, y, 10)
     next()
     for (const [text, x] of [['Option', 41], ['Description', 212], ['Location', 398], ['Quantity', 470]] as const) put(text, x, y)
+    if (order.change) put('Change', 544, y)
     for (const option of options) {
       next()
       put(option.code, 20, y)
       put(option.name, 92, y)
       put(String(option.quantity ?? 1), 515, y)
+      if (order.change) put('0', 588, y)
     }
   }
   next()

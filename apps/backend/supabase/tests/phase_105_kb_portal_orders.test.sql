@@ -5,7 +5,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(48);
+select plan(49);
 
 -- ---------------------------------------------------------------- Permissions
 
@@ -280,6 +280,12 @@ select is(
 insert into valtrim.kb_portal_runs (division, trigger, status, started_at, finished_at, error_code)
 values ('3022', 'SCHEDULED', 'FAILED', '2026-12-15 08:00-08', '2026-12-15 08:01-08', 'LOGIN_FAILED');
 select ok(not private.kb_portal_schedule_due('3022', pg_temp.at_1030()), 'A refused sign-in is not tried again by the schedule');
+
+update valtrim.kb_portal_communities set last_error_code = 'PORTAL_CHANGED', last_error = 'Sample' where job_id is null;
+select ok((select count(*) from private.kb_portal_due_communities('3022', 'MANUAL', pg_temp.at_1030(), pg_temp.at_1030()) due
+  join valtrim.kb_portal_communities c on c.division = '3022' and c.community_id = due.community_id where c.job_id is null) > 0,
+  'A read by hand tries again the ones that failed');
+update valtrim.kb_portal_communities set last_error_code = null, last_error = null;
 
 -- An order of the whole community has no Lot: it is kept, and compared with none.
 insert into valtrim.kb_portal_orders (order_number, division, community_id, lot, lot_key, description, type, amount, pay_sequence)

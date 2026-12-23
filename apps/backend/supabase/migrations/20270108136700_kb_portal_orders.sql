@@ -425,6 +425,8 @@ as $$
     and (
       c.last_tried_at is null
       or (c.job_id is not null and c.last_tried_at < case when p_trigger = 'MANUAL' then p_since else date_trunc('hour', p_now) end)
+      -- A person who reads by hand also wants the ones that failed.
+      or (p_trigger = 'MANUAL' and c.last_error_code is not null and c.last_tried_at < p_since)
       or c.last_tried_at < (date_trunc('day', p_now at time zone 'America/Los_Angeles')) at time zone 'America/Los_Angeles'
     )
   order by c.job_id is null, c.last_tried_at nulls first, c.community_id

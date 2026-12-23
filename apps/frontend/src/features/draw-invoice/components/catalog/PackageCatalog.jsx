@@ -33,6 +33,7 @@ import { DRAW_INVOICE_ROLES, RECEIVABLES_ROLES, canWork, isRoleAllowed } from '.
 import { useAuth } from '../../../auth/context/useAuth.js'
 import { getJobBuilderId } from '../../../jobs/utils/jobRoutes.js'
 import { useJobDocuments } from '../../hooks/useJobDocuments.js'
+import { useKbReadyToBill } from '../../hooks/useKbReadyToBill.js'
 import { useQuickbooksConnection } from '../../hooks/useQuickbooksConnection.js'
 import { countPackagesMissingRequiredDocuments } from '../../services/jobDocumentRecord.js'
 import {
@@ -48,6 +49,7 @@ import { DRAW_PACKAGE_STATUS_LABELS } from '../../services/drawInvoicePackageRec
 import { localDateKey } from '../../utils/calendarDrawSuggestions.js'
 import { summarizeDrawPackage } from '../../utils/drawPackages.js'
 import { formatCurrency } from '../../utils/drawInvoiceFormatters.js'
+import { buildKbReadySuggestions } from '../../utils/kbReadyToBill.js'
 import { buildPackageSuggestions } from '../../utils/packageSuggestions.js'
 import { buildRetentionSuggestions } from '../../utils/retentionSuggestions.js'
 import {
@@ -63,6 +65,7 @@ import {
   summarizePackageCatalogStatuses,
 } from '../../utils/packageCatalog.js'
 import CatalogSection from './CatalogSection.jsx'
+import KbReadyPanel from './KbReadyPanel.jsx'
 import MissedCutoffsPanel from './MissedCutoffsPanel.jsx'
 import PackageSuggestionsPanel from './PackageSuggestionsPanel.jsx'
 import RetentionSuggestionsPanel from './RetentionSuggestionsPanel.jsx'
@@ -283,6 +286,12 @@ export default function PackageCatalog({
       schedules,
     ],
   )
+  // What KB Home already pays and no Package bills, read again when the Packages change.
+  const kbReady = useKbReadyToBill({ enabled: canWork(profile?.roles, DRAW_INVOICE_ROLES), refreshKey: packages })
+  const kbReadySuggestions = useMemo(
+    () => buildKbReadySuggestions({ rows: kbReady.ready, jobs, packages }),
+    [jobs, kbReady.ready, packages],
+  )
   const retentionSuggestions = useMemo(
     () => buildRetentionSuggestions({
       jobs,
@@ -400,6 +409,11 @@ export default function PackageCatalog({
     true,
     (value) => typeof value === 'boolean',
   )
+  const [kbReadyOpen, setKbReadyOpen] = usePersistentState(
+    'draw-invoice:packages:kb-ready-open',
+    true,
+    (value) => typeof value === 'boolean',
+  )
   const [retentionOpen, setRetentionOpen] = usePersistentState(
     'draw-invoice:packages:retention-open',
     true,
@@ -434,6 +448,7 @@ export default function PackageCatalog({
   // click gives every section back the state it had.
   const [layoutBeforeFocus, setLayoutBeforeFocus] = useState(null)
   const sectionOpen = {
+    kbReady: kbReadySuggestions.length > 0 && kbReadyOpen,
     missed: missedCutoffSuggestions.length > 0 && missedOpen,
     suggestions: showSuggestions,
     retention: retentionSuggestions.length > 0 && retentionOpen,
@@ -441,6 +456,7 @@ export default function PackageCatalog({
     list: listOpen,
   }
   const setSectionOpen = {
+    kbReady: setKbReadyOpen,
     missed: setMissedOpen,
     suggestions: setSuggestionsOpen,
     retention: setRetentionOpen,
@@ -453,7 +469,7 @@ export default function PackageCatalog({
     // A link to the suggestions would keep them open whatever is chosen here.
     if (linkedToSuggestions) navigate({ hash: '' }, { replace: true })
     if (isOnlyOpenSection(key)) {
-      const previous = layoutBeforeFocus ?? { missed: true, suggestions: true, retention: true, changeOrders: true, list: true }
+      const previous = layoutBeforeFocus ?? { kbReady: true, missed: true, suggestions: true, retention: true, changeOrders: true, list: true }
       for (const [section, setOpen] of Object.entries(setSectionOpen)) setOpen(previous[section])
       setLayoutBeforeFocus(null)
       return
@@ -461,7 +477,7 @@ export default function PackageCatalog({
     // Moving the focus from one section to another keeps the layout from before the first one.
     const alreadyFocused = Object.keys(sectionOpen).some(isOnlyOpenSection)
     if (!alreadyFocused || layoutBeforeFocus == null) {
-      setLayoutBeforeFocus({ ...sectionOpen, missed: missedOpen, retention: retentionOpen, changeOrders: changeOrdersOpen })
+      setLayoutBeforeFocus({ ...sectionOpen, kbReady: kbReadyOpen, missed: missedOpen, retention: retentionOpen, changeOrders: changeOrdersOpen })
     }
     for (const [section, setOpen] of Object.entries(setSectionOpen)) setOpen(section === key)
   }
@@ -617,6 +633,17 @@ export default function PackageCatalog({
               {quickbooks.notice}
             </Alert>
           )}
+          <KbReadyPanel
+            suggestions={kbReadySuggestions}
+            waiting={kbReady.waiting}
+            error={kbReady.error}
+            disabled={!canManage || createDisabled}
+            open={kbReadyOpen}
+            onToggle={() => setKbReadyOpen((current) => !current)}
+            focused={isOnlyOpenSection('kbReady')}
+            onFocus={() => focusSection('kbReady')}
+            onReview={onReviewSuggestion}
+          />
           <MissedCutoffsPanel
             suggestions={missedCutoffSuggestions}
             disabled={!canManage || createDisabled}

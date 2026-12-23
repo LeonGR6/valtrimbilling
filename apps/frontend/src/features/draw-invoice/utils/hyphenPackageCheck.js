@@ -26,7 +26,9 @@ export function toDrawOrder(row) {
   }
 }
 
-/** What a saved Package bills: { lines: [{ lotId, lotNumber, eventType, amount }], options: [{ lotId, amount }], other }. */
+const drawNumberOf = (drawIndex) => (drawIndex == null ? null : Number(drawIndex) + 1)
+
+/** What a saved Package bills: { lines: [{ lotId, lotNumber, drawNumber, eventType, amount }], options: [{ lotId, amount }], other }. */
 export function savedPackageLines(record) {
   const drawLines = record?.persistedDrawLines ?? []
   return {
@@ -34,7 +36,9 @@ export function savedPackageLines(record) {
       ...drawLines.filter((line) => !line.isUtilityBuilding)
         .map((line) => ({ ...line, amount: money(cents(line.baseDrawAmount) + cents(line.hardwareAmount)) })),
       ...(record?.persistedHardwareLines ?? []).map((line) => ({ ...line, amount: line.hardwareAmount })),
-    ].map(({ lotId, lotNumber, eventType, amount }) => ({ lotId, lotNumber, eventType, amount })),
+    ].map(({ lotId, lotNumber, drawIndex, eventType, amount }) => (
+      { lotId, lotNumber, drawNumber: drawNumberOf(drawIndex), eventType, amount }
+    )),
     options: (record?.persistedOptionLines ?? []).map(({ lotId, price }) => ({ lotId, amount: price })),
     // Utility rows and collected price changes have no PO of a Lot.
     other: drawLines.some((line) => line.isUtilityBuilding)
@@ -52,6 +56,7 @@ export function newPackageLines({ selections, summary, draws }) {
     return [{
       lotId: row.id,
       lotNumber: row.lotNumber,
+      drawNumber: drawNumberOf(selection.drawIndex),
       eventType: draws[selection.drawIndex]?.eventType ?? null,
       amount: row.drawAmounts?.[selection.drawIndex] ?? 0,
     }]
@@ -60,6 +65,7 @@ export function newPackageLines({ selections, summary, draws }) {
     ? summary.hardwareRows.filter((row) => row.chargeHardware !== false).map((row) => ({
         lotId: row.lotId,
         lotNumber: row.lotNumber,
+        drawNumber: drawNumberOf(row.drawIndex),
         eventType: row.hardwareEventType ?? draws[row.drawIndex]?.eventType ?? null,
         amount: row.hardwareAmount,
       }))

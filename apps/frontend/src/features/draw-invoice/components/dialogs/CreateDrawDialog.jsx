@@ -62,8 +62,11 @@ import { usePackageCharges, usePackageLotChangeOrders } from '../../../change-or
 import { chargeTicked, chosenCandidatePayload, packageLotIds } from '../../../change-orders/utils/packageCharges.js'
 import PackageSplitNotice from './PackageSplitNotice.jsx'
 import HyphenPackageNotice from '../shared/HyphenPackageNotice.jsx'
+import KbPackageNotice from '../shared/KbPackageNotice.jsx'
 import { useHyphenDrawOrders } from '../../hooks/useHyphenDrawOrders.js'
+import { useKbPackageOrders } from '../../hooks/useKbPackageOrders.js'
 import { compareWithHyphen, newPackageLines, suggestedDifference } from '../../utils/hyphenPackageCheck.js'
+import { compareWithKb } from '../../utils/kbPackageCheck.js'
 import {
   buildDrawWorksheet,
   getHardwareBillingMode,
@@ -143,6 +146,8 @@ export default function CreateDrawDialog({
   productionActivitiesError,
   initialJobId,
   initialPhaseId,
+  // The cells to start with ([{ phaseId, lotId, drawIndex }]) instead of the ones the Calendar suggests.
+  initialSelections = null,
   onClose,
   onCreate,
   // Creates several Packages one after the other: a selection that has to be divided, and the
@@ -158,15 +163,17 @@ export default function CreateDrawDialog({
   const [selectedJobId, setSelectedJobId] = useState(
     initialJob == null ? '' : String(initialJob.id),
   )
-  const [shownPhaseIds, setShownPhaseIds] = useState(() => initialShownPhaseIds({
-    job: initialJob,
-    initialPhaseId,
-    schedule: resolveSchedule(initialJob, jobBillingSetupVersions, schedules),
-    productionActivities,
-    packages,
-    asOfDate: localDateKey(),
-  }))
-  const [selectionOverrides, setSelectedSelections] = useState(null)
+  const [shownPhaseIds, setShownPhaseIds] = useState(() => (initialSelections
+    ? [...new Set(initialSelections.map(({ phaseId }) => String(phaseId)))]
+    : initialShownPhaseIds({
+        job: initialJob,
+        initialPhaseId,
+        schedule: resolveSchedule(initialJob, jobBillingSetupVersions, schedules),
+        productionActivities,
+        packages,
+        asOfDate: localDateKey(),
+      })))
+  const [selectionOverrides, setSelectedSelections] = useState(initialSelections)
   const [hardwareSelectionKeys, setHardwareSelectionKeys] = useState([])
   const [splitHardwareSelectionKeys, setSplitHardwareSelectionKeys] = useState(null)
   const [fullUtilityRowIds, setFullUtilityRowIds] = useState([])
@@ -738,16 +745,15 @@ export default function CreateDrawDialog({
   const chargeCandidates = usePackageCharges(job?.id, billedLotIds)
   // The approved Extras / COs saved before the Sequence Sheet had a Lot this Package bills ("Lot 99"): only told.
   const lotChangeOrders = usePackageLotChangeOrders(job?.id, billedLotIds)
-  // The builder's POs that Hyphen sent for the same Lots and Draws.
-  const comparesWithHyphen = canWork(profile?.roles, DRAW_INVOICE_ROLES)
-  const hyphenOrders = useHyphenDrawOrders(job?.id, { enabled: comparesWithHyphen })
-  const hyphenCheck = packageSelections.length > 0
-    ? compareWithHyphen(
-        newPackageLines({ selections: packageSelections, summary, draws: schedule?.draws ?? [] }),
-        hyphenOrders.orders,
-        schedule?.draws,
-      )
+  // The builder's POs that Hyphen sent for the same Lots and Draws, or the orders of the KB Home portal.
+  const comparesWithBuilder = canWork(profile?.roles, DRAW_INVOICE_ROLES)
+  const hyphenOrders = useHyphenDrawOrders(job?.id, { enabled: comparesWithBuilder })
+  const kbOrders = useKbPackageOrders(job?.id, { enabled: comparesWithBuilder })
+  const billedLines = packageSelections.length > 0
+    ? newPackageLines({ selections: packageSelections, summary, draws: schedule?.draws ?? [] })
     : null
+  const hyphenCheck = billedLines ? compareWithHyphen(billedLines, hyphenOrders.orders, schedule?.draws) : null
+  const kbCheck = billedLines ? compareWithKb(billedLines, kbOrders.orders) : null
   const chosenChargeIds = new Set(chargeCandidates.rows
     .filter((row) => chargeTicked(row, chargeDecisions.get(row.lotId)))
     .map((row) => row.lotId))
@@ -1511,6 +1517,8 @@ export default function CreateDrawDialog({
                 && suggestedDifference(hyphenCheck, { grossAmount: summary.grossAmount, netAmount: summary.invoiceAmount }) !== null}
             />
           )}
+
+          {canCreate && <KbPackageNotice check={kbCheck} error={billedLines ? kbOrders.error : ''} />}
 
           {hasScope && (
             <PackageLotChangeOrdersNotice rows={lotChangeOrders.rows} error={lotChangeOrders.error} />

@@ -43,6 +43,7 @@ import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded'
 import SyncAltIcon from '@mui/icons-material/SyncAlt'
 import AutoAwesomeRoundedIcon from '@mui/icons-material/AutoAwesomeRounded'
 import MoveToInboxRoundedIcon from '@mui/icons-material/MoveToInboxRounded'
+import HomeWorkRoundedIcon from '@mui/icons-material/HomeWorkRounded'
 import LocalShippingRoundedIcon from '@mui/icons-material/LocalShippingRounded'
 
 import valtrimLogoDark from '../../../assets/icons/Valtrim-White-Transparent.png'
@@ -82,6 +83,7 @@ const navigationSections = [
       { path: '/sequence-sheets', icon: TableChartRoundedIcon },
       { path: '/calendar', icon: CalendarMonthRoundedIcon },
       { path: '/hyphen-orders', icon: MoveToInboxRoundedIcon },
+      { path: '/kb-orders', icon: HomeWorkRoundedIcon },
       { path: '/purchasing', icon: LocalShippingRoundedIcon },
     ],
   },

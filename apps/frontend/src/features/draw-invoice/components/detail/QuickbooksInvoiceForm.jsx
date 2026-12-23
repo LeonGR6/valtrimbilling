@@ -300,6 +300,22 @@ export default function QuickbooksInvoiceForm({ draft, showLastFailure = true })
             </Table>
           </Box>
           <DifferenceEditor draft={draft} />
+          {draft.review !== null && (
+            <Alert severity="warning">
+              {draft.review}
+              <FormControlLabel
+                control={(
+                  <Checkbox
+                    checked={draft.reviewed}
+                    onChange={(event) => draft.setReviewed(event.target.checked)}
+                    disabled={submitting}
+                  />
+                )}
+                label="I checked this with KB Home, create the invoice anyway"
+                sx={{ display: 'flex' }}
+              />
+            </Alert>
+          )}
           {isProduction && (
             <Alert severity="warning" icon={false}>
               <FormControlLabel

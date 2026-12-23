@@ -10,6 +10,7 @@ import {
   HomePage,
   HyphenOrdersPage,
   JobsPage,
+  KbOrdersPage,
   DrawAndInvoicePage,
   PeoplePage,
   PricingPage,
@@ -121,6 +122,14 @@ export const navigationRoutes = [
     icon: 'hyphen-orders',
     element: <HyphenOrdersPage />,
     allowedRoles: SCHEDULING_ROLES,
+  },
+  // The orders of the KB Home portal. Admins only, decided by the database (private.require_kb_portal_admin).
+  {
+    path: '/kb-orders',
+    label: 'KB Orders',
+    icon: 'kb-orders',
+    element: <KbOrdersPage />,
+    allowedRoles: ADMIN_ROLES,
   },
   // Purchasing Control (PO Check), stage 1: preview only. Admins only, decided by the database
   // (valtrim.begin_purchasing_run and the RLS of valtrim.purchasing_runs).

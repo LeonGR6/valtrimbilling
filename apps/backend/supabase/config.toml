@@ -581,6 +581,31 @@ verify_jwt = false
 [functions.purchasing-report-email]
 verify_jwt = true
 
+# Connection test with the KB Home trade partner portal (read only, saves nothing): signs in to a division with
+# KB_PORTAL_<division>_VENDOR_ID / _PASSWORD and reads the Work Orders of one community. verify_jwt is off:
+# nothing runs before the x-check-secret header matches KB_PORTAL_CHECK_SECRET.
+[functions.kb-portal-check]
+verify_jwt = false
+
+# KB Orders: reads the KB Home portal (read only) and saves its orders. verify_jwt is off because the database
+# calls it on a schedule with x-cron-secret (KB_PORTAL_CRON_SECRET); without it, the caller's JWT opens the run
+# and the database lets only an active Admin through.
+[functions.kb-portal-read]
+verify_jwt = false
+
+# KB Orders: downloads the PDF of an order, read only too. The same two callers as kb-portal-read.
+[functions.kb-portal-file]
+verify_jwt = false
+
+# KB Orders AI: explains a Lot and proposes rules, or how to read a changed list, with Gemini. Runs with the caller's
+# JWT (the database lets only Admins through) and saves nothing but the count of tokens.
+[functions.kb-portal-ai]
+verify_jwt = true
+
+# KB Orders by email: the preview and a test copy to the Admin who asks. The real emails leave from kb-portal-read.
+[functions.kb-portal-notice]
+verify_jwt = true
+
 [analytics]
 enabled = true
 port = 54327

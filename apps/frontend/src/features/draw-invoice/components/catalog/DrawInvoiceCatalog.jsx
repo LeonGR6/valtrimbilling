@@ -161,6 +161,7 @@ export default function DrawInvoiceCatalog() {
         onReviewSuggestion={(suggestion) => openCreateDialog({
           jobId: suggestion.job.id,
           phaseId: suggestion.initialPhaseId,
+          selections: suggestion.initialSelections,
         })}
         onReviewRetention={setRetentionSuggestion}
         onEdit={editDrawInvoicePackage}
@@ -188,6 +189,7 @@ export default function DrawInvoiceCatalog() {
           productionActivitiesError={productionActivitiesError}
           initialJobId={createDialogContext.jobId}
           initialPhaseId={createDialogContext.phaseId}
+          initialSelections={createDialogContext.selections}
           onClose={() => setCreateDialogContext(null)}
           onCreate={handleCreate}
           onCreateMany={handleCreateMany}

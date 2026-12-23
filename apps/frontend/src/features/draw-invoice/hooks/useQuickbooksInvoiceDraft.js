@@ -44,8 +44,11 @@ const MAX_NUMBER_ADVANCES = 20
  *
  * `hyphen` is what the builder's POs say (`{ loading, suggestion }`, see `utils/hyphenPackageCheck.js`): with a
  * suggestion the difference line comes filled in, until the person changes it or takes it off.
+ *
+ * `kb` is what does not match the KB Home orders (`{ loading, review }`, see `kbReviewText`): with a `review` the invoice
+ * waits until the person ticks that they looked at it.
  */
-export function useQuickbooksInvoiceDraft(record, { enabled = true, onSettled = null, hyphen = null } = {}) {
+export function useQuickbooksInvoiceDraft(record, { enabled = true, onSettled = null, hyphen = null, kb = null } = {}) {
   // The invoice is dated with the Package's cut off date, or the day it is created
   // when the Builder bills any date. The person can still change it.
   const [suggestedDate] = useState(() => quickbooksInvoiceDate(record, localDateKey(new Date())))
@@ -61,6 +64,8 @@ export function useQuickbooksInvoiceDraft(record, { enabled = true, onSettled = 
   const [shownEnvironment, setShownEnvironment] = useState(null)
   const [lastNumber, setLastNumber] = useState(null)
   const [confirmed, setConfirmed] = useState(false)
+  // The text that was ticked: when something else stops matching, it has to be ticked again.
+  const [reviewedText, setReviewedText] = useState(null)
   const [lastSync, setLastSync] = useState(null)
   // What the person did with the difference line; null while nobody touched it.
   const [typedDifference, setTypedDifference] = useState(null)
@@ -186,6 +191,9 @@ export function useQuickbooksInvoiceDraft(record, { enabled = true, onSettled = 
     }
   }
 
+  const review = kb?.review ?? null
+  const reviewed = review !== null && reviewedText === review
+
   const canCreate = enabled
     && Boolean(previewData)
     && !submitting
@@ -194,6 +202,8 @@ export function useQuickbooksInvoiceDraft(record, { enabled = true, onSettled = 
     && !differenceProblem
     // The POs may still fill in the difference: an invoice created before would go without it.
     && !hyphen?.loading
+    && !kb?.loading
+    && (review === null || reviewed)
     && (!isProduction || confirmed)
 
   return {
@@ -215,6 +225,9 @@ export function useQuickbooksInvoiceDraft(record, { enabled = true, onSettled = 
     isProduction,
     confirmed,
     setConfirmed,
+    review,
+    reviewed,
+    setReviewed: (checked) => setReviewedText(checked ? review : null),
     hadSyncError,
     lastSync,
     submitting,

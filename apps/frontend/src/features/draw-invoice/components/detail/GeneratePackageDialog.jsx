@@ -117,6 +117,7 @@ const FIXES = {
 export default function GeneratePackageDialog({
   // What the builder's POs from Hyphen say of this Package, to fill in the difference line.
   hyphen = null,
+  kb = null,
   packageRecord,
   job,
   packages,
@@ -196,6 +197,7 @@ export default function GeneratePackageDialog({
     enabled: willCreateInvoice,
     onSettled: onInvoiceCreated,
     hyphen,
+    kb,
   })
   // An invoice in the QuickBooks Test company is not real: the Package can be
   // generated to review it, but never sent or marked as submitted.
@@ -1228,7 +1230,9 @@ export default function GeneratePackageDialog({
             {willCreateInvoice && !invoiceDraft.canCreate && !invoiceDraft.loading && !busy && (
               <Alert severity="info" sx={{ mt: 2 }}>
                 The Package can be generated when the invoice is ready: its number is free and, in
-                Production, the confirmation under Invoice is ticked. Fix it, or leave the invoice out.
+                Production, the confirmation under Invoice is ticked.
+                {invoiceDraft.review !== null && !invoiceDraft.reviewed && ' What does not match KB Home has to be ticked there too.'}
+                {' '}Fix it, or leave the invoice out.
               </Alert>
             )}
             {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}

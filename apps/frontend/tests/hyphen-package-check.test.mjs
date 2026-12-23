@@ -16,7 +16,7 @@ const order = (changes = {}) => toDrawOrder({
   order_id: 1, po_number: 'PO-1', order_type: 'PurchaseOrder', task_name: 'Finish Carpentry [A _ 1]',
   lot_id: 25, order_total: '7235.60', options_total: '797.00', lines: ['Finish Carpentry - Lot: 0025'], ...changes,
 })
-const line = (changes = {}) => ({ lotId: 25, lotNumber: '25', eventType: 'DM', amount: 6077.4, ...changes })
+const line = (changes = {}) => ({ lotId: 25, lotNumber: '25', drawNumber: 2, eventType: 'DM', amount: 6077.4, ...changes })
 const packageOf = (lines, options = [{ lotId: 25, amount: 797 }], other = false) => ({ lines, options, other })
 
 test('a task is one event of the Calendar', () => {
@@ -88,7 +88,7 @@ test('the invoice is filled in only when the POs cover the whole Package', () =>
 test('a saved and a new Package read the same', () => {
   const saved = savedPackageLines({
     persistedDrawLines: [
-      { lotId: 25, lotNumber: '25', eventType: 'DM', baseDrawAmount: 6000, hardwareAmount: 77.4 },
+      { lotId: 25, lotNumber: '25', drawIndex: 1, eventType: 'DM', baseDrawAmount: 6000, hardwareAmount: 77.4 },
       { lotId: 90, lotNumber: 'UTILITY-1', eventType: 'DM', baseDrawAmount: 0, isUtilityBuilding: true },
     ],
     persistedOptionLines: [{ lotId: 25, price: 797 }],

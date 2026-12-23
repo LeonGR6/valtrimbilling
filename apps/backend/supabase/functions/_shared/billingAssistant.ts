@@ -123,7 +123,10 @@ const GLOSSARY = `How the business is stored (schema valtrim):
   Builder's PO / CO number; status DRAFT, PENDING (waiting for approval), APPROVED, CANCELLED. Lines per Lot in
   change_order_lines (scope_of_work, amount). Approved ones still waiting for a Calendar event: change_order_unscheduled.
 - Builder Purchase Orders read from PDFs: change_order_pos and change_order_po_lines (for Extras / COs);
-  purchase_order_analyses and purchase_order_lines (option POs of a Job).`
+  purchase_order_analyses and purchase_order_lines (option POs of a Job).
+- KB Home portal (page KB Orders): the view kb_home_orders has the orders of the builder KB Home as last read, and
+  kb_home_lots compares them with Valtrim Lot by Lot. A question about what KB Home ordered, sent, changed or pays for a
+  Lot is answered from them; what Valtrim billed is in the Packages. Leave out orders with gone_at in totals.`
 
 export function buildSystemPrompt(options: { schema: string; today: Date; userName?: string | null }) {
   const today = new Intl.DateTimeFormat('en-US', {

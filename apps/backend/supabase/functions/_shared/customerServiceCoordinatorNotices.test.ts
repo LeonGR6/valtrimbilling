@@ -88,6 +88,10 @@ Deno.test("each notice says what to do, with the details that help do it", () =>
   assert(builder.text.includes("Builder: Lennar\nContact: Sam <Super>\nPhone: (951) 555-0199\nReference"));
   assert(builder.html.includes("Sam &lt;Super&gt;"));
   assert(!builder.text.includes("Email:"));
+  // Finding 10: a day whose technician was deactivated after it was offered.
+  const unavailable = coordinatorNoticeEmail({ ...base, kind: "OFFERED_DAY_UNAVAILABLE", date: "2026-12-29", windowStart: "08:00" });
+  assertEquals(unavailable.subject, "CS-3049: the customer tried to accept a day that is no longer available");
+  assert(unavailable.text.startsWith("Fit Test Customer tried to accept Tuesday, December 29, 2026, arrival window 8:00 AM–10:00 AM on the proposal page"));
   const passed = coordinatorNoticeEmail({ ...base, kind: "DAYS_PASSED" });
   assertEquals(passed.subject, "CS-3049: the offered days passed without an answer");
   assertThrows(() => coordinatorNoticeEmail({ ...base, kind: "OTHER" }));

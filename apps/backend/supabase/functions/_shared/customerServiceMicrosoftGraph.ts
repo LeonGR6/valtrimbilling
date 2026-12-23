@@ -40,6 +40,7 @@ export type GraphSendErrorCode =
   | "REJECTED"
   | "THROTTLED"
   | "UNAVAILABLE"
+  | "SIGN_IN_UNAVAILABLE" // the sign-in did not answer: nothing was posted (finding 11)
   | "AUTH_FAILED";
 export class MicrosoftGraphSendError extends Error {
   constructor(readonly code: GraphSendErrorCode) {
@@ -792,7 +793,13 @@ export function createCustomerServiceMicrosoftGraph(options: {
         saveToSentItems: true,
       });
       for (let attempt = 0; attempt < 2; attempt++) {
-        const bearer = await token(attempt === 1);
+        const bearer = await token(attempt === 1).catch((error) => {
+          // Before anything is posted, unlike the same failure while sending.
+          if (error instanceof MicrosoftGraphSyncError && ["GRAPH_UNAVAILABLE", "SYNC_INTERRUPTED"].includes(error.code)) {
+            throw new MicrosoftGraphSendError("SIGN_IN_UNAVAILABLE");
+          }
+          throw error;
+        });
         const sent = await bounded("send", async (signal) => {
           const response = await fetcher(url, {
             method: "POST",

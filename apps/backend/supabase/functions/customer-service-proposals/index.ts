@@ -50,6 +50,7 @@ import {
   REMINDER_RETRY_MINUTES,
   type ReminderSettlement,
   reminderSettlement,
+  saveWithEmail,
   sendActionEmail,
 } from "../_shared/customerServiceReminderRetries.ts";
 import { sendVisitEmail } from "../_shared/customerServiceReminderSenders.ts";
@@ -235,23 +236,27 @@ async function send(actor: Actor, body: unknown) {
 }
 
 async function accept(admin: AdminClient, actor: Actor, input: Extract<ReturnType<typeof parseProposalAnswerInput>, { action: "accept" }>) {
-  const { data, error } = await admin.rpc("accept_customer_service_proposal", {
+  // The visit and its confirmation are saved in one step (finding 15).
+  const { data, error, emailStarted } = await saveWithEmail(admin, "accept_customer_service_proposal", {
     p_actor_id: actor.id,
     p_proposal_id: input.proposalId,
     p_option_id: input.optionId,
+  }, input.confirmationEmail && {
+    kind: "CUSTOMER_CONFIRMATION",
+    payload: { mailbox: actor.email, ...input.confirmationEmail },
   });
   if (error) databaseFailure(error);
   // A repeated click returns the first result without a second email.
   if (!input.confirmationEmail || data.alreadyRecorded) return json({ ok: true, ...data, confirmation: null });
 
-  const delivery = await customerEmailDeliveryFromEnv(admin);
   const confirmation = await sendActionEmail({
     admin,
     kind: "CUSTOMER_CONFIRMATION",
     targetId: data.appointmentId,
-    requestId: data.requestId,
-    payload: { mailbox: actor.email, ...input.confirmationEmail },
-    send: (mark) => sendVisitEmail(admin, "CUSTOMER_CONFIRMATION", data.appointmentId, { delivery, actorId: actor.id, mark }),
+    started: emailStarted,
+    send: async (mark) => await sendVisitEmail(admin, "CUSTOMER_CONFIRMATION", data.appointmentId, {
+      delivery: await customerEmailDeliveryFromEnv(admin), actorId: actor.id, mark,
+    }),
   });
   return json({ ok: true, ...data, confirmation });
 }

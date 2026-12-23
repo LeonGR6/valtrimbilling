@@ -1,6 +1,7 @@
 import { canUseCustomerService } from "../_shared/customerServiceAccess.ts";
 import { customerServiceMistralKey } from "../_shared/customerServiceMistralKey.ts";
 import { handlePreflight, json } from "../_shared/cors.ts";
+import { emailWorkerFetch } from "../_shared/customerServiceEmailRuntime.ts";
 import {
   extractEmailTextWithMistral,
   extractPdfWithMistral,
@@ -11,6 +12,10 @@ import {
 import type { CustomerServicePdfExtraction } from "../_shared/customerServicePdfExtractionSchema.ts";
 import { userClient } from "../_shared/supabase.ts";
 
+// Finding 12 (22 Dec 2026): how long the AI may take in all and per call, under the 150 seconds
+// after which Supabase cuts the request without an explanation.
+const ANALYSIS_MS = 110_000;
+const CALL_MS = 90_000;
 
 function requiredMistralKey() {
   const value = customerServiceMistralKey();
@@ -74,6 +79,7 @@ Deno.serve(async (req) => {
 
     const contentType = req.headers.get("content-type")?.toLowerCase() ?? "";
     const apiKey = requiredMistralKey();
+    const timedFetch = emailWorkerFetch(performance.now() + ANALYSIS_MS, fetch, undefined, CALL_MS);
 
     if (contentType.includes("application/json")) {
       const body = await req.json().catch(() => null) as Record<string, unknown> | null;
@@ -89,7 +95,7 @@ Deno.serve(async (req) => {
         return json({ error: "The email metadata is invalid or too long." }, 400);
       }
 
-      const result = await extractEmailTextWithMistral(body.text as string, apiKey);
+      const result = await extractEmailTextWithMistral(body.text as string, apiKey, timedFetch);
       return json({
         ok: true,
         sourceType: "EMAIL_TEXT",
@@ -120,6 +126,7 @@ Deno.serve(async (req) => {
     const result = await extractPdfWithMistral(
       file,
       apiKey,
+      timedFetch,
     );
 
     return json({
@@ -146,6 +153,11 @@ Deno.serve(async (req) => {
         error: "Mistral could not process this source. Review it and try again.",
         providerStatus: error.providerStatus,
       }, 502);
+    }
+    if (error instanceof DOMException && ["AbortError", "TimeoutError"].includes(error.name)) {
+      return json({
+        error: "The analysis took too long and was stopped. Try again in a few minutes, or enter the details by hand.",
+      }, 504);
     }
     return json({ error: (error as Error).message }, 500);
   }

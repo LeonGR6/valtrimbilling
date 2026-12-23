@@ -19,7 +19,7 @@ import {
   MicrosoftGraphSyncError,
 } from "./customerServiceMicrosoftGraph.ts";
 import type { EmailSourceRecoveryInput } from "./customerServiceEmailSourceRecovery.ts";
-import type { GraphSourceResult } from "./customerServiceGraphSourceStorage.ts";
+import { type GraphSourceResult, SourceStorageError } from "./customerServiceGraphSourceStorage.ts";
 
 export type EmailSyncReceipt = {
   importId: string;
@@ -80,7 +80,8 @@ export type EmailSyncResult = {
   resolvedSkipped?: number;
   // New replies linked to the single open request of their conversation, not imported (M5).
   linkedReplies?: number;
-  // Emails set aside for a person after failing MAX_MESSAGE_FAILURES times in a row.
+  // Emails set aside for a person after failing MAX_MESSAGE_FAILURES times in a row, or after
+  // Microsoft did not let the app read them for UNREADABLE_MESSAGE_MINUTES.
   setAside?: number;
   importIds: string[];
   errorCode?: string;
@@ -94,10 +95,21 @@ function durable(result: Pick<ImportSourceResult, "sourceStatus" | "status">) {
 
 // One email that keeps failing must not stop the whole folder. After this many
 // failures in a row, its next failure sets it aside for a person and the cursor
-// moves on. Provider, lease and outage errors never count (see messageFault).
+// moves on. Provider, lease and outage errors never count (see messageFault). A brief failure
+// saving its PDFs counts, so it is tried again on its own before anyone is asked (finding 13).
 export const MAX_MESSAGE_FAILURES = 3;
 const SET_ASIDE_REASON =
   `The sync could not save this email after ${MAX_MESSAGE_FAILURES} attempts. Manual recovery is required; its body and files were not saved.`;
+
+// Finding 8 (22 Dec 2026): Microsoft refuses one email (403), or fails or does not answer for it
+// (5xx), while its folder can be read. Only time tells that from an outage: it is set aside once
+// every sync has failed on it for this long.
+export const UNREADABLE_MESSAGE_MINUTES = 60;
+const UNREADABLE_REASON =
+  `Microsoft 365 did not let the app read this email for ${UNREADABLE_MESSAGE_MINUTES} minutes. Manual recovery is required; its body and files were not saved.`;
+function unreadable(error: unknown) {
+  return error instanceof MicrosoftGraphSyncError && ["FORBIDDEN", "GRAPH_UNAVAILABLE"].includes(error.code);
+}
 
 // True when the failure belongs to the message being processed: the database
 // rejecting its data, an unexpected response about it, or its own slowness.
@@ -231,6 +243,9 @@ export async function syncCustomerServiceEmailPage(options: {
       // Its last allowed try: a message-level failure now sets it aside.
       const lastTry = claimed.failing_message_id === message.id &&
         (claimed.failing_message_attempts ?? 0) >= MAX_MESSAGE_FAILURES - 1;
+      // A completed round clears the last error, and with it an old wait.
+      const unreadableForLong = claimed.unreadable_message_id === message.id && claimed.last_error_code !== null &&
+        now() - Date.parse(claimed.unreadable_message_since ?? "") >= UNREADABLE_MESSAGE_MINUTES * 60_000;
       failing = message.id;
       let receipt: EmailSyncReceipt;
       try {
@@ -333,17 +348,18 @@ export async function syncCustomerServiceEmailPage(options: {
         let problem: EmailAttachmentValidationError;
         if (error instanceof EmailAttachmentValidationError) problem = error;
         else {
-          if (!lastTry || !messageFault(error)) throw error;
+          if (!(unreadable(error) ? unreadableForLong : lastTry && messageFault(error))) throw error;
           logMessageFailure("EMAIL_SYNC_MESSAGE_SET_ASIDE", connectionId, error, {
             importId: receipt.importId,
           });
           result.setAside = (result.setAside ?? 0) + 1;
           problem = new EmailAttachmentValidationError(
             "SOURCE_METADATA",
-            SET_ASIDE_REASON,
+            unreadable(error) ? UNREADABLE_REASON : SET_ASIDE_REASON,
           );
         }
-        retained = receipt.manifest === null
+        // A snapshot pinned in this same try is kept too, so Retry can finish it.
+        retained = receipt.manifest === null && !(error instanceof SourceStorageError)
           ? await sources.reject(receipt.importId, problem.code, problem.message)
           : await sources.failPinned(receipt.importId);
       }
@@ -380,8 +396,8 @@ export async function syncCustomerServiceEmailPage(options: {
     const failure = error instanceof MicrosoftGraphSyncError
       ? error
       : new MicrosoftGraphSyncError("SYNC_ERROR");
-    const failedMessage = failing && messageFault(error) ? failing : null;
-    if (failedMessage) {
+    const failedMessage = failing && (messageFault(error) || unreadable(error)) ? failing : null;
+    if (failedMessage && !unreadable(error)) {
       logMessageFailure("EMAIL_SYNC_MESSAGE_FAILED", connectionId, error, {
         attempt: claimed.failing_message_id === failedMessage
           ? (claimed.failing_message_attempts ?? 0) + 1

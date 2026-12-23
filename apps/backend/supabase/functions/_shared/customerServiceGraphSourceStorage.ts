@@ -28,8 +28,16 @@ export type GraphSourcePort = {
   upload: (object: PreparedImportFile, file: File) => Promise<void>;
   download: (object: PreparedImportFile) => Promise<Blob>;
   finalize: () => Promise<GraphSourceResult>;
-  fail: (message: string) => Promise<GraphSourceResult>;
 };
+
+// The email's PDFs could not be saved (finding 13, 22 Dec 2026). Its snapshot stays pinned, so
+// the same import can be tried again: the sync does on its own, and then a person with Retry.
+export class SourceStorageError extends Error {
+  readonly code = "SOURCE_STORAGE_FAILED";
+  constructor() {
+    super("The email and its PDFs could not be saved.");
+  }
+}
 
 // Compare the COMPLETE returned manifest before any upload. SQL paths/retention
 // are not trusted merely because they were returned with a successful HTTP code.
@@ -137,11 +145,9 @@ export async function retainGraphEmailSource(options: {
     }
     return result;
   } catch {
-    // Includes a lost finalizer response. SQL keeps an already AVAILABLE source.
+    // Includes a lost finalizer response: the next try finds the source AVAILABLE.
     // Never log SDK/provider responses, signed URLs or image transport payloads.
-    return await port.fail(
-      "The email and its PDFs could not be prepared. The manifest was kept; retry the same import.",
-    );
+    throw new SourceStorageError();
   }
 }
 
@@ -176,6 +182,5 @@ export function graphSourceStorage(
     },
     download: stored.download,
     finalize: stored.finalize as GraphSourcePort["finalize"],
-    fail: stored.fail as GraphSourcePort["fail"],
   };
 }

@@ -18,7 +18,7 @@ import {
   type SkippedAttachment,
 } from "./customerServiceMicrosoftGraph.ts";
 import type { ImportSourceResult } from "./customerServiceEmailAttachments.ts";
-import type { GraphSourceResult } from "./customerServiceGraphSourceStorage.ts";
+import { type GraphSourceResult, SourceStorageError } from "./customerServiceGraphSourceStorage.ts";
 import { assertEmailSourceWithoutBinary } from "./customerServiceEmailSourcePolicy.ts";
 
 export type EmailSourceRecoveryInput = {
@@ -222,6 +222,8 @@ export async function recoverCustomerServiceEmailSource(options: {
       // operator command may read Graph, but cannot change a pending snapshot's
       // technical state merely because its new download failed validation.
       outcome = { ...result, status: "RECOVERY_REJECTED", errorCode: error.code };
+    } else if (error instanceof SourceStorageError) {
+      outcome = { ...result, status: "RECOVERY_REJECTED", errorCode: error.code };
     } else {
       outcome = {
         ...result,
@@ -240,4 +242,13 @@ export async function recoverCustomerServiceEmailSource(options: {
     }
   }
   return outcome;
+}
+
+// What Retry answers after saving an email's files again (finding 13): once saved, the
+// automatic import analyzes it within a minute. Not saved yet, it stays for a person.
+// IDLE: the mailbox stayed busy or off, so nothing was tried.
+export function savedFilesResult(importId: string, result: Pick<EmailSyncResult, "status">) {
+  if (result.status === "RECOVERY_CONFLICT") throw { code: "55000" };
+  if (["UNCONFIRMED", "IDLE"].includes(result.status)) throw new Error("The recovery was not confirmed.");
+  return { importId, requestId: null, status: result.status === "SOURCE_RECOVERED" ? "PENDING" : "NEEDS_ATTENTION" };
 }

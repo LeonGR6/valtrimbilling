@@ -11,6 +11,8 @@ import {
   parseConfirmationInput,
   prepareConfirmation,
   prepareVisitChange,
+  sendFailureIsCertain,
+  sendFailureIsTemporary,
 } from "./customerServiceConfirmationEmail.ts";
 import {
   confirmationEmail,
@@ -157,6 +159,27 @@ Deno.test("only an expired token is retried; other failures are never resent", a
     const error = await assertRejects(() => failed.client.sendMail("anelda@valtriminc.com", mail), MicrosoftGraphSendError);
     assertEquals([error.code, failed.calls.length], [code, 2]);
   }
+});
+
+Deno.test("a sign-in that does not answer posted nothing, so the email can be tried again (finding 11)", async () => {
+  // Microsoft's own error, and no answer at all; then the second sign-in after an expired token.
+  const cases: [Response[], number][] = [
+    [[new Response(null, { status: 503 })], 1],
+    [[], 1],
+    [[auth(), new Response(null, { status: 401 }), new Response(null, { status: 500 })], 3],
+  ];
+  for (const [replies, calls] of cases) {
+    const failed = graph(replies);
+    const error = await assertRejects(() => failed.client.sendMail("anelda@valtriminc.com", mail), MicrosoftGraphSendError);
+    assertEquals([error.code, failed.calls.length], ["SIGN_IN_UNAVAILABLE", calls]);
+    assertEquals([sendFailureIsCertain(error), sendFailureIsTemporary(error)], [true, true]);
+    assertEquals(confirmationFailureMessage(error, "anelda@valtriminc.com"),
+      "Microsoft 365 did not answer when the app signed in, so the email was not sent. Try again in a few minutes.");
+  }
+  // The same failure while sending may have gone out: it is never tried again.
+  const sending = graph([auth()]);
+  const unknown = await assertRejects(() => sending.client.sendMail("anelda@valtriminc.com", mail));
+  assertEquals([sendFailureIsCertain(unknown), sendFailureIsTemporary(unknown)], [false, false]);
 });
 
 Deno.test("a calendar file is sent as a file attachment", async () => {

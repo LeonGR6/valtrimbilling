@@ -39,6 +39,23 @@ Deno.test("an authenticated retry forwards only the exact import and version, ne
   assertEquals((await response.json()).requestId, 596);
   assertEquals(calls, ["authorize", `queue:${id}:${version}`, `run:${id}`]);
 });
+Deno.test("an email whose files could not be saved saves them first and is analyzed on its own (finding 13)", async () => {
+  const order: string[] = [];
+  const saving = fixture({
+    saveFiles: (importId, expected) => {
+      order.push(`save:${importId}:${expected}`);
+      return Promise.resolve({ importId, requestId: null, status: "PENDING" });
+    },
+  });
+  assertEquals(await (await saving.handler(request())).json(), { importId: id, requestId: null, status: "PENDING" });
+  assertEquals([saving.calls, order], [["authorize"], [`save:${id}:${version}`]]);
+  // Its files are saved already: only the analysis is retried, as before.
+  const analysis = fixture({ saveFiles: () => Promise.resolve(null) });
+  assertEquals((await (await analysis.handler(request())).json()).requestId, 596);
+  const changed = fixture({ saveFiles: () => Promise.reject({ code: "55000" }) });
+  assertEquals((await changed.handler(request())).status, 409);
+  assertEquals(changed.calls, ["authorize"]);
+});
 Deno.test("wrong methods never authenticate or execute work", async () => {
   const { handler, calls } = fixture();
   assertEquals((await handler(new Request("https://app.test"))).status, 405);

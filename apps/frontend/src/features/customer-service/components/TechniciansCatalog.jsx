@@ -17,8 +17,9 @@ import {
 import { useCustomerServicePrototype } from '../context/customerServicePrototypeContext.js'
 import { technicianSchema } from '../schemas/technicianSchema.js'
 import {
-  createTechnician, listTechnicians, updateTechnician,
+  createTechnician, listTechnicians, loadTechnicianCommitments, updateTechnician,
 } from '../services/techniciansRepository.js'
+import { deactivationBlockText } from '../utils/technicianCommitments.js'
 
 function TechnicianDialog({ technician, onClose, onSave, saving }) {
   const country = getPhoneCountry(technician?.phone ?? '')
@@ -56,6 +57,70 @@ function TechnicianDialog({ technician, onClose, onSave, saving }) {
         <Button color="inherit" onClick={onClose} disabled={saving}>Cancel</Button>
         <Button type="submit" variant="contained" disabled={saving} disableElevation>
           {saving ? 'Saving...' : technician ? 'Save changes' : 'Create technician'}
+        </Button>
+      </DialogActions>
+    </Dialog>
+  )
+}
+
+function CommitmentList({ items }) {
+  return (
+    <Box component="ul" sx={{ m: 0, mt: 0.5, pl: 2.5, maxHeight: 180, overflowY: 'auto' }}>
+      {items.map((item) => <Typography component="li" variant="body2" key={item.key}>{item.text}</Typography>)}
+    </Box>
+  )
+}
+
+// D1 (22 Dec 2026): a technician with upcoming visits cannot be deactivated, and this says
+// what stops it. Days waiting for a customer's answer are only shown.
+function DeactivateDialog({ technician, saving, onClose, onConfirm }) {
+  const [check, setCheck] = useState(null)
+  const [error, setError] = useState('')
+  const load = useCallback(async () => {
+    setError('')
+    try {
+      setCheck(await loadTechnicianCommitments(technician.id))
+    } catch (loadError) {
+      setError(loadError.message)
+    }
+  }, [technician.id])
+
+  useEffect(() => {
+    // What they have now is read when the dialog opens.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    load()
+  }, [load])
+
+  const blocked = deactivationBlockText(technician.name, check?.visits.length)
+  return (
+    <Dialog open onClose={saving ? undefined : onClose} fullWidth maxWidth="xs"
+      aria-labelledby="deactivate-technician-title">
+      <DialogTitle id="deactivate-technician-title">Deactivate technician?</DialogTitle>
+      <DialogContent>
+        <Stack spacing={2}>
+          {error && <Alert severity="error" action={<Button color="inherit" onClick={load}>Retry</Button>}>{error}</Alert>}
+          {!check && !error && <Typography role="status" variant="body2" sx={{ color: 'text.secondary' }}>Checking their visits...</Typography>}
+          {blocked && <Alert severity="warning">
+            {blocked}
+            <CommitmentList items={check.visits} />
+          </Alert>}
+          {check && !blocked && <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+            {technician.name} will remain in the roster but cannot be selected for new visits.
+          </Typography>}
+          {check?.offeredDays.length > 0 && <Box>
+            <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+              Days offered to customers do not block this. Once {technician.name} is inactive, a customer who accepts one of
+              these reads that it is no longer available, and whoever sent the proposal gets an email.
+            </Typography>
+            <CommitmentList items={check.offeredDays} />
+          </Box>}
+        </Stack>
+      </DialogContent>
+      <DialogActions sx={{ px: 3, pb: 2.5 }}>
+        <Button color="inherit" onClick={onClose} disabled={saving}>{blocked ? 'Close' : 'Cancel'}</Button>
+        <Button color="error" variant="contained" disableElevation disabled={saving || !check || Boolean(blocked)}
+          onClick={onConfirm}>
+          {saving ? 'Deactivating...' : 'Deactivate'}
         </Button>
       </DialogActions>
     </Dialog>
@@ -200,22 +265,8 @@ export default function TechniciansCatalog() {
       </TableContainer>
       {editing && <TechnicianDialog key={editing.id ?? 'new'} technician={editing.id ? editing : null}
         onClose={() => setEditing(null)} onSave={save} saving={saving} />}
-      <Dialog open={Boolean(deactivateTarget)}
-        onClose={saving ? undefined : () => setDeactivateTarget(null)} fullWidth maxWidth="xs">
-        <DialogTitle>Deactivate technician?</DialogTitle>
-        <DialogContent>
-          <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-            {deactivateTarget?.name} will remain in the roster but cannot be selected for new visits.
-          </Typography>
-        </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 2.5 }}>
-          <Button color="inherit" onClick={() => setDeactivateTarget(null)} disabled={saving}>Cancel</Button>
-          <Button color="error" variant="contained" disableElevation disabled={saving}
-            onClick={() => toggleActive(deactivateTarget)}>
-            {saving ? 'Deactivating...' : 'Deactivate'}
-          </Button>
-        </DialogActions>
-      </Dialog>
+      {deactivateTarget && <DeactivateDialog key={deactivateTarget.id} technician={deactivateTarget} saving={saving}
+        onClose={() => setDeactivateTarget(null)} onConfirm={() => toggleActive(deactivateTarget)} />}
       <Snackbar open={Boolean(notice)} autoHideDuration={4000} onClose={() => setNotice(null)}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}>
         <Alert variant="filled" severity={notice?.severity ?? 'success'} onClose={() => setNotice(null)}>{notice?.message}</Alert>

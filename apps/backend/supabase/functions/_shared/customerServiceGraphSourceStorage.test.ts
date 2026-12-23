@@ -7,6 +7,7 @@ import {
 import {
   graphSourceStorage,
   retainGraphEmailSource,
+  SourceStorageError,
 } from "./customerServiceGraphSourceStorage.ts";
 import type { EmailConnectionState } from "./customerServiceEmailConnection.ts";
 import { containsEmailBinary } from "./customerServiceEmailSourcePolicy.ts";
@@ -228,7 +229,7 @@ Deno.test("Seven inline/attached images create seven manifest entries and zero S
 
 Deno.test("A malformed returned image policy stops before uploading even a valid PDF", async () => {
   const f = transport({ malformed: true });
-  assertEquals((await f.run(files())).status, "NEEDS_ATTENTION");
+  await assertRejects(() => f.run(files()), SourceStorageError);
   assertEquals(
     f.calls.filter((call) => call.path.includes("/storage/")).length,
     0,
@@ -291,7 +292,8 @@ Deno.test("A lost PDF upload response is recovered by bytes/hash, without an ima
 
 Deno.test("Lost finalization and duplicate replay preserve the source without image uploads or leaked errors", async () => {
   const f = transport({ loseFinalize: true });
-  assertEquals((await f.run(files())).sourceStatus, "AVAILABLE");
+  // Tried again on its own (finding 13): the next try finds the source already saved.
+  await assertRejects(() => f.run(files()), SourceStorageError);
   assertEquals((await f.run(files())).sourceStatus, "AVAILABLE");
   assertEquals(f.calls.filter((call) => call.upload).length, 1);
   assertEquals(

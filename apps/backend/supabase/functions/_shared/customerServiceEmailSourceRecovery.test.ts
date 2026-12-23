@@ -2,9 +2,11 @@ import { assert, assertEquals } from "@std/assert";
 import {
   type EmailSourceRecoveryReceipt,
   recoverCustomerServiceEmailSource,
+  savedFilesResult,
 } from "./customerServiceEmailSourceRecovery.ts";
 import { customerServiceEmailSourceRecoveryStorage } from "./customerServiceEmailSourceRecoveryStorage.ts";
 import { createCustomerServiceEmailSyncHandler } from "./customerServiceEmailSync.ts";
+import { SourceStorageError } from "./customerServiceGraphSourceStorage.ts";
 import { MicrosoftGraphSyncError } from "./customerServiceMicrosoftGraph.ts";
 import type { EmailConnectionState } from "./customerServiceEmailConnection.ts";
 
@@ -119,12 +121,14 @@ function fixture() {
     sources: {
       retain: () => {
         calls.push("retain");
-        receipt.sourceStatus = storageFailure ? "UPLOADING" : "AVAILABLE";
-        receipt.status = storageFailure ? "NEEDS_ATTENTION" : "PENDING";
+        if (storageFailure) return Promise.reject(new SourceStorageError());
+        receipt.sourceStatus = "AVAILABLE";
+        receipt.status = "PENDING";
         return Promise.resolve(outcome());
       },
       failPinned: () => {
         calls.push("failPinned");
+        receipt.status = "NEEDS_ATTENTION";
         return Promise.resolve(outcome());
       },
     },
@@ -268,9 +272,25 @@ Deno.test("An interrupted recovery resumes the immutable body and manifest witho
 Deno.test("Failed storage does not report a recovered source and can be resumed", async () => {
   const f = fixture();
   f.failStorage();
-  assertEquals((await f.run()).status, "RECOVERY_REJECTED");
+  const failed = await f.run();
+  assertEquals([failed.status, failed.errorCode], ["RECOVERY_REJECTED", "SOURCE_STORAGE_FAILED"]);
+  assertEquals(savedFilesResult(importId, failed), { importId, requestId: null, status: "NEEDS_ATTENTION" });
   assertEquals(f.receipt.sourceStatus, "UPLOADING");
   assertEquals(f.receipt.status, "NEEDS_ATTENTION");
+});
+
+Deno.test("What Retry answers after saving an email's files again (finding 13)", () => {
+  assertEquals(savedFilesResult(importId, { status: "SOURCE_RECOVERED" }), { importId, requestId: null, status: "PENDING" });
+  for (const status of ["RECOVERY_CONFLICT", "UNCONFIRMED", "IDLE"] as const) {
+    let thrown: unknown = null;
+    try {
+      savedFilesResult(importId, { status });
+    } catch (error) {
+      thrown = error;
+    }
+    assertEquals((thrown as { code?: string }).code, status === "RECOVERY_CONFLICT" ? "55000" : undefined);
+    assert(thrown);
+  }
 });
 
 Deno.test("Historical pending images are preserved for manual recovery without calling Graph or storage", async () => {

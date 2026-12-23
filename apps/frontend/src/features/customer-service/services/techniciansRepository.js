@@ -1,4 +1,5 @@
 import { requireSupabase } from '../../../services/api.js'
+import { toTechnicianCommitments } from '../utils/technicianCommitments.js'
 
 // Every technician works the general Customer Service workday: the workday per
 // technician was retired (decision D7, migration 20261130150000).
@@ -37,6 +38,30 @@ export async function listTechnicians() {
 
   checkError(error)
   return data.map(toTechnician)
+}
+
+// The upcoming visits that stop deactivating a technician, as the database checks them, and
+// their offered or picked days still waiting for an answer.
+export async function loadTechnicianCommitments(id, now = new Date()) {
+  const client = await requireSupabase()
+  const [visits, offeredDays] = await Promise.all([
+    client.from('service_appointments')
+      .select('id, window_starts_at, request:service_requests!service_appointments_request_id_fkey(folio)')
+      .eq('is_current', true)
+      .contains('technician_ids', [id])
+      .not('state', 'in', '(COMPLETED,CANCELLED)')
+      .gt('window_ends_at', now.toISOString())
+      .order('window_starts_at'),
+    client.from('service_proposal_holds')
+      .select('option_id, folio, window_starts_at')
+      .contains('technician_ids', [id])
+      .gt('window_starts_at', now.toISOString())
+      .order('window_starts_at'),
+  ])
+  for (const { error } of [visits, offeredDays]) {
+    if (error) throw new Error('This technician’s visits could not be checked.', { cause: error })
+  }
+  return toTechnicianCommitments({ visits: visits.data, offeredDays: offeredDays.data })
 }
 
 export async function createTechnician(technician) {

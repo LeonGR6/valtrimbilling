@@ -5,7 +5,18 @@ import { processCustomerServiceEmailImport } from "../_shared/customerServiceEma
 import { customerServiceMistralKey } from "../_shared/customerServiceMistralKey.ts";
 import { emailWorkerFetch } from "../_shared/customerServiceEmailRuntime.ts";
 import { emailImportRunOutcome, recordEmailRun } from "../_shared/customerServiceAutomationRuns.ts";
+import { createCustomerServiceEmailConnectionRepository } from "../_shared/customerServiceEmailConnection.ts";
+import { recoverCustomerServiceEmailSource, savedFilesResult } from "../_shared/customerServiceEmailSourceRecovery.ts";
+import { customerServiceEmailSourceRecoveryStorage } from "../_shared/customerServiceEmailSourceRecoveryStorage.ts";
+import { customerServiceEmailSyncStorage } from "../_shared/customerServiceEmailSyncStorage.ts";
+import { createCustomerServiceMicrosoftGraph } from "../_shared/customerServiceMicrosoftGraph.ts";
 import { serviceClient, userClient } from "../_shared/supabase.ts";
+
+const graphCredentials = {
+  tenantId: Deno.env.get("MS365_TENANT_ID") ?? "",
+  clientId: Deno.env.get("MS365_CLIENT_ID") ?? "",
+  clientSecret: Deno.env.get("MS365_CLIENT_SECRET") ?? "",
+};
 
 const handler = createCustomerServiceEmailRetryHandler({
   enabled: Deno.env.get("CUSTOMER_SERVICE_EMAIL_WORKER_ENABLED") === "true",
@@ -55,6 +66,26 @@ const handler = createCustomerServiceEmailRetryHandler({
       },
     };
   },
+  saveFiles: async (importId, expectedUpdatedAt) => {
+    const start = Date.now();
+    const admin = serviceClient(emailWorkerFetch(start + 125_000, fetch, Date.now, 15_000));
+    const recovery = customerServiceEmailSourceRecoveryStorage(admin);
+    const receipt = await recovery.read(importId);
+    if (receipt.sourceStatus !== "UPLOADING" || !receipt.sourceConnectionId) return null;
+    for (let attempt = 1;; attempt++) {
+      const result = await recoverCustomerServiceEmailSource({
+        connectionId: receipt.sourceConnectionId,
+        input: { importId, expectedUpdatedAt },
+        connections: createCustomerServiceEmailConnectionRepository(admin),
+        sources: customerServiceEmailSyncStorage(admin),
+        recovery,
+        graph: createCustomerServiceMicrosoftGraph({ ...graphCredentials, deadline: start + 95_000 }),
+      });
+      // IDLE: the mailbox is being checked, which happens every minute and takes a few seconds.
+      if (result.status !== "IDLE" || attempt === 4) return savedFilesResult(importId, result);
+      await new Promise((resolve) => setTimeout(resolve, 5_000));
+    }
+  },
   run: (importId) => {
     const now = performance.now();
     const admin = serviceClient(
@@ -68,11 +99,7 @@ const handler = createCustomerServiceEmailRetryHandler({
         importId,
         apiKey: customerServiceMistralKey(),
         fetcher: emailWorkerFetch(now + 90_000),
-        graphCredentials: {
-          tenantId: Deno.env.get("MS365_TENANT_ID") ?? "",
-          clientId: Deno.env.get("MS365_CLIENT_ID") ?? "",
-          clientSecret: Deno.env.get("MS365_CLIENT_SECRET") ?? "",
-        },
+        graphCredentials,
       }), emailImportRunOutcome);
   },
 });

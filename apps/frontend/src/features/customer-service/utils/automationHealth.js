@@ -192,6 +192,7 @@ const noticeLabels = {
   DAYS_PASSED: 'Days passed notice to the coordinator',
   CUSTOMER_PICKED_DAY: 'Customer-picked day notice to the coordinator',
   CALL_CUSTOMER: 'Call-the-customer notice to the coordinator',
+  OFFERED_DAY_UNAVAILABLE: 'Offered day not available notice to the coordinator',
   PICKED_DAY_SOON: 'Picked day not approved notice to the coordinator',
   PICKED_DAY_STARTED: 'Picked day started notice to the coordinator',
 }
@@ -213,6 +214,8 @@ const emailGuide = {
   CUSTOMER_PICKED_DAY: ['Customer picked a day',
     'To the coordinator who sent the proposal: the customer picked another day on the proposal page. It stays held until it is approved or replaced.'],
   CALL_CUSTOMER: ['Call the customer', 'To the coordinator who sent the proposal: the customer asked for a call on the proposal page.'],
+  OFFERED_DAY_UNAVAILABLE: ['Offered day not available',
+    'To the coordinator who sent the proposal: the customer tried to accept a day whose technician is no longer active.'],
   PICKED_DAY_SOON: ['Picked day not approved',
     'To the coordinator who sent the proposal: the day the customer picked is the next business day and is still not approved.'],
   PICKED_DAY_STARTED: ['Picked day started',

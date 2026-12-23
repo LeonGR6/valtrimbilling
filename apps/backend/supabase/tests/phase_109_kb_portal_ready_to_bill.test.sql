@@ -1,4 +1,4 @@
--- Ready to bill at KB Home (20270107122600): which Lots and Draws are proposed, and to whom.
+-- Ready to bill at KB Home (20270108137100): which Lots and Draws are proposed, and to whom.
 -- Needs a copy of production like phase_105. The orders are invented; all is rolled back.
 begin;
 

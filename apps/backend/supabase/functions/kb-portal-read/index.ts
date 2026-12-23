@@ -1,4 +1,4 @@
-// KB Orders: reads the KB Home trade partner portal and saves its orders in Valtrim (migration 20270107122200).
+// KB Orders: reads the KB Home trade partner portal and saves its orders in Valtrim (migration 20270108136700).
 // READ ONLY for KB Home: what may be asked of the portal is the closed list of _shared/kbPortal.ts. It cannot
 // open an order or press Request Change.
 //
@@ -10,7 +10,7 @@
 //
 // It answers 202 { runId, since } at once and reads in the background, one part per call (_shared/kbPortalRead.ts).
 // The page follows valtrim.kb_portal_runs. After a scheduled read it sends the email with what is new, when an Admin
-// turned the emails on (_shared/kbPortalNotice.ts, migration 20270107122400).
+// turned the emails on (_shared/kbPortalNotice.ts, migration 20270108136900).
 //
 // Secrets: KB_PORTAL_<division>_VENDOR_ID, KB_PORTAL_<division>_PASSWORD, KB_PORTAL_CRON_SECRET.
 //

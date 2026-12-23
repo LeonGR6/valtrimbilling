@@ -2,7 +2,7 @@ import { requireSupabase } from '../../../services/api.js'
 import { toHyphenExtra } from '../utils/hyphenExtras.js'
 import { changeOrderErrorMessage } from './changeOrderRecord.js'
 
-// The Hyphen orders are only reached through the functions of migration 20270107121800.
+// The Hyphen orders are only reached through the functions of migration 20270108136300.
 
 function fail(error, fallback) {
   throw new Error(changeOrderErrorMessage(error, fallback), { cause: error })

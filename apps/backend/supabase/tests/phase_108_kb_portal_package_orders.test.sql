@@ -1,4 +1,4 @@
--- The KB Home orders next to a Draw Package (20270107122500): who may read them, and what each case answers.
+-- The KB Home orders next to a Draw Package (20270108137000): who may read them, and what each case answers.
 -- Needs a copy of production like phase_105. The orders are invented; all is rolled back.
 begin;
 

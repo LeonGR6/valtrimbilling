@@ -2,7 +2,7 @@ import { requireSupabase } from '../../../services/api.js'
 import { functionErrorMessage } from '../../../services/functionErrors.js'
 
 // The email that tells the Jobsite Superintendent that dates changed (production-date-notice-email), its answer
-// (builder-follow-up-response) and the list of the last ones (migration 20270107122100).
+// (builder-follow-up-response) and the list of the last ones (migration 20270108136600).
 
 async function invoke(name, body, fallback) {
   const client = await requireSupabase()

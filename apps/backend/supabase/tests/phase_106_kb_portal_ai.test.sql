@@ -1,4 +1,4 @@
--- KB Orders AI (20270107122300): the rules a person confirms, the list with other columns, the facts of a Lot and
+-- KB Orders AI (20270108136800): the rules a person confirms, the list with other columns, the facts of a Lot and
 -- the views of Ask Valtrim. Needs a copy of production like phase_105. The orders are invented; all is rolled back.
 begin;
 

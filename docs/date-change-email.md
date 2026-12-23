@@ -6,7 +6,7 @@ Superintendent to confirm it. A person reads it and sends it, or closes it. The 
 
 | Piece | Where |
 |---|---|
-| Records, answers | migration `20270107122100_production_date_notices.sql` |
+| Records, answers | migration `20270108136600_production_date_notices.sql` |
 | Preview and send | function `production-date-notice-email` |
 | Answer (no account) | function `builder-follow-up-response`, `kind: 'DATE_CHANGE'` |
 | Page of the answer | `/follow-up/respond?kind=date-change` |

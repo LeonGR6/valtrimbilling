@@ -11,7 +11,7 @@
 
 begin;
 
--- "Cur Seq" is the stage the house is at and "Pay Seq" the one its Draw is paid at (see 20270107122600).
+-- "Cur Seq" is the stage the house is at and "Pay Seq" the one its Draw is paid at (see 20270108137100).
 -- Null when a stage is missing or is not a number: then nothing is said.
 create function private.kb_portal_stage_reached(p_current text, p_pay text)
 returns boolean

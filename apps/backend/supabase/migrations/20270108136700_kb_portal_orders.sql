@@ -12,7 +12,7 @@
 --   kb_portal_lot_checks    differences a person already looked at
 --   kb_portal_runs          each read, or part of one
 --   kb_portal_settings      the switch of the scheduled reads (OFF by default)
---   kb_portal_rules         what an Admin decided once for every case like it (see 20270107122300)
+--   kb_portal_rules         what an Admin decided once for every case like it (see 20270108136800)
 --   kb_portal_page_samples  the list of orders as KB Home showed it, when its columns were not the known ones
 --   kb_portal_layouts       another way to read the list, checked against saved orders and approved by an Admin
 --
@@ -181,7 +181,7 @@ create table valtrim.kb_portal_lot_checks (
 );
 
 -- A rule is applied when the page is read, never written into an order or a Lot: stopping it brings back everything
--- it took care of. Its shape is the one private.kb_portal_rule() gives (20270107122300); the kinds are
+-- it took care of. Its shape is the one private.kb_portal_rule() gives (20270108136800); the kinds are
 --   ACCEPT_DIFFERENCE  a difference this small does not have to be looked into
 --   NO_REVIEW          orders like these do not have to be reviewed; a changed amount always does
 --   DRAW               which Draw a "Pay Seq" is

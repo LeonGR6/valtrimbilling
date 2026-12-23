@@ -9,7 +9,7 @@ async function readPackageOrders(jobId) {
 }
 
 /**
- * The KB Home orders of a Job (migration 20270107122500), for `compareWithKb`: null for a Job of another Builder, and
+ * The KB Home orders of a Job (migration 20270108137000), for `compareWithKb`: null for a Job of another Builder, and
  * while they load.
  */
 export function useKbPackageOrders(jobId, { enabled = true } = {}) {

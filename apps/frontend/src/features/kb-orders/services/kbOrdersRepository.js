@@ -2,7 +2,7 @@ import { requireSupabase } from '../../../services/api.js'
 import { functionErrorMessage } from '../../../services/functionErrors.js'
 
 // KB Orders: what the kb-portal-read Edge Function read from the KB Home portal, through the Admin functions of
-// migration 20270107122200 (the tables themselves are closed).
+// migration 20270108136700 (the tables themselves are closed).
 
 async function call(name, args, fallback) {
   const client = await requireSupabase()
@@ -127,7 +127,7 @@ export async function startKbRead({ division, community = null, since = null }) 
   return data
 }
 
-// The PDFs of the orders (migration 20270107122700). They are saved in Valtrim, so KB Home is asked once.
+// The PDFs of the orders (migration 20270108137200). They are saved in Valtrim, so KB Home is asked once.
 
 /** One order with its PDF, or null. `file` is null while it was never downloaded. */
 export const getKbOrderFile = (orderNumber) => call(

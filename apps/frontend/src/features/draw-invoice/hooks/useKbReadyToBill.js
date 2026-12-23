@@ -11,7 +11,7 @@ async function readReadyToBill() {
 }
 
 /**
- * The Lots and Draws KB Home already pays and no Package bills (migration 20270107122600). `refreshKey` changing reads
+ * The Lots and Draws KB Home already pays and no Package bills (migration 20270108137100). `refreshKey` changing reads
  * them again; what was there stays on screen meanwhile.
  */
 export function useKbReadyToBill({ enabled = true, refreshKey = null } = {}) {

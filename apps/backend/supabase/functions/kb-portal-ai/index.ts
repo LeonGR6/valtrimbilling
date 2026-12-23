@@ -1,5 +1,5 @@
 // KB Orders AI: explains a Lot, proposes rules for an instruction, and proposes how to read a changed list
-// (_shared/kbPortalAi.ts, migration 20270107122300).
+// (_shared/kbPortalAi.ts, migration 20270108136800).
 //
 // POST body, one of:
 //   { action: 'explain', division, communityId, lotKey, question? }  -> { explanation, certainty, check }

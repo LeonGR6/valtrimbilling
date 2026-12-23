@@ -1,5 +1,5 @@
 // What the PDFs of KB Home say of a Lot, in words for the page. Pure: no I/O (tests/kb-house.test.mjs).
-// The comparison itself comes from the database (private.kb_portal_lot_pdf, migration 20270107122700).
+// The comparison itself comes from the database (private.kb_portal_lot_pdf, migration 20270108137200).
 
 import { formatMoney } from '../../../utils/format.js'
 

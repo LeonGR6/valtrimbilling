@@ -75,7 +75,7 @@ export async function relinkHyphenOrders({ environment = 'PROD' } = {}) {
   return Number(data ?? 0)
 }
 
-/** Admin and Scheduling: the orders that name a Lot, with their lines (migration 20270107121700). */
+/** Admin and Scheduling: the orders that name a Lot, with their lines (migration 20270108136200). */
 export async function listSheetOrders({ environment = 'PROD' } = {}) {
   const client = await requireSupabase()
   const { data, error } = await client.rpc('spconnect_sheet_orders', { p_environment: environment })

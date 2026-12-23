@@ -1,4 +1,4 @@
-// KB Orders by email (migration 20270107122400): what the email says, and sending it.
+// KB Orders by email (migration 20270108136900): what the email says, and sending it.
 //
 // The database decides what is new and who receives it (valtrim.begin_kb_portal_notice). This writes the words and
 // sends one email from the company Microsoft 365 mailbox. There is no retry here: the database releases what a

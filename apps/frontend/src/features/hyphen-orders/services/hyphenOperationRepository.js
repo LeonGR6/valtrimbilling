@@ -1,6 +1,6 @@
 import { requireSupabase } from '../../../services/api.js'
 
-// Hyphen for the daily operation (migration 20270107122000). Each function checks its own roles.
+// Hyphen for the daily operation (migration 20270108136500). Each function checks its own roles.
 
 async function call(name, params, fallback) {
   const client = await requireSupabase()

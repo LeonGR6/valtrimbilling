@@ -1,4 +1,4 @@
--- KB Orders by email (20270107122400): what is told, only once, to whom, and what happens when an email fails.
+-- KB Orders by email (20270108136900): what is told, only once, to whom, and what happens when an email fails.
 -- Needs a copy of production like phase_105. The orders are invented; all is rolled back and nothing is sent.
 begin;
 

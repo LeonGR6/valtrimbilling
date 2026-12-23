@@ -35,7 +35,7 @@ function Happened({ order }) {
 }
 
 /** The orders: what is new, changed or gone since the last look, or all of them. */
-export default function KbOrderList({ toReview, total, problems, version, onOpen, onOpenPdf, onSeeProblems, onChanged }) {
+export default function KbOrderList({ toReview, total, problems, version, neverRead, onOpen, onOpenPdf, onSeeProblems, onChanged }) {
   const [view, setView] = useState('REVIEW')
   const [search, setSearch] = useState('')
   const [words, setWords] = useState('')
@@ -118,7 +118,7 @@ export default function KbOrderList({ toReview, total, problems, version, onOpen
             {result?.orders.length === 0 && (
               <TableRow>
                 <TableCell colSpan={7}>
-                  {view === 'REVIEW' && !words
+                  {neverRead ? <CatalogEmptyState title="No orders yet" description="They appear after the first read of KB Home." /> : view === 'REVIEW' && !words
                     ? (
                       <CatalogEmptyState
                         icon={<TaskAltRoundedIcon color="success" sx={{ fontSize: 36 }} aria-hidden="true" />}

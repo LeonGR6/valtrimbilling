@@ -96,6 +96,8 @@ export default function KbOrders() {
   // The notice of the changed list already tells about these.
   const told = (errorCode) => Boolean(overview?.changedPage) && errorCode === 'PORTAL_CHANGED'
   const failed = overview?.communities.filter((community) => community.offered && community.error && !told(community.errorCode)) ?? []
+  // The day it is published there is nothing yet: that is not the same as nothing to do.
+  const neverRead = Boolean(overview) && overview.divisions.every(({ lastRun }) => !lastRun)
   const totalOrders = overview?.communities.reduce((sum, community) => sum + community.orders, 0) ?? 0
   const problems = lots ? countLots(lots).problems : 0
   const waiting = { orders: overview?.toReview ?? 0, lots: problems }
@@ -165,9 +167,12 @@ export default function KbOrders() {
           </Alert>
         )}
 
+        {neverRead && !busy && (
+          <Alert severity="info" sx={{ mb: 2 }}>KB Home has not been read yet. Press Read KB Home to bring its orders; it takes a few minutes the first time.</Alert>
+        )}
         {view === 'orders' && (
           <KbOrderList
-            toReview={overview?.toReview ?? 0} total={totalOrders} problems={problems} version={version}
+            toReview={overview?.toReview ?? 0} total={totalOrders} problems={problems} version={version} neverRead={neverRead}
             onOpen={open} onOpenPdf={setPdf} onSeeProblems={() => setParams({ view: 'lots' })} onChanged={reload}
           />
         )}

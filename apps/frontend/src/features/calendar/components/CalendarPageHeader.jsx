@@ -84,10 +84,10 @@ export default function CalendarPageHeader({
     <>
       <Box className="calendar-page__header">
         <Box className="calendar-page__title">
-          <Typography variant="h6" component="h1" fontWeight={780} letterSpacing="-0.02em">
+          <Typography variant="h6" component="h1" sx={{ fontWeight: 780, letterSpacing: '-0.02em' }}>
             Calendar
           </Typography>
-          <Typography variant="caption" color="text.secondary" className="calendar-page__subtitle">
+          <Typography variant="caption" color="textSecondary" className="calendar-page__subtitle">
             {subtitle}
           </Typography>
         </Box>

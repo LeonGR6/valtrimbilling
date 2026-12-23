@@ -44,7 +44,7 @@ export function JobContactsGrid({ contacts }) {
         >
           <Typography
             variant="caption"
-            color="text.secondary"
+            color="textSecondary"
             component="div"
             sx={{ lineHeight: 1.3 }}
           >
@@ -75,7 +75,7 @@ export function JobContactsGrid({ contacts }) {
           {(contact.phone || contact.officePhone) && (
             <Typography
               variant="caption"
-              color="text.secondary"
+              color="textSecondary"
               noWrap
               component="div"
               sx={{ lineHeight: 1.35 }}

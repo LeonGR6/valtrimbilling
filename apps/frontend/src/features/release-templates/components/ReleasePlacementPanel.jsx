@@ -37,7 +37,7 @@ function ClassificationSummary({ template }) {
         <Chip size="small" variant="outlined" label={`From ${summary.methodLabel}`} />
       </Stack>
       {summary.evidence && (
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" color="textSecondary">
           Title found: {summary.evidence}
         </Typography>
       )}
@@ -77,7 +77,7 @@ function FieldRow({
       }}
     >
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-        <Typography fontWeight={800} sx={{ flex: 1 }}>{variable.label}</Typography>
+        <Typography sx={{ fontWeight: 800, flex: 1 }}>{variable.label}</Typography>
         <Chip
           size="small"
           color={placement ? 'success' : 'default'}
@@ -89,7 +89,7 @@ function FieldRow({
       </Stack>
 
       {!placement && (
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+        <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 0.5 }}>
           {describeSuggestion(suggestion)}
         </Typography>
       )}
@@ -109,7 +109,7 @@ function FieldRow({
       {placement && (
         <Stack spacing={1.25} sx={{ mt: 1.25 }}>
           {placement.kind === 'acroform' && (
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" color="textSecondary">
               Linked to the form field “{placement.fieldName}”.
             </Typography>
           )}
@@ -203,7 +203,7 @@ export default function ReleasePlacementPanel({
   return (
     <Stack spacing={2.25}>
       <Box>
-        <Typography variant="subtitle2" fontWeight={850} sx={{ mb: 1 }}>
+        <Typography variant="subtitle2" sx={{ fontWeight: 850, mb: 1 }}>
           1. Release type
         </Typography>
         <TextField
@@ -228,10 +228,10 @@ export default function ReleasePlacementPanel({
       <Divider />
 
       <Box>
-        <Typography variant="subtitle2" fontWeight={850}>
+        <Typography variant="subtitle2" sx={{ fontWeight: 850 }}>
           2. Where each value goes
         </Typography>
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1.25 }}>
+        <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mb: 1.25 }}>
           Drag and resize each box over the blank area of the form. The text inside shows how the value will look.
         </Typography>
         <Stack spacing={1.25}>

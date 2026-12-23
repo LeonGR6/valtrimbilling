@@ -41,10 +41,10 @@ export default function ComparisonSummary({
       })}
     >
       <Box sx={{ px: 2.25, pt: 2, pb: breakdown.length > 0 ? 1.5 : 2 }}>
-        <Typography component="h2" variant="h6" fontWeight={850} sx={{ lineHeight: 1.25 }}>
+        <Typography component="h2" variant="h6" sx={{ fontWeight: 850, lineHeight: 1.25 }}>
           {verdict.headline}
         </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+        <Typography variant="body2" color="textSecondary" sx={{ mt: 0.25 }}>
           {verdict.detail}
         </Typography>
 
@@ -119,14 +119,13 @@ export default function ComparisonSummary({
                       />
                     )}
                   <Typography
-                    fontWeight={850}
-                    sx={{ width: 28, textAlign: 'right', fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}
+                    sx={{ fontWeight: 850, width: 28, textAlign: 'right', fontVariantNumeric: 'tabular-nums', flexShrink: 0 }}
                   >
                     {item.count}
                   </Typography>
                   <Box sx={{ minWidth: 0 }}>
-                    <Typography variant="body2" fontWeight={750}>{item.label}</Typography>
-                    <Typography variant="caption" color="text.secondary" component="div" sx={{ lineHeight: 1.35 }}>
+                    <Typography variant="body2" sx={{ fontWeight: 750 }}>{item.label}</Typography>
+                    <Typography variant="caption" color="textSecondary" component="div" sx={{ lineHeight: 1.35 }}>
                       {item.hint}
                       {item.advice ? ` ${item.advice}` : ''}
                     </Typography>

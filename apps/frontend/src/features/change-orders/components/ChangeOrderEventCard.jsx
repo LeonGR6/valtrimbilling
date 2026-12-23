@@ -32,18 +32,18 @@ function LotRow({ item, onChange }) {
       }}
     >
       <Box sx={{ gridArea: 'lot', minWidth: 0 }}>
-        <Typography variant="body2" fontWeight={600}>{lotLabel}</Typography>
+        <Typography variant="body2" sx={{ fontWeight: 600 }}>{lotLabel}</Typography>
         {item.row.plan && (
-          <Typography variant="caption" color="text.secondary">Plan {item.row.plan}</Typography>
+          <Typography variant="caption" color="textSecondary">Plan {item.row.plan}</Typography>
         )}
       </Box>
       <Box sx={{ gridArea: 'select' }}>
         <EventSelect value={item.event} onChange={onChange} label={`Event of ${lotLabel}`} />
       </Box>
       <Box sx={{ gridArea: 'line', minWidth: 0 }}>
-        <Typography variant="body2" color="text.secondary">{eventLine(item)}</Typography>
+        <Typography variant="body2" color="textSecondary">{eventLine(item)}</Typography>
         {item.kept && (
-          <Typography variant="caption" color="info.main" component="p" sx={{ m: 0 }}>
+          <Typography variant="caption" color="info" component="p" sx={{ m: 0 }}>
             It was charged with this event when it was saved, so it stays charged.
           </Typography>
         )}
@@ -79,7 +79,7 @@ export default function ChangeOrderEventCard({
 
   return (
     <Box>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
+      <Typography variant="body2" color="textSecondary" sx={{ mb: 0.5 }}>
         {hasJob
           ? 'Choose the event of each phase, Plan or Lot below. A Lot is charged with its EXT, DM or HW event when more than 5 business days are left before it; if not, it needs an event of its own.'
           : 'Choose the Job first.'}
@@ -88,7 +88,7 @@ export default function ChangeOrderEventCard({
       {plans.length > 0 && (
         <Box sx={{ mt: 2.5 }}>
           <Typography variant="subtitle2" sx={{ mb: 1 }}>By Plan</Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+          <Typography variant="body2" color="textSecondary" sx={{ mb: 1 }}>
             The Lots of a Plan added later follow its event too.
           </Typography>
           <Stack component="ul" spacing={1} sx={{ m: 0, p: 0, listStyle: 'none' }}>
@@ -99,8 +99,8 @@ export default function ChangeOrderEventCard({
                 sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1.5, justifyContent: 'space-between' }}
               >
                 <Box sx={{ minWidth: 0 }}>
-                  <Typography variant="body2" fontWeight={700}>Plan {plan.code}</Typography>
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography variant="body2" sx={{ fontWeight: 700 }}>Plan {plan.code}</Typography>
+                  <Typography variant="caption" color="textSecondary">
                     {[plan.name, `${plan.lots} ${plan.lots === 1 ? 'lot' : 'lots'} today`].filter(Boolean).join(', ')}
                   </Typography>
                 </Box>
@@ -112,14 +112,14 @@ export default function ChangeOrderEventCard({
       )}
 
       {hasJob && !hasLots && (
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
+        <Typography variant="body2" color="textSecondary" sx={{ mt: 2 }}>
           Choose the lots first to see where their events are.
         </Typography>
       )}
 
       {hasLots && usesCalendar && loading && (
         <Stack spacing={1} sx={{ mt: 2 }} role="status" aria-live="polite">
-          <Typography variant="body2" color="text.secondary">Reading the Calendar…</Typography>
+          <Typography variant="body2" color="textSecondary">Reading the Calendar…</Typography>
           <Skeleton variant="rounded" height={56} />
           <Skeleton variant="rounded" height={56} />
         </Stack>
@@ -133,10 +133,10 @@ export default function ChangeOrderEventCard({
 
       {hasLots && !(usesCalendar && (loading || error)) && (
         <Box sx={{ mt: 2.5 }}>
-          <Typography variant="body2" fontWeight={600} role="status" aria-live="polite" sx={{ mb: 1.5 }}>
+          <Typography variant="body2" role="status" aria-live="polite" sx={{ fontWeight: 600, mb: 1.5 }}>
             {summary.linked} of {summary.total} {summary.total === 1 ? 'lot' : 'lots'} charged with a Calendar event
             {summary.own > 0 && (
-              <Typography component="span" variant="body2" color="text.secondary" fontWeight={400}>
+              <Typography component="span" variant="body2" color="textSecondary" sx={{ fontWeight: 400 }}>
                 {' '}· {summary.own} will need an event of {summary.own === 1 ? 'its' : 'their'} own
               </Typography>
             )}
@@ -166,7 +166,7 @@ export default function ChangeOrderEventCard({
                     {!loading && !error && <RecordDates dates={group.dates} allPassed={group.allPassed} />}
                   </Box>
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                    <Typography variant="caption" color="text.secondary">All {group.items.length} lots</Typography>
+                    <Typography variant="caption" color="textSecondary">All {group.items.length} lots</Typography>
                     <EventSelect
                       value={group.event}
                       mixed

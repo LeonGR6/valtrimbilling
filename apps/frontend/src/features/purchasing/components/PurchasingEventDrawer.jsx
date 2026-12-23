@@ -60,14 +60,14 @@ function GoogleSection({ event, writesEnabled }) {
         </Tooltip>
       </Stack>
       {comparison?.help && (
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 1, maxWidth: '72ch' }}>{comparison.help}</Typography>
+        <Typography variant="body2" color="textSecondary" sx={{ mb: 1, maxWidth: '72ch' }}>{comparison.help}</Typography>
       )}
       {google.googleLines === null ? (
-        <Typography variant="body2" color="text.secondary">This event is not in the Google calendar.</Typography>
+        <Typography variant="body2" color="textSecondary">This event is not in the Google calendar.</Typography>
       ) : google.googleLines.length ? (
         <Box component="pre" sx={monoSx}>{google.googleLines.join('\n')}</Box>
       ) : (
-        <Typography variant="body2" color="text.secondary">No purchasing lines in Google.</Typography>
+        <Typography variant="body2" color="textSecondary">No purchasing lines in Google.</Typography>
       )}
       {(google.missingInGoogle.length > 0 || google.onlyInGoogle.length > 0) && (
         <Stack spacing={0.5} sx={{ mt: 1 }}>
@@ -81,12 +81,12 @@ function GoogleSection({ event, writesEnabled }) {
               − {line}
             </Typography>
           ))}
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" color="textSecondary">
             + only in the app preview · − only in Google today
           </Typography>
         </Stack>
       )}
-      <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 1 }}>
+      <Typography variant="caption" color="textSecondary" component="div" sx={{ mt: 1 }}>
         {writesEnabled ? action : `Calendar writes are off: nothing is written yet. ${action}`}
       </Typography>
     </Box>
@@ -96,7 +96,7 @@ function GoogleSection({ event, writesEnabled }) {
 function Fact({ label, value }) {
   return (
     <Box>
-      <Typography variant="caption" color="text.secondary">{label}</Typography>
+      <Typography variant="caption" color="textSecondary">{label}</Typography>
       <Typography variant="body2" sx={{ fontWeight: 600 }}>{dash(value)}</Typography>
     </Box>
   )
@@ -110,7 +110,7 @@ export default function PurchasingEventDrawer({ event, writesEnabled = false, on
       <Box sx={{ p: 3 }}>
         <Stack direction="row" spacing={2} sx={{ alignItems: 'flex-start', justifyContent: 'space-between', mb: 2 }}>
           <Box>
-            <Typography variant="overline" color="text.secondary">{formatDay(event.date)}</Typography>
+            <Typography variant="overline" color="textSecondary">{formatDay(event.date)}</Typography>
             <Typography variant="h6" sx={{ fontWeight: 800 }}>{event.title}</Typography>
             <Stack direction="row" spacing={1} sx={{ mt: 1, flexWrap: 'wrap' }}>
               <Chip size="small" color={status.color} label={status.label} />
@@ -194,18 +194,18 @@ export default function PurchasingEventDrawer({ event, writesEnabled = false, on
                     <TableRow key={po.row} sx={{ verticalAlign: 'top', opacity: po.display ? 1 : 0.75 }}>
                       <TableCell sx={{ color: 'primary.main', fontWeight: 700, whiteSpace: 'nowrap' }}>
                         {dash(po.poNumber)}
-                        <Typography variant="caption" color="text.secondary" component="div">row {po.row}</Typography>
+                        <Typography variant="caption" color="textSecondary" component="div">row {po.row}</Typography>
                       </TableCell>
                       <TableCell>
                         {po.material}
-                        {po.display && <Typography variant="caption" color="text.secondary" component="div">{po.display}</Typography>}
+                        {po.display && <Typography variant="caption" color="textSecondary" component="div">{po.display}</Typography>}
                       </TableCell>
                       <TableCell>{dash(po.vendor)}</TableCell>
                       <TableCell sx={{ whiteSpace: 'nowrap' }}>
                         <Typography variant="body2" sx={!po.vendorDateValid && po.vendorDate ? { color: 'error.main' } : undefined}>
                           {dash(po.vendorDate)}
                         </Typography>
-                        <Typography variant="caption" color="text.secondary" component="div">
+                        <Typography variant="caption" color="textSecondary" component="div">
                           {po.receivedDate ? `Received ${po.receivedDate}` : 'Not received'}
                         </Typography>
                       </TableCell>
@@ -218,11 +218,11 @@ export default function PurchasingEventDrawer({ event, writesEnabled = false, on
                       </TableCell>
                       <TableCell sx={{ whiteSpace: 'nowrap' }}>
                         <Typography variant="body2">{dash(po.jobNumber)}</Typography>
-                        <Typography variant="caption" color="text.secondary" component="div">{MATCH_BASIS[po.basis]}</Typography>
+                        <Typography variant="caption" color="textSecondary" component="div">{MATCH_BASIS[po.basis]}</Typography>
                       </TableCell>
                       <TableCell>
                         <Typography variant="body2">{dash(po.lots)}</Typography>
-                        <Typography variant="caption" color="text.secondary" component="div">{LOT_RELATION[po.lotRelation]}</Typography>
+                        <Typography variant="caption" color="textSecondary" component="div">{LOT_RELATION[po.lotRelation]}</Typography>
                       </TableCell>
                     </TableRow>
                   )
@@ -231,7 +231,7 @@ export default function PurchasingEventDrawer({ event, writesEnabled = false, on
             </Table>
           </TableContainer>
         ) : (
-          <Typography variant="body2" color="text.secondary">No Purchasing Log row matched this event.</Typography>
+          <Typography variant="body2" color="textSecondary">No Purchasing Log row matched this event.</Typography>
         )}
       </Box>
     </Drawer>

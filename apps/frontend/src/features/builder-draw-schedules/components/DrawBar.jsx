@@ -45,7 +45,7 @@ export default function DrawBar({ schedule, showTotal = true }) {
       </Box>
       <Typography
         variant="caption"
-        color={complete ? 'text.secondary' : 'warning.main'}
+        color={complete ? 'textSecondary' : 'warning'}
         noWrap
         sx={{ display: 'block', mt: 0.4, fontVariantNumeric: 'tabular-nums' }}
         title={text}

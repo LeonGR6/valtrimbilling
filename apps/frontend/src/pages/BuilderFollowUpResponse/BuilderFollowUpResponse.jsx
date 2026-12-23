@@ -137,17 +137,17 @@ function FollowUpResponse() {
       <Container maxWidth="sm">
         <Stack spacing={2.5}>
           <Box textAlign="center">
-            <Typography variant="overline" color="primary" fontWeight={800} letterSpacing={1.5}>
+            <Typography variant="overline" color="primary" sx={{ fontWeight: 800, letterSpacing: 1.5 }}>
               ValTrim Scheduling
             </Typography>
-            <Typography variant="h4" fontWeight={820}>Jobsite readiness response</Typography>
+            <Typography variant="h4" sx={{ fontWeight: 820 }}>Jobsite readiness response</Typography>
           </Box>
 
           <Paper variant="outlined" sx={{ p: { xs: 2.25, sm: 3.5 }, borderRadius: 3 }}>
             {loading ? (
               <Stack alignItems="center" spacing={2} py={5}>
                 <CircularProgress />
-                <Typography color="text.secondary">Loading the schedule details…</Typography>
+                <Typography color="textSecondary">Loading the schedule details…</Typography>
               </Stack>
             ) : error && !response ? (
               <Alert severity="error">{error}</Alert>
@@ -155,8 +155,8 @@ function FollowUpResponse() {
               <Stack spacing={2.5} alignItems="center" textAlign="center" py={2}>
                 <CheckCircleRoundedIcon color="success" sx={{ fontSize: 58 }} />
                 <Box>
-                  <Typography variant="h5" fontWeight={780}>Response received</Typography>
-                  <Typography color="text.secondary" sx={{ mt: 1 }}>
+                  <Typography variant="h5" sx={{ fontWeight: 780 }}>Response received</Typography>
+                  <Typography color="textSecondary" sx={{ mt: 1 }}>
                     {submittedMessage(response)}
                   </Typography>
                 </Box>
@@ -166,24 +166,24 @@ function FollowUpResponse() {
                     : `New Production date: ${formatDate(response.finalWorkDate ?? response.proposedWorkDate)}.`}
                 </Alert>
                 {response.notificationIds?.length > 0 && (
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" color="textSecondary">
                     A confirmation email has been queued for you.
                   </Typography>
                 )}
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" color="textSecondary">
                   You can close this page. Reopening the link will not create a duplicate response.
                 </Typography>
               </Stack>
             ) : (
               <Stack spacing={3}>
                 <Box>
-                  <Typography variant="h5" fontWeight={780}>
+                  <Typography variant="h5" sx={{ fontWeight: 780 }}>
                     {response.stageType} · {response.jobCode}
                   </Typography>
-                  <Typography color="text.secondary">
+                  <Typography color="textSecondary">
                     {response.community} · {response.builderName}
                   </Typography>
-                  <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                  <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }}>
                     Phase {response.phaseCode} · {lotsLabel(response)}
                   </Typography>
                 </Box>
@@ -193,10 +193,10 @@ function FollowUpResponse() {
                 </Alert>
 
                 <Box>
-                  <Typography fontWeight={740} gutterBottom>
+                  <Typography sx={{ fontWeight: 740 }} gutterBottom>
                     Hello {response.recipientName}, is the Jobsite ready for this work?
                   </Typography>
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" color="textSecondary">
                     Choose one response below. Nothing is recorded until you press the final submit button.
                   </Typography>
                 </Box>
@@ -275,7 +275,7 @@ function FollowUpResponse() {
             )}
           </Paper>
 
-          <Typography variant="caption" color="text.secondary" textAlign="center">
+          <Typography variant="caption" color="textSecondary" textAlign="center">
             ValtrimBilling is the source of truth for the Production schedule.
           </Typography>
         </Stack>

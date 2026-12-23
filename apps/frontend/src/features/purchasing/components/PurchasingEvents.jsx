@@ -36,7 +36,7 @@ import {
 
 function LineChips({ event }) {
   const chips = lineChips(event)
-  if (!chips.length) return <Typography variant="body2" color="text.secondary">No purchasing line</Typography>
+  if (!chips.length) return <Typography variant="body2" color="textSecondary">No purchasing line</Typography>
   return (
     <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: 'wrap' }}>
       {chips.map((chip) => (
@@ -76,7 +76,7 @@ function EventRow({ event, compared, onOpen }) {
     >
       <Box sx={{ minWidth: 0 }}>
         <Typography variant="body2" sx={{ fontWeight: 700, overflowWrap: 'anywhere' }}>{event.title}</Typography>
-        <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 1 }}>
+        <Typography variant="caption" color="textSecondary" component="div" sx={{ mb: 1 }}>
           {event.builderName}, job {event.jobCode}
         </Typography>
         <LineChips event={event} />
@@ -95,7 +95,7 @@ function EventRow({ event, compared, onOpen }) {
         )}
         {kept && (
           <Tooltip title={GOOGLE_KEPT_HELP} arrow placement="left">
-            <Typography variant="caption" color="text.secondary">Google kept until reviewed</Typography>
+            <Typography variant="caption" color="textSecondary">Google kept until reviewed</Typography>
           </Tooltip>
         )}
       </Stack>
@@ -184,7 +184,7 @@ export default function PurchasingEvents({ result, day, onClearDay, initialDiffe
                 <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>
                   {formatDay(group.day)}
                 </Typography>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" color="textSecondary">
                   {group.events.length} event{group.events.length === 1 ? '' : 's'}
                 </Typography>
               </Stack>

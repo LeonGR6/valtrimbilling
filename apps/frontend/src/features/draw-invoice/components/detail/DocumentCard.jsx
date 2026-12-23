@@ -66,12 +66,12 @@ export default function DocumentCard({
         </Box>
         <Box sx={{ flex: 1, minWidth: 0 }}>
           <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-            <Typography variant="h6" component="h2" fontWeight={800}>
+            <Typography variant="h6" component="h2" sx={{ fontWeight: 800 }}>
               {title}
             </Typography>
             <Chip size="small" color={status.tone} variant="outlined" label={status.label} />
           </Stack>
-          <Typography variant="body2" color="text.secondary">{description}</Typography>
+          <Typography variant="body2" color="textSecondary">{description}</Typography>
         </Box>
         <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
           {fix}
@@ -89,7 +89,7 @@ export default function DocumentCard({
                       onChange={(event) => include.onChange(event.target.checked)}
                     />
                   )}
-                  label={<Typography variant="body2" fontWeight={650}>{include.label ?? 'In the PDF'}</Typography>}
+                  label={<Typography variant="body2" sx={{ fontWeight: 650 }}>{include.label ?? 'In the PDF'}</Typography>}
                 />
               </span>
             </Tooltip>

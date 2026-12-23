@@ -134,7 +134,7 @@ function RecordRow({ record }) {
       <TableCell>
         {dash(record.material)}
         {record.display && (
-          <Typography variant="caption" color="text.secondary" component="div">{record.display} line</Typography>
+          <Typography variant="caption" color="textSecondary" component="div">{record.display} line</Typography>
         )}
       </TableCell>
       <TableCell>{dash(record.vendor)}</TableCell>
@@ -180,7 +180,7 @@ function RowsTable({ records }) {
             <TableRow>
               <TableCell colSpan={6} sx={{ py: 0.5, ...(!showOthers && { borderBottom: 0 }) }}>
                 <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography variant="caption" color="textSecondary">
                     {others.length} more row{others.length === 1 ? '' : 's'} of this job and lots, for materials this event does not show
                   </Typography>
                   <Button size="small" onClick={() => setShowOthers((value) => !value)} aria-expanded={showOthers}>
@@ -211,7 +211,7 @@ export default function ReviewComparison({ event, item, onApprove }) {
         <Typography variant="subtitle1" sx={{ fontWeight: 800, lineHeight: 1.3 }}>
           {comparison ? verdict(item.kind, comparison.fields) : title}
         </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25, maxWidth: '68ch' }}>
+        <Typography variant="body2" color="textSecondary" sx={{ mt: 0.25, maxWidth: '68ch' }}>
           {comparison && <Box component="span" sx={{ fontWeight: 700, color: 'text.primary' }}>{title}. </Box>}
           {item.message}
         </Typography>
@@ -224,9 +224,9 @@ export default function ReviewComparison({ event, item, onApprove }) {
             sx={{ display: { xs: 'none', sm: 'grid' }, gridTemplateColumns: GRID, columnGap: 1.5, px: 2, pb: 0.75 }}
           >
             <span />
-            <Typography variant="caption" color="text.secondary">This event</Typography>
+            <Typography variant="caption" color="textSecondary">This event</Typography>
             <span />
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" color="textSecondary">
               Purchasing Log ({comparison.records.length} row{comparison.records.length === 1 ? '' : 's'}
               {comparison.records.some((record) => !forThisEvent(record)) && `, ${comparison.records.filter(forThisEvent).length} for this event`})
             </Typography>
@@ -236,7 +236,7 @@ export default function ReviewComparison({ event, item, onApprove }) {
           <RowsTable records={comparison.records} />
         </>
       ) : (
-        <Typography variant="caption" color="text.secondary" component="div" sx={{ px: 2, pb: 1.5 }}>
+        <Typography variant="caption" color="textSecondary" component="div" sx={{ px: 2, pb: 1.5 }}>
           Purchasing Log rows {item.rows.join(', ')}. Run the PO Check again to see them side by side.
         </Typography>
       )}
@@ -246,7 +246,7 @@ export default function ReviewComparison({ event, item, onApprove }) {
         spacing={1.5}
         sx={{ px: 2, py: 1.5, borderTop: 1, borderColor: 'divider', alignItems: { sm: 'center' }, justifyContent: 'space-between' }}
       >
-        <Typography variant="body2" color="text.secondary" sx={{ maxWidth: '60ch' }}>
+        <Typography variant="body2" color="textSecondary" sx={{ maxWidth: '60ch' }}>
           {item.suggestion
             ? describeSuggestion(item.suggestion, event)
             : 'Nothing to approve here: it clears once the Purchasing Log has the confirmed PO number.'}

@@ -60,7 +60,7 @@ const REPORT_COLUMNS = {
 }
 
 function Recommendation({ value }) {
-  if (!value) return <Typography variant="body2" color="text.secondary">Not for this vendor</Typography>
+  if (!value) return <Typography variant="body2" color="textSecondary">Not for this vendor</Typography>
   const text = (
     <Typography
       variant="body2"

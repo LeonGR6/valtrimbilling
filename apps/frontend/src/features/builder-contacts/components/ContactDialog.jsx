@@ -70,10 +70,10 @@ export default function ContactDialog({ contact, contacts, builders, typeNames, 
       noValidate
     >
       <DialogTitle sx={{ pb: 1 }}>
-        <Typography variant="h6" component="div" fontWeight={700}>
+        <Typography variant="h6" component="div" sx={{ fontWeight: 700 }}>
           {contact ? 'Edit contact' : 'New contact'}
         </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+        <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }}>
           {contact
             ? 'Update who to reach on the builder side.'
             : 'Add someone who works for the builder, not for Valtrim.'}
@@ -194,10 +194,10 @@ export default function ContactDialog({ contact, contacts, builders, typeNames, 
                 )}
                 label={(
                   <Box>
-                    <Typography variant="body2" fontWeight={600}>
+                    <Typography variant="body2" sx={{ fontWeight: 600 }}>
                       Active contact
                     </Typography>
-                    <Typography variant="caption" color="text.secondary">
+                    <Typography variant="caption" color="textSecondary">
                       Inactive contacts remain visible in the catalog.
                     </Typography>
                   </Box>

@@ -222,10 +222,10 @@ export default function BuilderSetupDialog({
         slotProps={{ paper: { component: 'form', onSubmit: submit, noValidate: true } }}
       >
         <DialogTitle sx={{ pb: 1 }}>
-          <Typography variant="h6" component="div" fontWeight={750}>
+          <Typography variant="h6" component="div" sx={{ fontWeight: 750 }}>
             {schedule ? `Edit builder setup${builderName ? ` · ${builderName}` : ''}` : 'New builder setup'}
           </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, maxWidth: 720 }}>
+          <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5, maxWidth: 720 }}>
             {schedule
               ? `Saving makes a new version of this setup. Jobs already on version ${schedule.versionNumber} keep it until you change them from the Job page.`
               : 'How this builder is billed: its Draws, cutoff, payment terms and what each Package needs.'}
@@ -369,7 +369,7 @@ export default function BuilderSetupDialog({
                   : `${issues.length} things to fix, starting with ${issues[0].text}`}
               </Button>
             ) : (
-              <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
+              <Typography variant="body2" color="textSecondary" sx={{ overflowWrap: 'anywhere' }}>
                 {footerMessage}
               </Typography>
             )}

@@ -58,10 +58,10 @@ function GroupHeader({ label, meta, chip, open, onToggle, controls }) {
           transition: reduceMotion ? 'none' : 'transform 150ms',
         }}
       />
-      <Typography fontWeight={650}>{label}</Typography>
+      <Typography sx={{ fontWeight: 650 }}>{label}</Typography>
       <Typography
         variant="body2"
-        color="text.secondary"
+        color="textSecondary"
         sx={{
           order: { xs: 3, sm: 1 },
           flex: { xs: '1 1 100%', sm: '1 1 0' },
@@ -110,7 +110,7 @@ export default function PhaseGroupList({
                 sx={{ alignItems: 'center', px: 1.5, py: 0.75, color: 'text.secondary' }}
               >
                 <Typography variant="body2" sx={{ flex: 1 }}>
-                  <Typography component="span" variant="body2" fontWeight={650} color="text.primary">
+                  <Typography component="span" variant="body2" sx={{ fontWeight: 650 }} color="textPrimary">
                     {group.label}
                   </Typography>
                   {' '}has no payment schedule yet

@@ -130,7 +130,7 @@ export default function PurchasingAutomation({ runs, onChanged }) {
                   <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>{item.label}</Typography>
                   <Chip size="small" variant="outlined" color={enabled ? 'success' : 'default'} label={enabled ? 'On' : 'Off'} />
                 </Stack>
-                <Typography variant="body2" color="text.secondary">{enabled ? item.on : item.off}</Typography>
+                <Typography variant="body2" color="textSecondary">{enabled ? item.on : item.off}</Typography>
               </Box>
               <Switch
                 checked={enabled}
@@ -156,7 +156,7 @@ export default function PurchasingAutomation({ runs, onChanged }) {
           />
           <Button variant="outlined" onClick={saveTime} disabled={saving || !time || time === savedTime}>Save time</Button>
         </Stack>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+        <Typography variant="body2" color="textSecondary" sx={{ mt: 1 }}>
           The outside automation runs at 8:00 AM. Side by side, 8:15 AM lets the app compare with what it wrote that
           morning; after the cut-over, 8:00 AM. A run that stops is tried again 15 minutes later, three times at most.
         </Typography>
@@ -181,7 +181,7 @@ export default function PurchasingAutomation({ runs, onChanged }) {
             <TableBody>
               {changes === null && <CatalogSkeletonRows columns={3} />}
               {changes?.length === 0 && (
-                <TableRow><TableCell colSpan={3}><Typography variant="body2" color="text.secondary">Nothing changed yet: everything is off.</Typography></TableCell></TableRow>
+                <TableRow><TableCell colSpan={3}><Typography variant="body2" color="textSecondary">Nothing changed yet: everything is off.</Typography></TableCell></TableRow>
               )}
               {changes?.map((change) => (
                 <TableRow key={change.id}>

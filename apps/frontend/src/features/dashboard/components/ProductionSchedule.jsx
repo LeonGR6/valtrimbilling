@@ -38,7 +38,7 @@ function EventPill({ event }) {
       <Typography variant="caption" noWrap sx={{ fontWeight: 600, display: 'block', lineHeight: 1.3 }}>
         {typeLabel(props.activityType)}{props.jobCode ? ` · Job #${props.jobCode}` : ''}
       </Typography>
-      <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block', lineHeight: 1.3 }}>
+      <Typography variant="caption" color="textSecondary" noWrap sx={{ display: 'block', lineHeight: 1.3 }}>
         {props.community || event.title}
       </Typography>
       {tentative && (
@@ -74,7 +74,7 @@ function DayColumns({ buckets }) {
             }}
           >
             <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 0.75, flexDirection: { md: 'column' }, mb: 0.25 }}>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" color="textSecondary">
                 {date.toLocaleDateString('en-US', { weekday: 'short' })}
               </Typography>
               <Typography
@@ -85,10 +85,10 @@ function DayColumns({ buckets }) {
             </Box>
             {visible.map((event) => <EventPill key={event.id} event={event} />)}
             {hidden > 0 && (
-              <Typography variant="caption" color="text.secondary">+{hidden} more</Typography>
+              <Typography variant="caption" color="textSecondary">+{hidden} more</Typography>
             )}
             {bucket.events.length === 0 && (
-              <Typography variant="caption" color="text.secondary" sx={{ mt: { md: 'auto' } }}>
+              <Typography variant="caption" color="textSecondary" sx={{ mt: { md: 'auto' } }}>
                 No work scheduled
               </Typography>
             )}
@@ -155,7 +155,7 @@ export default function ProductionSchedule({
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, alignItems: 'center', justifyContent: 'space-between', mb: 2 }}>
         <Box>
           <Typography variant="h6" component="h2" sx={{ fontWeight: 600 }}>Production schedule</Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             {formatMonthDay(startKey)} to {formatMonthDay(endKey)}
             {timeline.mode === 'weeks' ? ', events per week' : ''}
             {tentativeCount > 0 ? `, ${tentativeCount} tentative` : ''}
@@ -190,7 +190,7 @@ export default function ProductionSchedule({
       {loading ? (
         <Skeleton variant="rounded" height={200} />
       ) : total === 0 ? (
-        <Typography variant="body2" color="text.secondary" sx={{ py: 5, textAlign: 'center', border: 1, borderColor: 'divider', borderRadius: 2 }}>
+        <Typography variant="body2" color="textSecondary" sx={{ py: 5, textAlign: 'center', border: 1, borderColor: 'divider', borderRadius: 2 }}>
           No Production events in the next {days} days.
         </Typography>
       ) : timeline.mode === 'days' ? (

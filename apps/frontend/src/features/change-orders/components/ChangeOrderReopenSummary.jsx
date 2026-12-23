@@ -12,7 +12,7 @@ export default function ChangeOrderReopenSummary({ preview }) {
     return (
       <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', py: 1 }}>
         <CircularProgress size={18} />
-        <Typography variant="body2" color="text.secondary">Reading what it changes…</Typography>
+        <Typography variant="body2" color="textSecondary">Reading what it changes…</Typography>
       </Stack>
     )
   }
@@ -22,7 +22,7 @@ export default function ChangeOrderReopenSummary({ preview }) {
   if (blockers.length > 0) {
     return (
       <Alert severity="warning">
-        <Typography variant="body2" fontWeight={700} sx={{ mb: 0.5 }}>It cannot go back to Draft yet</Typography>
+        <Typography variant="body2" sx={{ fontWeight: 700, mb: 0.5 }}>It cannot go back to Draft yet</Typography>
         <Box component="ul" sx={{ m: 0, pl: 2.25 }}>
           {blockers.map((text) => <li key={text}><Typography variant="body2">{text}</Typography></li>)}
         </Box>
@@ -31,10 +31,10 @@ export default function ChangeOrderReopenSummary({ preview }) {
   }
   return (
     <Box>
-      <Typography variant="body2" fontWeight={700} sx={{ mb: 0.5 }}>What changes</Typography>
+      <Typography variant="body2" sx={{ fontWeight: 700, mb: 0.5 }}>What changes</Typography>
       <Box component="ul" sx={{ m: 0, pl: 2.25, '& li': { mb: 0.5 } }}>
         {effects.map((text) => (
-          <li key={text}><Typography variant="body2" color="text.secondary">{text}</Typography></li>
+          <li key={text}><Typography variant="body2" color="textSecondary">{text}</Typography></li>
         ))}
       </Box>
     </Box>

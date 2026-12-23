@@ -45,7 +45,7 @@ function LegendSwatch({ label, sx }) {
         aria-hidden
         sx={{ width: 14, height: 14, borderRadius: 0.5, border: 1, borderColor: 'divider', ...sx }}
       />
-      <Typography variant="caption" color="text.secondary">{label}</Typography>
+      <Typography variant="caption" color="textSecondary">{label}</Typography>
     </Stack>
   )
 }
@@ -107,7 +107,7 @@ export function DrawWorksheetTable({
           <LegendSwatch label="Available" />
         </Stack>
         {worksheet.utilityBuildingEnabled && (
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+          <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 0.5 }}>
             {utilityByEvent
               ? 'Utility rows are billed by Calendar event; their charges are in the Utility Building table.'
               : 'Utility follows this Job\u2019s 100% Builder Setup.'}
@@ -142,16 +142,16 @@ export function DrawWorksheetTable({
                   align="center"
                   sx={{ borderLeft: 1, borderColor: 'divider' }}
                 >
-                  <Typography color="primary.main" fontWeight={850}>
+                  <Typography color="primary" sx={{ fontWeight: 850 }}>
                     Draw #{drawIndex + 1}
                     {draw.name?.trim() ? ` · ${draw.name.trim()}` : ''}
                   </Typography>
-                  <Typography variant="caption" color="primary.main" fontWeight={750} sx={{ display: 'block' }}>
+                  <Typography variant="caption" color="primary" sx={{ fontWeight: 750, display: 'block' }}>
                     {formatPercentage(draw.percentage)}%
                     {draw.lag ? ` · ${draw.eventType} ${formatLagShort(draw.lag)}` : ''}
                   </Typography>
                   {worksheet.utilityBuildingEnabled && !utilityByEvent && (
-                    <Typography variant="caption" color="primary.main" fontWeight={750} sx={{ display: 'block' }}>
+                    <Typography variant="caption" color="primary" sx={{ fontWeight: 750, display: 'block' }}>
                       Utility{' '}
                       {worksheet.utilityBillingMode === 'BY_EVENT'
                         ? `${formatPercentage(
@@ -183,15 +183,15 @@ export function DrawWorksheetTable({
             {gridRows.map((row) => (
               <TableRow key={row.id} hover>
                 <TableCell>
-                  <Typography color={row.isUtilityBuilding ? 'primary.main' : 'error.main'} fontWeight={850}>
+                  <Typography color={row.isUtilityBuilding ? 'primary' : 'error'} sx={{ fontWeight: 850 }}>
                     {row.utilityLabel ?? row.lotNumber}
                   </Typography>
                 </TableCell>
                 <TableCell>
-                  <Typography fontWeight={750}>{planWithElevation(row.planCode, row.lotElevation) || '—'}</Typography>
+                  <Typography sx={{ fontWeight: 750 }}>{planWithElevation(row.planCode, row.lotElevation) || '—'}</Typography>
                 </TableCell>
                 <TableCell align="right">
-                  <Typography fontWeight={750}>{formatCurrency(row.drawBasePrice)}</Typography>
+                  <Typography sx={{ fontWeight: 750 }}>{formatCurrency(row.drawBasePrice)}</Typography>
                 </TableCell>
                 {worksheet.draws.flatMap((_, drawIndex) => {
                   const key = drawSelectionKey(job.id, phase.id, row.id, drawIndex)
@@ -223,7 +223,7 @@ export function DrawWorksheetTable({
                       align="right"
                       sx={{ borderLeft: 1, borderColor: 'divider' }}
                     >
-                      <Typography fontWeight={850}>
+                      <Typography sx={{ fontWeight: 850 }}>
                         {formatCurrency(row.drawAmounts[drawIndex])}
                       </Typography>
                     </TableCell>,
@@ -250,7 +250,7 @@ export function DrawWorksheetTable({
                         <Box>
                           <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
                             <LockRoundedIcon sx={{ fontSize: 14 }} />
-                            <Typography variant="caption" fontWeight={850}>
+                            <Typography variant="caption" sx={{ fontWeight: 850 }}>
                               {ownerLabels.title}
                             </Typography>
                           </Stack>
@@ -259,7 +259,7 @@ export function DrawWorksheetTable({
                           </Typography>
                         </Box>
                       ) : (
-                        <Typography variant="caption" color="text.secondary">Available</Typography>
+                        <Typography variant="caption" color="textSecondary">Available</Typography>
                       )}
                     </TableCell>,
                   ]
@@ -270,18 +270,18 @@ export function DrawWorksheetTable({
           {worksheet.rows.length > 0 && (
             <TableFooter>
               <TableRow>
-                <TableCell colSpan={2}><Typography fontWeight={850}>Worksheet total</Typography></TableCell>
-                <TableCell align="right"><Typography fontWeight={850}>{formatCurrency(worksheet.totalDrawBasePrice)}</Typography></TableCell>
+                <TableCell colSpan={2}><Typography sx={{ fontWeight: 850 }}>Worksheet total</Typography></TableCell>
+                <TableCell align="right"><Typography sx={{ fontWeight: 850 }}>{formatCurrency(worksheet.totalDrawBasePrice)}</Typography></TableCell>
                 {worksheet.draws.flatMap((_, drawIndex) => {
                   const usedCount = worksheet.rows.filter((row) =>
                     usedSelections.has(drawSelectionKey(job.id, phase.id, row.id, drawIndex)),
                   ).length
                   return [
                     <TableCell key={`total-${drawIndex}`} align="right" sx={{ borderLeft: 1, borderColor: 'divider' }}>
-                      <Typography fontWeight={900}>{formatCurrency(worksheet.drawTotals[drawIndex])}</Typography>
+                      <Typography sx={{ fontWeight: 900 }}>{formatCurrency(worksheet.drawTotals[drawIndex])}</Typography>
                     </TableCell>,
                     <TableCell key={`used-${drawIndex}`}>
-                      <Typography variant="caption" color="text.secondary">
+                      <Typography variant="caption" color="textSecondary">
                         {usedCount} / {worksheet.rows.length} used
                       </Typography>
                     </TableCell>,
@@ -332,10 +332,10 @@ export function PackageUtilityTable({ summary }) {
                 <TableCell>
                   {formatPhaseBuilding(row.phaseCode, row.building, { separator: ' / ' })}
                 </TableCell>
-                <TableCell><Typography fontWeight={850}>{row.utilityLabel}</Typography></TableCell>
+                <TableCell><Typography sx={{ fontWeight: 850 }}>{row.utilityLabel}</Typography></TableCell>
                 <TableCell>{planWithElevation(row.planCode, row.lotElevation) || '—'}</TableCell>
                 <TableCell>
-                  <Typography fontWeight={750}>
+                  <Typography sx={{ fontWeight: 750 }}>
                     {row.drawIndex == null
                       ? `${row.utilityEventType ?? row.eventType} Calendar event`
                       : (
@@ -356,16 +356,16 @@ export function PackageUtilityTable({ summary }) {
                   {formatPercentage(row.utilityPercentage || 100)}%
                 </TableCell>
                 <TableCell align="right">
-                  <Typography fontWeight={850}>{formatCurrency(row.utilityAmount)}</Typography>
+                  <Typography sx={{ fontWeight: 850 }}>{formatCurrency(row.utilityAmount)}</Typography>
                 </TableCell>
               </TableRow>
             ))}
           </TableBody>
           <TableFooter>
             <TableRow>
-              <TableCell colSpan={6}><Typography fontWeight={850}>Utility total</Typography></TableCell>
+              <TableCell colSpan={6}><Typography sx={{ fontWeight: 850 }}>Utility total</Typography></TableCell>
               <TableCell align="right">
-                <Typography fontWeight={900}>{formatCurrency(summary.utilityTotal)}</Typography>
+                <Typography sx={{ fontWeight: 900 }}>{formatCurrency(summary.utilityTotal)}</Typography>
               </TableCell>
             </TableRow>
           </TableFooter>
@@ -413,27 +413,27 @@ export function PackageOptionsTable({ summary, backing = null }) {
                   {formatPhaseBuilding(option.phaseCode, option.building, { separator: ' / ' })}
                 </TableCell>
                 <TableCell>
-                  <Typography color="error.main" fontWeight={850}>
+                  <Typography color="error" sx={{ fontWeight: 850 }}>
                     {option.lotNumber}
                   </Typography>
                 </TableCell>
                 <TableCell>{planWithElevation(option.planCode, option.lotElevation) || '—'}</TableCell>
-                <TableCell><Typography fontWeight={750}>{option.optionCode}</Typography></TableCell>
+                <TableCell><Typography sx={{ fontWeight: 750 }}>{option.optionCode}</Typography></TableCell>
                 <TableCell>
                   {option.description}
                   {option.unitLabel && (
-                    <Typography component="span" variant="body2" fontWeight={750} sx={{ ml: 0.75, whiteSpace: 'nowrap' }}>
+                    <Typography component="span" variant="body2" sx={{ fontWeight: 750, ml: 0.75, whiteSpace: 'nowrap' }}>
                       · {option.unitLabel}
                     </Typography>
                   )}
                 </TableCell>
                 <TableCell>
-                  <Typography fontWeight={750}>
+                  <Typography sx={{ fontWeight: 750 }}>
                     {option.chargedPackageNumber ?? '—'}
                   </Typography>
                 </TableCell>
                 <TableCell align="right">
-                  <Typography color={priceMissing ? 'error' : 'text.primary'} fontWeight={750}>
+                  <Typography color={priceMissing ? 'error' : 'textPrimary'} sx={{ fontWeight: 750 }}>
                     {priceMissing ? 'Price missing' : formatOptionPrice(option.price, option.priceNotApplicable)}
                   </Typography>
                 </TableCell>
@@ -462,10 +462,10 @@ export function PackageOptionsTable({ summary, backing = null }) {
           <TableFooter>
             <TableRow>
               <TableCell colSpan={6}>
-                <Typography fontWeight={850}>Options total in this package</Typography>
+                <Typography sx={{ fontWeight: 850 }}>Options total in this package</Typography>
               </TableCell>
               <TableCell align="right">
-                <Typography fontWeight={900}>{formatCurrency(summary.optionsTotal)}</Typography>
+                <Typography sx={{ fontWeight: 900 }}>{formatCurrency(summary.optionsTotal)}</Typography>
               </TableCell>
               <TableCell />
               {showBacking && <TableCell />}
@@ -513,8 +513,8 @@ export function PackageOptionsTable({ summary, backing = null }) {
             <>
               <Divider />
               <Box sx={{ px: { xs: 2, sm: 2.5 }, py: 1.5, bgcolor: 'action.hover' }}>
-                <Typography fontWeight={800}>Charged previously</Typography>
-                <Typography variant="body2" color="text.secondary">
+                <Typography sx={{ fontWeight: 800 }}>Charged previously</Typography>
+                <Typography variant="body2" color="textSecondary">
                   {previousRows.length} {previousRows.length === 1 ? 'option' : 'options'} billed
                   in earlier packages of this Job. They are not part of this package's total.
                 </Typography>
@@ -571,13 +571,13 @@ export function PackageHardwareTable({ summary }) {
                   {formatPhaseBuilding(hardware.phaseCode, hardware.building, { separator: ' / ' })}
                 </TableCell>
                 <TableCell>
-                  <Typography color="error.main" fontWeight={850}>
+                  <Typography color="error" sx={{ fontWeight: 850 }}>
                     {hardware.lotNumber}
                   </Typography>
                 </TableCell>
                 <TableCell>{planWithElevation(hardware.planCode, hardware.lotElevation) || '—'}</TableCell>
                 <TableCell>
-                  <Typography fontWeight={750}>
+                  <Typography sx={{ fontWeight: 750 }}>
                     {hardware.hardwareBillingMode === 'BY_EVENT'
                       ? `${hardware.hardwareEventType} Calendar event`
                       : `Draw #${hardware.drawIndex + 1}${hardware.drawName?.trim()
@@ -591,7 +591,7 @@ export function PackageHardwareTable({ summary }) {
                     : '100% full'}
                 </TableCell>
                 <TableCell align="right">
-                  <Typography fontWeight={750}>
+                  <Typography sx={{ fontWeight: 750 }}>
                     {formatCurrency(hardware.hardwareAmount)}
                   </Typography>
                 </TableCell>
@@ -604,10 +604,10 @@ export function PackageHardwareTable({ summary }) {
           <TableFooter>
             <TableRow>
               <TableCell colSpan={5}>
-                <Typography fontWeight={850}>Hardware total in this package</Typography>
+                <Typography sx={{ fontWeight: 850 }}>Hardware total in this package</Typography>
               </TableCell>
               <TableCell align="right">
-                <Typography fontWeight={900}>
+                <Typography sx={{ fontWeight: 900 }}>
                   {formatCurrency(summary.hardwareTotal)}
                 </Typography>
               </TableCell>

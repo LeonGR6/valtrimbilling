@@ -42,7 +42,7 @@ export default function PriorChangeOrderNotice({ jobId, lotNumbers, sx }) {
 
   return (
     <Alert severity="info" sx={sx}>
-      <Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+      <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
         {found.length === 1 ? 'This Lot already had an Extra / CO' : `${found.length} Lots already had an Extra / CO`}
       </Typography>
       <Typography component="ul" variant="body2" sx={{ m: 0, pl: 2.5 }}>

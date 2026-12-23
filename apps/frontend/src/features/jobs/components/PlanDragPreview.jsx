@@ -22,7 +22,7 @@ export default function PlanDragPreview({ plan }) {
       }}
     >
       <DragIndicatorRoundedIcon fontSize="small" color="action" />
-      <Typography variant="body2" fontWeight={800}>Plan {plan.code}</Typography>
+      <Typography variant="body2" sx={{ fontWeight: 800 }}>Plan {plan.code}</Typography>
       <Typography variant="body2" noWrap sx={{ flex: 1, minWidth: 0 }}>
         {plan.name || `Plan ${plan.code}`}
       </Typography>

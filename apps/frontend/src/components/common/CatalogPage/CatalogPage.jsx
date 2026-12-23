@@ -82,8 +82,8 @@ export function CatalogPageHeader({
               <Typography
                 key={label}
                 variant="body2"
-                color="text.primary"
-                fontWeight={600}
+                color="textPrimary"
+                sx={{ fontWeight: 600 }}
                 aria-current="page"
                 noWrap
               >
@@ -109,16 +109,14 @@ export function CatalogPageHeader({
             <Typography
               variant="h5"
               component="h1"
-              fontWeight={800}
-              letterSpacing="-0.01em"
-              sx={{ lineHeight: 1.25, overflowWrap: 'anywhere' }}
+              sx={{ fontWeight: 800, letterSpacing: '-0.01em', lineHeight: 1.25, overflowWrap: 'anywhere' }}
             >
               {title}
             </Typography>
             {titleAdornment}
           </Stack>
           {subtitle && (
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+            <Typography variant="body2" color="textSecondary" sx={{ mt: 0.25 }}>
               {subtitle}
             </Typography>
           )}
@@ -166,7 +164,7 @@ export function FigureStrip({ figures, label = 'Summary' }) {
           >
             {value}
           </Typography>
-          <Typography component="dt" variant="body2" color="text.secondary">
+          <Typography component="dt" variant="body2" color="textSecondary">
             {figureLabel}
           </Typography>
         </Box>
@@ -227,9 +225,9 @@ export function CatalogEmptyState({ icon, title, description, action }) {
       <Box sx={{ mb: 1, lineHeight: 0 }}>
         {icon ?? <SearchOffRoundedIcon color="disabled" sx={{ fontSize: 36 }} aria-hidden="true" />}
       </Box>
-      <Typography fontWeight={700}>{title}</Typography>
+      <Typography sx={{ fontWeight: 700 }}>{title}</Typography>
       {description && (
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+        <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }}>
           {description}
         </Typography>
       )}

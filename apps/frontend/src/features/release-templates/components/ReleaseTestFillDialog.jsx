@@ -61,7 +61,7 @@ export default function ReleaseTestFillDialog({ mapping, file, name, onClose }) 
       <DialogTitle id="test-fill-title">Test fill</DialogTitle>
       <DialogContent dividers>
         <Stack spacing={2}>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             Type the values to print and generate a copy of the PDF to see where
             each one lands. This copy is not saved.
           </Typography>

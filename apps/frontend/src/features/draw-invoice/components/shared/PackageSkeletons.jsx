@@ -139,10 +139,10 @@ export function PackageCatalogSkeleton() {
           sx={{ alignItems: 'center', flexWrap: 'wrap', columnGap: 3, rowGap: 0.5 }}
         >
           <Box sx={{ minWidth: 0 }}>
-            <Typography variant="h6" component="h1" fontWeight={800} letterSpacing="-0.01em" sx={{ lineHeight: 1.2 }}>
+            <Typography variant="h6" component="h1" sx={{ fontWeight: 800, letterSpacing: '-0.01em', lineHeight: 1.2 }}>
               Draw & Invoice
             </Typography>
-            <Typography variant="caption" color="text.secondary" sx={{ display: { xs: 'none', sm: 'block' } }}>
+            <Typography variant="caption" color="textSecondary" sx={{ display: { xs: 'none', sm: 'block' } }}>
               Review active Packages by status and manage their billing workflow.
             </Typography>
           </Box>

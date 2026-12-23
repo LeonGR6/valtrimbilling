@@ -16,7 +16,7 @@ export default function OptionPriceValue({ option }) {
   }
 
   return (
-    <Typography variant="body2" fontWeight={750}>
+    <Typography variant="body2" sx={{ fontWeight: 750 }}>
       {formatOptionPrice(option)}
     </Typography>
   )

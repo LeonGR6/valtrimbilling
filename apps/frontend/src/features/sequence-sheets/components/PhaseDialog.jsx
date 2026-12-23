@@ -194,10 +194,10 @@ export default function PhaseDialog({
       }}
     >
       <DialogTitle sx={{ pr: 7, pb: 1 }}>
-        <Typography variant="h6" component="div" fontWeight={750}>
+        <Typography variant="h6" component="div" sx={{ fontWeight: 750 }}>
           {phase ? `Edit ${formatPhase(phase.name)}` : 'Create Phase'}
         </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+        <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }}>
           {phase
             ? `Update its Lot and Utility Building assignments for Job #${job.code}.`
             : `Add Lots and, when enabled, Utility Building rows to Job #${job.code}.`}
@@ -229,13 +229,13 @@ export default function PhaseDialog({
               sx={{ alignItems: { md: 'center' }, justifyContent: 'space-between' }}
             >
               <Box>
-                <Typography variant="overline" color="text.secondary" fontWeight={700}>
+                <Typography variant="overline" color="textSecondary" sx={{ fontWeight: 700 }}>
                   Sequence Sheet · Job #{job.code}
                 </Typography>
-                <Typography fontWeight={750}>
+                <Typography sx={{ fontWeight: 750 }}>
                   {job.community} · {job.builder}
                 </Typography>
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" color="textSecondary">
                   {getJobPlanCount(job)} plans available
                 </Typography>
               </Box>
@@ -302,10 +302,10 @@ export default function PhaseDialog({
               sx={{ alignItems: { sm: 'flex-start' } }}
             >
               <Box sx={{ flex: { sm: '0 1 220px' } }}>
-                <Typography variant="subtitle2" fontWeight={750}>
+                <Typography variant="subtitle2" sx={{ fontWeight: 750 }}>
                   Add lots or lot ranges
                 </Typography>
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" color="textSecondary">
                   Assign a plan, Reverse and options to each lot.
                 </Typography>
               </Box>

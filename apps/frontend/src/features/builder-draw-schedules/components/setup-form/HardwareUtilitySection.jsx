@@ -40,13 +40,13 @@ function EventAllocation({ name, events, labelSuffix, helperFor }) {
         ))}
       </Stack>
       <Stack direction="row" spacing={1} sx={{ mt: 1.25, justifyContent: 'space-between' }} aria-live="polite">
-        <Typography variant="caption" color={isValid ? 'success.main' : 'error.main'}>
+        <Typography variant="caption" color={isValid ? 'success' : 'error'}>
           {errors[name]?.message
             ?? (isValid
               ? `${labelSuffix} allocation ready`
               : `${labelSuffix} event percentages must total 100%.`)}
         </Typography>
-        <Typography variant="caption" fontWeight={850} color={isValid ? 'success.main' : 'error.main'}>
+        <Typography variant="caption" sx={{ fontWeight: 850 }} color={isValid ? 'success' : 'error'}>
           {formatSetupPercentage(Math.round(total * 1000) / 1000)}%
         </Typography>
       </Stack>
@@ -88,7 +88,7 @@ export default function HardwareUtilitySection() {
           )
         }}
       >
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+        <Typography variant="body2" color="textSecondary" sx={{ mb: 1.5 }}>
           Split 100% of each Lot&apos;s Hardware price across Calendar events. They do not need
           to be Draws.
         </Typography>
@@ -117,7 +117,7 @@ export default function HardwareUtilitySection() {
           )
         }}
       >
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+        <Typography variant="body2" color="textSecondary" sx={{ mb: 1.5 }}>
           Split 100% of each Utility row&apos;s Plan price across Calendar events, or put 100% on
           one. They do not need to be Draws.
         </Typography>

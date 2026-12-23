@@ -15,7 +15,7 @@ function AmountRow({
       {divided && <Box sx={{ gridColumn: '1 / -1', borderTop: 1, borderColor: 'divider' }} />}
       <Typography
         variant={strong ? 'body1' : 'body2'}
-        color={strong ? 'text.primary' : 'text.secondary'}
+        color={strong ? 'textPrimary' : 'textSecondary'}
         sx={{ fontWeight: strong ? 700 : 400 }}
       >
         {label}

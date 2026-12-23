@@ -62,13 +62,13 @@ export default function PdfPreviewDialog({
         sx={{ display: 'flex', alignItems: 'center', gap: 1.5, pr: 1.5 }}
       >
         <Box sx={{ flex: 1, minWidth: 0 }}>
-          <Typography component="span" variant="h6" fontWeight={850} sx={{ display: 'block' }}>
+          <Typography component="span" variant="h6" sx={{ fontWeight: 850, display: 'block' }}>
             {title}
           </Typography>
           <Typography
             component="span"
             variant="body2"
-            color="text.secondary"
+            color="textSecondary"
             noWrap
             sx={{ display: 'block' }}
           >
@@ -91,7 +91,7 @@ export default function PdfPreviewDialog({
             loading={(
               <Stack spacing={1.25} sx={{ alignItems: 'center', py: 8 }}>
                 <CircularProgress size={30} />
-                <Typography variant="body2" color="text.secondary">Loading the preview…</Typography>
+                <Typography variant="body2" color="textSecondary">Loading the preview…</Typography>
               </Stack>
             )}
             error={null}
@@ -105,7 +105,7 @@ export default function PdfPreviewDialog({
               <Box key={index + 1} sx={{ mb: 3 }}>
                 <Typography
                   variant="caption"
-                  color="text.secondary"
+                  color="textSecondary"
                   sx={{ display: 'block', textAlign: 'center', mb: 0.5 }}
                 >
                   Page {index + 1} of {pageCount}

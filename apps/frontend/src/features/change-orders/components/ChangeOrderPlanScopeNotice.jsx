@@ -109,7 +109,7 @@ export default function ChangeOrderPlanScopeNotice({ values, job, lines, places 
             </Button>
           )}
         >
-          <Typography variant="body2" fontWeight={700}>The builder&apos;s PO changes {planNames(plans)}</Typography>
+          <Typography variant="body2" sx={{ fontWeight: 700 }}>The builder&apos;s PO changes {planNames(plans)}</Typography>
           <Typography variant="body2">
             {hint.text ? `"${hint.text}". ` : ''}
             This Extra / CO charges only the {poLots === 1 ? 'Lot' : `${poLots} Lots`} of the PO. If the builder will not
@@ -141,7 +141,7 @@ export default function ChangeOrderPlanScopeNotice({ values, job, lines, places 
             </Button>
           )}
         >
-          <Typography variant="body2" fontWeight={700}>
+          <Typography variant="body2" sx={{ fontWeight: 700 }}>
             {others.left.length === 1 ? '1 more Lot' : `${others.left.length} more Lots`} of these Plans {others.left.length === 1 ? 'is' : 'are'} on
             the Sequence Sheet, {notIn}
           </Typography>
@@ -161,7 +161,7 @@ export default function ChangeOrderPlanScopeNotice({ values, job, lines, places 
             </Button>
           )}
         >
-          <Typography variant="body2" fontWeight={700}>
+          <Typography variant="body2" sx={{ fontWeight: 700 }}>
             Also charging {others.charged.length === 1 ? '1 Lot' : `${others.charged.length} Lots`} {notIn}
           </Typography>
           <Typography variant="body2">{lotsByPlan(others.charged)}.</Typography>
@@ -169,7 +169,7 @@ export default function ChangeOrderPlanScopeNotice({ values, job, lines, places 
       )}
       {poTotal !== null && (
         <Alert severity={sameTotal ? 'success' : 'warning'}>
-          <Typography variant="body2" fontWeight={700}>
+          <Typography variant="body2" sx={{ fontWeight: 700 }}>
             {sameTotal
               ? `Same total as the builder's PO: ${formatCurrency(poTotal)}`
               : `This Extra / CO charges ${formatCurrency(coTotal)}; the builder's PO totals ${formatCurrency(poTotal)}`}
@@ -185,7 +185,7 @@ export default function ChangeOrderPlanScopeNotice({ values, job, lines, places 
       )}
       {twice.length > 0 && (
         <Alert severity="warning">
-          <Typography variant="body2" fontWeight={700}>Some Lots would be charged twice</Typography>
+          <Typography variant="body2" sx={{ fontWeight: 700 }}>Some Lots would be charged twice</Typography>
           <Typography variant="body2">
             {chargedText(twice)} Take them off this Extra / CO, or make sure it is other work.{' '}
             {[...new Map(twice.flatMap((item) => item.changeOrders).map((item) => [String(item.id), item])).values()].map((item, index) => (

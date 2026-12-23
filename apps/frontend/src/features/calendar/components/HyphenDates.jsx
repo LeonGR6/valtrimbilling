@@ -36,7 +36,7 @@ function PhaseDates({ group, configuration, today, busy, onSave, onKeep }) {
   return (
     <Paper variant="outlined" sx={{ p: 2, borderRadius: 2 }}>
       <Typography sx={{ fontWeight: 700 }}>Job {draft.jobCode} · {draft.community}</Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+      <Typography variant="body2" color="textSecondary" sx={{ mb: 1 }}>
         {[draft.phase, draft.building].filter(Boolean).join(' · ')} · Lots {draft.lotStart}–{draft.lotEnd}
       </Typography>
       <Stack spacing={1}>
@@ -53,14 +53,14 @@ function PhaseDates({ group, configuration, today, busy, onSave, onKeep }) {
             <Box>
               <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
                 <Typography sx={{ fontWeight: 700 }}>{item.eventType}</Typography>
-                <Typography color="text.secondary">{formatDate(item.from)}</Typography>
+                <Typography color="textSecondary">{formatDate(item.from)}</Typography>
                 <ArrowForwardRoundedIcon fontSize="small" color="action" titleAccess="to" />
                 <Typography sx={{ fontWeight: 700 }}>{formatDate(item.to)}</Typography>
                 {item.until > item.to && (
-                  <Typography variant="body2" color="text.secondary">Hyphen has it until {formatDate(item.until)}</Typography>
+                  <Typography variant="body2" color="textSecondary">Hyphen has it until {formatDate(item.until)}</Typography>
                 )}
               </Stack>
-              {item.reason && <Typography variant="body2" color="warning.main">{reasonText(item)}</Typography>}
+              {item.reason && <Typography variant="body2" color="warning">{reasonText(item)}</Typography>}
             </Box>
           </Stack>
         ))}
@@ -133,7 +133,7 @@ export default function HyphenDates({ groups, error, jobs, builders, today, chan
             The builder has other dates in Hyphen. Check them and confirm: nothing moves until you do.
           </Typography>
         ) : !error && (
-          <Typography color="text.secondary">
+          <Typography color="textSecondary">
             No dates to check. When a builder asks for another one in Hyphen, it shows up here.
           </Typography>
         )}

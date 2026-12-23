@@ -49,7 +49,7 @@ export default function OrderMaterials({
   return (
     <Box className="calendar-search" role="region" aria-label="Order material events">
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap', pt: 1 }}>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" color="textSecondary">
           {missing.length} EXT {missing.length === 1 ? 'event' : 'events'} without Order material
           checked, the oldest first.
         </Typography>
@@ -58,10 +58,10 @@ export default function OrderMaterials({
       {groups.length === 0 ? (
         <Card variant="outlined" sx={{ p: 5, mt: 2, textAlign: 'center' }}>
           <Inventory2RoundedIcon color="disabled" sx={{ fontSize: 42 }} />
-          <Typography fontWeight={750} sx={{ mt: 1 }}>
+          <Typography sx={{ fontWeight: 750, mt: 1 }}>
             Every EXT event has Order material checked
           </Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             An EXT event without Order material will appear here.
           </Typography>
         </Card>

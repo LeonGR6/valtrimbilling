@@ -26,8 +26,8 @@ export function OptionCheckbox({ checked, disabled = false, label, description, 
       label={(
         <Box className="activity-option-label">
           <Box>
-            <Typography variant="body2" fontWeight={700}>{label}</Typography>
-            <Typography variant="caption" color="text.secondary">{description}</Typography>
+            <Typography variant="body2" sx={{ fontWeight: 700 }}>{label}</Typography>
+            <Typography variant="caption" color="textSecondary">{description}</Typography>
           </Box>
           {endAdornment}
         </Box>
@@ -53,8 +53,8 @@ export function ConfirmedCheckbox({ checked, onChange, label }) {
       )}
       label={(
         <Box>
-          <Typography variant="body2" fontWeight={700} component="span">Confirmed</Typography>
-          <Typography variant="caption" color="text.secondary" component="span" sx={{ ml: 0.75 }}>
+          <Typography variant="body2" sx={{ fontWeight: 700 }} component="span">Confirmed</Typography>
+          <Typography variant="caption" color="textSecondary" component="span" sx={{ ml: 0.75 }}>
             Shows * before the name in the Calendar.
           </Typography>
         </Box>
@@ -70,7 +70,7 @@ export function DateOwnerSelector({ value, onChange, label = 'Date ownership', c
       role="group"
       aria-label={label}
     >
-      <Typography variant="caption" color="text.secondary" fontWeight={750}>{label}</Typography>
+      <Typography variant="caption" color="textSecondary" sx={{ fontWeight: 750 }}>{label}</Typography>
       <Box className="date-owner-selector__choices">
         {dateOwnerOptions.map((option) => (
           <FormControlLabel
@@ -89,7 +89,7 @@ export function DateOwnerSelector({ value, onChange, label = 'Date ownership', c
         ))}
       </Box>
       {!value && (
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" color="textSecondary">
           No selection will be saved as Tentative Date.
         </Typography>
       )}
@@ -107,7 +107,7 @@ function SplitDivisionLots({ part, lotNumbers, hideEmptyNotice = false }) {
   if (!lots.length && hideEmptyNotice) return null
 
   return (
-    <Typography variant="caption" color={lots.length ? 'text.secondary' : 'error'} component="p">
+    <Typography variant="caption" color={lots.length ? 'textSecondary' : 'error'} component="p">
       {lots.length
         ? `Covers ${getLotsLabel(part.lotStart, part.lotEnd, lots)}`
         : 'No lot of this phase falls in this range.'}
@@ -147,10 +147,10 @@ export function SplitScheduleEditor({
     >
       <Box className="activity-form__heading activity-form__heading--actions">
         <Box>
-          <Typography variant="subtitle2" fontWeight={800}>Split schedule</Typography>
-          <Typography variant="caption" color="text.secondary">Each division becomes an all-day calendar event.</Typography>
+          <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>Split schedule</Typography>
+          <Typography variant="caption" color="textSecondary">Each division becomes an all-day calendar event.</Typography>
           {lotNumbers.length > 0 && (
-            <Typography variant="caption" color="text.secondary" component="p">
+            <Typography variant="caption" color="textSecondary" component="p">
               Lots of this phase: {getLotsLabel(null, null, lotNumbers).replace(/^Lots? /, '')}
             </Typography>
           )}
@@ -184,7 +184,7 @@ export function SplitScheduleEditor({
           return (
             <Paper key={part.id} variant="outlined" className={`split-part activity-tone--${type.tone}`}>
               <Box className="split-part__heading">
-                <Typography variant="caption" fontWeight={800}>DIVISION {index + 1}</Typography>
+                <Typography variant="caption" sx={{ fontWeight: 800 }}>DIVISION {index + 1}</Typography>
                 <IconButton
                   size="small"
                   aria-label={`Remove division ${index + 1}`}
@@ -309,8 +309,8 @@ export function StageCard({
         <Box className="production-stage-card__identity">
           <span className="production-stage-card__number">{activityType}</span>
           <Box>
-            <Typography variant="subtitle1" fontWeight={800}>{type.label}</Typography>
-            <Typography variant="caption" color="text.secondary">{type.description}</Typography>
+            <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>{type.label}</Typography>
+            <Typography variant="caption" color="textSecondary">{type.description}</Typography>
           </Box>
         </Box>
         <DateField

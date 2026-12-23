@@ -24,7 +24,7 @@ export function InvoiceLink({ invoice }) {
       component={RouterLink}
       to={invoicePath(invoice)}
       underline="hover"
-      fontWeight={800}
+      sx={{ fontWeight: 800 }}
       aria-label={`Open Package ${invoice.packageNumber}, invoice ${invoice.invoiceNumber}`}
     >
       {invoice.invoiceNumber}

@@ -86,15 +86,15 @@ export default function WorkOrderSection({
             }}
           />
           <Box sx={{ minWidth: 0 }}>
-            <Typography fontWeight={850}>
+            <Typography sx={{ fontWeight: 850 }}>
               {title}
               {group.system && (
-                <Typography component="span" color="text.secondary" fontWeight={500}>
+                <Typography component="span" color="textSecondary" sx={{ fontWeight: 500 }}>
                   {' · '}Phase {group.system.phaseCode} · Plan {group.system.planCode}
                 </Typography>
               )}
             </Typography>
-            <Typography variant="caption" color="text.secondary" component="div">
+            <Typography variant="caption" color="textSecondary" component="div">
               Work order {group.workOrderNo}
               {group.system && printed ? ` · The PDF says ${printed}` : ''}
             </Typography>

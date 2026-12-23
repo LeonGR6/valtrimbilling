@@ -59,7 +59,7 @@ export default function PackageCorrectionHistory({ package: record }) {
                 '& + &': { borderTop: 1, borderColor: 'divider' },
               }}
             >
-              <Typography variant="body2" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+              <Typography variant="body2" color="textSecondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>
                 {new Date(correction.changed_at).toLocaleString('en-US', {
                   dateStyle: 'medium',
                   timeStyle: 'short',
@@ -71,12 +71,12 @@ export default function PackageCorrectionHistory({ package: record }) {
               <Typography variant="body2">
                 {correction.reason}
                 {correction.action === 'INVOICE_DIFFERENCE' && correction.next_details?.reason && (
-                  <Typography component="span" variant="body2" color="text.secondary" sx={{ display: 'block' }}>
+                  <Typography component="span" variant="body2" color="textSecondary" sx={{ display: 'block' }}>
                     Reason: {correction.next_details.reason}
                   </Typography>
                 )}
                 {other != null && (
-                  <Typography component="span" variant="body2" color="text.secondary">
+                  <Typography component="span" variant="body2" color="textSecondary">
                     {` · Other Package ID ${other}`}
                   </Typography>
                 )}

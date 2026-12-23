@@ -90,8 +90,8 @@ export default function ChangeOrderCoverageCard({ values, onChange }) {
             control={<Radio size="small" sx={{ alignSelf: 'flex-start', mt: 0.25 }} />}
             label={(
               <Box>
-                <Typography variant="body2" fontWeight={700}>{option.label}</Typography>
-                <Typography variant="caption" color="text.secondary" component="div" sx={{ lineHeight: 1.35 }}>
+                <Typography variant="body2" sx={{ fontWeight: 700 }}>{option.label}</Typography>
+                <Typography variant="caption" color="textSecondary" component="div" sx={{ lineHeight: 1.35 }}>
                   {option.description}
                 </Typography>
               </Box>
@@ -114,7 +114,7 @@ export default function ChangeOrderCoverageCard({ values, onChange }) {
       <Divider sx={{ my: 2.5 }} />
 
       {!job ? (
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" color="textSecondary">
           Choose the Job in the Request step above, and its lots show up here to pick from.
         </Typography>
       ) : (
@@ -183,12 +183,12 @@ export default function ChangeOrderCoverageCard({ values, onChange }) {
           )}
 
           {mode === 'lots' && (
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+            <Typography variant="body2" color="textSecondary" sx={{ mb: 1 }}>
               Open a phase and tick its lots, or tick the phase to take all of them.
             </Typography>
           )}
           {mode === 'phase' && (
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+            <Typography variant="body2" color="textSecondary" sx={{ mb: 1 }}>
               Tick the phases or buildings the work reaches; every lot in them is included.
             </Typography>
           )}

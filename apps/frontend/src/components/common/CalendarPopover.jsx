@@ -21,7 +21,7 @@ function Calendar({ value, onPick, onClear, onClose }) {
         >
           <ChevronLeftRoundedIcon fontSize="small" />
         </IconButton>
-        <Typography fontWeight={750} aria-live="polite">{title}</Typography>
+        <Typography sx={{ fontWeight: 750 }} aria-live="polite">{title}</Typography>
         <IconButton
           size="small"
           aria-label="Next month"
@@ -40,7 +40,7 @@ function Calendar({ value, onPick, onClear, onClose }) {
           <Typography
             key={weekday}
             variant="caption"
-            color="text.secondary"
+            color="textSecondary"
             sx={{ textAlign: 'center', py: 0.5, fontWeight: 700 }}
           >
             {weekday}

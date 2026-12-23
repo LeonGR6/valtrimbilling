@@ -360,23 +360,22 @@ export default function BuildersCatalog({
                               type="button"
                               underline="hover"
                               variant="body2"
-                              fontWeight={700}
                               color="text.primary"
                               aria-label={`View jobs for ${builder.name}`}
                               onClick={(event) => {
                                 event.stopPropagation()
                                 onSelectBuilder(builder)
                               }}
-                              sx={[{ textAlign: 'left' }, focusRingSx]}
+                              sx={[{ fontWeight: 700, textAlign: 'left' }, focusRingSx]}
                             >
                               {builder.name}
                             </Link>
                           ) : (
-                            <Typography variant="body2" fontWeight={700} noWrap>
+                            <Typography variant="body2" sx={{ fontWeight: 700 }} noWrap>
                               {builder.name}
                             </Typography>
                           )}
-                          <Typography variant="caption" color="text.secondary" component="div">
+                          <Typography variant="caption" color="textSecondary" component="div">
                             {builder.code}
                           </Typography>
                         </Box>
@@ -385,15 +384,15 @@ export default function BuildersCatalog({
                     <TableCell sx={{ maxWidth: 250 }}>
                       <Typography
                         variant="body2"
-                        fontWeight={500}
+                        sx={{ fontWeight: 500 }}
                         noWrap
-                        color={builder.contactName ? 'text.primary' : 'text.disabled'}
+                        color={builder.contactName ? 'textPrimary' : 'textDisabled'}
                       >
                         {builder.contactName || 'No contact'}
                       </Typography>
                       <Typography
                         variant="caption"
-                        color={builder.contactEmail ? 'text.secondary' : 'text.disabled'}
+                        color={builder.contactEmail ? 'textSecondary' : 'textDisabled'}
                         noWrap
                         component="div"
                       >
@@ -403,7 +402,7 @@ export default function BuildersCatalog({
                     <TableCell>
                       <Typography
                         variant="body2"
-                        color={builder.contactPhone ? 'text.secondary' : 'text.disabled'}
+                        color={builder.contactPhone ? 'textSecondary' : 'textDisabled'}
                         noWrap
                       >
                         {builder.contactPhone ? formatPhoneNumber(builder.contactPhone) : 'No phone'}
@@ -412,7 +411,7 @@ export default function BuildersCatalog({
                     <TableCell sx={{ maxWidth: 300 }}>
                       <Typography
                         variant="body2"
-                        color={formatBuilderAddress(builder) ? 'text.secondary' : 'text.disabled'}
+                        color={formatBuilderAddress(builder) ? 'textSecondary' : 'textDisabled'}
                         sx={{ whiteSpace: 'pre-line' }}
                       >
                         {formatBuilderAddress(builder) || 'No address'}
@@ -425,7 +424,7 @@ export default function BuildersCatalog({
                           spacing={0.5}
                           sx={{ alignItems: 'center', justifyContent: 'flex-end' }}
                         >
-                          <Typography variant="body2" fontWeight={700}>
+                          <Typography variant="body2" sx={{ fontWeight: 700 }}>
                             {getBuilderJobCount(builder)}
                           </Typography>
                           {isJobsEntry && (
@@ -526,7 +525,7 @@ export default function BuildersCatalog({
       >
         <DialogTitle>Deactivate builder?</DialogTitle>
         <DialogContent>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             {deactivateTarget
               ? `${deactivateTarget.name} (${deactivateTarget.code}) will remain in the catalog as inactive. ${deactivateTargetJobCount > 0 ? `Its ${deactivateTargetJobCount} existing ${deactivateTargetJobCount === 1 ? 'job will' : 'jobs will'} be preserved.` : 'No existing jobs will be affected.'}`
               : ''}

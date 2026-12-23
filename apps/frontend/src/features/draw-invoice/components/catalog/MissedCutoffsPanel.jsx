@@ -75,13 +75,13 @@ export default function MissedCutoffsPanel({
             }}
           >
             <EventBusyRoundedIcon color="warning" sx={{ fontSize: 16 }} />
-            <Typography variant="body2" fontWeight={800}>
+            <Typography variant="body2" sx={{ fontWeight: 800 }}>
               Cutoff {formatLongDate(cutoffDate)}
             </Typography>
-            <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>
+            <Typography variant="caption" color="textSecondary" sx={{ flex: 1 }}>
               Next cutoff {formatLongDate(items[0].nextCutoffDate)}
             </Typography>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" color="textSecondary">
               {items.length} {items.length === 1 ? 'Job' : 'Jobs'}
             </Typography>
           </Stack>

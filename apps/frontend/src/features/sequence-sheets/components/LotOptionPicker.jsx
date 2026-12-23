@@ -65,9 +65,8 @@ function OptionDetailFields({ option, detail, disabled, onChange }) {
         </IconButton>
         <Typography
           variant="body2"
-          fontWeight={700}
           aria-live="polite"
-          sx={{ minWidth: 34, textAlign: 'center', fontVariantNumeric: 'tabular-nums' }}
+          sx={{ fontWeight: 700, minWidth: 34, textAlign: 'center', fontVariantNumeric: 'tabular-nums' }}
         >
           ×{detail.quantity}
         </Typography>
@@ -147,7 +146,7 @@ export default function LotOptionPicker({
         sx={{ mb: 1, alignItems: { sm: 'center' }, justifyContent: 'space-between' }}
       >
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-          <Typography variant="subtitle2" fontWeight={700}>{title}</Typography>
+          <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>{title}</Typography>
           <Chip
             size="small"
             color={selectedCount > 0 ? 'primary' : 'default'}
@@ -224,7 +223,7 @@ export default function LotOptionPicker({
       )}
 
       {unpricedCount > 0 && (
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+        <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mb: 1 }}>
           {unpricedCount === 1
             ? '1 option has no price yet and cannot be added. Set its price in Pricing first.'
             : `${unpricedCount} options have no price yet and cannot be added. Set their prices in Pricing first.`}
@@ -295,20 +294,19 @@ export default function LotOptionPicker({
                   <Box>
                     <Typography
                       variant="body2"
-                      fontWeight={800}
-                      sx={{ fontVariantNumeric: 'tabular-nums', letterSpacing: 0.2 }}
+                      sx={{ fontWeight: 800, fontVariantNumeric: 'tabular-nums', letterSpacing: 0.2 }}
                     >
                       {option.code}
                     </Typography>
                     <Typography
                       variant="body2"
-                      color="text.secondary"
+                      color="textSecondary"
                       sx={{ overflowWrap: 'anywhere', lineHeight: 1.4 }}
                     >
                       {option.description}
                     </Typography>
                     {missingPrice && (
-                      <Typography variant="caption" color="warning.main" fontWeight={700}>
+                      <Typography variant="caption" color="warning" sx={{ fontWeight: 700 }}>
                         No price yet
                       </Typography>
                     )}
@@ -329,7 +327,7 @@ export default function LotOptionPicker({
       </Box>
 
       {shown.length === 0 && (
-        <Typography variant="body2" color="text.secondary" sx={{ py: 1.5, textAlign: 'center' }}>
+        <Typography variant="body2" color="textSecondary" sx={{ py: 1.5, textAlign: 'center' }}>
           {selectedOnly && !query.trim()
             ? 'No options selected yet.'
             : `No options match “${query.trim()}”.`}

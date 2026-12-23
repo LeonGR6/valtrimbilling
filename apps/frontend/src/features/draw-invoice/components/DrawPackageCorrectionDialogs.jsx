@@ -387,7 +387,7 @@ export function EditDrawPackageDialog({
     <Dialog open onClose={submitting ? undefined : onClose} fullWidth maxWidth="lg">
       <DialogTitle sx={{ pb: 1 }}>
         <Stack direction="row" spacing={1.25} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-          <Typography variant="h6" component="div" fontWeight={800}>
+          <Typography variant="h6" component="div" sx={{ fontWeight: 800 }}>
             Edit {record.packageNumber}
           </Typography>
           {isMultiPhase && (
@@ -400,7 +400,7 @@ export function EditDrawPackageDialog({
             />
           )}
         </Stack>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+        <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }}>
           {isInvoiced
             ? `Change what this Package bills. Invoice ${record.quickbooksReference ?? ''} stays the same invoice in QuickBooks: its lines are replaced. The reason is kept in the correction history.`
             : 'Correct the Lot / Draw cells of this draft Package. The reason is kept in its correction history.'}
@@ -457,8 +457,8 @@ export function EditDrawPackageDialog({
           {error && <Alert severity="error">{error}</Alert>}
 
           <Box>
-            <Typography fontWeight={800}>Phases / Buildings in this Package</Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 1.25 }}>
+            <Typography sx={{ fontWeight: 800 }}>Phases / Buildings in this Package</Typography>
+            <Typography variant="body2" color="textSecondary" sx={{ mb: 1.25 }}>
               Add another Phase / Building to take cells from it. Each one appears
               below, and they are all billed together in one invoice.
             </Typography>
@@ -540,7 +540,7 @@ export function EditDrawPackageDialog({
                     sx={{ alignItems: 'center', flexWrap: 'wrap' }}
                   >
                     <Chip size="small" color="primary" label={`${index + 1} of ${phaseModels.length}`} />
-                    <Typography variant="subtitle1" fontWeight={850}>
+                    <Typography variant="subtitle1" sx={{ fontWeight: 850 }}>
                       {formatPhaseBuilding(sectionPhase.name, sectionPhase.building)}
                     </Typography>
                   </Stack>

@@ -71,7 +71,7 @@ export default function SuggestionFilterBar({ filter, label }) {
           </TextField>
         )}
         {filter.isFiltering && (
-          <Typography variant="body2" color="text.secondary" sx={{ flex: 1 }}>
+          <Typography variant="body2" color="textSecondary" sx={{ flex: 1 }}>
             Showing {filter.filtered.length} of {filter.total}
             {' · '}
             <Box
@@ -95,8 +95,8 @@ export function NoSuggestionMatch({ filter }) {
 
   return (
     <Box sx={{ px: 2, py: 1.5 }}>
-      <Typography variant="body2" fontWeight={750}>No Job matches this filter</Typography>
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" sx={{ fontWeight: 750 }}>No Job matches this filter</Typography>
+      <Typography variant="body2" color="textSecondary">
         Change the Builder, the Job text or Submitted by, or clear the filter.
       </Typography>
     </Box>

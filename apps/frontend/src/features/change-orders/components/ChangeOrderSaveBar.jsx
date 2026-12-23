@@ -57,7 +57,7 @@ export default function ChangeOrderSaveBar({
       >
         <Stack direction="row" spacing={2.5} sx={{ alignItems: 'flex-end', flexWrap: 'wrap', minWidth: 0, flex: 1 }} useFlexGap>
           <Box aria-live="polite" sx={{ minWidth: 0 }}>
-            <Typography variant="caption" color="text.secondary" component="div">
+            <Typography variant="caption" color="textSecondary" component="div">
               Total
             </Typography>
             <Typography
@@ -71,7 +71,7 @@ export default function ChangeOrderSaveBar({
             {/* The counts are for wide screens: on a phone the bar keeps to the total and the buttons. */}
             <Typography
               variant="body2"
-              color="text.secondary"
+              color="textSecondary"
               aria-live="polite"
               sx={{ display: { xs: 'none', md: 'block' } }}
             >

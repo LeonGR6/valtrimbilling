@@ -61,11 +61,11 @@ export default function ChangeOrderFormSection({
           {done ? <CheckRoundedIcon sx={{ fontSize: 18 }} /> : step}
         </Box>
         <Box sx={{ minWidth: 0, flex: 1 }}>
-          <Typography id={headingId} variant="subtitle1" component="h2" fontWeight={700}>
+          <Typography id={headingId} variant="subtitle1" component="h2" sx={{ fontWeight: 700 }}>
             {title}
           </Typography>
           {hint && (
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" color="textSecondary">
               {hint}
             </Typography>
           )}
@@ -73,9 +73,8 @@ export default function ChangeOrderFormSection({
         {detail && (
           <Typography
             variant="body2"
-            fontWeight={700}
-            color={done ? 'success.main' : 'text.secondary'}
-            sx={{ flexShrink: 0, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}
+            color={done ? 'success' : 'textSecondary'}
+            sx={{ fontWeight: 700, flexShrink: 0, textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}
           >
             {detail}
           </Typography>

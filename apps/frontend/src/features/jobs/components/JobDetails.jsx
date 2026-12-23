@@ -308,7 +308,7 @@ export default function JobDetails({
 
         <Card variant="outlined" sx={{ mb: 2.5 }}>
           <CardContent sx={{ p: '16px 20px !important' }}>
-            <Typography component="h2" variant="subtitle1" fontWeight={700} sx={{ mb: 1.25 }}>
+            <Typography component="h2" variant="subtitle1" sx={{ fontWeight: 700, mb: 1.25 }}>
               Job team
             </Typography>
             <JobContactsGrid contacts={contacts} />
@@ -350,7 +350,7 @@ export default function JobDetails({
               }}
             >
               <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center' }}>
-                <Typography component="h2" variant="subtitle1" fontWeight={700}>
+                <Typography component="h2" variant="subtitle1" sx={{ fontWeight: 700 }}>
                   Plans &amp; options
                 </Typography>
                 <Chip
@@ -395,8 +395,8 @@ export default function JobDetails({
             {plans.length === 0 ? (
               <Box sx={{ py: 6, px: 3, textAlign: 'center' }}>
                 <LayersRoundedIcon color="disabled" sx={{ fontSize: 36, mb: 1 }} aria-hidden="true" />
-                <Typography fontWeight={700}>No plans in this job yet</Typography>
-                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: 2 }}>
+                <Typography sx={{ fontWeight: 700 }}>No plans in this job yet</Typography>
+                <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5, mb: 2 }}>
                   {canManagePlans
                     ? 'Add the first plan, or import the plans, options and prices from the builder’s documents.'
                     : 'Its plans and options will show here.'}
@@ -519,7 +519,7 @@ export default function JobDetails({
                   ? `Plan ${deleteTarget.plan.code} cannot be deleted because ${deleteDependencies.length} ${deleteDependencies.length === 1 ? 'lot depends' : 'lots depend'} on it across ${dependencyPhaseCount} ${dependencyPhaseCount === 1 ? 'phase' : 'phases'}.`
                   : `${deleteTarget.option.code} cannot be deleted because it is selected for ${deleteDependencies.length} ${deleteDependencies.length === 1 ? 'lot' : 'lots'} across ${dependencyPhaseCount} ${dependencyPhaseCount === 1 ? 'phase' : 'phases'}.`}
               </Alert>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" color="textSecondary">
                 Reassign or remove these dependencies from Sequence Sheets before deleting it.
               </Typography>
               <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
@@ -540,7 +540,7 @@ export default function JobDetails({
               </Stack>
             </Stack>
           ) : (
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" color="textSecondary">
               {deleteTarget?.type === 'plan'
                 ? `Plan ${deleteTarget.plan.code} and all of its options will be removed from Job ${job.code}.`
                 : deleteTarget

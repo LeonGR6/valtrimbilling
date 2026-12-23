@@ -104,7 +104,7 @@ export default function PurchaseOrderImportDialog({
                       </TableCell>
                       <TableCell sx={{ whiteSpace: 'nowrap' }}>{line.lotNumber}</TableCell>
                       <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                        <Typography variant="body2" fontWeight={750}>{line.optionCode}</Typography>
+                        <Typography variant="body2" sx={{ fontWeight: 750 }}>{line.optionCode}</Typography>
                       </TableCell>
                       <TableCell sx={{ maxWidth: 320, overflowWrap: 'anywhere' }}>
                         {creates
@@ -116,7 +116,7 @@ export default function PurchaseOrderImportDialog({
                           ? formatCurrency(line.poUnitPrice)
                           : formatOptionPrice(line.systemPrice, line.systemNotApplicable)}
                         {!creates && line.poUnitPrice !== line.systemPrice && (
-                          <Typography variant="caption" color="warning.main" sx={{ display: 'block' }}>
+                          <Typography variant="caption" color="warning" sx={{ display: 'block' }}>
                             PDF: {formatCurrency(line.poUnitPrice)}
                           </Typography>
                         )}
@@ -129,7 +129,7 @@ export default function PurchaseOrderImportDialog({
             </Table>
           </TableContainer>
 
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             {chosen.length === 0
               ? 'Select at least one option.'
               : `${summary.newOptions > 0 ? `${plural(summary.newOptions, 'new option', 'new options')} will be created. ` : ''}${plural(summary.additions, 'option', 'options')} will be selected for ${chosen.length === 1 ? 'its Lot' : 'their Lots'}.`}

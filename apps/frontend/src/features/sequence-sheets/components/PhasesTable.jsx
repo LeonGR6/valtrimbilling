@@ -81,17 +81,16 @@ export default function PhasesTable({
                     type="button"
                     underline="hover"
                     variant="body2"
-                    fontWeight={700}
                     aria-label={`View details for ${phaseLabel}`}
                     onClick={(event) => {
                       event.stopPropagation()
                       onOpen(phase)
                     }}
-                    sx={[{ textAlign: 'left' }, focusRingSx]}
+                    sx={[{ fontWeight: 700, textAlign: 'left' }, focusRingSx]}
                   >
                     {phaseLabel}
                   </Link>
-                  <Typography variant="caption" color="text.secondary" component="div">
+                  <Typography variant="caption" color="textSecondary" component="div">
                     {formatBuilding(phase.building) || 'No building'}
                   </Typography>
                 </TableCell>
@@ -102,14 +101,14 @@ export default function PhasesTable({
                 <TableCell align="right">
                   <Typography
                     variant="body2"
-                    color={rowCounts.utility ? 'text.primary' : 'text.disabled'}
+                    color={rowCounts.utility ? 'textPrimary' : 'textDisabled'}
                   >
                     {rowCounts.utility}
                   </Typography>
                 </TableCell>
                 <TableCell align="right">{selectedOptionCount}</TableCell>
                 <TableCell>
-                  <Typography variant="body2" color="text.secondary" noWrap>
+                  <Typography variant="body2" color="textSecondary" noWrap>
                     {phase.createdAt}
                   </Typography>
                 </TableCell>

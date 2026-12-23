@@ -376,7 +376,7 @@ export default function GeneratePackageReleaseDialog({
         {!data && !loadError && (
           <Stack spacing={1.5} sx={{ alignItems: 'center', py: 5 }}>
             <CircularProgress />
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" color="textSecondary">
               Loading the Package values and the Job's templates…
             </Typography>
           </Stack>
@@ -405,7 +405,7 @@ export default function GeneratePackageReleaseDialog({
 
         {choice?.changeOrder && (
           <Box data-testid="change-order-release-choice">
-            <Typography variant="subtitle2" fontWeight={800}>Release for this Extra / CO</Typography>
+            <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>Release for this Extra / CO</Typography>
             <RadioGroup
               row
               value={changeOrderRelease ?? CHANGE_ORDER_RELEASE.PROGRESS}
@@ -440,9 +440,9 @@ export default function GeneratePackageReleaseDialog({
         {ready && (
           <Stack spacing={2.25}>
             <Box>
-              <Typography variant="caption" color="text.secondary">Release type</Typography>
-              <Typography fontWeight={750}>{releaseTypeLabel(template.releaseType)}</Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" color="textSecondary">Release type</Typography>
+              <Typography sx={{ fontWeight: 750 }}>{releaseTypeLabel(template.releaseType)}</Typography>
+              <Typography variant="caption" color="textSecondary">
                 {choice.changeOrder
                   ? 'Chosen above for this Extra / CO.'
                   : choice.isFinal
@@ -462,12 +462,12 @@ export default function GeneratePackageReleaseDialog({
                 data-testid="difference-choice"
                 sx={{ border: 1, borderColor: 'divider', borderRadius: 1, px: 1.5, py: 1 }}
               >
-                <Typography variant="subtitle2" fontWeight={850}>
+                <Typography variant="subtitle2" sx={{ fontWeight: 850 }}>
                   {difference
                     ? `This invoice has a ${difference.description} line of ${formatSignedCurrency(difference.amount)}`
                     : 'An earlier unpaid invoice has a difference line'}
                 </Typography>
-                <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+                <Typography variant="caption" color="textSecondary" sx={{ display: 'block' }}>
                   {difference?.source === 'draft'
                     ? 'It is added when the invoice is created together with this Release. '
                     : ''}
@@ -532,10 +532,10 @@ export default function GeneratePackageReleaseDialog({
 
             {usesExceptions && (
               <Box>
-                <Typography variant="subtitle2" fontWeight={850}>
+                <Typography variant="subtitle2" sx={{ fontWeight: 850 }}>
                   Exceptions: unpaid earlier invoices
                 </Typography>
-                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 1 }}>
+                <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mb: 1 }}>
                   One line per unpaid Package of this Job from an earlier cut-off, filled with
                   its {showExceptionDates ? 'cut-off date and ' : ''}unpaid amount: the net amount, or
                   what is still owed when part of it was paid.
@@ -546,7 +546,7 @@ export default function GeneratePackageReleaseDialog({
                 </Typography>
 
                 {exceptionRows.length === 0 && (
-                  <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                  <Typography variant="body2" color="textSecondary" sx={{ mb: 1 }}>
                     There are no unpaid Packages from an earlier cut-off, so these lines print
                     N/A unless you add one.
                   </Typography>
@@ -573,7 +573,7 @@ export default function GeneratePackageReleaseDialog({
                           slotProps={{ input: { 'aria-label': 'Include this line' } }}
                         />
                         <Box sx={{ minWidth: 96 }}>
-                          <Typography variant="body2" fontWeight={700}>
+                          <Typography variant="body2" sx={{ fontWeight: 700 }}>
                             {item ? labelOfEarlier(item) : 'Added by hand'}
                           </Typography>
                           {item && (
@@ -637,7 +637,7 @@ export default function GeneratePackageReleaseDialog({
                 </Stack>
 
                 {values.sameCutoffPackages.length > 0 && (
-                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+                  <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 0.5 }}>
                     Not listed, because they share this Package's cut-off date (
                     {formatReleaseValue('through_date', 'MM/DD/YYYY', values.cutoffDate)}
                     ): {values.sameCutoffPackages.map(({ number }) => number).join(', ')}.
@@ -670,7 +670,7 @@ export default function GeneratePackageReleaseDialog({
             )}
 
             {plan.filled.some(({ key }) => key === 'check_amount') && values.netAmount !== null && (
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" color="textSecondary">
                 {(() => {
                   const invoiceNumber = values.invoiceNumber ?? displayInvoiceNumber(packageRecord)
                   return `Invoice ${invoiceNumber ? `${invoiceNumber}: ` : ''}`
@@ -693,7 +693,7 @@ export default function GeneratePackageReleaseDialog({
                 {' '}{plan.missingFromForm.length > 1 ? 'they are' : 'it is'} not filled.
               </Alert>
             )}
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" color="textSecondary">
               {plan.blank.length > 0
                 ? `Left blank for now: ${plan.blank.map(({ label }) => label).join(', ')}. `
                 : ''}
@@ -719,17 +719,17 @@ export default function GeneratePackageReleaseDialog({
         {data?.releases.length > 0 && (
           <>
             <Divider sx={{ my: 2.25 }} />
-            <Typography variant="subtitle2" fontWeight={850} sx={{ mb: 1 }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 850, mb: 1 }}>
               Releases saved for this Package
             </Typography>
             <Stack spacing={0.75}>
               {data.releases.map((release) => (
                 <Stack key={release.id} direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                   <Box sx={{ flex: 1, minWidth: 0 }}>
-                    <Typography variant="body2" fontWeight={700} noWrap title={release.file.name}>
+                    <Typography variant="body2" sx={{ fontWeight: 700 }} noWrap title={release.file.name}>
                       {release.label}
                     </Typography>
-                    <Typography variant="caption" color="text.secondary" noWrap>
+                    <Typography variant="caption" color="textSecondary" noWrap>
                       {release.file.name} · {formatStamp(release.completedAt)}
                     </Typography>
                   </Box>
@@ -794,7 +794,7 @@ export default function GeneratePackageReleaseDialog({
     >
       <DialogTitle id="generate-release-title">
         Generate Release
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" color="textSecondary">
           {packageRecord.packageNumber} · Job #{job.code}
         </Typography>
       </DialogTitle>

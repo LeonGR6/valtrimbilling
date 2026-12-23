@@ -8,7 +8,7 @@ export default function DocumentGlance({ bytes, pages, onPages, caption }) {
     <Stack direction="row" spacing={2} sx={{ alignItems: 'flex-start', mb: 2 }}>
       <DocumentThumbnail bytes={bytes} onPages={onPages} />
       <Box>
-        <Typography variant="body2" fontWeight={750}>
+        <Typography variant="body2" sx={{ fontWeight: 750 }}>
           {bytes
             ? [
                 pages ? `${pages} ${pages === 1 ? 'page' : 'pages'}` : null,
@@ -17,7 +17,7 @@ export default function DocumentGlance({ bytes, pages, onPages, caption }) {
             : 'Preparing preview…'}
         </Typography>
         {caption && (
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+          <Typography variant="caption" color="textSecondary" sx={{ display: 'block' }}>
             {caption}
           </Typography>
         )}

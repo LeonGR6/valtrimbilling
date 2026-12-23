@@ -70,7 +70,7 @@ function LotPhaseSummary({ lots }) {
 function Section({ title, children }) {
   return (
     <Stack spacing={1}>
-      <Typography variant="overline" color="text.secondary" fontWeight={800}>
+      <Typography variant="overline" color="textSecondary" sx={{ fontWeight: 800 }}>
         {title}
       </Typography>
       {children}
@@ -81,13 +81,13 @@ function Section({ title, children }) {
 function SelectedCell({ cell, template, removed, readOnly, onToggleRemoved }) {
   return (
     <Box sx={{ p: 1.5, border: 1, borderColor: 'primary.main', borderRadius: 1.5 }}>
-      <Typography fontWeight={800}>
+      <Typography sx={{ fontWeight: 800 }}>
         Lot {cell.lot}{cell.phase ? ` · Phase ${cell.phase}` : ''}
       </Typography>
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" color="textSecondary">
         {drawLabel(cell.draw, template)} · page {cell.page}
       </Typography>
-      <Typography variant="h6" fontWeight={850} sx={{ mt: 0.5 }}>
+      <Typography variant="h6" sx={{ fontWeight: 850, mt: 0.5 }}>
         {formatMoney(cell.amount)}
       </Typography>
       {!readOnly && (
@@ -158,7 +158,7 @@ export default function PaymentScheduleSummaryPanel({
     <Stack spacing={2.5}>
       {aiReading && (
         <Alert severity="info" icon={<AutoAwesomeRoundedIcon />}>
-          <Typography variant="body2" fontWeight={750}>
+          <Typography variant="body2" sx={{ fontWeight: 750 }}>
             {aiReading.title}{aiReading.model ? ` · ${aiReading.model}` : ''}
           </Typography>
           <Typography variant="body2" sx={{ mb: aiReading.checks.length > 0 ? 0.75 : 0 }}>
@@ -170,7 +170,7 @@ export default function PaymentScheduleSummaryPanel({
                 <Typography component="li" variant="body2" key={`check-${line}`}>{line}</Typography>
               ))}
               {aiReading.notes.map((line) => (
-                <Typography component="li" variant="body2" color="text.secondary" key={`note-${line}`}>
+                <Typography component="li" variant="body2" color="textSecondary" key={`note-${line}`}>
                   AI: {line}
                 </Typography>
               ))}
@@ -187,7 +187,7 @@ export default function PaymentScheduleSummaryPanel({
           <Chip size="small" variant="outlined" label={`${summary.draws.length} draws`} />
         </Stack>
         {layout && (
-          <Typography variant="caption" color="text.secondary">{layout.description}</Typography>
+          <Typography variant="caption" color="textSecondary">{layout.description}</Typography>
         )}
         <Alert severity={totals.color} sx={{ py: 0 }}>{totals.text}</Alert>
       </Section>
@@ -212,7 +212,7 @@ export default function PaymentScheduleSummaryPanel({
 
       {foundUtilityCount > 0 && (
         <Section title="Utility">
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             The schedule prints {foundUtilityCount} Utility{' '}
             {foundUtilityCount === 1 ? 'amount' : 'amounts'} (green). A Package that bills the
             Utility of a Phase highlights all of that Phase&apos;s Utility amounts.
@@ -275,7 +275,7 @@ export default function PaymentScheduleSummaryPanel({
         <Section title="Previously Invoiced and This Request">
           {summaryRows ? (
             <>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" color="textSecondary">
                 This schedule has a blank "Previously Invoiced" and "This Request" row
                 for each draw (the blue boxes on the PDF). A Package can write what was
                 billed before and what it bills now.
@@ -293,7 +293,7 @@ export default function PaymentScheduleSummaryPanel({
             </>
           ) : (
             <>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" color="textSecondary">
                 These two rows were not found in this schedule. If it was analyzed before
                 they could be read, look for them again.
               </Typography>
@@ -308,7 +308,7 @@ export default function PaymentScheduleSummaryPanel({
       )}
 
       <Section title="Phases">
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" color="textSecondary">
           Choose the Phase of this Job that each Phase in the PDF stands for. Packages
           find the amounts through it.
         </Typography>

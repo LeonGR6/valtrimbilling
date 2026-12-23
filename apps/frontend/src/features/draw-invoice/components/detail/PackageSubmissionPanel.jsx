@@ -302,7 +302,7 @@ function EmailSubmission({ destination, bundle, packageRecord, job, scope, scope
           </DialogContentText>
           <Box component="ul" sx={{ my: 1.5, pl: 3 }}>
             {(external ?? []).map((email) => (
-              <Typography key={email} component="li" fontWeight={700} sx={{ overflowWrap: 'anywhere' }}>{email}</Typography>
+              <Typography key={email} component="li" sx={{ fontWeight: 700, overflowWrap: 'anywhere' }}>{email}</Typography>
             ))}
           </Box>
           <DialogContentText>
@@ -368,8 +368,8 @@ function MailSubmission({ destination, bundle, packageRecord, onSent }) {
   return (
     <Stack spacing={2}>
       <Box>
-        <Typography variant="caption" color="text.secondary">Mail it to</Typography>
-        <Typography fontWeight={700} sx={{ whiteSpace: 'pre-line' }}>
+        <Typography variant="caption" color="textSecondary">Mail it to</Typography>
+        <Typography sx={{ fontWeight: 700, whiteSpace: 'pre-line' }}>
           {destination || 'No mailing address in the Builder setup'}
         </Typography>
         {!destination && canOpenPage(profile?.roles, 'billing') && (
@@ -389,7 +389,7 @@ function MailSubmission({ destination, bundle, packageRecord, onSent }) {
         >
           Print package
         </Button>
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.75 }}>
+        <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 0.75 }}>
           Printing marks the Package as Awaiting payment.
         </Typography>
       </Box>
@@ -402,7 +402,7 @@ function PortalSubmission({ destination, packageRecord, onDownload, onSent }) {
 
   return (
     <Stack spacing={2}>
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" color="textSecondary">
         {destination
           ? <>Upload the PDF to <strong>{destination}</strong>.</>
           : 'Upload the PDF to the Builder portal.'}
@@ -418,7 +418,7 @@ function PortalSubmission({ destination, packageRecord, onDownload, onSent }) {
         >
           {destination ? `Download for ${destination}` : 'Download for the portal'}
         </Button>
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.75 }}>
+        <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 0.75 }}>
           Downloading marks the Package as Awaiting payment.
         </Typography>
       </Box>
@@ -471,12 +471,12 @@ export default function PackageSubmissionPanel({
         </Box>
         <Box sx={{ flex: 1, minWidth: 0 }}>
           <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-            <Typography variant="h6" component="h2" fontWeight={800}>
+            <Typography variant="h6" component="h2" sx={{ fontWeight: 800 }}>
               Send to the builder
             </Typography>
             <Chip size="small" color="primary" variant="outlined" label={submission.title} />
           </Stack>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             The Package PDF is ready. This Builder receives its packages
             {submission.kind === 'EMAIL' ? ' by email' : submission.kind === 'MAIL' ? ' by mail' : ' through its portal'}.
           </Typography>

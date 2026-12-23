@@ -927,7 +927,7 @@ export default function CreateDrawDialog({
           useFlexGap
           sx={{ alignItems: 'center', flexWrap: 'wrap' }}
         >
-          <Typography variant="h6" component="div" fontWeight={800}>
+          <Typography variant="h6" component="div" sx={{ fontWeight: 800 }}>
             Create Draw Package
           </Typography>
           {isMultiPhase && !split && (
@@ -940,7 +940,7 @@ export default function CreateDrawDialog({
             />
           )}
         </Stack>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+        <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }}>
           A Draw Package creates one persisted package, its immutable calculated lines,
           and an invoice total snapshot.
         </Typography>
@@ -997,8 +997,8 @@ export default function CreateDrawDialog({
           )}
 
           <Box>
-            <Typography fontWeight={800}>Phases / Buildings in this Package</Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 1.25 }}>
+            <Typography sx={{ fontWeight: 800 }}>Phases / Buildings in this Package</Typography>
+            <Typography variant="body2" color="textSecondary" sx={{ mb: 1.25 }}>
               {job
                 ? 'Select every Phase / Building to include. Each one appears below, and they are all billed together in one invoice.'
                 : 'Select a Job first.'}
@@ -1035,10 +1035,10 @@ export default function CreateDrawDialog({
                     sx={{ alignItems: 'center', flexWrap: 'wrap' }}
                   >
                     <CheckCircleRoundedIcon color="success" fontSize="small" />
-                    <Typography fontWeight={750}>
+                    <Typography sx={{ fontWeight: 750 }}>
                       Completed Phases / Buildings ({completedPhases.length})
                     </Typography>
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" color="textSecondary">
                       Everything is already billed
                     </Typography>
                   </Stack>
@@ -1061,10 +1061,10 @@ export default function CreateDrawDialog({
                             borderColor: 'divider',
                           }}
                         >
-                          <Typography variant="body2" fontWeight={800} sx={{ minWidth: 200 }}>
+                          <Typography variant="body2" sx={{ fontWeight: 800, minWidth: 200 }}>
                             {formatPhaseBuilding(candidate.name, candidate.building)}
                           </Typography>
-                          <Typography variant="body2" color="text.secondary">
+                          <Typography variant="body2" color="textSecondary">
                             {[
                               `${progress.lotCount} ${progress.lotCount === 1 ? 'lot' : 'lots'}`,
                               `${progress.billedCells} of ${progress.totalCells} Lot / Draw cells billed`,
@@ -1232,10 +1232,10 @@ export default function CreateDrawDialog({
                     sx={{ alignItems: 'center', flexWrap: 'wrap' }}
                   >
                     <Chip size="small" color="primary" label={`${index + 1} of ${phaseModels.length}`} />
-                    <Typography variant="subtitle1" fontWeight={850}>
+                    <Typography variant="subtitle1" sx={{ fontWeight: 850 }}>
                       {formatPhaseBuilding(phase.name, phase.building)}
                     </Typography>
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" color="textSecondary">
                       {model.lotRows.length} lots
                       {model.utilityRows.length > 0
                         ? ` · ${model.utilityRows.length} Utility`
@@ -1394,16 +1394,16 @@ export default function CreateDrawDialog({
           {canCreate && optionsPackagePreviews.length > 0 && (
             <Card variant="outlined" sx={{ bgcolor: 'action.hover' }}>
               <CardContent sx={{ p: '16px !important' }}>
-                <Typography fontWeight={800}>
+                <Typography sx={{ fontWeight: 800 }}>
                   {optionsPackagePreviews.length === 1 ? 'Options Package preview' : 'Options Packages preview'}
                 </Typography>
                 <Stack spacing={0.75} sx={{ mt: 1 }}>
                   {optionsPackagePreviews.map(({ label, count, amounts }) => (
                     <Box key={label}>
-                      <Typography variant="body2" fontWeight={800}>
+                      <Typography variant="body2" sx={{ fontWeight: 800 }}>
                         {label} · {plural(count, 'option')}
                       </Typography>
-                      <Typography variant="caption" color="text.secondary" component="div">
+                      <Typography variant="caption" color="textSecondary" component="div">
                         {[
                           `Options ${formatCurrency(amounts.gross)}`,
                           amounts.retention !== 0 ? `Retention ${formatCurrency(-amounts.retention)}` : null,
@@ -1427,7 +1427,7 @@ export default function CreateDrawDialog({
                   useFlexGap
                   sx={{ alignItems: 'center', flexWrap: 'wrap' }}
                 >
-                  <Typography fontWeight={800}>Package preview</Typography>
+                  <Typography sx={{ fontWeight: 800 }}>Package preview</Typography>
                   {isMultiPhase && !split && (
                     <Chip
                       size="small"
@@ -1440,14 +1440,14 @@ export default function CreateDrawDialog({
                 <Stack spacing={0.75} sx={{ mt: 1 }}>
                   {summary.phaseSummaries.map((phaseSummary) => (
                     <Box key={phaseSummary.phaseId}>
-                      <Typography variant="body2" fontWeight={800}>
+                      <Typography variant="body2" sx={{ fontWeight: 800 }}>
                         {formatPhaseBuilding(phaseSummary.phaseCode, phaseSummary.building)}
                       </Typography>
                       {phaseSummary.draws.map((draw) => (
                         <Typography
                           key={`${phaseSummary.phaseId}:${draw.drawIndex}`}
                           variant="caption"
-                          color="text.secondary"
+                          color="textSecondary"
                           component="div"
                         >
                           {[
@@ -1556,7 +1556,7 @@ export default function CreateDrawDialog({
           justifyContent: 'space-between',
         }}
       >
-        <Typography variant="body2" color="text.secondary" sx={{ minWidth: 0 }}>
+        <Typography variant="body2" color="textSecondary" sx={{ minWidth: 0 }}>
           {canCreate
             ? (
                 <>

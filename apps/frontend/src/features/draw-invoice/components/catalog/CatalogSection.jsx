@@ -80,13 +80,13 @@ export default function CatalogSection({
           >
             {icon}
           </Box>
-          <Typography fontWeight={800} sx={{ flexShrink: 0 }}>{title}</Typography>
+          <Typography sx={{ fontWeight: 800, flexShrink: 0 }}>{title}</Typography>
           {count != null && count > 0 && (
             <Chip size="small" color={countColor} label={count} sx={{ height: 20, fontWeight: 800 }} />
           )}
           <Typography
             variant="body2"
-            color="text.secondary"
+            color="textSecondary"
             noWrap
             sx={{
               flex: 1,

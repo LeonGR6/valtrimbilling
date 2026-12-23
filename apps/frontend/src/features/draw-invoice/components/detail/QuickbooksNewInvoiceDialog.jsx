@@ -47,7 +47,7 @@ export default function QuickbooksNewInvoiceDialog({ record, onClose, onDetached
             {voided} was voided. The Package stops pointing at it and goes back to not invoiced,
             and the QuickBooks invoice form opens so you can send it again with a new invoice number.
           </Typography>
-          <Typography color="text.secondary">
+          <Typography color="textSecondary">
             The voided invoice stays in QuickBooks with its number and its amounts at $0, so that
             number cannot be used again unless it is deleted there. Nothing in QuickBooks is
             touched, and the voided invoice is kept in a history for reference. This can only be

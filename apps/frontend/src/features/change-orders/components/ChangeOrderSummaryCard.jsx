@@ -21,7 +21,7 @@ const goToStep = (id) => {
 function Block({ label, children }) {
   return (
     <Box sx={{ py: 1.75, borderTop: 1, borderColor: 'divider' }}>
-      <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 0.5 }}>
+      <Typography variant="caption" color="textSecondary" component="div" sx={{ mb: 0.5 }}>
         {label}
       </Typography>
       {children}
@@ -30,7 +30,7 @@ function Block({ label, children }) {
 }
 
 function Empty({ children }) {
-  return <Typography variant="body2" color="text.disabled">{children}</Typography>
+  return <Typography variant="body2" color="textDisabled">{children}</Typography>
 }
 
 /**
@@ -57,20 +57,20 @@ export default function ChangeOrderSummaryCard({
 
   return (
     <Paper variant="outlined" component="section" aria-label="Summary of this Extra / CO" sx={{ p: 2.5, borderRadius: 2 }}>
-      <Typography variant="subtitle1" component="h2" fontWeight={700} sx={{ mb: 1.5 }}>
+      <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700, mb: 1.5 }}>
         Summary
       </Typography>
 
       <Box sx={{ pb: 1.75 }}>
-        <Typography variant="caption" color="text.secondary" component="div">Builder</Typography>
+        <Typography variant="caption" color="textSecondary" component="div">Builder</Typography>
         {builderName ? (
-          <Typography fontWeight={700} sx={{ overflowWrap: 'anywhere' }}>{builderName}</Typography>
+          <Typography sx={{ fontWeight: 700, overflowWrap: 'anywhere' }}>{builderName}</Typography>
         ) : (
           <Empty>Comes with the Job</Empty>
         )}
-        <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 1 }}>Job</Typography>
+        <Typography variant="caption" color="textSecondary" component="div" sx={{ mt: 1 }}>Job</Typography>
         {job ? (
-          <Typography fontWeight={700} sx={{ overflowWrap: 'anywhere' }}>
+          <Typography sx={{ fontWeight: 700, overflowWrap: 'anywhere' }}>
             #{job.code}
             {job.community && (
               <Box component="span" sx={{ fontWeight: 400, color: 'text.secondary' }}> · {job.community}</Box>
@@ -90,7 +90,7 @@ export default function ChangeOrderSummaryCard({
                 {coverage.lots === 1 ? 'lot affected' : 'lots affected'}
               </Box>
             </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+            <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }}>
               {COVERAGE_LABELS[coverageMode]} · {plural(coverage.phases, 'phase')}
               {coverage.buildings > 0 && ` · ${plural(coverage.buildings, 'building')}`}
             </Typography>
@@ -130,7 +130,7 @@ export default function ChangeOrderSummaryCard({
             ))}
           </Box>
           {breakdown.needOwn > 0 && (
-            <Typography variant="caption" color="warning.main" component="div" sx={{ mt: 0.5, fontWeight: 600 }}>
+            <Typography variant="caption" color="warning" component="div" sx={{ mt: 0.5, fontWeight: 600 }}>
               {plural(breakdown.needOwn, breakdown.otherLines > 0 ? 'line' : 'lot')} will need an event of {breakdown.needOwn === 1 ? 'its' : 'their'} own.
             </Typography>
           )}
@@ -146,7 +146,7 @@ export default function ChangeOrderSummaryCard({
           {amounts.total === null ? '—' : formatCurrency(amounts.total)}
         </Typography>
         {(amounts.lots > 0 || otherLines > 0) && (
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+          <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }}>
             {[
               amounts.lots > 0 && plural(amounts.lots, 'lot line'),
               otherLines > 0 && plural(otherLines, 'other line'),
@@ -154,7 +154,7 @@ export default function ChangeOrderSummaryCard({
           </Typography>
         )}
         {withoutAmount > 0 && (
-          <Typography variant="caption" color="warning.main" component="div" sx={{ mt: 0.25, fontWeight: 600 }}>
+          <Typography variant="caption" color="warning" component="div" sx={{ mt: 0.25, fontWeight: 600 }}>
             {plural(withoutAmount, 'line')} still without an amount.
           </Typography>
         )}

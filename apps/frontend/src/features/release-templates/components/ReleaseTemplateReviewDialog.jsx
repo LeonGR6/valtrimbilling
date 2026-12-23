@@ -26,9 +26,9 @@ function Waiting({ title, children }) {
     <DialogContent dividers sx={{ display: 'grid', placeItems: 'center' }}>
       <Stack spacing={1.5} sx={{ alignItems: 'center', textAlign: 'center' }}>
         <CircularProgress />
-        <Typography fontWeight={750}>{title}</Typography>
+        <Typography sx={{ fontWeight: 750 }}>{title}</Typography>
         {children && (
-          <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 360 }}>
+          <Typography variant="body2" color="textSecondary" sx={{ maxWidth: 360 }}>
             {children}
           </Typography>
         )}
@@ -123,13 +123,13 @@ export default function ReleaseTemplateReviewDialog({
         sx={{ display: 'flex', alignItems: 'center', gap: 1.5, pr: 1.5 }}
       >
         <Box sx={{ flex: 1, minWidth: 0 }}>
-          <Typography component="span" variant="h6" fontWeight={850} sx={{ display: 'block' }}>
+          <Typography component="span" variant="h6" sx={{ fontWeight: 850, display: 'block' }}>
             Release template
           </Typography>
           <Typography
             component="span"
             variant="body2"
-            color="text.secondary"
+            color="textSecondary"
             noWrap
             sx={{ display: 'block' }}
           >

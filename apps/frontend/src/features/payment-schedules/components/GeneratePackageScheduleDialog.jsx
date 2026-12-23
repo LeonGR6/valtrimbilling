@@ -63,14 +63,14 @@ function ShortList({ title, items }) {
   const shown = items.slice(0, LIST_LIMIT)
   return (
     <Box>
-      <Typography variant="subtitle2" fontWeight={850}>{title}</Typography>
+      <Typography variant="subtitle2" sx={{ fontWeight: 850 }}>{title}</Typography>
       <Stack component="ul" spacing={0.25} sx={{ m: 0, pl: 2.5 }}>
         {shown.map((text) => (
           <Typography key={text} component="li" variant="body2">{text}</Typography>
         ))}
       </Stack>
       {items.length > shown.length && (
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" color="textSecondary">
           and {items.length - shown.length} more.
         </Typography>
       )}
@@ -303,7 +303,7 @@ export default function GeneratePackageScheduleDialog({
         {!data && !loadError && (
           <Stack spacing={1.5} sx={{ alignItems: 'center', py: 5 }}>
             <CircularProgress />
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" color="textSecondary">
               Loading the Job's Payment Schedules…
             </Typography>
           </Stack>
@@ -347,7 +347,7 @@ export default function GeneratePackageScheduleDialog({
         {ready && (
           <Stack spacing={2}>
             <Box>
-              <Typography variant="caption" color="text.secondary">Will be highlighted</Typography>
+              <Typography variant="caption" color="textSecondary">Will be highlighted</Typography>
               <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: 'wrap', mt: 0.25 }}>
                 {summary.lineCount > 0 && (
                   <Chip color="success" label={`${summary.highlighted} of ${summary.lineCount} amounts`} />
@@ -379,7 +379,7 @@ export default function GeneratePackageScheduleDialog({
                       sx={{ alignItems: 'center', flexWrap: 'wrap' }}
                     >
                       {plan.sources.length > 1 && (
-                        <Typography variant="caption" color="text.secondary">
+                        <Typography variant="caption" color="textSecondary">
                           {source.template.pdf.name}
                         </Typography>
                       )}
@@ -396,7 +396,7 @@ export default function GeneratePackageScheduleDialog({
                 })}
               </Stack>
               {plan.sources.length > 1 && (
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" color="textSecondary">
                   The schedules are put one after the other in a single PDF.
                 </Typography>
               )}
@@ -447,21 +447,21 @@ export default function GeneratePackageScheduleDialog({
 
             {summaries.length > 0 && (
               <Box>
-                <Typography variant="subtitle2" fontWeight={850}>
+                <Typography variant="subtitle2" sx={{ fontWeight: 850 }}>
                   Previously Invoiced and This Request
                 </Typography>
-                <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
+                <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mb: 0.5 }}>
                   What each draw billed before this Package, and what this Package bills.
                   A draw with nothing billed is left blank.
                 </Typography>
 
                 {earlierPackages.length === 0 ? (
-                  <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+                  <Typography variant="body2" color="textSecondary" sx={{ mb: 1 }}>
                     This Job has no earlier Package, so nothing was invoiced before.
                   </Typography>
                 ) : (
                   <Stack sx={{ mb: 1 }}>
-                    <Typography variant="caption" color="text.secondary">
+                    <Typography variant="caption" color="textSecondary">
                       Earlier Packages counted as already invoiced. Uncheck one to leave it out.
                     </Typography>
                     {earlierPackages.map((earlier) => (
@@ -477,7 +477,7 @@ export default function GeneratePackageScheduleDialog({
                         )}
                         label={(
                           <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }} useFlexGap>
-                            <Typography variant="body2" fontWeight={700}>
+                            <Typography variant="body2" sx={{ fontWeight: 700 }}>
                               {packageDocumentNumber(earlier)}
                             </Typography>
                             <Chip size="small" variant="outlined" label={earlier.status} />
@@ -491,7 +491,7 @@ export default function GeneratePackageScheduleDialog({
                 {summaries.map((item) => (
                   <Box key={item.template.id} sx={{ mb: 1 }}>
                     {summaries.length > 1 && (
-                      <Typography variant="caption" fontWeight={700}>{item.template.pdf.name}</Typography>
+                      <Typography variant="caption" sx={{ fontWeight: 700 }}>{item.template.pdf.name}</Typography>
                     )}
                     <Table size="small" aria-label="Amounts per draw">
                       <TableHead>
@@ -575,15 +575,15 @@ export default function GeneratePackageScheduleDialog({
         {existing && (
           <>
             <Divider sx={{ my: 2.25 }} />
-            <Typography variant="subtitle2" fontWeight={850} sx={{ mb: 1 }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 850, mb: 1 }}>
               Saved for this Package
             </Typography>
             <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
               <Box sx={{ flex: 1, minWidth: 0 }}>
-                <Typography variant="body2" fontWeight={700} noWrap title={existing.file.name}>
+                <Typography variant="body2" sx={{ fontWeight: 700 }} noWrap title={existing.file.name}>
                   {existing.file.name}
                 </Typography>
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" color="textSecondary">
                   {formatStamp(existing.completedAt)}
                 </Typography>
               </Box>
@@ -646,7 +646,7 @@ export default function GeneratePackageScheduleDialog({
     >
       <DialogTitle id="generate-schedule-title">
         Generate Payment Schedule
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" color="textSecondary">
           {packageRecord.packageNumber} · Job #{job.code}
         </Typography>
       </DialogTitle>

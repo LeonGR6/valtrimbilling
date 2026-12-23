@@ -64,8 +64,8 @@ function DetailRow({ icon, label, children }) {
     <Box className="activity-detail__row">
       <Box className="activity-detail__row-icon">{icon}</Box>
       <Box>
-        <Typography variant="caption" color="text.secondary">{label}</Typography>
-        <Typography variant="body2" fontWeight={650}>{children || 'Unassigned'}</Typography>
+        <Typography variant="caption" color="textSecondary">{label}</Typography>
+        <Typography variant="body2" sx={{ fontWeight: 650 }}>{children || 'Unassigned'}</Typography>
       </Box>
     </Box>
   )
@@ -81,10 +81,10 @@ function ContactDetailRow({ contact, onClick }) {
     >
       <Box className="activity-detail__row-icon"><EngineeringRoundedIcon /></Box>
       <Box className="activity-detail__contact-copy">
-        <Typography variant="caption" color="text.secondary">{contact.role}</Typography>
-        <Typography variant="body2" fontWeight={650}>{contact.name || 'Unassigned'}</Typography>
+        <Typography variant="caption" color="textSecondary">{contact.role}</Typography>
+        <Typography variant="body2" sx={{ fontWeight: 650 }}>{contact.name || 'Unassigned'}</Typography>
         {contact.name && (
-          <Typography variant="caption" color="primary.main">Click to send email or SMS</Typography>
+          <Typography variant="caption" color="primary">Click to send email or SMS</Typography>
         )}
       </Box>
       {contact.name && <MailOutlineRoundedIcon className="activity-detail__contact-action" />}
@@ -110,8 +110,8 @@ function ContactActionDialog({
   return (
     <Dialog open onClose={onClose} fullWidth maxWidth="sm">
       <DialogTitle sx={{ pb: 1 }}>
-        <Typography variant="h6" component="div" fontWeight={750}>Contact {contact.name}</Typography>
-        <Typography variant="body2" color="text.secondary">{contact.role}</Typography>
+        <Typography variant="h6" component="div" sx={{ fontWeight: 750 }}>Contact {contact.name}</Typography>
+        <Typography variant="body2" color="textSecondary">{contact.role}</Typography>
       </DialogTitle>
       <DialogContent sx={{ pt: '12px !important' }}>
         <Stack spacing={2}>
@@ -119,14 +119,14 @@ function ContactActionDialog({
             <Box>
               <MailOutlineRoundedIcon fontSize="small" />
               <Box>
-                <Typography variant="caption" color="text.secondary">Email</Typography>
+                <Typography variant="caption" color="textSecondary">Email</Typography>
                 <Typography variant="body2">{contact.email || 'No email registered'}</Typography>
               </Box>
             </Box>
             <Box>
               <PhoneOutlinedIcon fontSize="small" />
               <Box>
-                <Typography variant="caption" color="text.secondary">Mobile phone</Typography>
+                <Typography variant="caption" color="textSecondary">Mobile phone</Typography>
                 <Typography variant="body2">
                   {contact.phone ? formatPhoneNumber(contact.phone) : 'No mobile number registered'}
                 </Typography>
@@ -135,7 +135,7 @@ function ContactActionDialog({
           </Box>
 
           {emailUrl && copy && (
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" color="textSecondary">
               The email goes with {copy.name || copy.email} ({copy.role}, {copy.email}) in copy.
             </Typography>
           )}
@@ -147,7 +147,7 @@ function ContactActionDialog({
           )}
 
           <Box>
-            <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 0.75 }}>
+            <Typography variant="caption" color="textSecondary" component="div" sx={{ mb: 0.75 }}>
               Message type
             </Typography>
             <ToggleButtonGroup
@@ -167,7 +167,7 @@ function ContactActionDialog({
           </Box>
 
           {emailUrl && (
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" color="textSecondary">
               <strong>Subject:</strong> {subject}
             </Typography>
           )}
@@ -239,11 +239,11 @@ function ScheduleRow({ label, lotStart, lotEnd, lotNumbers, date, dateOwner, not
         <span className="schedule-row__owner">{getDateOwnerLabel(dateOwner)}</span>
       </Box>
       <Box className="schedule-row__label">
-        <Typography variant="body2" fontWeight={750}>{confirmed ? `* ${label}` : label}</Typography>
+        <Typography variant="body2" sx={{ fontWeight: 750 }}>{confirmed ? `* ${label}` : label}</Typography>
         {confirmed && <Chip size="small" color="success" variant="outlined" label="Confirmed" />}
         {focused && <span className="schedule-row__focus">This event</span>}
       </Box>
-      <Typography variant="caption" color="text.secondary">
+      <Typography variant="caption" color="textSecondary">
         {getLotsLabel(lotStart, lotEnd, lotNumbers)} · All day
       </Typography>
       {note && (
@@ -262,8 +262,8 @@ function DateHistory({ history, tone }) {
     <Box className="activity-detail__section">
       <Box className="activity-detail__section-title">
         <Box>
-          <Typography variant="subtitle1" fontWeight={750}>Date change history</Typography>
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="subtitle1" sx={{ fontWeight: 750 }}>Date change history</Typography>
+          <Typography variant="caption" color="textSecondary">
             Previous date, date type and note for this event.
           </Typography>
         </Box>
@@ -279,15 +279,15 @@ function DateHistory({ history, tone }) {
             <Box className="date-history-row__heading">
               <Box className="date-history-row__date">
                 <CalendarMonthRoundedIcon fontSize="small" />
-                <Typography variant="body2" fontWeight={750}>{formatDate(entry.date)}</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 750 }}>{formatDate(entry.date)}</Typography>
               </Box>
               <Chip size="small" variant="outlined" label={getDateOwnerLabel(entry.dateOwner)} />
             </Box>
-            <Typography variant="body2" color={entry.note ? 'text.primary' : 'text.secondary'}>
+            <Typography variant="body2" color={entry.note ? 'textPrimary' : 'textSecondary'}>
               {entry.note || 'No note was saved for this date.'}
             </Typography>
             {formatChangeDate(entry.changedAt) && (
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" color="textSecondary">
                 Replaced {formatChangeDate(entry.changedAt)}
               </Typography>
             )}
@@ -333,7 +333,7 @@ function StageScheduleDetail({ activityType, schedule, lotStart, lotEnd, lotNumb
       <Box className="activity-detail__stage-heading">
         <Box className={`activity-stage-title activity-tone--${tone}`}>
           <span className="activity-stage-title__dot" />
-          <Typography variant="subtitle2" fontWeight={800}>{type.label}</Typography>
+          <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>{type.label}</Typography>
         </Box>
         <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap', justifyContent: 'flex-end' }}>
           {optionLabels.map((label) => <Chip key={label} size="small" label={label} />)}
@@ -528,8 +528,8 @@ export default function ActivityDetail({
           <Box className={`activity-detail__hero activity-tone--${tone}`}>
             <Box className="activity-detail__type-mark">{type.shortLabel}</Box>
             <Box>
-              <Typography variant="h6" fontWeight={780}>{type.label}</Typography>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="h6" sx={{ fontWeight: 780 }}>{type.label}</Typography>
+              <Typography variant="body2" color="textSecondary">
                 {props.phase} · {getLotsLabel(lotStart, lotEnd, phaseLotNumbers)}
               </Typography>
             </Box>
@@ -539,7 +539,7 @@ export default function ActivityDetail({
 
         {followUp && (
           <Alert severity={followUp.color === 'default' ? 'info' : followUp.color}>
-            <Typography variant="body2" fontWeight={760}>
+            <Typography variant="body2" sx={{ fontWeight: 760 }}>
               Builder follow-up: {followUp.label}
             </Typography>
             {props.followUp?.confirmedForDate && (
@@ -571,8 +571,8 @@ export default function ActivityDetail({
         <Box className="activity-detail__section">
           <Box className="activity-detail__section-title">
             <Box>
-              <Typography variant="subtitle1" fontWeight={750}>{type.label} schedule</Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="subtitle1" sx={{ fontWeight: 750 }}>{type.label} schedule</Typography>
+              <Typography variant="caption" color="textSecondary">
                 {extraLabel
                   ? `Where ${extraLabel.toLowerCase()} sits in the ${type.shortLabel} stage.`
                   : 'Options and dates for the selected event.'}
@@ -594,7 +594,7 @@ export default function ActivityDetail({
 
         {props.notes && (
           <Paper variant="outlined" className="activity-detail__notes">
-            <Typography variant="caption" color="text.secondary" fontWeight={750}>NOTES</Typography>
+            <Typography variant="caption" color="textSecondary" sx={{ fontWeight: 750 }}>NOTES</Typography>
             <Typography variant="body2">{props.notes}</Typography>
           </Paper>
         )}
@@ -629,7 +629,7 @@ export default function ActivityDetail({
         </DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ pt: 0.5 }}>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" color="textSecondary">
               {extraLabel
                 ? `Only this ${extraLabel.toLowerCase()} event is removed. The EXT, DM and HW events and the rest of the activity stay as they are, and the date history is kept.`
                 : 'This deletes the whole activity: every calendar event in it, including EXT, Shutter, DM, HW and any extra events (install only, baseboard install, lock up, weatherstripping). The persisted activity and its audit history will be retained.'}

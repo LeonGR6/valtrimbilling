@@ -18,7 +18,7 @@ export default function RecentChangeOrdersCard() {
       sx={{ p: 2.5, borderRadius: 2 }}
     >
       <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', mb: 1.5 }}>
-        <Typography variant="subtitle1" component="h2" fontWeight={700}>
+        <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700 }}>
           Recent Extras / COs
         </Typography>
         <Link component={RouterLink} to="/change-orders" variant="body2" underline="hover">
@@ -37,7 +37,7 @@ export default function RecentChangeOrdersCard() {
         <Typography variant="body2" color="error">{error}</Typography>
       )}
       {!loading && !error && orders.length === 0 && (
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" color="textSecondary">
           No Extras / COs yet.
         </Typography>
       )}
@@ -64,20 +64,20 @@ export default function RecentChangeOrdersCard() {
                   component={RouterLink}
                   to={`/change-orders/${order.id}`}
                   variant="body2"
-                  fontWeight={700}
+                  sx={{ fontWeight: 700 }}
                   underline="hover"
                   color="text.primary"
                 >
                   {order.number}
                 </Link>
-                <Typography variant="caption" color="text.secondary" component="div">
+                <Typography variant="caption" color="textSecondary" component="div">
                   {formatDate(changeOrderListDate(order))}
                 </Typography>
               </Box>
               <Box sx={{ justifySelf: 'start' }}>
                 <ChangeOrderStatusChip status={order.status} />
               </Box>
-              <Typography variant="body2" fontWeight={600}>
+              <Typography variant="body2" sx={{ fontWeight: 600 }}>
                 {formatCurrency(order.totalAmount)}
               </Typography>
             </Box>

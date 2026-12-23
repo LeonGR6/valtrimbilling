@@ -103,8 +103,8 @@ export default function ChangeOrderSuggestionsPanel({
 
       {empty && (
         <Box sx={{ px: 2, py: 1.5 }}>
-          <Typography variant="body2" fontWeight={750}>No Extra / CO to package right now</Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{ fontWeight: 750 }}>No Extra / CO to package right now</Typography>
+          <Typography variant="body2" color="textSecondary">
             None of the approved Extras / COs not invoiced yet has its events done by its Builder cutoff.
           </Typography>
         </Box>
@@ -135,9 +135,9 @@ export default function ChangeOrderSuggestionsPanel({
               }}
             >
               <EventRoundedIcon color={rows[0].isMissedCutoff ? 'warning' : 'action'} sx={{ fontSize: 16 }} />
-              <Typography variant="body2" fontWeight={800}>{label.title}</Typography>
-              <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>{label.detail}</Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="body2" sx={{ fontWeight: 800 }}>{label.title}</Typography>
+              <Typography variant="caption" color="textSecondary" sx={{ flex: 1 }}>{label.detail}</Typography>
+              <Typography variant="caption" color="textSecondary">
                 {rows.length} {rows.length === 1 ? 'Extra / CO' : 'Extras / COs'}
               </Typography>
             </Stack>
@@ -157,31 +157,31 @@ export default function ChangeOrderSuggestionsPanel({
                 >
                   <Box sx={{ minWidth: 0 }}>
                     <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 0.25 }}>
-                      <Typography fontWeight={800}>Job #{item.job.code}</Typography>
-                      <Link component={RouterLink} to={`/change-orders/${item.order.id}`} fontWeight={700} underline="hover">
+                      <Typography sx={{ fontWeight: 800 }}>Job #{item.job.code}</Typography>
+                      <Link component={RouterLink} to={`/change-orders/${item.order.id}`} sx={{ fontWeight: 700 }} underline="hover">
                         {item.order.number}
                       </Link>
                       {item.order.poCoNumber && (
                         <Chip size="small" variant="outlined" label={`PO / CO # ${item.order.poCoNumber}`} sx={{ height: 22, maxWidth: 200 }} />
                       )}
                     </Stack>
-                    <Typography variant="body2" color="text.secondary" noWrap title={`${item.order.builderName} · ${item.order.community}`}>
+                    <Typography variant="body2" color="textSecondary" noWrap title={`${item.order.builderName} · ${item.order.community}`}>
                       {item.order.builderName} · {item.order.community}
                     </Typography>
                   </Box>
 
                   <Box sx={{ minWidth: 0 }}>
-                    <Typography variant="caption" color="text.secondary" component="div">
+                    <Typography variant="caption" color="textSecondary" component="div">
                       {item.order.lineCount} {item.order.lineCount === 1 ? 'line' : 'lines'} · done by {formatDate(item.readyDate)}
                     </Typography>
-                    <Typography variant="body2" fontWeight={650} noWrap title={describeChangeOrderEvents(item.dates, formatDate)}>
+                    <Typography variant="body2" sx={{ fontWeight: 650 }} noWrap title={describeChangeOrderEvents(item.dates, formatDate)}>
                       {describeChangeOrderEvents(item.dates, formatDate)}
                     </Typography>
                   </Box>
 
                   <Box>
-                    <Typography variant="caption" color="text.secondary" component="div">Invoice</Typography>
-                    <Typography fontWeight={800} sx={money}>{formatCurrency(item.order.totalAmount)}</Typography>
+                    <Typography variant="caption" color="textSecondary" component="div">Invoice</Typography>
+                    <Typography sx={{ fontWeight: 800, ...money }}>{formatCurrency(item.order.totalAmount)}</Typography>
                   </Box>
 
                   <Stack spacing={0.5} sx={{ alignItems: { xs: 'stretch', lg: 'flex-end' }, justifySelf: { xs: 'stretch', lg: 'end' } }}>
@@ -201,7 +201,7 @@ export default function ChangeOrderSuggestionsPanel({
 
       {!loading && !error && waiting.length > 0 && (
         <Box sx={{ px: 2, py: 1, borderTop: 1, borderColor: 'divider' }}>
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" color="textSecondary">
             {waiting.length} approved {waiting.length === 1 ? 'Extra / CO waits' : 'Extras / COs wait'} for an event date on
             some of {waiting.length === 1 ? 'its' : 'their'} lines: {waiting.slice(0, 6).map(({ order }) => order.number).join(', ')}
             {waiting.length > 6 ? ` and ${waiting.length - 6} more` : ''}.

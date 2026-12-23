@@ -83,9 +83,9 @@ function OrderRow({ item, order, outcome, canManage, onCreate, onCreateAnyway, o
       }}
     >
       <Box sx={{ minWidth: 0 }}>
-        <Typography variant="body2" fontWeight={650}>{poOrderLabel(order)}</Typography>
+        <Typography variant="body2" sx={{ fontWeight: 650 }}>{poOrderLabel(order)}</Typography>
         {order.description && (
-          <Typography variant="caption" color="text.secondary" component="p" sx={{ m: 0 }} noWrap title={order.description}>
+          <Typography variant="caption" color="textSecondary" component="p" sx={{ m: 0 }} noWrap title={order.description}>
             {order.description}
           </Typography>
         )}
@@ -93,14 +93,14 @@ function OrderRow({ item, order, outcome, canManage, onCreate, onCreateAnyway, o
         {state === 'creating' && (
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mt: 0.5 }}>
             <CircularProgress size={14} />
-            <Typography variant="caption" color="text.secondary">Creating the Draft…</Typography>
+            <Typography variant="caption" color="textSecondary">Creating the Draft…</Typography>
           </Stack>
         )}
         {state === 'created' && (
           <Stack spacing={0.25} sx={{ mt: 0.5 }}>
             <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', color: 'success.main' }}>
               <CheckCircleRoundedIcon sx={{ fontSize: 16 }} />
-              <Typography variant="caption" fontWeight={650}>
+              <Typography variant="caption" sx={{ fontWeight: 650 }}>
                 Draft {outcome.number} created{outcome.lines ? ` · ${plural(outcome.lines, 'line', 'lines')}` : ''}
               </Typography>
             </Stack>
@@ -111,7 +111,7 @@ function OrderRow({ item, order, outcome, canManage, onCreate, onCreateAnyway, o
           <Stack spacing={0.25} sx={{ mt: 0.5 }}>
             <Stack direction="row" spacing={0.75} sx={{ alignItems: 'flex-start', color: 'warning.dark' }}>
               <InfoOutlinedIcon sx={{ fontSize: 16, mt: '1px' }} />
-              <Typography variant="caption" fontWeight={650}>
+              <Typography variant="caption" sx={{ fontWeight: 650 }}>
                 {chargedText(outcome.lots)} A Draft would charge them twice.
                 {target
                   ? ` Write this PO's number on ${target.number || 'it'} so the PO backs that charge.`
@@ -134,7 +134,7 @@ function OrderRow({ item, order, outcome, canManage, onCreate, onCreateAnyway, o
         {state === 'exists' && (
           <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', mt: 0.5, color: outcome.written ? 'success.main' : 'text.secondary' }}>
             {outcome.written ? <CheckCircleRoundedIcon sx={{ fontSize: 16 }} /> : <InfoOutlinedIcon sx={{ fontSize: 16 }} />}
-            <Typography variant="caption" fontWeight={outcome.written ? 650 : 400}>
+            <Typography variant="caption" sx={{ fontWeight: outcome.written ? 650 : 400 }}>
               {outcome.written ? 'PO # written on ' : 'Already on '}
               {outcome.changeOrders.map((changeOrder, index) => (
                 <span key={changeOrder.id}>
@@ -149,7 +149,7 @@ function OrderRow({ item, order, outcome, canManage, onCreate, onCreateAnyway, o
         )}
         {state === 'ready' && (
           <Stack spacing={0.25} sx={{ mt: 0.5 }}>
-            <Typography variant="caption" color="text.secondary">Nothing is missing: it can be saved as a Draft.</Typography>
+            <Typography variant="caption" color="textSecondary">Nothing is missing: it can be saved as a Draft.</Typography>
             <Notes notes={outcome.notes} />
           </Stack>
         )}
@@ -157,7 +157,7 @@ function OrderRow({ item, order, outcome, canManage, onCreate, onCreateAnyway, o
           <Stack spacing={0.25} sx={{ mt: 0.5 }}>
             <Stack direction="row" spacing={0.75} sx={{ alignItems: 'flex-start', color: 'warning.dark' }}>
               <ErrorOutlineRoundedIcon sx={{ fontSize: 16, mt: '1px' }} />
-              <Typography variant="caption" fontWeight={650}>
+              <Typography variant="caption" sx={{ fontWeight: 650 }}>
                 {state === 'failed'
                   ? `The Draft could not be saved: ${outcome.error}`
                   : `Needs you: ${outcome.reasons.join(' ')}`}
@@ -214,8 +214,8 @@ function JobPicker({ item, jobs, busy, onChoose, onCancel }) {
 
   return (
     <Box sx={{ p: 1.5, borderRadius: 1.5, bgcolor: 'action.hover' }}>
-      <Typography variant="body2" fontWeight={700}>Which Job is this PO for?</Typography>
-      <Typography variant="caption" color="text.secondary" component="p" sx={{ m: 0, mb: 1.25 }}>
+      <Typography variant="body2" sx={{ fontWeight: 700 }}>Which Job is this PO for?</Typography>
+      <Typography variant="caption" color="textSecondary" component="p" sx={{ m: 0, mb: 1.25 }}>
         {printed ? `The PO prints: ${printed}. ` : ''}
         {suggested
           ? `Suggested because ${item.match.reason}. Confirm it or choose another.`
@@ -293,18 +293,17 @@ export default function PoImportCard({
               component="button"
               type="button"
               variant="body2"
-              fontWeight={700}
               underline="hover"
               color="text.primary"
               onClick={onOpen}
-              sx={{ display: 'block', maxWidth: '100%', textAlign: 'left', overflowWrap: 'anywhere' }}
+              sx={{ fontWeight: 700, display: 'block', maxWidth: '100%', textAlign: 'left', overflowWrap: 'anywhere' }}
             >
               {item.name}
             </Link>
           ) : (
-            <Typography variant="body2" fontWeight={700} sx={{ overflowWrap: 'anywhere' }}>{item.name}</Typography>
+            <Typography variant="body2" sx={{ fontWeight: 700, overflowWrap: 'anywhere' }}>{item.name}</Typography>
           )}
-          <Typography variant="caption" color="text.secondary" component="p" sx={{ m: 0 }}>
+          <Typography variant="caption" color="textSecondary" component="p" sx={{ m: 0 }}>
             {[
               item.orders.length > 0 && plural(item.orders.length, 'order', 'orders'),
               item.file?.pageCount && plural(item.file.pageCount, 'page', 'pages'),
@@ -350,7 +349,7 @@ export default function PoImportCard({
 
       {working && (
         <Box sx={{ mt: 1.5 }} role="status" aria-live="polite">
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" color="textSecondary">
             {item.phase === 'queued' ? 'Waiting for its turn: two PDFs are read at a time.'
               : item.phase === 'uploading' ? 'Uploading…' : 'Reading the PO with AI… it can take up to a minute.'}
           </Typography>
@@ -379,9 +378,9 @@ export default function PoImportCard({
             <Stack direction="row" spacing={1} sx={{ alignItems: 'center', minWidth: 0 }}>
               <WorkOutlineRoundedIcon fontSize="small" color="action" />
               <Box sx={{ minWidth: 0 }}>
-                <Typography variant="body2" fontWeight={650} noWrap>{jobFullLabel(job)}</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 650 }} noWrap>{jobFullLabel(job)}</Typography>
                 {(item.jobChosen || item.jobReason) && (
-                  <Typography variant="caption" color="text.secondary" component="p" sx={{ m: 0 }}>
+                  <Typography variant="caption" color="textSecondary" component="p" sx={{ m: 0 }}>
                     {item.jobChosen ? 'You chose this Job.' : `Job found: ${item.jobReason}.`}
                   </Typography>
                 )}
@@ -401,7 +400,7 @@ export default function PoImportCard({
             />
           )}
           {!canManage && !item.jobId && (
-            <Typography variant="body2" color="text.secondary">Waiting for someone to choose its Job.</Typography>
+            <Typography variant="body2" color="textSecondary">Waiting for someone to choose its Job.</Typography>
           )}
 
           <Box component="ul" aria-label={`Orders in ${item.name}`} sx={{ m: 0, p: 0, listStyle: 'none' }}>

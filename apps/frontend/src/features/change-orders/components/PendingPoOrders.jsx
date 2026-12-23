@@ -11,8 +11,8 @@ const WAITING_ID = 'po-waiting-for-a-job'
 function Section({ id, title, hint, children }) {
   return (
     <Box component="section" id={id} aria-label={title} sx={{ scrollMarginTop: 16 }}>
-      <Typography variant="subtitle2" component="h2" fontWeight={700}>{title}</Typography>
-      {hint && <Typography variant="caption" color="text.secondary" component="p" sx={{ m: 0 }}>{hint}</Typography>}
+      <Typography variant="subtitle2" component="h2" sx={{ fontWeight: 700 }}>{title}</Typography>
+      {hint && <Typography variant="caption" color="textSecondary" component="p" sx={{ m: 0 }}>{hint}</Typography>}
       <Stack spacing={1.5} sx={{ mt: 1.25 }}>{children}</Stack>
     </Box>
   )

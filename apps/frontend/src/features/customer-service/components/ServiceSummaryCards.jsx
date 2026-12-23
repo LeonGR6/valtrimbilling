@@ -88,15 +88,15 @@ export default function ServiceSummaryCards({ requests }) {
             >
               <Icon sx={{ fontSize: 18 }} />
             </Box>
-            <Typography variant="body2" color="text.primary" noWrap>
+            <Typography variant="body2" color="textPrimary" noWrap>
               {label}
             </Typography>
           </Stack>
 
-          <Typography variant="h4" fontWeight={700} sx={{ mt: 1.5 }}>
+          <Typography variant="h4" sx={{ fontWeight: 700, mt: 1.5 }}>
             {summary[key]}
           </Typography>
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" color="textSecondary">
             {caption}
           </Typography>
         </Box>

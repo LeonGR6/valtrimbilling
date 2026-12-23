@@ -141,10 +141,10 @@ export default function DmReminderEmailDialog({ event, onClose, onSent }) {
           sx={{ alignItems: { sm: 'center' }, justifyContent: 'space-between' }}
         >
           <Box>
-            <Typography variant="h5" component="span" fontWeight={750} sx={{ display: 'block' }}>
+            <Typography variant="h5" component="span" sx={{ fontWeight: 750, display: 'block' }}>
               DM on {formatDmDate(event.eventDate)}
             </Typography>
-            <Typography variant="body2" color="text.secondary" component="span" sx={{ display: 'block' }}>
+            <Typography variant="body2" color="textSecondary" component="span" sx={{ display: 'block' }}>
               Job #{event.jobCode} · {event.community}. Review the email, and who gets it.
             </Typography>
           </Box>
@@ -166,7 +166,7 @@ export default function DmReminderEmailDialog({ event, onClose, onSent }) {
             <Box sx={{ py: 8, display: 'grid', placeItems: 'center' }}>
               <Stack spacing={1.5} sx={{ alignItems: 'center' }}>
                 <CircularProgress size={30} />
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" color="textSecondary">
                   Building email preview…
                 </Typography>
               </Stack>
@@ -266,7 +266,7 @@ export default function DmReminderEmailDialog({ event, onClose, onSent }) {
                   bgcolor: 'action.hover',
                 }}
               >
-                <Typography variant="overline" color="text.secondary">
+                <Typography variant="overline" color="textSecondary">
                   Rendered email
                 </Typography>
               </Box>

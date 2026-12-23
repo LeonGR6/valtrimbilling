@@ -36,7 +36,7 @@ const statusColor = { READ: 'success', FAILED: 'error', READING: 'info', UNREAD:
 /** The Extras / COs whose Lots this order backs: each a link to it, amber when only the Lots agree. */
 function BackedChangeOrders({ items }) {
   if (items.length === 0) {
-    return <Typography variant="body2" color="text.disabled">None yet</Typography>
+    return <Typography variant="body2" color="textDisabled">None yet</Typography>
   }
   return (
     <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap' }}>
@@ -69,10 +69,10 @@ function OrderRow({ order, changeOrders = [], createPath = '' }) {
     <>
       <TableRow hover onClick={() => setOpen(!open)} sx={{ cursor: 'pointer', '& > td': { borderBottom: open ? 0 : undefined } }}>
         <TableCell sx={{ whiteSpace: 'nowrap' }}>
-          <Typography variant="body2" fontWeight={700}>
-            {order.number || <Typography component="span" variant="body2" color="text.disabled">No number</Typography>}
+          <Typography variant="body2" sx={{ fontWeight: 700 }}>
+            {order.number || <Typography component="span" variant="body2" color="textDisabled">No number</Typography>}
           </Typography>
-          <Typography variant="caption" color="text.secondary">{order.kindLabel}</Typography>
+          <Typography variant="caption" color="textSecondary">{order.kindLabel}</Typography>
         </TableCell>
         <TableCell sx={{ whiteSpace: 'nowrap' }}>{order.issuedDate ? formatDate(order.issuedDate) : '—'}</TableCell>
         <TableCell sx={{ maxWidth: 240 }}>
@@ -84,7 +84,7 @@ function OrderRow({ order, changeOrders = [], createPath = '' }) {
         <TableCell align="right" sx={{ whiteSpace: 'nowrap', fontWeight: 600 }}>
           {order.total === null ? '—' : formatCurrency(order.total)}
           {order.netTotal !== null && (
-            <Typography variant="caption" color="text.secondary" component="div">
+            <Typography variant="caption" color="textSecondary" component="div">
               net {formatCurrency(order.netTotal)}
             </Typography>
           )}
@@ -124,7 +124,7 @@ function OrderRow({ order, changeOrders = [], createPath = '' }) {
                   {order.warnings.map((warning) => <div key={warning}>{warning}</div>)}
                 </Alert>
               )}
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" color="textSecondary">
                 {[
                   order.builder,
                   order.project,
@@ -158,7 +158,7 @@ function OrderRow({ order, changeOrders = [], createPath = '' }) {
                         <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
                           {line.amount === null ? '—' : formatCurrency(line.amount)}
                           {line.lotAmount !== null && line.lotAmount !== undefined && (
-                            <Typography variant="caption" color="text.secondary" component="div">
+                            <Typography variant="caption" color="textSecondary" component="div">
                               {line.lotsPrinted ? `${line.lotsPrinted} Lots × ` : ''}{formatCurrency(line.lotAmount)} each
                             </Typography>
                           )}
@@ -187,8 +187,8 @@ export default function PoFileItem({ file, orders = [], changeOrdersByOrder = {}
       <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
         <PictureAsPdfRoundedIcon color="error" fontSize="small" />
         <Box sx={{ minWidth: 0, flex: 1 }}>
-          <Typography variant="body2" fontWeight={600} noWrap title={file.name}>{file.name}</Typography>
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap title={file.name}>{file.name}</Typography>
+          <Typography variant="caption" color="textSecondary">
             {formatFileSize(file.sizeBytes)} · uploaded {formatDateTime(file.createdAt)}
             {file.ocrPages.length > 0 && ` · scanned page${file.ocrPages.length === 1 ? '' : 's'} read with OCR`}
           </Typography>

@@ -63,12 +63,12 @@ export default function PackagePriceAdjustmentTable({
           <TableBody>
             {lines.map((line) => (
               <TableRow key={line.id} hover>
-                <TableCell><Typography fontWeight={750}>{line.sourcePackageNumber}</Typography></TableCell>
+                <TableCell><Typography sx={{ fontWeight: 750 }}>{line.sourcePackageNumber}</Typography></TableCell>
                 <TableCell>
                   {formatPhaseBuilding(line.phaseCode, line.building, { separator: ' / ' })}
                 </TableCell>
                 <TableCell>
-                  <Typography color="error.main" fontWeight={850}>{line.lotNumber}</Typography>
+                  <Typography color="error" sx={{ fontWeight: 850 }}>{line.lotNumber}</Typography>
                 </TableCell>
                 <TableCell>{lineLabel(line)}</TableCell>
                 <TableCell>
@@ -94,7 +94,7 @@ export default function PackagePriceAdjustmentTable({
           <TableFooter>
             <TableRow>
               <TableCell colSpan={5}>
-                <Typography fontWeight={850}>{totalLabel}</Typography>
+                <Typography sx={{ fontWeight: 850 }}>{totalLabel}</Typography>
               </TableCell>
               <TableCell align="right" sx={{ fontWeight: 900 }}>
                 {formatSignedMoney(adjustment?.grossAmount ?? 0)}

@@ -30,8 +30,8 @@ const isPdf = (file) => file.type === 'application/pdf' || file.name.toLowerCase
 function Section({ title, hint, children }) {
   return (
     <Box component="section" aria-label={title}>
-      <Typography variant="subtitle2" component="h2" fontWeight={700}>{title}</Typography>
-      {hint && <Typography variant="caption" color="text.secondary" component="p" sx={{ m: 0 }}>{hint}</Typography>}
+      <Typography variant="subtitle2" component="h2" sx={{ fontWeight: 700 }}>{title}</Typography>
+      {hint && <Typography variant="caption" color="textSecondary" component="p" sx={{ m: 0 }}>{hint}</Typography>}
       <Stack spacing={1.5} sx={{ mt: 1.25 }}>{children}</Stack>
     </Box>
   )
@@ -128,10 +128,10 @@ export function PoImportView({ poImport, onOpenDraft }) {
             }}
           >
             <UploadFileRoundedIcon color="primary" sx={{ fontSize: 40 }} />
-            <Typography variant="h6" component="p" fontWeight={700} sx={{ mt: 0.5 }}>
+            <Typography variant="h6" component="p" sx={{ fontWeight: 700, mt: 0.5 }}>
               Drop the PO PDFs here
             </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            <Typography variant="body2" color="textSecondary" sx={{ mb: 2 }}>
               Purchase Orders, Change Orders, work orders, Field POs. Several at once, up to 25 MB each.
             </Typography>
             <Button
@@ -204,9 +204,9 @@ export function PoImportView({ poImport, onOpenDraft }) {
               >
                 <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 0.5 }}>
                   <Icon fontSize="small" color="primary" />
-                  <Typography variant="body2" fontWeight={700}>{index + 1}. {title}</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 700 }}>{index + 1}. {title}</Typography>
                 </Stack>
-                <Typography variant="caption" color="text.secondary">{text}</Typography>
+                <Typography variant="caption" color="textSecondary">{text}</Typography>
               </Box>
             ))}
           </Box>

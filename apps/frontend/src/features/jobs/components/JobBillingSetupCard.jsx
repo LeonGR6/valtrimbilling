@@ -90,10 +90,10 @@ export default function JobBillingSetupCard({ job }) {
             spacing={{ xs: 0.25, sm: 1.5 }}
             sx={{ minWidth: 0, alignItems: { sm: 'center' } }}
           >
-            <Typography component="h2" variant="subtitle1" fontWeight={700}>
+            <Typography component="h2" variant="subtitle1" sx={{ fontWeight: 700 }}>
               Billing setup · Version {setup.versionNumber}
             </Typography>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" color="textSecondary">
               {describeSetupHeadline(setup)}
             </Typography>
             {locked && (
@@ -112,7 +112,7 @@ export default function JobBillingSetupCard({ job }) {
               </Alert>
             )}
             {locked && <Alert severity="info">{lockText}</Alert>}
-            {state?.lastChange && <Typography variant="caption" color="text.secondary">{describeLastChange(state.lastChange)}</Typography>}
+            {state?.lastChange && <Typography variant="caption" color="textSecondary">{describeLastChange(state.lastChange)}</Typography>}
             <BillingSetupSummary setup={setup} title="Setup this Job bills with">
               {canTryChange && (
                 <Tooltip title={locked ? lockText : 'Use another version of this Builder’s setup'}>

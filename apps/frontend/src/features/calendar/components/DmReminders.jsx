@@ -70,8 +70,8 @@ export default function DmReminders() {
     <Box className="builder-follow-up-queue">
       <Box className="builder-follow-up-queue__toolbar">
         <Box>
-          <Typography variant="h6" fontWeight={780}>DM reminders</Typography>
-          <Typography color="text.secondary" variant="body2">
+          <Typography variant="h6" sx={{ fontWeight: 780 }}>DM reminders</Typography>
+          <Typography color="textSecondary" variant="body2">
             The day before a DM, the Job&apos;s Supervisor and Project Manager get its Sequence Sheet
             lots, without prices. Only normal DMs are announced.
           </Typography>
@@ -109,19 +109,19 @@ export default function DmReminders() {
       {loading && (
         <Box className="builder-follow-up-queue__loading">
           <CircularProgress size={24} />
-          <Typography color="text.secondary">Loading DMs…</Typography>
+          <Typography color="textSecondary">Loading DMs…</Typography>
         </Box>
       )}
 
       {data && !loading && (
-        <Typography variant="subtitle2" color="text.secondary">
+        <Typography variant="subtitle2" color="textSecondary">
           {events.length === 1 ? '1 DM' : `${events.length} DMs`} on {formatDmDate(data.date)}
         </Typography>
       )}
 
       {data && !loading && events.length === 0 && (
         <Box className="builder-follow-up-queue__empty">
-          <Typography color="text.secondary">
+          <Typography color="textSecondary">
             No normal DM is scheduled for {formatDmDate(data.date)}.
           </Typography>
         </Box>
@@ -143,13 +143,13 @@ export default function DmReminders() {
               }}
             >
               <Box sx={{ flex: 1, minWidth: 0 }}>
-                <Typography fontWeight={750}>
+                <Typography sx={{ fontWeight: 750 }}>
                   Job #{event.jobCode}
-                  <Typography component="span" color="text.secondary" sx={{ fontWeight: 400 }}>
+                  <Typography component="span" color="textSecondary" sx={{ fontWeight: 400 }}>
                     {' '}· {event.community} · {event.builderName}
                   </Typography>
                 </Typography>
-                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+                <Typography variant="body2" color="textSecondary" sx={{ mt: 0.25 }}>
                   Phase {event.phaseCode}
                   {/[A-Za-z0-9]/.test(event.building) ? ` · Building ${event.building}` : ''}
                   {' · '}

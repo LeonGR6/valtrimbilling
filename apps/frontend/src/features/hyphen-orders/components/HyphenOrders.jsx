@@ -112,7 +112,7 @@ function Fact({ label, value }) {
   if (value === null || value === undefined || value === '') return null
   return (
     <Box>
-      <Typography variant="caption" color="text.secondary">{label}</Typography>
+      <Typography variant="caption" color="textSecondary">{label}</Typography>
       <Typography variant="body2" sx={{ fontWeight: 600, wordBreak: 'break-word' }}>{value}</Typography>
     </Box>
   )
@@ -120,7 +120,7 @@ function Fact({ label, value }) {
 
 function LinesTable({ detail }) {
   const lines = linesOf(detail.payload)
-  if (!lines.length) return <Typography variant="body2" color="text.secondary">No lines.</Typography>
+  if (!lines.length) return <Typography variant="body2" color="textSecondary">No lines.</Typography>
   const receipt = detail.kind === 'GOODS_RECEIPT'
 
   return (
@@ -148,13 +148,13 @@ function LinesTable({ detail }) {
             <TableRow key={line.key} sx={(line.quantity ?? 0) < 0 ? { bgcolor: 'action.hover' } : undefined}>
               <TableCell sx={{ verticalAlign: 'top', whiteSpace: 'nowrap' }}>
                 <Typography variant="body2">{line.lineNum ?? '—'}</Typography>
-                {line.sku && <Typography variant="caption" color="text.secondary">{line.sku}</Typography>}
+                {line.sku && <Typography variant="caption" color="textSecondary">{line.sku}</Typography>}
               </TableCell>
               {!receipt && (
                 <TableCell sx={{ verticalAlign: 'top' }}>
                   <Typography variant="body2">{line.description ?? '—'}</Typography>
                   {line.options.map((option, index) => (
-                    <Typography key={`${option.name}-${index}`} variant="caption" color="text.secondary" component="div">
+                    <Typography key={`${option.name}-${index}`} variant="caption" color="textSecondary" component="div">
                       {option.name}
                       {option.locations.map((location) => [
                         location.location,
@@ -270,7 +270,7 @@ function BuilderCell({ row }) {
             <Chip size="small" color="warning" variant="outlined" label="No Valtrim Builder" />
           </Tooltip>
         )}
-      <Typography variant="caption" color="text.secondary" component="div" noWrap title={row.builderName ?? ''} sx={{ maxWidth: 220 }}>
+      <Typography variant="caption" color="textSecondary" component="div" noWrap title={row.builderName ?? ''} sx={{ maxWidth: 220 }}>
         {[row.builderName, row.accountNumber].filter(Boolean).join(' · ')}
       </Typography>
     </>
@@ -310,7 +310,7 @@ function BuilderPanel({ row, onSaved }) {
   return (
     <Box>
       <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.5 }}>Valtrim Builder</Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+      <Typography variant="body2" color="textSecondary" sx={{ mb: 1 }}>
         Hyphen account {row.accountNumber}{row.builderName ? ` (${row.builderName})` : ''}. The Builder chosen here applies to every message from this account.
       </Typography>
       {row.builderId === null && (
@@ -360,7 +360,7 @@ function ReviewPanel({ detail, onSaved }) {
     <Box>
       <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1 }}>Review</Typography>
       {reviewed && (
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+        <Typography variant="body2" color="textSecondary" sx={{ mb: 1 }}>
           Reviewed {dateTime(detail.reviewedAt)}{detail.reviewedByName ? ` by ${detail.reviewedByName}` : ''}.
         </Typography>
       )}
@@ -435,7 +435,7 @@ function MessageDrawer({ messageId, row, onClose, onChanged }) {
                   <Chip size="small" color="warning" label={detail.environment} />
                 </Tooltip>
               )}
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" color="textSecondary">
                 Received {dateTime(detail.receivedAt)} · message {detail.id}
               </Typography>
             </Stack>
@@ -532,12 +532,12 @@ function LinkCell({ row }) {
     return (
       <>
         <Typography variant="body2">Job {row.jobCode} · {row.jobCommunity}</Typography>
-        <Typography variant="caption" color="text.secondary">Lot {row.lotNumber}</Typography>
+        <Typography variant="caption" color="textSecondary">Lot {row.lotNumber}</Typography>
       </>
     )
   }
   if (!row.linkStatus || row.linkStatus === 'NO_DATA') {
-    return <Typography variant="body2" color="text.disabled">—</Typography>
+    return <Typography variant="body2" color="textDisabled">—</Typography>
   }
   return (
     <>
@@ -545,7 +545,7 @@ function LinkCell({ row }) {
         <Chip size="small" color="warning" variant="outlined" label={LINK_STATUS_LABELS[row.linkStatus] ?? row.linkStatus} />
       </Tooltip>
       {row.jobCode && (
-        <Typography variant="caption" color="text.secondary" component="div">Job {row.jobCode} · {row.jobCommunity}</Typography>
+        <Typography variant="caption" color="textSecondary" component="div">Job {row.jobCode} · {row.jobCommunity}</Typography>
       )}
     </>
   )
@@ -588,7 +588,7 @@ function JobLinkPanel({ row, order, onSaved }) {
   return (
     <Box>
       <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.5 }}>Valtrim Job and Lot</Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+      <Typography variant="body2" color="textSecondary" sx={{ mb: 1 }}>
         Hyphen community &quot;{row.subdivision}&quot;. The Job chosen here applies to every order of this community.
       </Typography>
       {row.linkStatus === 'LINKED' && (
@@ -721,7 +721,7 @@ function OrderDrawer({ orderId, row, onClose, onOpenMessage, onChanged }) {
                         <TableRow key={line.line_num} sx={Number(line.quantity) < 0 ? { bgcolor: 'action.hover' } : undefined}>
                           <TableCell sx={{ verticalAlign: 'top', whiteSpace: 'nowrap' }}>
                             <Typography variant="body2">{line.line_num}</Typography>
-                            {line.sku && <Typography variant="caption" color="text.secondary">{line.sku}</Typography>}
+                            {line.sku && <Typography variant="caption" color="textSecondary">{line.sku}</Typography>}
                           </TableCell>
                           <TableCell sx={{ verticalAlign: 'top' }}>
                             {line.description ?? '—'}
@@ -772,7 +772,7 @@ function OrderDrawer({ orderId, row, onClose, onOpenMessage, onChanged }) {
                           <Chip size="small" color="error" label="Error" />
                         </Tooltip>
                       )}
-                      <Typography variant="caption" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
+                      <Typography variant="caption" color="textSecondary" sx={{ whiteSpace: 'nowrap' }}>
                         {dateTime(message.received_at)}
                       </Typography>
                       {message.reviewed_at ? (
@@ -901,19 +901,19 @@ function OrdersTable({ rows, openOrderId, onOpen }) {
                 <TableCell><OrderStatusChip row={row} /></TableCell>
                 <TableCell>
                   <Typography variant="body2" sx={{ fontWeight: 600 }}>{row.orderId}</Typography>
-                  <Typography variant="caption" color="text.secondary">{row.poNumber ?? ''}</Typography>
+                  <Typography variant="caption" color="textSecondary">{row.poNumber ?? ''}</Typography>
                 </TableCell>
                 <TableCell><BuilderCell row={row} /></TableCell>
                 <TableCell>
                   {row.hasOriginal ? (
                     <>
                       <Typography variant="body2">{row.subdivision ?? '—'}</Typography>
-                      <Typography variant="caption" color="text.secondary">
+                      <Typography variant="caption" color="textSecondary">
                         {[row.lot && `Lot ${row.lot}`, row.plan].filter(Boolean).join(' · ')}
                       </Typography>
                     </>
                   ) : (
-                    <Typography variant="caption" color="text.secondary">Receipt only (order before the integration)</Typography>
+                    <Typography variant="caption" color="textSecondary">Receipt only (order before the integration)</Typography>
                   )}
                 </TableCell>
                 <TableCell><LinkCell row={row} /></TableCell>
@@ -929,7 +929,7 @@ function OrdersTable({ rows, openOrderId, onOpen }) {
                 <TableCell align="right">
                   {row.messageCount}
                   {row.pendingMessages > 0 && (
-                    <Typography variant="caption" color="warning.main" component="div">{row.pendingMessages} pending</Typography>
+                    <Typography variant="caption" color="warning" component="div">{row.pendingMessages} pending</Typography>
                   )}
                 </TableCell>
               </TableRow>
@@ -992,17 +992,17 @@ function MessagesTable({ rows, openMessageId, onOpen }) {
                 <TableCell>
                   <KindChip row={row} />
                   {row.changeType && (
-                    <Typography variant="caption" color="text.secondary" component="div">{row.changeType}</Typography>
+                    <Typography variant="caption" color="textSecondary" component="div">{row.changeType}</Typography>
                   )}
                 </TableCell>
                 <TableCell>
                   <Typography variant="body2" sx={{ fontWeight: 600 }}>{row.orderId ?? '—'}</Typography>
-                  <Typography variant="caption" color="text.secondary">{row.poNumber ?? ''}</Typography>
+                  <Typography variant="caption" color="textSecondary">{row.poNumber ?? ''}</Typography>
                 </TableCell>
                 <TableCell><BuilderCell row={row} /></TableCell>
                 <TableCell>
                   <Typography variant="body2">{row.subdivision ?? '—'}</Typography>
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography variant="caption" color="textSecondary">
                     {[row.lot && `Lot ${row.lot}`, row.plan].filter(Boolean).join(' · ')}
                   </Typography>
                 </TableCell>

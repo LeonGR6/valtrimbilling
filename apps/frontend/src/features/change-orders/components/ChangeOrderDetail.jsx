@@ -137,18 +137,17 @@ function Facts({ order, onEditPoCo }) {
     >
       {facts.map((fact) => (
         <Box key={fact.label} sx={{ minWidth: 0 }}>
-          <Typography component="dt" variant="caption" color="text.secondary">
+          <Typography component="dt" variant="caption" color="textSecondary">
             {fact.label}
           </Typography>
           <Typography
             component="dd"
             variant="body2"
-            fontWeight={600}
-            sx={{ m: 0, overflowWrap: 'anywhere', display: 'flex', alignItems: 'center', gap: 0.5 }}
+            sx={{ fontWeight: 600, m: 0, overflowWrap: 'anywhere', display: 'flex', alignItems: 'center', gap: 0.5 }}
           >
             <Box component="span" sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
               {fact.to
-                ? <Link component={RouterLink} to={fact.to} fontWeight={600}>{fact.value}</Link>
+                ? <Link component={RouterLink} to={fact.to} sx={{ fontWeight: 600 }}>{fact.value}</Link>
                 : fact.value || <Box component="span" sx={{ color: 'text.disabled', fontWeight: 400 }}>Not written yet</Box>}
             </Box>
             {fact.onEdit && (
@@ -172,10 +171,10 @@ function Facts({ order, onEditPoCo }) {
 function Row({ label, children }) {
   return (
     <>
-      <Typography component="dt" variant="body2" color="text.secondary">
+      <Typography component="dt" variant="body2" color="textSecondary">
         {label}
       </Typography>
-      <Typography component="dd" variant="body2" fontWeight={600} sx={{ m: 0, overflowWrap: 'anywhere' }}>
+      <Typography component="dd" variant="body2" sx={{ fontWeight: 600, m: 0, overflowWrap: 'anywhere' }}>
         {children}
       </Typography>
     </>
@@ -188,15 +187,15 @@ function WorkGroup({ work }) {
 
   return (
     <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', columnGap: 3, rowGap: 1 }}>
-      <Typography variant="body1" fontWeight={600} sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+      <Typography variant="body1" sx={{ fontWeight: 600, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
         {work.scope || <Box component="span" sx={{ color: 'text.disabled' }}>No Scope of Work</Box>}
       </Typography>
       <Box sx={{ textAlign: 'right' }}>
-        <Typography variant="body1" fontWeight={700} sx={money}>
+        <Typography variant="body1" sx={{ fontWeight: 700, ...money }}>
           {formatCurrency(work.subtotal)}
         </Typography>
         {work.count > 1 && (
-          <Typography variant="caption" color="text.secondary" sx={money} component="div">
+          <Typography variant="caption" color="textSecondary" sx={money} component="div">
             {formatCurrency(work.amount)} × {work.count}
           </Typography>
         )}
@@ -218,7 +217,7 @@ function WorkGroup({ work }) {
           ))}
         </Box>
         {planText && (
-          <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.75 }}>
+          <Typography variant="caption" color="textSecondary" component="p" sx={{ mt: 0.75 }}>
             {planText}
           </Typography>
         )}
@@ -231,10 +230,10 @@ function WorkGroup({ work }) {
 function PlaceGroup({ place }) {
   return (
     <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', columnGap: 3, rowGap: 1 }}>
-      <Typography variant="body1" fontWeight={600} sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+      <Typography variant="body1" sx={{ fontWeight: 600, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
         {place.scope}
       </Typography>
-      <Typography variant="body1" fontWeight={700} sx={money}>
+      <Typography variant="body1" sx={{ fontWeight: 700, ...money }}>
         {formatCurrency(place.amount)}
       </Typography>
       <Box
@@ -262,18 +261,18 @@ function PlanWorkGroup({ plan }) {
   return (
     <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto', columnGap: 3, rowGap: 0.75 }}>
       <Box sx={{ minWidth: 0 }}>
-        <Typography variant="h6" component="h3" fontWeight={800} sx={{ lineHeight: 1.25 }}>
+        <Typography variant="h6" component="h3" sx={{ fontWeight: 800, lineHeight: 1.25 }}>
           Plan {plan.plan}
         </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+        <Typography variant="body2" color="textSecondary" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
           {plan.scope}
         </Typography>
       </Box>
       <Box sx={{ textAlign: 'right' }}>
-        <Typography variant="body1" fontWeight={700} sx={money}>
+        <Typography variant="body1" sx={{ fontWeight: 700, ...money }}>
           {plan.count > 0 ? formatCurrency(plan.subtotal) : formatCurrency(plan.amount)}
         </Typography>
-        <Typography variant="caption" color="text.secondary" sx={money} component="div">
+        <Typography variant="caption" color="textSecondary" sx={money} component="div">
           {plan.count > 0 ? `${plural(plan.count, 'lot')} × ${each}` : 'per lot'}
         </Typography>
       </Box>
@@ -282,7 +281,7 @@ function PlanWorkGroup({ plan }) {
           ? `${plan.count === 1 ? 'Lot' : 'Lots'} ${plan.lots}`
           : 'No lots on this Extra / CO yet: a Lot of this Plan is charged when a Package bills it.'}
         {plan.notYet > 0 && (
-          <Typography component="span" variant="body2" color="text.secondary">
+          <Typography component="span" variant="body2" color="textSecondary">
             {plan.onSheet > 0 ? ` · ${plan.notYet} not on the Sequence Sheet yet` : ' · not on the Sequence Sheet yet'}
           </Typography>
         )}
@@ -305,7 +304,7 @@ function PlanWork({ order }) {
   return (
     <Box sx={{ borderTop: 1, borderColor: 'divider' }}>
       <Box sx={{ ...itemSx, bgcolor: 'action.hover' }}>
-        <Typography variant="body2" fontWeight={700} sx={{ mb: 1 }}>
+        <Typography variant="body2" sx={{ fontWeight: 700, mb: 1 }}>
           Specific Plan Types · {plural(plans.length, 'Plan')} chosen
         </Typography>
         <Stack direction="row" useFlexGap spacing={1} sx={{ flexWrap: 'wrap' }} aria-label="Plans chosen">
@@ -313,7 +312,7 @@ function PlanWork({ order }) {
             <Chip key={plan.planId} label={`Plan ${plan.plan}`} color="primary" sx={{ fontWeight: 700 }} />
           ))}
         </Stack>
-        <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 1, mb: 0 }}>
+        <Typography variant="caption" color="textSecondary" component="p" sx={{ mt: 1, mb: 0 }}>
           {order.status === 'CANCELLED'
             ? 'It was cancelled: Lots of these Plans added later are no longer charged.'
             : order.status === 'APPROVED'
@@ -334,7 +333,7 @@ function PlanWork({ order }) {
         ))}
         {works.length + places.length > 0 && (
           <Box component="li" sx={{ ...itemSx, py: 1.25, bgcolor: 'action.hover' }}>
-            <Typography variant="body2" fontWeight={700}>Other work</Typography>
+            <Typography variant="body2" sx={{ fontWeight: 700 }}>Other work</Typography>
           </Box>
         )}
         {works.map((work) => (
@@ -406,14 +405,14 @@ function EventCard({ order }) {
 
   return (
     <Paper variant="outlined" component="section" aria-label="Calendar event" sx={{ p: 2.5, borderRadius: 2 }}>
-      <Typography variant="subtitle1" component="h2" fontWeight={700} sx={{ mb: 1.5 }}>
+      <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700, mb: 1.5 }}>
         Calendar event
       </Typography>
 
       <Stack spacing={2}>
         {ties.map(({ event, spots }) => (
           <Box key={event}>
-            <Typography variant="body2" fontWeight={700} sx={{ mb: 0.75 }}>
+            <Typography variant="body2" sx={{ fontWeight: 700, mb: 0.75 }}>
               Charged with {event}
             </Typography>
             <Box
@@ -423,7 +422,7 @@ function EventCard({ order }) {
               {spots.map((spot) => (
                 <Row key={`${spot.phase}-${spot.building}-${spot.date}`} label={spotLabel(spot)}>
                   {spotText(spot)}
-                  <Typography component="span" variant="body2" color="text.secondary" fontWeight={400}>
+                  <Typography component="span" variant="body2" color="textSecondary" sx={{ fontWeight: 400 }}>
                     {spot.date ? ` · ${event} on ${formatEventDate(spot.date)}` : ' · not on the Calendar yet'}
                   </Typography>
                 </Row>
@@ -456,7 +455,7 @@ function EventCard({ order }) {
             spacing={1.5}
             sx={{ alignItems: { sm: 'center' }, justifyContent: 'space-between' }}
           >
-            <Typography variant="body2" color="text.secondary" sx={{ minWidth: 0 }}>
+            <Typography variant="body2" color="textSecondary" sx={{ minWidth: 0 }}>
               {history
                 || (canTellScheduling(order.status)
                   ? 'Scheduling has not been told about these lots yet.'
@@ -505,9 +504,9 @@ function SectionRow({ title, detail }) {
   return (
     <TableRow>
       <TableCell colSpan={8} sx={{ bgcolor: 'action.hover', py: 1 }}>
-        <Typography variant="body2" fontWeight={700} component="span">{title}</Typography>
+        <Typography variant="body2" sx={{ fontWeight: 700 }} component="span">{title}</Typography>
         {detail && (
-          <Typography variant="body2" color="text.secondary" component="span">{` · ${detail}`}</Typography>
+          <Typography variant="body2" color="textSecondary" component="span">{` · ${detail}`}</Typography>
         )}
       </TableCell>
     </TableRow>
@@ -522,10 +521,10 @@ function LinesTable({ order, totals, linePos, compact = false }) {
     <TableRow key={line.id} hover>
       <TableCell>
         {line.isPlace
-          ? <Typography variant="body2" fontWeight={600}>{line.location}</Typography>
+          ? <Typography variant="body2" sx={{ fontWeight: 600 }}>{line.location}</Typography>
           : line.lot}
         {line.linkedFrom && (
-          <Typography variant="caption" color="text.secondary" component="div">
+          <Typography variant="caption" color="textSecondary" component="div">
             {`"${line.linkedFrom}" on the PO · linked${line.linkedAt ? ` ${formatDate(line.linkedAt)}` : ''}`}
           </Typography>
         )}
@@ -539,7 +538,7 @@ function LinesTable({ order, totals, linePos, compact = false }) {
           ? [line.billingEvent, line.billingEventDate && formatDate(line.billingEventDate)].filter(Boolean).join(' · ')
           : <Box component="span" sx={{ color: 'text.secondary' }}>Own CO event</Box>}
         {line.isPlace && line.billingEvent && (
-          <Typography variant="caption" color="text.secondary" component="div">
+          <Typography variant="caption" color="textSecondary" component="div">
             {placeEventCaption(line)}
           </Typography>
         )}
@@ -616,10 +615,10 @@ function WorkCard({ order, totals, linePos, compact = false }) {
         sx={{ px: { xs: 2, md: 3 }, py: 2, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}
       >
         <Box>
-          <Typography variant="subtitle1" component="h2" fontWeight={700}>
+          <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700 }}>
             Work
           </Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             {view !== 'work'
               ? countsText(totals)
               : byPlan
@@ -629,7 +628,7 @@ function WorkCard({ order, totals, linePos, compact = false }) {
         </Box>
         {/* Two ways to read the same lines: drawn as a control (outlined, the chosen one filled), not as a tab strip. */}
         <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
-          <Typography variant="body2" color="text.secondary" component="span" aria-hidden>
+          <Typography variant="body2" color="textSecondary" component="span" aria-hidden>
             View
           </Typography>
           <ToggleButtonGroup
@@ -703,10 +702,10 @@ function PlanRulesCard({ order }) {
   return (
     <Paper variant="outlined" component="section" aria-label="Scope and Amount by Plan" sx={{ borderRadius: 2, overflow: 'hidden' }}>
       <Box sx={{ px: { xs: 2, md: 3 }, py: 2 }}>
-        <Typography variant="subtitle1" component="h2" fontWeight={700}>
+        <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700 }}>
           Scope and Amount by Plan
         </Typography>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" color="textSecondary">
           {order.status === 'CANCELLED'
             ? 'It was cancelled: Lots of these Plans added later are no longer charged.'
             : approved
@@ -727,9 +726,9 @@ function PlanRulesCard({ order }) {
             {order.planRules.map((rule) => (
               <TableRow key={rule.planId}>
                 <TableCell>
-                  <Typography variant="body2" fontWeight={700}>Plan {rule.plan}</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 700 }}>Plan {rule.plan}</Typography>
                   {rule.planName && (
-                    <Typography variant="caption" color="text.secondary" component="div">{rule.planName}</Typography>
+                    <Typography variant="caption" color="textSecondary" component="div">{rule.planName}</Typography>
                   )}
                 </TableCell>
                 <TableCell sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{rule.scope}</TableCell>
@@ -748,10 +747,10 @@ function PackageOrdersCard({ orders }) {
   return (
     <Paper variant="outlined" component="section" aria-label="Charged from Packages" sx={{ borderRadius: 2, overflow: 'hidden' }}>
       <Box sx={{ px: { xs: 2, md: 3 }, py: 2 }}>
-        <Typography variant="subtitle1" component="h2" fontWeight={700}>
+        <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700 }}>
           Charged from Packages
         </Typography>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" color="textSecondary">
           {orders.length === 0
             ? 'No Package has billed a Lot of these Plans added later yet.'
             : 'Each Package that billed Lots of these Plans added later made an Extra / CO of its own.'}
@@ -773,7 +772,7 @@ function PackageOrdersCard({ orders }) {
               {orders.map((item) => (
                 <TableRow key={item.id}>
                   <TableCell>
-                    <Link component={RouterLink} to={`/change-orders/${item.id}`} fontWeight={700}>
+                    <Link component={RouterLink} to={`/change-orders/${item.id}`} sx={{ fontWeight: 700 }}>
                       {item.number}
                     </Link>
                   </TableCell>
@@ -804,10 +803,10 @@ function ApprovalNoticeCard({ order }) {
 
   return (
     <Paper variant="outlined" component="section" aria-label="Approval email" sx={{ p: 2.5, borderRadius: 2 }}>
-      <Typography variant="subtitle1" component="h2" fontWeight={700}>
+      <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700 }}>
         Approval email
       </Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, overflowWrap: 'anywhere' }}>
+      <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5, overflowWrap: 'anywhere' }}>
         {history || 'The Job Coordinator and Scheduling have not been emailed about this approval yet.'}
       </Typography>
       {canEditChangeOrders(profile?.roles) && (
@@ -847,14 +846,14 @@ function ApprovalNoticeCard({ order }) {
 function TotalCard({ totals }) {
   return (
     <Paper variant="outlined" component="section" aria-label="Total" sx={{ p: 2.5, borderRadius: 2 }}>
-      <Typography variant="body2" color="text.secondary">Total</Typography>
+      <Typography variant="body2" color="textSecondary">Total</Typography>
       <Typography
         component="p"
         sx={{ ...money, fontSize: 32, fontWeight: 800, lineHeight: 1.15, letterSpacing: '-0.02em', mt: 0.25 }}
       >
         {formatCurrency(totals.total)}
       </Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.75 }}>
+      <Typography variant="body2" color="textSecondary" sx={{ mt: 0.75 }}>
         {countsText(totals)}
       </Typography>
     </Paper>
@@ -868,7 +867,7 @@ function HistoryCard({ history, cancelReason }) {
 
   return (
     <Paper variant="outlined" component="section" aria-label="Status history" sx={{ p: 2.5, borderRadius: 2 }}>
-      <Typography variant="subtitle1" component="h2" fontWeight={700} sx={{ mb: 2 }}>
+      <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700, mb: 2 }}>
         History
       </Typography>
       <Box component="ol" sx={{ m: 0, p: 0, listStyle: 'none' }}>
@@ -904,12 +903,12 @@ function HistoryCard({ history, cancelReason }) {
                   bgcolor: current ? color : 'background.paper',
                 }}
               />
-              <Typography variant="body2" fontWeight={current ? 700 : 500}>
+              <Typography variant="body2" sx={{ fontWeight: current ? 700 : 500 }}>
                 {step.from === null
                   ? `Created as ${label(step.to)}`
                   : step.from === 'APPROVED' && step.to === 'DRAFT' ? 'Moved back to Draft' : label(step.to)}
               </Typography>
-              <Typography variant="caption" color="text.secondary" component="div">
+              <Typography variant="caption" color="textSecondary" component="div">
                 {formatDateTime(step.changedAt)}
               </Typography>
               {step.note && step.note !== cancelReason && (

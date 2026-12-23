@@ -176,7 +176,7 @@ export default function ReceivablesCatalog({ jobs }) {
           ))}
         </ToggleButtonGroup>
         <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 1 }}>
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" color="textSecondary">
             {checkedLabel
               ? `QuickBooks balances read ${checkedLabel}`
               : 'QuickBooks Production invoices'}
@@ -302,10 +302,10 @@ export default function ReceivablesCatalog({ jobs }) {
           </Box>
         ) : rowCount === 0 ? (
           <Box sx={{ px: 2, py: 5, textAlign: 'center' }}>
-            <Typography fontWeight={800}>
+            <Typography sx={{ fontWeight: 800 }}>
               {filtersActive ? 'No invoices match these filters.' : 'Nothing is owed right now.'}
             </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+            <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }}>
               {filtersActive
                 ? 'Clear a filter to see more.'
                 : 'Invoices created in QuickBooks Production show up here until they are paid.'}
@@ -333,7 +333,7 @@ export default function ReceivablesCatalog({ jobs }) {
       </Box>
 
       {reportDate !== today && (
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" color="textSecondary">
           Aged as of {formatLongDate(reportDate)}. Balances are today’s, so this shows how they will age if nothing is paid.
         </Typography>
       )}

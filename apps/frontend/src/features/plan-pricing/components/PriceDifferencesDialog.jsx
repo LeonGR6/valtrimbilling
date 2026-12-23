@@ -54,11 +54,10 @@ function Totals({ totals, netLabel = 'Net to collect' }) {
     <Stack direction="row" spacing={3} sx={{ flexWrap: 'wrap', rowGap: 1 }} useFlexGap>
       {items.map(([label, amount]) => (
         <Box key={label}>
-          <Typography variant="caption" color="text.secondary">{label}</Typography>
+          <Typography variant="caption" color="textSecondary">{label}</Typography>
           <Typography
             variant={label === netLabel ? 'h6' : 'body1'}
-            fontWeight={700}
-            sx={numeric}
+            sx={{ fontWeight: 700, ...numeric }}
           >
             {formatSignedMoney(amount)}
           </Typography>
@@ -95,8 +94,8 @@ function PackageRows({ item, checked, disabled, onToggle }) {
           </IconButton>
         </TableCell>
         <TableCell>
-          <Typography variant="body2" fontWeight={700}>{item.packageNumber}</Typography>
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="body2" sx={{ fontWeight: 700 }}>{item.packageNumber}</Typography>
+          <Typography variant="caption" color="textSecondary">
             {item.totals.lineCount === 1 ? '1 line' : `${item.totals.lineCount} lines`}
           </Typography>
         </TableCell>
@@ -212,7 +211,7 @@ export default function PriceDifferencesDialog({ job, onClose }) {
       <DialogTitle sx={{ fontWeight: 700 }}>Pending price differences</DialogTitle>
       <DialogContent dividers>
         <Stack spacing={2}>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             Packages that already have a QuickBooks invoice, were sent or are paid keep the amount they
             billed. This is what the same Draws would have billed at the new price of their Phases,
             minus what was billed. It includes Retention and WRAP. A negative amount is a credit.
@@ -222,7 +221,7 @@ export default function PriceDifferencesDialog({ job, onClose }) {
           {state.status === 'loading' && (
             <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', justifyContent: 'center', py: 3 }}>
               <CircularProgress size={20} />
-              <Typography variant="body2" color="text.secondary">Loading differences…</Typography>
+              <Typography variant="body2" color="textSecondary">Loading differences…</Typography>
             </Stack>
           )}
 
@@ -294,7 +293,7 @@ export default function PriceDifferencesDialog({ job, onClose }) {
 
               {selected.length > 0 && (
                 <Stack spacing={1.5}>
-                  <Typography variant="subtitle2" fontWeight={700}>
+                  <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
                     Price Adjustment Package · {selected.length} {selected.length === 1 ? 'Package' : 'Packages'}
                   </Typography>
                   <Totals totals={selectedTotals} netLabel="Invoice amount" />

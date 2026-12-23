@@ -32,14 +32,14 @@ export default function PackageLotChangeOrdersNotice({ rows, error = '' }) {
               target="_blank"
               rel="noopener"
               underline="hover"
-              fontWeight={700}
+              sx={{ fontWeight: 700 }}
             >
               {item.number}
             </Link>
             {item.poCoNumber && <> (PO / CO # {item.poCoNumber})</>} approved for{' '}
             <strong>{formatCurrency(item.amount)}</strong>, and it {describeLotChangeOrderEvent(item)}.
             {item.scopes.length > 0 && (
-              <Typography component="span" variant="body2" color="text.secondary">
+              <Typography component="span" variant="body2" color="textSecondary">
                 {' '}{item.scopes.join(' · ')}
               </Typography>
             )}

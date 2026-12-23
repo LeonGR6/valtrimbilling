@@ -87,7 +87,7 @@ function SettingsPanel({ settings, onChange, disabled }) {
   return (
     <Stack spacing={1.5}>
       <Typography variant="subtitle2">Job settings</Typography>
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" color="textSecondary">
         Decisions for this Job, used on every read: the code applies the renames and the $0 rule, and the AI follows the notes.
       </Typography>
       {renames.map((rename, index) => (
@@ -100,7 +100,7 @@ function SettingsPanel({ settings, onChange, disabled }) {
             disabled={disabled}
             slotProps={{ htmlInput: { maxLength: 40 } }}
           />
-          <Typography color="text.secondary">is now</Typography>
+          <Typography color="textSecondary">is now</Typography>
           <TextField
             size="small"
             label="Plan in the Job"
@@ -214,7 +214,7 @@ function StartStep({
               <Stack key={item.id} direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                 <Typography variant="body2" sx={{ minWidth: 150 }}>{formatMoment(item.createdAt)}</Typography>
                 <Chip size="small" label={statusLabel(item.status)} color={item.status === 'needs_review' ? 'primary' : 'default'} variant="outlined" />
-                <Typography variant="caption" color="text.secondary" sx={{ flex: 1, minWidth: 0 }} noWrap>
+                <Typography variant="caption" color="textSecondary" sx={{ flex: 1, minWidth: 0 }} noWrap>
                   {item.status === 'failed' ? item.error : `${methodLabel(item.method)} · ${item.rows.length} ${item.rows.length === 1 ? 'row' : 'rows'} · ${item.files.length} ${item.files.length === 1 ? 'file' : 'files'}`}
                 </Typography>
                 {item.status === 'needs_review' && (
@@ -320,19 +320,19 @@ function RowsTable({ rows, excluded, onToggle, onToggleAll, filter }) {
                 </TableCell>
                 <TableCell>
                   {row.flags.map((flag, at) => (
-                    <Typography key={at} variant="caption" sx={{ display: 'block' }} color={`${LEVEL_COLORS[flag.level] ?? 'text'}.main`}>
+                    <Typography key={at} variant="caption" sx={{ display: 'block' }} color={LEVEL_COLORS[flag.level] ?? 'textPrimary'}>
                       {flag.message}
                     </Typography>
                   ))}
                   {row.check && (
-                    <Typography variant="caption" sx={{ display: 'block' }} color={worst ? 'text.secondary' : 'text.primary'}>
+                    <Typography variant="caption" sx={{ display: 'block' }} color={worst ? 'textSecondary' : 'textPrimary'}>
                       Reader: {row.check}
                     </Typography>
                   )}
-                  {row.note && <Typography variant="caption" sx={{ display: 'block' }} color="text.secondary">{row.note}</Typography>}
+                  {row.note && <Typography variant="caption" sx={{ display: 'block' }} color="textSecondary">{row.note}</Typography>}
                 </TableCell>
                 <TableCell>
-                  <Typography variant="caption" color="text.secondary">{row.source}</Typography>
+                  <Typography variant="caption" color="textSecondary">{row.source}</Typography>
                 </TableCell>
               </TableRow>
             )
@@ -340,7 +340,7 @@ function RowsTable({ rows, excluded, onToggle, onToggleAll, filter }) {
           {visible.length === 0 && (
             <TableRow>
               <TableCell colSpan={10}>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" color="textSecondary">
                   {filter === 'review' ? 'The checks found nothing to review in these rows.' : 'No rows to show.'}
                 </Typography>
               </TableCell>
@@ -396,14 +396,14 @@ function FindingsList({ item }) {
       <Box>
         <Typography variant="subtitle2" sx={{ mb: 1 }}>Findings</Typography>
         {findings.length === 0 ? (
-          <Typography variant="body2" color="text.secondary">No findings.</Typography>
+          <Typography variant="body2" color="textSecondary">No findings.</Typography>
         ) : (
           <Table size="small">
             <TableBody>
               {findings.map((finding, index) => (
                 <TableRow key={index}>
                   <TableCell sx={{ width: 90 }}><LevelChip level={finding.level} /></TableCell>
-                  <TableCell sx={{ width: 70 }}><Typography variant="caption" color="text.secondary">{finding.by}</Typography></TableCell>
+                  <TableCell sx={{ width: 70 }}><Typography variant="caption" color="textSecondary">{finding.by}</Typography></TableCell>
                   <TableCell sx={{ width: 200 }}>{finding.where}</TableCell>
                   <TableCell>{finding.message}</TableCell>
                 </TableRow>
@@ -419,7 +419,7 @@ function FindingsList({ item }) {
 function TermsTable({ terms }) {
   return (
     <Stack spacing={1}>
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" color="textSecondary">
         What the documents say about billing, for comparing with the Builder Billing Setup. Nothing here is saved to the setup.
       </Typography>
       <Table size="small">
@@ -437,7 +437,7 @@ function TermsTable({ terms }) {
 }
 
 function SimpleList({ rows, empty, columns }) {
-  if (rows.length === 0) return <Typography variant="body2" color="text.secondary">{empty}</Typography>
+  if (rows.length === 0) return <Typography variant="body2" color="textSecondary">{empty}</Typography>
   return (
     <Table size="small">
       <TableHead>
@@ -527,7 +527,7 @@ function ReviewStep({ item, preview, previewLoading, previewError, excluded, set
       )}
       {tab === 'missing' && (
         <Stack spacing={1}>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             Plans the documents do not mention, and Options of the Plans they do mention that no row matches. Applying never deletes them.
           </Typography>
           <SimpleList

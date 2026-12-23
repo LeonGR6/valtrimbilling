@@ -81,10 +81,10 @@ export default function UserDialog({ communities, saving, user, users, onClose, 
       noValidate
     >
       <DialogTitle sx={{ pb: 1 }}>
-        <Typography variant="h6" component="div" fontWeight={700}>
+        <Typography variant="h6" component="div" sx={{ fontWeight: 700 }}>
           {user ? 'Edit user' : 'New user'}
         </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+        <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }}>
           {user
             ? 'Update the contact information and access level.'
             : 'Send an invitation so the user can choose their password.'}
@@ -207,8 +207,8 @@ export default function UserDialog({ communities, saving, user, users, onClose, 
                                 sx={{ p: 0, mt: '1px' }}
                               />
                               <Box sx={{ minWidth: 0 }}>
-                                <Typography variant="body2" fontWeight={650}>{option.label}</Typography>
-                                <Typography variant="caption" color="text.secondary" component="p" sx={{ m: 0 }}>
+                                <Typography variant="body2" sx={{ fontWeight: 650 }}>{option.label}</Typography>
+                                <Typography variant="caption" color="textSecondary" component="p" sx={{ m: 0 }}>
                                   {option.adds}
                                 </Typography>
                               </Box>

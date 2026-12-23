@@ -36,20 +36,20 @@ function QueueRow({ item }) {
             {item.headline}
           </Typography>
           {item.dateLabel && (
-            <Typography component="span" variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.25 }}>
+            <Typography component="span" variant="caption" color="textSecondary" sx={{ display: 'block', mt: 0.25 }}>
               {item.dateLabel}
             </Typography>
           )}
         </Box>
         <Box sx={{ minWidth: 0 }}>
           <Typography variant="body2" noWrap sx={{ fontWeight: 600 }}>{item.title}</Typography>
-          <Typography variant="body2" color="text.secondary" noWrap>{item.subtitle}</Typography>
+          <Typography variant="body2" color="textSecondary" noWrap>{item.subtitle}</Typography>
         </Box>
         <Box sx={{ textAlign: 'right', minWidth: { sm: 150 } }}>
           <Typography variant="body2" sx={{ fontWeight: 600 }}>
             {item.amount == null ? item.amountCaption : formatCurrency(item.amount)}
           </Typography>
-          <Typography className="queue-action" variant="body2" color="primary.main" sx={{ fontWeight: 600 }}>
+          <Typography className="queue-action" variant="body2" color="primary" sx={{ fontWeight: 600 }}>
             {item.actionLabel}
           </Typography>
         </Box>
@@ -81,7 +81,7 @@ export default function NeedsActionQueue({ items, loading, incomplete, includesI
     <Box sx={{ pt: 2.5 }}>
       <Box sx={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 1.5, px: 2.5, pb: 1.5 }}>
         <Typography variant="h6" component="h2" sx={{ fontWeight: 600 }}>Needs action</Typography>
-        <Typography variant="caption" color="text.secondary">Most urgent first</Typography>
+        <Typography variant="caption" color="textSecondary">Most urgent first</Typography>
       </Box>
 
       <ToggleButtonGroup
@@ -111,7 +111,7 @@ export default function NeedsActionQueue({ items, loading, incomplete, includesI
       {loading && items.length === 0 ? (
         <Skeleton variant="rounded" height={260} sx={{ mx: 2.5, mb: 2.5 }} />
       ) : filtered.length === 0 ? (
-        <Typography variant="body2" color="text.secondary" sx={{ borderTop: 1, borderColor: 'divider', px: 2.5, py: 5, textAlign: 'center' }}>
+        <Typography variant="body2" color="textSecondary" sx={{ borderTop: 1, borderColor: 'divider', px: 2.5, py: 5, textAlign: 'center' }}>
           {items.length === 0
             ? emptyMessage(incomplete, includesInvoices)
             : 'Nothing in this group needs action.'}

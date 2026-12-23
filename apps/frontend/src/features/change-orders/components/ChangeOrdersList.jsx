@@ -318,19 +318,18 @@ export default function ChangeOrdersList() {
                         onClick={(event) => event.stopPropagation()}
                         underline="hover"
                         variant="body2"
-                        fontWeight={700}
                         color="text.primary"
-                        sx={focusRingSx}
+                        sx={{ fontWeight: 700, ...focusRingSx }}
                       >
                         {order.number}
                       </Link>
                       {order.internalNumber && order.internalNumber !== order.number && (
-                        <Typography variant="caption" color="text.secondary" component="div">
+                        <Typography variant="caption" color="textSecondary" component="div">
                           {order.internalNumber}
                         </Typography>
                       )}
                       {order.fromPackage && (
-                        <Typography variant="caption" color="primary.main" fontWeight={600} component="div">
+                        <Typography variant="caption" color="primary" sx={{ fontWeight: 600 }} component="div">
                           From package {order.sourcePackageNumber}
                         </Typography>
                       )}
@@ -338,17 +337,17 @@ export default function ChangeOrdersList() {
                     <TableCell sx={{ maxWidth: 240 }}>
                       {order.poCoNumber
                         ? (
-                          <Typography variant="body2" fontWeight={500} noWrap title={order.poCoNumber}>
+                          <Typography variant="body2" sx={{ fontWeight: 500 }} noWrap title={order.poCoNumber}>
                             {order.poCoNumber}
                           </Typography>
                         )
-                        : <Typography variant="body2" color="text.disabled" aria-label="No PO / CO #">—</Typography>}
+                        : <Typography variant="body2" color="textDisabled" aria-label="No PO / CO #">—</Typography>}
                     </TableCell>
                     <TableCell sx={{ maxWidth: 260 }}>
-                      <Typography variant="body2" fontWeight={500} noWrap>
+                      <Typography variant="body2" sx={{ fontWeight: 500 }} noWrap>
                         {order.builderName}
                       </Typography>
-                      <Typography variant="caption" color="text.secondary" noWrap component="div">
+                      <Typography variant="caption" color="textSecondary" noWrap component="div">
                         #{order.jobCode} · {order.community}
                       </Typography>
                     </TableCell>

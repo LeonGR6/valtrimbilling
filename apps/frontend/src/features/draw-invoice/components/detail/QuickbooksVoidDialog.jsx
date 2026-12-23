@@ -55,7 +55,7 @@ export default function QuickbooksVoidDialog({ record, onClose, onVoided }) {
                 QuickBooks keeps a voided invoice with its number, but its amounts become $0 and
                 it cannot be used again. The invoice PDF saved on this Package is removed.
               </Typography>
-              <Typography color="text.secondary">
+              <Typography color="textSecondary">
                 It can only be voided while nothing was paid or credited against it and the
                 Package was not submitted. To invoice these cells again, create a new invoice
                 for the Package afterwards, or delete the draft.

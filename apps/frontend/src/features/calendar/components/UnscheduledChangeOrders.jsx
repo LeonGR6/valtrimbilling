@@ -46,31 +46,31 @@ function WaitingOrder({ order, canSchedule, canOpenOrders, onSchedule }) {
       <Box sx={{ flex: 1, minWidth: 0 }}>
         <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'baseline', flexWrap: 'wrap' }}>
           {canOpenOrders ? (
-            <Link component={RouterLink} to={`/change-orders/${order.id}`} fontWeight={750} underline="hover">
+            <Link component={RouterLink} to={`/change-orders/${order.id}`} sx={{ fontWeight: 750 }} underline="hover">
               {order.number}
             </Link>
           ) : (
-            <Typography fontWeight={750} component="span">{order.number}</Typography>
+            <Typography sx={{ fontWeight: 750 }} component="span">{order.number}</Typography>
           )}
           {order.poCoNumber && (
-            <Typography variant="body2" color="text.secondary" component="span" sx={{ overflowWrap: 'anywhere' }}>
+            <Typography variant="body2" color="textSecondary" component="span" sx={{ overflowWrap: 'anywhere' }}>
               PO / CO # {order.poCoNumber}
             </Typography>
           )}
           {approved && (
-            <Typography variant="caption" color="text.secondary" component="span">
+            <Typography variant="caption" color="textSecondary" component="span">
               Approved {approved}
             </Typography>
           )}
         </Stack>
-        <Typography variant="body2" fontWeight={600} sx={{ mt: 0.25, overflowWrap: 'anywhere' }}>
+        <Typography variant="body2" sx={{ fontWeight: 600, mt: 0.25, overflowWrap: 'anywhere' }}>
           {describeEventLots(order.lines)}
         </Typography>
         {scopes.slice(0, SCOPES_SHOWN).map((scope) => (
           <Typography
             key={scope}
             variant="body2"
-            color="text.secondary"
+            color="textSecondary"
             sx={{
               display: '-webkit-box',
               WebkitLineClamp: 2,
@@ -83,7 +83,7 @@ function WaitingOrder({ order, canSchedule, canOpenOrders, onSchedule }) {
           </Typography>
         ))}
         {more > 0 && (
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" color="textSecondary">
             and {more} more {more === 1 ? 'scope' : 'scopes'}
           </Typography>
         )}
@@ -148,10 +148,10 @@ export default function UnscheduledChangeOrders({
       {groups.length === 0 ? (
         <Card variant="outlined" sx={{ p: 5, textAlign: 'center' }}>
           <EventAvailableRoundedIcon color="success" sx={{ fontSize: 42 }} />
-          <Typography fontWeight={750} sx={{ mt: 1 }}>
+          <Typography sx={{ fontWeight: 750, mt: 1 }}>
             Every approved Extra / CO has its event
           </Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             An Extra / CO approved with lines on &quot;Own CO event&quot; appears here until it is scheduled.
           </Typography>
         </Card>
@@ -176,8 +176,8 @@ export default function UnscheduledChangeOrders({
               >
                 <EventBusyRoundedIcon color="warning" />
                 <Box sx={{ minWidth: 0, flex: 1 }}>
-                  <Typography fontWeight={800}>Job #{job.jobCode}</Typography>
-                  <Typography variant="body2" color="text.secondary" noWrap>
+                  <Typography sx={{ fontWeight: 800 }}>Job #{job.jobCode}</Typography>
+                  <Typography variant="body2" color="textSecondary" noWrap>
                     {[job.builderName, job.community].filter(Boolean).join(' · ')}
                   </Typography>
                 </Box>

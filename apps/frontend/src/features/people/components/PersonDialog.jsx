@@ -68,10 +68,10 @@ export default function PersonDialog({ person, onClose, onSave, submitting }) {
       noValidate
     >
       <DialogTitle sx={{ pb: 1 }}>
-        <Typography variant="h6" component="div" fontWeight={700}>
+        <Typography variant="h6" component="div" sx={{ fontWeight: 700 }}>
           {person ? 'Edit company contact' : 'New company contact'}
         </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+        <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }}>
           {person
             ? 'Update the contact information and the types of this contact.'
             : 'Add someone who works for Valtrim and can be assigned to jobs.'}
@@ -129,7 +129,7 @@ export default function PersonDialog({ person, onClose, onSave, submitting }) {
             control={control}
             render={({ field }) => (
               <Box>
-                <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 0.5 }}>
+                <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 0.5 }}>
                   Contact type
                 </Typography>
                 <FormGroup>
@@ -149,10 +149,10 @@ export default function PersonDialog({ person, onClose, onSave, submitting }) {
                       )}
                       label={(
                         <Box>
-                          <Typography variant="body2" fontWeight={600}>
+                          <Typography variant="body2" sx={{ fontWeight: 600 }}>
                             {option.label}
                           </Typography>
-                          <Typography variant="caption" color="text.secondary">
+                          <Typography variant="caption" color="textSecondary">
                             {option.description}
                           </Typography>
                         </Box>
@@ -211,10 +211,10 @@ export default function PersonDialog({ person, onClose, onSave, submitting }) {
                 )}
                 label={(
                   <Box>
-                    <Typography variant="body2" fontWeight={600}>
+                    <Typography variant="body2" sx={{ fontWeight: 600 }}>
                       Active contact
                     </Typography>
-                    <Typography variant="caption" color="text.secondary">
+                    <Typography variant="caption" color="textSecondary">
                       Inactive contacts remain visible in the list.
                     </Typography>
                   </Box>

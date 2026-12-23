@@ -13,13 +13,12 @@ const STATUS_CHIPS = {
 function Figure({ figure }) {
   return (
     <Box sx={{ minWidth: 0 }}>
-      <Typography variant="caption" color="text.secondary" component="div">
+      <Typography variant="caption" color="textSecondary" component="div">
         {figure.label}
       </Typography>
       <Typography
-        fontWeight={figure.on ? 800 : 500}
-        color={figure.on ? 'text.primary' : 'text.disabled'}
-        sx={{ fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }}
+        color={figure.on ? 'textPrimary' : 'textDisabled'}
+        sx={{ fontWeight: figure.on ? 800 : 500, fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }}
       >
         {figure.value}
       </Typography>
@@ -53,7 +52,7 @@ export default function BillingSetupSummary({
         sx={{ px: 1.75, py: 1.1, alignItems: 'center', flexWrap: 'wrap', bgcolor: 'action.hover' }}
         useFlexGap
       >
-        <Typography fontWeight={800}>{title}</Typography>
+        <Typography sx={{ fontWeight: 800 }}>{title}</Typography>
         {!hideVersion && <Chip size="small" variant="outlined" label={`Version ${setup.versionNumber}`} />}
         {status && <Chip size="small" color={status.color} variant="outlined" label={status.label} />}
         <Box sx={{ flex: 1 }} />
@@ -75,7 +74,7 @@ export default function BillingSetupSummary({
       </Box>
 
       <Box sx={{ px: 1.75, pb: 1.5 }}>
-        <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 0.5 }}>
+        <Typography variant="caption" color="textSecondary" component="div" sx={{ mb: 0.5 }}>
           Draws
         </Typography>
         <Stack spacing={0.25}>
@@ -87,13 +86,13 @@ export default function BillingSetupSummary({
               sx={{ alignItems: 'baseline', flexWrap: 'wrap' }}
               useFlexGap
             >
-              <Typography variant="body2" fontWeight={750} sx={{ width: 64, flexShrink: 0 }}>
+              <Typography variant="body2" sx={{ fontWeight: 750, width: 64, flexShrink: 0 }}>
                 Draw {draw.number}
               </Typography>
               <Typography variant="body2" sx={{ fontVariantNumeric: 'tabular-nums', width: 56, flexShrink: 0 }}>
                 {draw.percentage}%
               </Typography>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" color="textSecondary">
                 {[draw.eventType, draw.name, draw.lag ? `${draw.lag} after the event` : null]
                   .filter(Boolean)
                   .join(' · ')}
@@ -103,7 +102,7 @@ export default function BillingSetupSummary({
           ))}
         </Stack>
         {!totalIsComplete && (
-          <Typography variant="caption" color="warning.main" component="div" sx={{ mt: 0.5 }}>
+          <Typography variant="caption" color="warning" component="div" sx={{ mt: 0.5 }}>
             The Draws add up to {total}%, not 100%.
           </Typography>
         )}
@@ -128,7 +127,7 @@ export default function BillingSetupSummary({
               '&:not(:first-of-type)': { mt: compact ? 0.75 : { xs: 0.75, sm: 0 } },
             }}
           >
-            <Typography variant="body2" color="text.secondary" sx={{ fontSize: compact ? 12 : { xs: 12, sm: 'inherit' } }}>
+            <Typography variant="body2" color="textSecondary" sx={{ fontSize: compact ? 12 : { xs: 12, sm: 'inherit' } }}>
               {label}
             </Typography>
             <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>{value}</Typography>

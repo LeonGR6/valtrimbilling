@@ -38,22 +38,22 @@ function ExtraRow({ item, included, busy, onInclude, onDismiss }) {
       </TableCell>
       <TableCell sx={{ whiteSpace: 'nowrap' }}>
         <Typography variant="body2" sx={{ fontWeight: 700 }}>#{item.jobCode} · Lot {item.lot}</Typography>
-        <Typography variant="caption" color="text.secondary">{item.community}</Typography>
+        <Typography variant="caption" color="textSecondary">{item.community}</Typography>
       </TableCell>
       <TableCell>
         <Typography variant="body2">{item.scope}</Typography>
         {!item.hasReason && (
-          <Typography variant="caption" color="warning.main" component="div">The builder gives no reason.</Typography>
+          <Typography variant="caption" color="warning" component="div">The builder gives no reason.</Typography>
         )}
         {item.withoutPo && (
-          <Typography variant="caption" color="text.secondary" component="div">
+          <Typography variant="caption" color="textSecondary" component="div">
             {item.withoutPo.number} already has this Lot and amount: only its PO # is added.
           </Typography>
         )}
       </TableCell>
       <TableCell sx={{ whiteSpace: 'nowrap' }}>{item.poNumber}</TableCell>
       <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>
-        <Typography variant="body2" sx={{ fontWeight: 600 }} color={item.total < 0 ? 'error.main' : 'text.primary'}>
+        <Typography variant="body2" sx={{ fontWeight: 600 }} color={item.total < 0 ? 'error' : 'textPrimary'}>
           {formatCurrency(item.total)}
         </Typography>
         {item.kind === 'BACK_CHARGE' && <Chip size="small" color="error" variant="outlined" label="Back charge" sx={{ height: 20, mt: 0.25 }} />}
@@ -107,7 +107,7 @@ export default function HyphenExtras({ groups, onChanged }) {
 
   return (
     <Box component="section" aria-label="From Hyphen">
-      <Typography variant="subtitle2" component="h2" fontWeight={700}>From Hyphen</Typography>
+      <Typography variant="subtitle2" component="h2" sx={{ fontWeight: 700 }}>From Hyphen</Typography>
       <Stack spacing={1.5} sx={{ mt: 1.25 }}>
         {error && <Alert severity="error" onClose={() => setError('')}>{error}</Alert>}
 
@@ -153,7 +153,7 @@ export default function HyphenExtras({ groups, onChanged }) {
               >
                 {busy ? 'Saving…' : `Confirm ${plural(chosen.length, 'Extra / CO', 'Extras / COs')}`}
               </Button>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" color="textSecondary">
                 They are created as Pending: an approver still has to approve them.
                 {chosen.some((item) => item.kind === 'BACK_CHARGE') && ' A back charge is only recorded here: its credit is made in QuickBooks.'}
               </Typography>
@@ -188,7 +188,7 @@ export default function HyphenExtras({ groups, onChanged }) {
         )}
 
         {waiting.length > 0 && (
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             {plural(waiting.length, 'Extra is', 'Extras are')} waiting for {waiting.length === 1 ? 'its' : 'their'} Job:{' '}
             {[...new Set(waiting.map((item) => item.subdivision))].join(', ')}.
           </Typography>

@@ -53,8 +53,8 @@ function EventItem({ event, canWrite, canOpenCalendar, onEdit, onRemove }) {
       }}
     >
       <Box sx={{ minWidth: 0, flex: '1 1 260px' }}>
-        <Typography variant="body2" fontWeight={700}>{event.confirmed ? '* ' : ''}{formatEventDay(event.date)}{event.confirmed ? ' · Confirmed' : ''}</Typography>
-        <Typography variant="body2" color="text.secondary">{describeEventLots(event.lots)}</Typography>
+        <Typography variant="body2" sx={{ fontWeight: 700 }}>{event.confirmed ? '* ' : ''}{formatEventDay(event.date)}{event.confirmed ? ' · Confirmed' : ''}</Typography>
+        <Typography variant="body2" color="textSecondary">{describeEventLots(event.lots)}</Typography>
         {event.note && (
           <Typography variant="body2" sx={{ mt: 0.5, whiteSpace: 'pre-wrap' }}>{event.note}</Typography>
         )}
@@ -138,8 +138,8 @@ export default function ChangeOrderOwnEvents({ order, events, loading, error, on
         sx={{ alignItems: { sm: 'center' }, justifyContent: 'space-between', mb: 1 }}
       >
         <Box>
-          <Typography variant="body2" fontWeight={700}>Own CO events</Typography>
-          <Typography variant="caption" color="text.secondary" component="p" sx={{ m: 0 }}>
+          <Typography variant="body2" sx={{ fontWeight: 700 }}>Own CO events</Typography>
+          <Typography variant="caption" color="textSecondary" component="p" sx={{ m: 0 }}>
             Lots and other lines not charged with an EXT, DM or HW event get a date of their own on the Production Calendar.
           </Typography>
         </Box>
@@ -211,7 +211,7 @@ export default function ChangeOrderOwnEvents({ order, events, loading, error, on
 
           {waiting.length > 0 && (
             <Box>
-              <Typography variant="body2" fontWeight={600} sx={{ mb: 0.5 }}>
+              <Typography variant="body2" sx={{ fontWeight: 600, mb: 0.5 }}>
                 {events.length > 0 ? 'Still to schedule' : 'To schedule'}
               </Typography>
               <Box
@@ -220,13 +220,13 @@ export default function ChangeOrderOwnEvents({ order, events, loading, error, on
               >
                 {lotsByPlace(waiting).map((item) => (
                   <Box key={item.place} sx={{ display: 'contents' }}>
-                    <Typography component="dt" variant="body2" color="text.secondary">{item.place || 'Lots'}</Typography>
-                    <Typography component="dd" variant="body2" fontWeight={600} sx={{ m: 0 }}>{groupText(item)}</Typography>
+                    <Typography component="dt" variant="body2" color="textSecondary">{item.place || 'Lots'}</Typography>
+                    <Typography component="dd" variant="body2" sx={{ fontWeight: 600, m: 0 }}>{groupText(item)}</Typography>
                   </Box>
                 ))}
               </Box>
               {!isSchedulable(order.status) && order.status !== 'CANCELLED' && (
-                <Typography variant="caption" color="text.secondary" component="p" sx={{ m: 0, mt: 0.75 }}>
+                <Typography variant="caption" color="textSecondary" component="p" sx={{ m: 0, mt: 0.75 }}>
                   They can be scheduled once the Extra / CO is approved.
                 </Typography>
               )}
@@ -234,7 +234,7 @@ export default function ChangeOrderOwnEvents({ order, events, loading, error, on
           )}
 
           {waiting.length === 0 && events.length > 0 && (
-            <Typography variant="body2" color="success.main">Everything that needs one has its event.</Typography>
+            <Typography variant="body2" color="success">Everything that needs one has its event.</Typography>
           )}
         </Stack>
       )}

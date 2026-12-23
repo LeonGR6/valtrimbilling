@@ -153,10 +153,10 @@ export default function SequenceSheetEmailDialog({
           sx={{ alignItems: { sm: 'center' }, justifyContent: 'space-between' }}
         >
           <Box>
-            <Typography variant="h5" component="h2" fontWeight={750}>
+            <Typography variant="h5" component="h2" sx={{ fontWeight: 750 }}>
               Email Sequence Sheet
             </Typography>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" color="textSecondary">
               {multipleEmails
                 ? 'This is the first Sequence Sheet of the job, so two emails go out. Review who gets each one and its subject.'
                 : 'Review the HTML table, the subject and who should receive it.'}
@@ -178,7 +178,7 @@ export default function SequenceSheetEmailDialog({
                   spacing={1}
                   sx={{ alignItems: 'center', justifyContent: 'space-between' }}
                 >
-                  <Typography fontWeight={750}>
+                  <Typography sx={{ fontWeight: 750 }}>
                     {multipleEmails ? `Email ${index + 1} · ${draft.label}` : 'Email'}
                   </Typography>
                   {draft.sent && (
@@ -227,7 +227,7 @@ export default function SequenceSheetEmailDialog({
             <Box sx={{ py: 8, display: 'grid', placeItems: 'center' }}>
               <Stack spacing={1.5} sx={{ alignItems: 'center' }}>
                 <CircularProgress size={30} />
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" color="textSecondary">
                   Building email preview…
                 </Typography>
               </Stack>
@@ -245,7 +245,7 @@ export default function SequenceSheetEmailDialog({
                   bgcolor: 'action.hover',
                 }}
               >
-                <Typography variant="overline" color="text.secondary">
+                <Typography variant="overline" color="textSecondary">
                   Rendered email{multipleEmails ? ' (same body in both emails)' : ''}
                 </Typography>
               </Box>

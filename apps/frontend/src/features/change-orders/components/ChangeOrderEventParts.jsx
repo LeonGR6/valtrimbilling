@@ -6,7 +6,7 @@ import { EVENT_CHOICES, eventChoiceLabel, formatShortEventDate } from '../utils/
 /** "EXT Sep 22 · DM Oct 3–Oct 9 · HW not scheduled": the three events of a Phase / Building. */
 export function RecordDates({ dates, allPassed }) {
   return (
-    <Typography variant="caption" color="text.secondary" component="p" sx={{ m: 0 }}>
+    <Typography variant="caption" color="textSecondary" component="p" sx={{ m: 0 }}>
       {dates.map((date, index) => {
         const from = formatShortEventDate(date.from)
         const to = formatShortEventDate(date.to)
@@ -46,8 +46,8 @@ export function EventSelect({ value, onChange, label, disabled, mixed = false, m
         {EVENT_CHOICES.map((choice) => (
           <MenuItem key={choice.value} value={choice.value}>
             <Box>
-              <Typography variant="body2" fontWeight={600}>{choice.label}</Typography>
-              <Typography variant="caption" color="text.secondary">{choice.description}</Typography>
+              <Typography variant="body2" sx={{ fontWeight: 600 }}>{choice.label}</Typography>
+              <Typography variant="caption" color="textSecondary">{choice.description}</Typography>
             </Box>
           </MenuItem>
         ))}

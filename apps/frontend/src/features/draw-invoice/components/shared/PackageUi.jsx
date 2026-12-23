@@ -60,8 +60,7 @@ export function PackageEnvironmentLabel({ record }) {
     <Typography
       variant="caption"
       component="div"
-      fontWeight={750}
-      sx={{ mt: 0.5, color: view.tone === 'warning' ? 'warning.main' : 'text.secondary' }}
+      sx={{ fontWeight: 750, mt: 0.5, color: view.tone === 'warning' ? 'warning.main' : 'text.secondary' }}
     >
       {view.label}
     </Typography>
@@ -243,9 +242,9 @@ export function TableCardHeader({ title, description, chip, children }) {
         }}
       >
         <Box sx={{ minWidth: 0 }}>
-          <Typography component="div" fontWeight={800}>{title}</Typography>
+          <Typography component="div" sx={{ fontWeight: 800 }}>{title}</Typography>
           {description && (
-            <Typography component="div" variant="body2" color="text.secondary">{description}</Typography>
+            <Typography component="div" variant="body2" color="textSecondary">{description}</Typography>
           )}
           {children}
         </Box>

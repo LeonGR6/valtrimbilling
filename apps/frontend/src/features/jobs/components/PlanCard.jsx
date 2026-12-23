@@ -57,13 +57,13 @@ export default function PlanCard({
             onClick={onToggle ?? undefined}
             sx={{ minWidth: 0, flex: 1, pl: 0.5, cursor: onToggle ? 'pointer' : 'default' }}
           >
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" color="textSecondary">
               Plan{' '}
               <Box component="span" sx={{ color: 'text.primary', fontWeight: 800 }}>
                 {plan.code}
               </Box>
             </Typography>
-            <Typography variant="subtitle1" fontWeight={800} sx={{ overflowWrap: 'anywhere' }}>
+            <Typography variant="subtitle1" sx={{ fontWeight: 800, overflowWrap: 'anywhere' }}>
               {plan.name || `Plan ${plan.code}`}
             </Typography>
           </Box>
@@ -91,7 +91,7 @@ export default function PlanCard({
             spacing={1}
             sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 1 }}
           >
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" color="textSecondary">
               {plan.optionCount ?? options.length}{' '}
               {(plan.optionCount ?? options.length) === 1 ? 'option' : 'options'}
               {plan.optionCount != null && plan.optionCount !== options.length
@@ -157,7 +157,7 @@ export default function PlanCard({
                 borderRadius: 1.5,
               }}
             >
-              <Typography variant="body2" color="text.secondary" sx={{ mb: canManage ? 1.5 : 0 }}>
+              <Typography variant="body2" color="textSecondary" sx={{ mb: canManage ? 1.5 : 0 }}>
                 No options in this plan yet.
               </Typography>
               {canManage && (

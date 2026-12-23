@@ -105,14 +105,14 @@ function PhaseChangeLines({ lines, expanded, onToggle }) {
           <Typography variant="body2" sx={{ fontWeight: 600 }}>
             {line.label}
             {line.description && (
-              <Typography component="span" variant="body2" color="text.secondary">
+              <Typography component="span" variant="body2" color="textSecondary">
                 {' '}· {line.description}
               </Typography>
             )}
           </Typography>
           <Typography variant="body2" sx={{ fontVariantNumeric: 'tabular-nums' }}>
             {line.change}
-            <Typography component="span" variant="body2" color="text.secondary">
+            <Typography component="span" variant="body2" color="textSecondary">
               {' '}· {line.where}
             </Typography>
           </Typography>
@@ -268,7 +268,7 @@ export default function UpdatePhasePricesDialog({
                 ? 'Your new prices are saved and every new Phase will use them. These Phases were created earlier, so they still have the old prices.'
                 : 'Each Phase keeps the price it had when it was created. Pick the Phases that should move to today\'s prices.'}
             </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+            <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }}>
               Phases you leave unchecked keep their old price. You can update them later with
               &ldquo;Update existing Phases&rdquo;.
             </Typography>
@@ -277,7 +277,7 @@ export default function UpdatePhasePricesDialog({
           {status === 'loading' && (
             <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', py: 3, justifyContent: 'center' }}>
               <CircularProgress size={20} />
-              <Typography variant="body2" color="text.secondary">Looking for Phases with an older price…</Typography>
+              <Typography variant="body2" color="textSecondary">Looking for Phases with an older price…</Typography>
             </Stack>
           )}
 
@@ -375,7 +375,7 @@ export default function UpdatePhasePricesDialog({
                             Phase {phase.label}
                           </Typography>
                           {disabled ? (
-                            <Typography variant="caption" color="text.secondary">
+                            <Typography variant="caption" color="textSecondary">
                               Nothing to update for the chosen components
                             </Typography>
                           ) : (
@@ -386,7 +386,7 @@ export default function UpdatePhasePricesDialog({
                                 onToggle={() => toggleExpanded(phase.phaseId)}
                               />
                               {(drafts.length > 0 || issued.length > 0) && (
-                                <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.75 }}>
+                                <Typography variant="caption" color="textSecondary" component="div" sx={{ mt: 0.75 }}>
                                   {[
                                     drafts.length > 0
                                       ? `Recalculates Draft ${drafts.length === 1 ? 'Package' : 'Packages'} ${packageNumbers(drafts)}`
@@ -473,7 +473,7 @@ export default function UpdatePhasePricesDialog({
       </DialogContent>
       <DialogActions sx={{ px: 3, py: 2, flexWrap: 'wrap', gap: 1 }}>
         {status === 'ready' && summary.lotCount + summary.optionCount > 0 && (
-          <Typography variant="body2" color="text.secondary" sx={{ mr: 'auto' }}>
+          <Typography variant="body2" color="textSecondary" sx={{ mr: 'auto' }}>
             {plural(summary.phaseCount, 'Phase')} · {plural(summary.lotCount, 'Plan price')} ·{' '}
             {plural(summary.optionCount, 'Option price')}
             {summary.packageCount > 0 ? ` · ${plural(summary.packageCount, 'Draft Package')}` : ''}

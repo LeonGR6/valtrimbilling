@@ -67,10 +67,10 @@ export default function ChangeOrderPoViewer({ documents, activeKey, onSelect, on
           <PictureAsPdfRoundedIcon fontSize="small" />
         </Box>
         <Box sx={{ minWidth: 0, flex: 1 }}>
-          <Typography variant="subtitle2" component="h2" fontWeight={750} noWrap>
+          <Typography variant="subtitle2" component="h2" sx={{ fontWeight: 750 }} noWrap>
             {active ? active.title : "Builder's PO"}
           </Typography>
-          <Typography variant="caption" color="text.secondary" component="div" noWrap title={active?.file.name}>
+          <Typography variant="caption" color="textSecondary" component="div" noWrap title={active?.file.name}>
             {active
               ? [active.subtitle, active.file.name, active.page > 1 ? `page ${active.page}` : '']
                 .filter(Boolean).join(' · ')
@@ -137,7 +137,7 @@ export default function ChangeOrderPoViewer({ documents, activeKey, onSelect, on
       <Box sx={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', bgcolor: 'action.selected' }}>
         {!active ? (
           <Stand>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" color="textSecondary">
               No PO PDF backs this Extra / CO yet.
             </Typography>
           </Stand>
@@ -149,11 +149,11 @@ export default function ChangeOrderPoViewer({ documents, activeKey, onSelect, on
         ) : loading ? (
           <Stand>
             <CircularProgress size={28} />
-            <Typography variant="body2" color="text.secondary">Loading the PDF…</Typography>
+            <Typography variant="body2" color="textSecondary">Loading the PDF…</Typography>
           </Stand>
         ) : !canShowPdf() ? (
           <Stand>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" color="textSecondary">
               This browser does not show PDFs inside a page.
             </Typography>
             <Button

@@ -84,13 +84,13 @@ export default function CreatePackageHardwareTable({
                   {formatPhaseBuilding(hardware.phaseCode, hardware.building, { separator: ' / ' })}
                 </TableCell>
                 <TableCell>
-                  <Typography color="error.main" fontWeight={850}>
+                  <Typography color="error" sx={{ fontWeight: 850 }}>
                     {hardware.lotNumber}
                   </Typography>
                 </TableCell>
                 <TableCell>{planWithElevation(hardware.planCode, hardware.lotElevation) || '—'}</TableCell>
                 <TableCell>
-                  <Typography fontWeight={750}>
+                  <Typography sx={{ fontWeight: 750 }}>
                     {hardware.hardwareBillingMode === 'BY_EVENT'
                       ? hardware.isCalendarSuggested
                         ? `${hardware.hardwareEventType} Calendar event · Suggested`
@@ -102,7 +102,7 @@ export default function CreatePackageHardwareTable({
                         : ''}`}
                   </Typography>
                   {eventDate && (
-                    <Typography variant="caption" color="text.secondary" component="div">
+                    <Typography variant="caption" color="textSecondary" component="div">
                       {hardware.hardwareEventType} on {formatLongDate(eventDate)}
                     </Typography>
                   )}
@@ -113,7 +113,7 @@ export default function CreatePackageHardwareTable({
                     : '100% full'}
                 </TableCell>
                 <TableCell align="right">
-                  <Typography fontWeight={750}>
+                  <Typography sx={{ fontWeight: 750 }}>
                     {formatCurrency(hardware.hardwareAmount)}
                   </Typography>
                 </TableCell>
@@ -138,10 +138,10 @@ export default function CreatePackageHardwareTable({
           <TableFooter>
             <TableRow>
               <TableCell colSpan={6}>
-                <Typography fontWeight={850}>Hardware total</Typography>
+                <Typography sx={{ fontWeight: 850 }}>Hardware total</Typography>
               </TableCell>
               <TableCell align="right">
-                <Typography fontWeight={900}>
+                <Typography sx={{ fontWeight: 900 }}>
                   {formatCurrency(summary.hardwareTotal)}
                 </Typography>
               </TableCell>
@@ -162,8 +162,8 @@ export default function CreatePackageHardwareTable({
           sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}
         >
           <Box>
-            <Typography fontWeight={800}>Hardware</Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+            <Typography sx={{ fontWeight: 800 }}>Hardware</Typography>
+            <Typography variant="body2" color="textSecondary" sx={{ mt: 0.25 }}>
               Every available Lot is listed. Selecting a Lot's Draw above selects
               its Hardware portion for that event, and clearing the Draw clears
               it. Upcoming Calendar portions are preselected, and any portion can
@@ -188,7 +188,7 @@ export default function CreatePackageHardwareTable({
       <Divider />
       {hardwareRows.length === 0 && (
         <Box sx={{ px: { xs: 2, sm: 2.5 }, py: 2 }}>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             There are no configured Separate Hardware allocations for these Lots.
           </Typography>
         </Box>
@@ -199,7 +199,7 @@ export default function CreatePackageHardwareTable({
       })}
       {hardwareRows.length > 0 && pendingCharges.length === 0 && (
         <Box sx={{ px: { xs: 2, sm: 2.5 }, py: 2 }}>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             Every Separate Hardware charge of these Lots was already billed.
             There is nothing pending.
           </Typography>

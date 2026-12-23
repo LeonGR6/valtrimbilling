@@ -113,11 +113,11 @@ export default function WorksheetPriceField({ worksheet, kind, item, plan, label
       {error ? (
         <Typography variant="caption" color="error" component="div" role="alert">{error}</Typography>
       ) : changed ? (
-        <Typography variant="caption" color="text.secondary" component="div">
+        <Typography variant="caption" color="textSecondary" component="div">
           was {previousText(kind, item)}
         </Typography>
       ) : waitsForPlanPrice ? (
-        <Typography variant="caption" color="text.secondary" component="div">
+        <Typography variant="caption" color="textSecondary" component="div">
           Set the Plan price first
         </Typography>
       ) : null}

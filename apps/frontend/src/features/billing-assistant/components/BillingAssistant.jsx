@@ -73,7 +73,7 @@ function AnswerQueries({ queries }) {
                 <Typography variant="caption" sx={{ fontWeight: 600 }}>{query.purpose}</Typography>
                 <Typography
                   variant="caption"
-                  color={query.error ? 'error' : 'text.secondary'}
+                  color={query.error ? 'error' : 'textSecondary'}
                   noWrap
                   sx={{ flexShrink: 0 }}
                 >
@@ -145,7 +145,7 @@ function Thinking({ startedAt }) {
     <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }} role="status" aria-live="polite">
       <AssistantAvatar />
       <CircularProgress size={16} thickness={5} />
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" color="textSecondary">
         Reading the database{seconds >= 3 ? ` · ${seconds}s` : '…'}
       </Typography>
     </Stack>
@@ -159,7 +159,7 @@ function Welcome({ onAsk, disabled }) {
         <AutoAwesomeRoundedIcon />
       </Avatar>
       <Typography variant="h6" sx={{ fontWeight: 700 }}>What do you want to know?</Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: 3, maxWidth: 520, mx: 'auto' }}>
+      <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5, mb: 3, maxWidth: 520, mx: 'auto' }}>
         Ask about Jobs, Lots, Packages, invoices and payments, Extra / Change Orders or the Calendar, in English or
         Spanish. The answer is read from the database.
       </Typography>
@@ -323,7 +323,7 @@ export default function BillingAssistant() {
               </span>
             </Tooltip>
           </Stack>
-          <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.75 }}>
+          <Typography variant="caption" color="textSecondary" component="p" sx={{ mt: 0.75 }}>
             The assistant can be wrong: check important figures in their own screen before acting on them.
             Shift + Enter for a new line.
           </Typography>

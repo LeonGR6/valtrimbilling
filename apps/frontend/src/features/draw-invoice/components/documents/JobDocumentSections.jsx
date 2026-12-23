@@ -83,7 +83,7 @@ function SectionEmpty({ type, required }) {
   const isNotice = type.documentType === 'PRELIMINARY_NOTICE'
   return (
     <Box sx={{ px: 1.5, py: 1 }}>
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" color="textSecondary">
         {required
           ? isNotice
             ? 'Fill in the Preliminary Notice to complete this requirement.'
@@ -91,7 +91,7 @@ function SectionEmpty({ type, required }) {
           : type.emptyLabel}
       </Typography>
       {!required && (
-        <Typography variant="caption" color="text.secondary">{type.helperText}</Typography>
+        <Typography variant="caption" color="textSecondary">{type.helperText}</Typography>
       )}
     </Box>
   )
@@ -363,7 +363,7 @@ export default function JobDocumentSections({
             )}
             {filtering && visibleOrders.groups.length === 0 && visibleOrders.unassigned.length === 0
               ? (
-                <Typography variant="body2" color="text.secondary" sx={{ px: 1.5, py: 1 }}>
+                <Typography variant="body2" color="textSecondary" sx={{ px: 1.5, py: 1 }}>
                   No purchase order matches that filter.
                 </Typography>
               )

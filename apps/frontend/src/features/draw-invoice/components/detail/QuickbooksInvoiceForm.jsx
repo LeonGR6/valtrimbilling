@@ -61,7 +61,7 @@ function DifferenceEditor({ draft }) {
         >
           Add a difference line
         </Button>
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+        <Typography variant="caption" color="textSecondary" sx={{ display: 'block' }}>
           When the total the Builder requires does not match this Package
           {differenceLimit != null ? `: it may take off up to ${formatCurrency(differenceLimit)} for this invoice, or add any amount with a reason.` : '.'}
         </Typography>
@@ -135,7 +135,7 @@ function DifferenceEditor({ draft }) {
           {differenceProblem}
         </Typography>
       ) : (
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+        <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 1 }}>
           {differenceAmount != null && packageNet != null
             ? `The Package is ${formatCurrency(packageNet)}, so the line is ${formatSignedCurrency(differenceAmount)}. `
             : `The Package total so far is ${packageNet != null ? formatCurrency(packageNet) : '…'}: type the total the Builder requires and the line is the difference. `}
@@ -224,7 +224,7 @@ export default function QuickbooksInvoiceForm({ draft, showLastFailure = true })
       {loading && (
         <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
           <CircularProgress size={20} />
-          <Typography color="text.secondary">Preparing the invoice…</Typography>
+          <Typography color="textSecondary">Preparing the invoice…</Typography>
         </Stack>
       )}
       {previewError && <Alert severity="error">{previewError.message}</Alert>}
@@ -237,7 +237,7 @@ export default function QuickbooksInvoiceForm({ draft, showLastFailure = true })
             {previewData.customerIsNew && (
               <Chip size="small" label="Matched by name · will be remembered" />
             )}
-            <Typography color="text.secondary">
+            <Typography color="textSecondary">
               · Due {formatDate(previewData.dueDate)}
             </Typography>
           </Stack>

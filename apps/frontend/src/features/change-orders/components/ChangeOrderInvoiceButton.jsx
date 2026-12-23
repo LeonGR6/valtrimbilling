@@ -137,10 +137,10 @@ export default function ChangeOrderInvoiceButton({ order, onChanged, startOpen =
         <DialogContent>
           <Stack spacing={2} sx={{ pt: 0.5 }}>
             {order.invoicePackageId ? (
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" color="textSecondary">
                 Invoiced on Package{' '}
                 {path && canOpenPackages ? (
-                  <Link component={RouterLink} to={path} fontWeight={700}>{order.invoicePackageNumber}</Link>
+                  <Link component={RouterLink} to={path} sx={{ fontWeight: 700 }}>{order.invoicePackageNumber}</Link>
                 ) : (
                   <Box component="strong">{order.invoicePackageNumber}</Box>
                 )}
@@ -148,7 +148,7 @@ export default function ChangeOrderInvoiceButton({ order, onChanged, startOpen =
                 {packageView ? ` · QuickBooks: ${packageView.status}` : ''}
               </Typography>
             ) : (
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" color="textSecondary">
                 {order.status === 'APPROVED'
                   ? 'Not invoiced yet. This is what the invoice will say in QuickBooks.'
                   : 'It can be invoiced once it is approved. This is what the invoice will say in QuickBooks.'}
@@ -172,8 +172,8 @@ export default function ChangeOrderInvoiceButton({ order, onChanged, startOpen =
                 ['Retention / WRAP', 'None'],
               ].map(([label, value]) => (
                 <Box key={label} sx={{ minWidth: 0 }}>
-                  <Typography component="dt" variant="caption" color="text.secondary">{label}</Typography>
-                  <Typography component="dd" variant="body2" fontWeight={600} sx={{ m: 0, overflowWrap: 'anywhere' }}>{value}</Typography>
+                  <Typography component="dt" variant="caption" color="textSecondary">{label}</Typography>
+                  <Typography component="dd" variant="body2" sx={{ fontWeight: 600, m: 0, overflowWrap: 'anywhere' }}>{value}</Typography>
                 </Box>
               ))}
             </Box>
@@ -183,14 +183,14 @@ export default function ChangeOrderInvoiceButton({ order, onChanged, startOpen =
               {lines.map((line, index) => (
                 <Box component="li" key={`${index}-${line.description}`} sx={{ px: 1.5, py: 1, borderBottom: 1, borderColor: 'divider' }}>
                   <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>{line.description}</Typography>
-                  <Typography variant="body2" fontWeight={700} sx={{ ...money, mt: 0.5, color: line.amount < 0 ? 'error.main' : undefined }}>
+                  <Typography variant="body2" sx={{ fontWeight: 700, ...money, mt: 0.5, color: line.amount < 0 ? 'error.main' : undefined }}>
                     1 × {formatCurrency(line.amount)}
                   </Typography>
                 </Box>
               ))}
               <Box component="li" sx={{ px: 1.5, py: 1, display: 'flex', justifyContent: 'space-between' }}>
-                <Typography variant="body2" fontWeight={800}>Total</Typography>
-                <Typography variant="body2" fontWeight={800} sx={money}>{formatCurrency(total)}</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 800 }}>Total</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 800, ...money }}>{formatCurrency(total)}</Typography>
               </Box>
             </Box>
 
@@ -224,7 +224,7 @@ export default function ChangeOrderInvoiceButton({ order, onChanged, startOpen =
             </TableContainer>
 
             {!order.invoicePackageId && order.status === 'APPROVED' && canInvoice && !problem && (
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" color="textSecondary">
                 "Create invoice" makes its Package, with no Retention or WRAP, and opens the QuickBooks window: there you
                 choose the invoice number and date, see the invoice as QuickBooks will get it, and send it.
               </Typography>

@@ -25,7 +25,7 @@ export default function ChangeOrderLinesTable({ changeOrderId, number }) {
   if (loading) return <Skeleton variant="rounded" height={64} />
   if (error) return <Alert severity="error">{error}</Alert>
   if (lines.length === 0) {
-    return <Typography variant="body2" color="text.secondary">It has no lines left.</Typography>
+    return <Typography variant="body2" color="textSecondary">It has no lines left.</Typography>
   }
 
   return (
@@ -43,11 +43,11 @@ export default function ChangeOrderLinesTable({ changeOrderId, number }) {
           <TableRow key={line.id}>
             <TableCell>
               {line.isPlace ? (
-                <Typography variant="body2" fontWeight={700}>{line.location}</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 700 }}>{line.location}</Typography>
               ) : (
                 <>
-                  <Typography variant="body2" fontWeight={700}>Lot {line.lot}</Typography>
-                  <Typography variant="caption" color="text.secondary" component="div">
+                  <Typography variant="body2" sx={{ fontWeight: 700 }}>Lot {line.lot}</Typography>
+                  <Typography variant="caption" color="textSecondary" component="div">
                     {formatPhaseBuilding(line.phase, line.building)}
                   </Typography>
                 </>
@@ -56,7 +56,7 @@ export default function ChangeOrderLinesTable({ changeOrderId, number }) {
             <TableCell>
               {line.plan ? `Plan ${line.plan}` : ''}
               {line.planName && (
-                <Typography variant="caption" color="text.secondary" component="div">{line.planName}</Typography>
+                <Typography variant="caption" color="textSecondary" component="div">{line.planName}</Typography>
               )}
             </TableCell>
             <TableCell sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{line.scope}</TableCell>

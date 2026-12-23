@@ -71,8 +71,8 @@ export function InvoicedLinesEditor({
     <Stack spacing={2}>
       {hardwareLines.length > 0 && (
         <Box>
-          <Typography fontWeight={800}>Separate Hardware</Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 0.75 }}>
+          <Typography sx={{ fontWeight: 800 }}>Separate Hardware</Typography>
+          <Typography variant="body2" color="textSecondary" sx={{ mb: 0.75 }}>
             Uncheck a line to take it off this Package and the invoice.
           </Typography>
           <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1 }}>
@@ -104,8 +104,8 @@ export function InvoicedLinesEditor({
 
       {freeHardware.length > 0 && (
         <Box data-testid="free-hardware">
-          <Typography fontWeight={800}>Separate Hardware you can add</Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 0.75 }}>
+          <Typography sx={{ fontWeight: 800 }}>Separate Hardware you can add</Typography>
+          <Typography variant="body2" color="textSecondary" sx={{ mb: 0.75 }}>
             No Package bills these yet. Check one to add it to this Package and the invoice.
           </Typography>
           <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1, maxHeight: 240, overflow: 'auto' }}>
@@ -134,8 +134,8 @@ export function InvoicedLinesEditor({
 
       {optionLines.length > 0 && (
         <Box>
-          <Typography fontWeight={800}>Options</Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 0.75 }}>
+          <Typography sx={{ fontWeight: 800 }}>Options</Typography>
+          <Typography variant="body2" color="textSecondary" sx={{ mb: 0.75 }}>
             Uncheck an Option to release it from this Package. It becomes free to bill on another Package.
           </Typography>
           <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 1, maxHeight: 280, overflow: 'auto' }}>
@@ -166,7 +166,7 @@ export function InvoicedLinesEditor({
                     Lot {option.lotNumber} · {option.optionCode} · {option.description}
                     {option.unitLabel ? ` · ${option.unitLabel}` : ''}
                     {leavesWithLot && (
-                      <Typography component="span" variant="body2" color="warning.main">
+                      <Typography component="span" variant="body2" color="warning">
                         {' '}· leaves with its Lot
                       </Typography>
                     )}
@@ -183,8 +183,8 @@ export function InvoicedLinesEditor({
 
       {freeOptions.length > 0 && (
         <Box data-testid="free-options">
-          <Typography fontWeight={800}>Options you can add</Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 0.75 }}>
+          <Typography sx={{ fontWeight: 800 }}>Options you can add</Typography>
+          <Typography variant="body2" color="textSecondary" sx={{ mb: 0.75 }}>
             Selected on a Lot of this Package and billed by no Package. Check an Option to add it to this Package
             and the invoice; it is priced on the date of the Package.
           </Typography>
@@ -208,7 +208,7 @@ export function InvoicedLinesEditor({
                     Lot {option.lotNumber} · {option.optionCode} · {option.description}
                     {option.unitLabel ? ` · ${option.unitLabel}` : ''}
                     {unpriced && (
-                      <Typography component="span" variant="body2" color="warning.main">
+                      <Typography component="span" variant="body2" color="warning">
                         {' '}· has no price yet
                       </Typography>
                     )}
@@ -232,12 +232,12 @@ function ChangeList({ title, color, items }) {
     <Box>
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 0.25 }}>
         <Chip size="small" variant="outlined" color={color} label={items.length} />
-        <Typography variant="body2" fontWeight={750}>{title}</Typography>
+        <Typography variant="body2" sx={{ fontWeight: 750 }}>{title}</Typography>
       </Stack>
       <Box component="ul" sx={{ m: 0, pl: 3 }}>
         {items.map((item) => (
           <li key={item.key}>
-            <Typography variant="body2" color="text.secondary">{item.text}</Typography>
+            <Typography variant="body2" color="textSecondary">{item.text}</Typography>
           </li>
         ))}
       </Box>

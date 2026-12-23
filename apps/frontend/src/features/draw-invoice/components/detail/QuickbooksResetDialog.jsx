@@ -53,7 +53,7 @@ export default function QuickbooksResetDialog({ record, onClose, onReset }) {
                 It goes back to a Draft with no QuickBooks invoice, and its saved invoice PDF is
                 removed, so it can be sent to Production.
               </Typography>
-              <Typography color="text.secondary">
+              <Typography color="textSecondary">
                 The test invoice stays in the Test company, where it does no harm; nothing in your
                 real QuickBooks is touched. The attempt is kept in a history for reference. It can
                 only be done while the Package is unpaid and was not sent to the Builder.

@@ -17,7 +17,7 @@ function PdfLoading({ children }) {
   return (
     <Stack spacing={1.25} sx={{ alignItems: 'center', py: 8 }}>
       <CircularProgress size={30} />
-      <Typography variant="body2" color="text.secondary">{children}</Typography>
+      <Typography variant="body2" color="textSecondary">{children}</Typography>
     </Stack>
   )
 }
@@ -192,7 +192,7 @@ export default function PaymentSchedulePdfPages({
             <Box key={pageSize.page} sx={{ mb: 3 }}>
               <Typography
                 variant="caption"
-                color="text.secondary"
+                color="textSecondary"
                 sx={{ display: 'block', textAlign: 'center', mb: 0.5 }}
               >
                 Page {pageSize.page} of {template.pageSizes.length}

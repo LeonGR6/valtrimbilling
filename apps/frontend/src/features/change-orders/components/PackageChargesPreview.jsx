@@ -57,13 +57,13 @@ export default function PackageChargesPreview({ rows, error = '', chosen, onChan
           spacing={1}
           sx={{ alignItems: { sm: 'baseline' }, justifyContent: 'space-between' }}
         >
-          <Typography fontWeight={800}>Extras / Change Orders</Typography>
+          <Typography sx={{ fontWeight: 800 }}>Extras / Change Orders</Typography>
           <Typography variant="body2">
             {chosenRows.length} of {plural(rows.length, 'lot')} charged ·{' '}
             <Box component="strong" sx={money}>{formatCurrency(chosenCents / 100)}</Box>
           </Typography>
         </Stack>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, maxWidth: 760 }}>
+        <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5, maxWidth: 760 }}>
           These Lots have a Plan with an approved Extra / CO. The ones ticked are charged with this Package: it makes
           an Extra / CO of its own for them, listed in the Change Orders tab, and its totals do not change.
         </Typography>
@@ -81,7 +81,7 @@ export default function PackageChargesPreview({ rows, error = '', chosen, onChan
             const count = ids.filter((id) => chosen.has(id)).length
             return (
               <Box key={group.sourceId}>
-                <Typography variant="body2" fontWeight={800}>
+                <Typography variant="body2" sx={{ fontWeight: 800 }}>
                   From {group.number}
                   {group.poCoNumber ? ` · PO / CO # ${group.poCoNumber}` : ''}
                 </Typography>
@@ -127,12 +127,12 @@ export default function PackageChargesPreview({ rows, error = '', chosen, onChan
                             />
                           </TableCell>
                           <TableCell>
-                            <Typography variant="body2" fontWeight={700}>Lot {row.lot}</Typography>
-                            <Typography variant="caption" color="text.secondary" component="div">
+                            <Typography variant="body2" sx={{ fontWeight: 700 }}>Lot {row.lot}</Typography>
+                            <Typography variant="caption" color="textSecondary" component="div">
                               {formatPhaseBuilding(row.phase, row.building)}
                             </Typography>
                             {row.chargedBy && (
-                              <Typography variant="caption" color="warning.dark" fontWeight={650} component="div">
+                              <Typography variant="caption" sx={{ color: 'warning.dark', fontWeight: 650 }} component="div">
                                 Already charged on{' '}
                                 <Link component={RouterLink} to={`/change-orders/${row.chargedBy.id}`} target="_blank" underline="always" color="inherit">
                                   {row.chargedBy.number || 'an Extra / CO'}
@@ -144,7 +144,7 @@ export default function PackageChargesPreview({ rows, error = '', chosen, onChan
                           <TableCell>
                             <Typography variant="body2">Plan {row.plan}</Typography>
                             {row.planName && (
-                              <Typography variant="caption" color="text.secondary" component="div">
+                              <Typography variant="caption" color="textSecondary" component="div">
                                 {row.planName}
                               </Typography>
                             )}

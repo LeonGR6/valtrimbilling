@@ -69,7 +69,7 @@ export default function DrawLagControl({ drawNumber, eventType, lag, error, onCh
         </Button>
       )}
       {!current && (
-        <Typography variant="caption" color="text.secondary">
+        <Typography variant="caption" color="textSecondary">
           Billed on the {eventType} date. Another Draw shares this event.
         </Typography>
       )}
@@ -84,8 +84,8 @@ export default function DrawLagControl({ drawNumber, eventType, lag, error, onCh
         anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
       >
         <Box sx={{ p: 2, width: 320 }}>
-          <Typography fontWeight={800}>Draw {drawNumber} lag</Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+          <Typography sx={{ fontWeight: 800 }}>Draw {drawNumber} lag</Typography>
+          <Typography variant="body2" color="textSecondary" sx={{ mb: 1.5 }}>
             How long after the {eventType} date this Draw is billed.
           </Typography>
 
@@ -105,7 +105,7 @@ export default function DrawLagControl({ drawNumber, eventType, lag, error, onCh
             })}
           </Stack>
 
-          <Typography variant="body2" fontWeight={700} sx={{ mb: 0.75 }}>Custom</Typography>
+          <Typography variant="body2" sx={{ fontWeight: 700, mb: 0.75 }}>Custom</Typography>
           <Stack direction="row" spacing={1}>
             <TextField
               size="small"

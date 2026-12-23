@@ -224,7 +224,7 @@ export default function PreliminaryNoticeEditorDialog({ job, canManage = true, o
           <IconButton edge="start" aria-label="Close" onClick={requestClose} disabled={saving}>
             <CloseRoundedIcon />
           </IconButton>
-          <Typography fontWeight={850} sx={{ flex: 1, minWidth: 160 }} noWrap>
+          <Typography sx={{ fontWeight: 850, flex: 1, minWidth: 160 }} noWrap>
             Preliminary Notice · Job #{job.code}
           </Typography>
           {source && (
@@ -325,7 +325,7 @@ export default function PreliminaryNoticeEditorDialog({ job, canManage = true, o
             {opening ? (
               <>
                 <CircularProgress />
-                <Typography color="text.secondary">Opening the Preliminary Notice…</Typography>
+                <Typography color="textSecondary">Opening the Preliminary Notice…</Typography>
               </>
             ) : (
               <>
@@ -338,7 +338,7 @@ export default function PreliminaryNoticeEditorDialog({ job, canManage = true, o
           </Stack>
         ) : (
           <>
-            <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', mb: 2 }}>
+            <Typography variant="body2" color="textSecondary" sx={{ textAlign: 'center', mb: 2 }}>
               {`Saves as ${source.saveName}.`}
               {' '}
               {fields.length > 0

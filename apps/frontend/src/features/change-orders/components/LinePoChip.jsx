@@ -19,8 +19,8 @@ import { MATCH_LEVELS, describeMatch } from '../services/changeOrderLinePoRecord
 function Fact({ label, children }) {
   return (
     <Box sx={{ minWidth: 0 }}>
-      <Typography variant="caption" color="text.secondary" component="div">{label}</Typography>
-      <Typography variant="body2" fontWeight={650} sx={{ fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }}>
+      <Typography variant="caption" color="textSecondary" component="div">{label}</Typography>
+      <Typography variant="body2" sx={{ fontWeight: 650, fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }}>
         {children}
       </Typography>
     </Box>
@@ -35,8 +35,8 @@ export function PoMatchSlip({ match, opening, onOpen }) {
     <Box>
       <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-end', justifyContent: 'space-between' }}>
         <Box sx={{ minWidth: 0 }}>
-          <Typography variant="caption" color="text.secondary" component="div">{match.kindLabel}</Typography>
-          <Typography component="div" fontWeight={800} sx={{ fontSize: 18, lineHeight: 1.2, overflowWrap: 'anywhere' }}>
+          <Typography variant="caption" color="textSecondary" component="div">{match.kindLabel}</Typography>
+          <Typography component="div" sx={{ fontWeight: 800, fontSize: 18, lineHeight: 1.2, overflowWrap: 'anywhere' }}>
             {match.number || 'No number printed'}
           </Typography>
         </Box>
@@ -53,12 +53,12 @@ export function PoMatchSlip({ match, opening, onOpen }) {
       {match.description && (
         <Typography variant="body2" sx={{ mt: 1.25, overflowWrap: 'anywhere' }}>{match.description}</Typography>
       )}
-      <Typography variant="body2" color="text.secondary" component="div" sx={{ mt: 1 }}>
+      <Typography variant="body2" color="textSecondary" component="div" sx={{ mt: 1 }}>
         {facts.map((fact) => <div key={fact}>{fact}</div>)}
       </Typography>
 
       <Stack direction="row" spacing={1} sx={{ mt: 1.25, alignItems: 'center' }}>
-        <Typography variant="caption" color="text.secondary" noWrap title={match.file.name} sx={{ flex: 1, minWidth: 0 }}>
+        <Typography variant="caption" color="textSecondary" noWrap title={match.file.name} sx={{ flex: 1, minWidth: 0 }}>
           {match.file.name}
         </Typography>
         <Button
@@ -88,7 +88,7 @@ export default function LinePoChip({ matches = [], fallback = '', openingId, onO
   if (matches.length === 0) {
     return fallback
       ? <Typography variant="body2" component="span">{fallback}</Typography>
-      : <Typography variant="body2" component="span" color="text.disabled">No PO</Typography>
+      : <Typography variant="body2" component="span" color="textDisabled">No PO</Typography>
   }
 
   const agrees = matches.every((match) => match.level !== 'LOT')

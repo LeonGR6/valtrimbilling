@@ -71,10 +71,10 @@ export default function JobNotesPanel({ job, packages }) {
         <StickyNote2RoundedIcon color="action" />
         <Box sx={{ minWidth: 0, flex: 1 }}>
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-            <Typography fontWeight={800}>Job #{job.code} notes</Typography>
+            <Typography sx={{ fontWeight: 800 }}>Job #{job.code} notes</Typography>
             <Chip size="small" variant="outlined" label={loading ? '…' : error ? '–' : count} />
           </Stack>
-          <Typography variant="caption" color="text.secondary" noWrap component="div">
+          <Typography variant="caption" color="textSecondary" noWrap component="div">
             {open || !latest
               ? 'Internal. Only the team sees them; they are not printed or sent to QuickBooks.'
               : `${jobNoteAuthor(latest)} · ${formatDateTime(latest.createdAt)}: ${notePreview(latest)}`}
@@ -101,7 +101,7 @@ export default function JobNotesPanel({ job, packages }) {
               {error}
             </Alert>
           ) : count === 0 ? (
-            <Typography variant="body2" color="text.secondary" sx={{ px: { xs: 2, sm: 2.5 }, py: 1.5 }}>
+            <Typography variant="body2" color="textSecondary" sx={{ px: { xs: 2, sm: 2.5 }, py: 1.5 }}>
               No notes on this Job yet. Leave one so the next person knows what it needs.
             </Typography>
           ) : (

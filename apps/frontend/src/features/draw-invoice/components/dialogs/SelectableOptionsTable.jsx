@@ -118,18 +118,18 @@ export default function SelectableOptionsTable({
                     {formatPhaseBuilding(option.phaseCode, option.building, { separator: ' / ' })}
                   </TableCell>
                   <TableCell>
-                    <Typography color="error.main" fontWeight={850}>
+                    <Typography color="error" sx={{ fontWeight: 850 }}>
                       {option.lotNumber}
                     </Typography>
                   </TableCell>
                   <TableCell>{planWithElevation(option.planCode, option.lotElevation) || '—'}</TableCell>
                   <TableCell>
-                    <Typography fontWeight={750}>{option.optionCode}</Typography>
+                    <Typography sx={{ fontWeight: 750 }}>{option.optionCode}</Typography>
                   </TableCell>
                   <TableCell>
                     {option.description}
                     {option.unitLabel && (
-                      <Typography component="span" variant="body2" fontWeight={750} sx={{ ml: 0.75, whiteSpace: 'nowrap' }}>
+                      <Typography component="span" variant="body2" sx={{ fontWeight: 750, ml: 0.75, whiteSpace: 'nowrap' }}>
                         · {option.unitLabel}
                       </Typography>
                     )}
@@ -145,8 +145,8 @@ export default function SelectableOptionsTable({
                   </TableCell>
                   <TableCell align="right">
                     <Typography
-                      color={included && priceMissing ? 'error' : 'text.primary'}
-                      fontWeight={750}
+                      color={included && priceMissing ? 'error' : 'textPrimary'}
+                      sx={{ fontWeight: 750 }}
                     >
                       {billed
                         ? formatOptionPrice(option.billedPrice, option.billedPriceNotApplicable)
@@ -182,10 +182,10 @@ export default function SelectableOptionsTable({
             <TableFooter>
               <TableRow>
                 <TableCell colSpan={7}>
-                  <Typography fontWeight={850}>Selected options total</Typography>
+                  <Typography sx={{ fontWeight: 850 }}>Selected options total</Typography>
                 </TableCell>
                 <TableCell align="right">
-                  <Typography fontWeight={900}>
+                  <Typography sx={{ fontWeight: 900 }}>
                     {formatCurrency(summary.optionsTotal)}
                   </Typography>
                 </TableCell>
@@ -208,10 +208,10 @@ export default function SelectableOptionsTable({
           sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}
         >
           <Box>
-            <Typography fontWeight={800}>
+            <Typography sx={{ fontWeight: 800 }}>
               {standalone ? 'Options to bill on their own' : 'Options'}
             </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+            <Typography variant="body2" color="textSecondary" sx={{ mt: 0.25 }}>
               {standalone
                 ? `These Lots already reached ${availableFromDrawLabel}, so their options were added after their Draws were billed. Check the ones to bill now: they go on an Options Package, with no Lot / Draw cell. Previously billed options cannot be selected again.`
                 : `Selecting a Lot's cell from ${availableFromDrawLabel} on selects its pending options, and clearing it clears them. Any option can still be changed here. Previously billed options cannot be selected again.`}

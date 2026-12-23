@@ -21,15 +21,14 @@ import { priceChangeLabel } from '../../utils/priceChanges.js'
 import { formatSignedMoney } from '../../../plan-pricing/utils/priceDifferences.js'
 
 // A credit lowers what the Builder pays, a charge raises it.
-const amountColor = (value) => (value < 0 ? 'error.main' : value > 0 ? 'success.main' : 'text.secondary')
+const amountColor = (value) => (value < 0 ? 'error' : value > 0 ? 'success' : 'textSecondary')
 
 function SignedAmount({ value, strong = false }) {
   return (
     <Typography
       component="span"
       color={amountColor(value)}
-      fontWeight={strong ? 900 : 750}
-      sx={{ whiteSpace: 'nowrap' }}
+      sx={{ fontWeight: strong ? 900 : 750, whiteSpace: 'nowrap' }}
     >
       {formatSignedMoney(value)}
     </Typography>
@@ -66,8 +65,8 @@ export default function CreatePackagePriceChangesTable({
           sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}
         >
           <Box>
-            <Typography fontWeight={800}>Change Price</Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+            <Typography sx={{ fontWeight: 800 }}>Change Price</Typography>
+            <Typography variant="body2" color="textSecondary" sx={{ mt: 0.25 }}>
               These Phases changed price after their Packages were invoiced, and an invoice keeps what
               it billed. Check the ones to charge in this Package: each goes on the invoice as a row of
               its own, and it is not collected again.
@@ -146,12 +145,12 @@ export default function CreatePackagePriceChangesTable({
                     {formatPhaseBuilding(row.phaseCode, row.building, { separator: ' / ' })}
                   </TableCell>
                   <TableCell>
-                    <Typography color="error.main" fontWeight={850}>{row.lotNumber}</Typography>
+                    <Typography color="error" sx={{ fontWeight: 850 }}>{row.lotNumber}</Typography>
                   </TableCell>
                   <TableCell>{row.planCode ?? '—'}</TableCell>
                   <TableCell>
-                    <Typography variant="body2" fontWeight={750}>{row.packageNumber}</Typography>
-                    <Typography variant="caption" color="text.secondary">
+                    <Typography variant="body2" sx={{ fontWeight: 750 }}>{row.packageNumber}</Typography>
+                    <Typography variant="caption" color="textSecondary">
                       {priceChangeLabel(row)}
                     </Typography>
                   </TableCell>
@@ -174,7 +173,7 @@ export default function CreatePackagePriceChangesTable({
           <TableFooter>
             <TableRow>
               <TableCell colSpan={7}>
-                <Typography fontWeight={850}>Selected price changes total</Typography>
+                <Typography sx={{ fontWeight: 850 }}>Selected price changes total</Typography>
               </TableCell>
               <TableCell align="right">
                 <SignedAmount value={totals.gross} strong />

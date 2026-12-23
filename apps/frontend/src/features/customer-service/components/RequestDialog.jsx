@@ -107,7 +107,7 @@ export default function RequestDialog({ request, requests, builderOptions, onClo
   const sectionTitle = (title) => (
     <Typography
       variant="overline"
-      color="text.secondary"
+      color="textSecondary"
       sx={{ fontWeight: 700, letterSpacing: '0.08em' }}
     >
       {title}
@@ -125,10 +125,10 @@ export default function RequestDialog({ request, requests, builderOptions, onClo
       noValidate
     >
       <DialogTitle sx={{ pb: 1 }}>
-        <Typography variant="h6" component="div" fontWeight={700}>
+        <Typography variant="h6" component="div" sx={{ fontWeight: 700 }}>
           {request ? `Request ${request.requestNumber}` : 'New request'}
         </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+        <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }}>
           What the homeowner reported, where it is and who is going out.
         </Typography>
       </DialogTitle>

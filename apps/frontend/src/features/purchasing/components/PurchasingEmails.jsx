@@ -93,11 +93,11 @@ export function RecipientsCard({ settings, onSaved }) {
       <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ justifyContent: 'space-between', alignItems: { sm: 'flex-start' } }}>
         <Box sx={{ minWidth: 0 }}>
           <Typography variant="subtitle1" sx={{ fontWeight: 800 }}>Report recipients</Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+          <Typography variant="body2" color="textSecondary" sx={{ mb: 1 }}>
             Every purchasing report goes to all of them in one email, from the company mailbox.
           </Typography>
           {settings === null ? (
-            <Typography variant="body2" color="text.secondary">Loading…</Typography>
+            <Typography variant="body2" color="textSecondary">Loading…</Typography>
           ) : recipients.length ? (
             <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
               {recipients.map((address) => <Chip key={address} size="small" label={address} />)}
@@ -129,7 +129,7 @@ function PreviewDialog({ preview, onClose }) {
     <Dialog open onClose={onClose} maxWidth="xl" fullWidth>
       <DialogTitle sx={{ pb: 0.5 }}>{preview.subject}</DialogTitle>
       <DialogContent>
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+        <Typography variant="body2" color="textSecondary" sx={{ mb: 1.5 }}>
           To: {preview.recipients.length ? preview.recipients.join(', ') : 'no recipients yet'} ·
           {' '}{preview.rowCount} row{preview.rowCount === 1 ? '' : 's'}
           {preview.rowCount === 0 && ' · an empty report is not sent'}
@@ -197,7 +197,7 @@ export function ReportEmailBar({ runId, report, rowCount, settings, lastEmail, o
       >
         <Box sx={{ minWidth: 0 }}>
           <Typography variant="body2" sx={{ fontWeight: 700 }}>{report.subject} — MM/DD/YYYY</Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             {enabled
               ? recipients.length ? `Goes to ${recipients.join(', ')} with the scheduled run.` : 'No recipients yet: add them in Setup.'
               : 'Report emails are off: the outside automation sends this report. Only a test copy goes out from here.'}
@@ -206,7 +206,7 @@ export function ReportEmailBar({ runId, report, rowCount, settings, lastEmail, o
         <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap', flexShrink: 0 }}>
           {lastEmail && (
             <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
-              <Typography variant="caption" color="text.secondary">Today</Typography>
+              <Typography variant="caption" color="textSecondary">Today</Typography>
               <EmailStatusChip status={lastEmail.status} />
             </Stack>
           )}
@@ -290,7 +290,7 @@ export function EmailLog({ emails }) {
               <TableCell>
                 <EmailStatusChip status={email.status} />
                 {email.attempts > 1 && (
-                  <Typography variant="caption" color="text.secondary" component="div">{email.attempts} attempts</Typography>
+                  <Typography variant="caption" color="textSecondary" component="div">{email.attempts} attempts</Typography>
                 )}
                 {email.error && <Typography variant="caption" color="error" component="div">{email.error}</Typography>}
               </TableCell>

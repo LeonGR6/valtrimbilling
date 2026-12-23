@@ -380,8 +380,8 @@ export default function BuilderFollowUpQueue({ canManage = false, canConfigure =
     <Box className="builder-follow-up-queue">
       <Box className="builder-follow-up-queue__toolbar">
         <Box>
-          <Typography variant="h6" fontWeight={780}>Builder follow-up queue</Typography>
-          <Typography color="text.secondary" variant="body2">
+          <Typography variant="h6" sx={{ fontWeight: 780 }}>Builder follow-up queue</Typography>
+          <Typography color="textSecondary" variant="body2">
             {pendingItemCount} scheduled; {sentItemCount} sent;{' '}
             {attentionItems.length + rescheduleItems.length}{' '}
             need{attentionItems.length + rescheduleItems.length === 1 ? 's' : ''} attention.
@@ -437,8 +437,8 @@ export default function BuilderFollowUpQueue({ canManage = false, canConfigure =
         >
           <Box className="builder-follow-up-responses__header">
             <Box className="builder-follow-up-responses__heading">
-              <Typography fontWeight={780}>Recent Jobsite responses</Typography>
-              <Typography variant="body2" color="text.secondary">
+              <Typography sx={{ fontWeight: 780 }}>Recent Jobsite responses</Typography>
+              <Typography variant="body2" color="textSecondary">
                 {responseItems.length} recent response{responseItems.length === 1 ? '' : 's'} from secure email links.
               </Typography>
             </Box>
@@ -496,7 +496,7 @@ export default function BuilderFollowUpQueue({ canManage = false, canConfigure =
                   >
                     <Stack spacing={0.35} minWidth={0}>
                       <Stack direction="row" spacing={0.75} alignItems="center" flexWrap="wrap" useFlexGap>
-                        <Typography fontWeight={760}>{item.stageType} · {item.jobCode}</Typography>
+                        <Typography sx={{ fontWeight: 760 }}>{item.stageType} · {item.jobCode}</Typography>
                         <Chip
                           size="small"
                           color={rescheduled ? 'warning' : 'success'}
@@ -508,24 +508,24 @@ export default function BuilderFollowUpQueue({ canManage = false, canConfigure =
                           ? <>{formatDate(item.targetWorkDate)} → <strong>{formatDate(item.finalWorkDate)}</strong></>
                           : <>Confirmed for <strong>{formatDate(item.finalWorkDate)}</strong></>}
                       </Typography>
-                      <Typography variant="caption" color="text.secondary" fontWeight={650}>
+                      <Typography variant="caption" color="textSecondary" sx={{ fontWeight: 650 }}>
                         Phase {item.phaseCode} · {' '}
                         {item.building ? `Building ${item.building}` : 'Building not specified'} · {' '}
                         {followUpLotsLabel(item)}
                       </Typography>
                       <Typography
                         variant="body2"
-                        color="text.secondary"
+                        color="textSecondary"
                         className="builder-follow-up-responses__contact"
                       >
                         {item.superintendentName} · {item.superintendentEmail}
                       </Typography>
-                      <Typography variant="caption" color="text.secondary" display="block">
+                      <Typography variant="caption" color="textSecondary" display="block">
                         {formatTimestamp(item.respondedAt)}
                         {item.reason ? ` · ${item.reason}` : ''}
                       </Typography>
                       {currentChangedAgain && (
-                        <Typography variant="caption" color="warning.dark" display="block">
+                        <Typography variant="caption" sx={{ color: 'warning.dark' }} display="block">
                           Changed again later; current date: {formatDate(item.currentWorkDate)}.
                         </Typography>
                       )}
@@ -544,10 +544,10 @@ export default function BuilderFollowUpQueue({ canManage = false, canConfigure =
             <Stack direction="row" spacing={1} alignItems="center">
               <EventRepeatRoundedIcon color="warning" />
               <Box>
-                <Typography fontWeight={780} color="warning.dark">
+                <Typography sx={{ fontWeight: 780, color: 'warning.dark' }}>
                   {rescheduleItems.length} requested date{rescheduleItems.length === 1 ? '' : 's'} to review
                 </Typography>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" color="textSecondary">
                   Legacy requests created before automatic rescheduling still need a one-time review.
                 </Typography>
               </Box>
@@ -564,17 +564,17 @@ export default function BuilderFollowUpQueue({ canManage = false, canConfigure =
                   >
                     <Box>
                       <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
-                        <Typography fontWeight={760}>{item.stageType} · {item.jobCode}</Typography>
+                        <Typography sx={{ fontWeight: 760 }}>{item.stageType} · {item.jobCode}</Typography>
                         <Chip size="small" color="warning" label="Date requested" />
                       </Stack>
                       <Typography variant="body2">
                         {formatDate(item.targetWorkDate)} → <strong>{formatDate(item.proposedWorkDate)}</strong>
                         {' '}({item.requestedShiftDays} day{item.requestedShiftDays === 1 ? '' : 's'} later)
                       </Typography>
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography variant="body2" color="textSecondary">
                         {item.superintendentName} · {item.superintendentEmail}
                       </Typography>
-                      <Typography variant="caption" color="text.secondary" display="block">
+                      <Typography variant="caption" color="textSecondary" display="block">
                         {followUpLotsLabel(item)}{item.reason ? ` · ${item.reason}` : ''}
                       </Typography>
                     </Box>
@@ -612,10 +612,10 @@ export default function BuilderFollowUpQueue({ canManage = false, canConfigure =
             <Stack direction="row" spacing={1} alignItems="center">
               <ReportProblemRoundedIcon color="error" />
               <Box>
-                <Typography fontWeight={780} color="error.main">
+                <Typography sx={{ fontWeight: 780 }} color="error">
                   {attentionItems.length} Job{attentionItems.length === 1 ? '' : 's'} need attention
                 </Typography>
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" color="textSecondary">
                   No response was recorded from the designated Jobsite Superintendent.
                 </Typography>
               </Box>
@@ -636,7 +636,7 @@ export default function BuilderFollowUpQueue({ canManage = false, canConfigure =
                   >
                     <Box>
                       <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
-                        <Typography fontWeight={760}>{item.stageType} · {item.jobCode}</Typography>
+                        <Typography sx={{ fontWeight: 760 }}>{item.stageType} · {item.jobCode}</Typography>
                         <Chip
                           size="small"
                           color={escalationColor(item.deliveryStatus)}
@@ -646,7 +646,7 @@ export default function BuilderFollowUpQueue({ canManage = false, canConfigure =
                       <Typography variant="body2">
                         {item.superintendentName} · {item.superintendentEmail}
                       </Typography>
-                      <Typography variant="caption" color="text.secondary">
+                      <Typography variant="caption" color="textSecondary">
                         Work {formatDate(item.workDate)} · {followUpLotsLabel(item)} · Internal: {' '}
                         {item.recipientEmails.join(', ')}
                       </Typography>
@@ -684,7 +684,7 @@ export default function BuilderFollowUpQueue({ canManage = false, canConfigure =
       ) : items.length === 0 ? (
         <Paper variant="outlined" className="builder-follow-up-queue__empty">
           <CheckCircleRoundedIcon color="success" />
-          <Typography fontWeight={720}>No scheduled or sent follow-up emails for active events.</Typography>
+          <Typography sx={{ fontWeight: 720 }}>No scheduled or sent follow-up emails for active events.</Typography>
         </Paper>
       ) : (
         <TableContainer component={Paper} variant="outlined">
@@ -713,21 +713,21 @@ export default function BuilderFollowUpQueue({ canManage = false, canConfigure =
                   <TableRow key={item.checkpointId} hover>
                     <TableCell>
                       <Stack spacing={0.5} alignItems="flex-start">
-                        <Typography fontWeight={760}>
+                        <Typography sx={{ fontWeight: 760 }}>
                           {item.daysBefore} days before
                         </Typography>
-                        <Typography variant="caption" color="text.secondary">
+                        <Typography variant="caption" color="textSecondary">
                           Due {formatDate(item.dueOn)}
                         </Typography>
                       </Stack>
                     </TableCell>
                     <TableCell>
-                      <Typography fontWeight={760}>{item.stageType}</Typography>
+                      <Typography sx={{ fontWeight: 760 }}>{item.stageType}</Typography>
                       <Typography variant="body2">{formatDate(item.workDate)}</Typography>
                     </TableCell>
                     <TableCell>
-                      <Typography fontWeight={720}>{item.jobCode}</Typography>
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography sx={{ fontWeight: 720 }}>{item.jobCode}</Typography>
+                      <Typography variant="body2" color="textSecondary">
                         {item.community} · {followUpLotsLabel(item)}
                       </Typography>
                     </TableCell>
@@ -743,12 +743,12 @@ export default function BuilderFollowUpQueue({ canManage = false, canConfigure =
                           label={followUpDeliveryLabel(item)}
                         />
                         {item.sentAt && (
-                          <Typography variant="caption" color="text.secondary">
+                          <Typography variant="caption" color="textSecondary">
                             {formatTimestamp(item.sentAt)}
                           </Typography>
                         )}
                         {item.deliveryStatus === 'FAILED' && item.lastError && (
-                          <Typography variant="caption" color="error.main">
+                          <Typography variant="caption" color="error">
                             {item.lastError}
                           </Typography>
                         )}
@@ -763,7 +763,7 @@ export default function BuilderFollowUpQueue({ canManage = false, canConfigure =
                           label={responseLabel(item.followUpStatus)}
                         />
                         {item.lastResponseAt && (
-                          <Typography variant="caption" color="text.secondary">
+                          <Typography variant="caption" color="textSecondary">
                             {formatTimestamp(item.lastResponseAt)}
                           </Typography>
                         )}
@@ -771,7 +771,7 @@ export default function BuilderFollowUpQueue({ canManage = false, canConfigure =
                     </TableCell>
                     <TableCell>
                       <Typography>{item.recipientName}</Typography>
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography variant="body2" color="textSecondary">
                         {item.recipientEmail}
                       </Typography>
                     </TableCell>
@@ -843,7 +843,7 @@ export default function BuilderFollowUpQueue({ canManage = false, canConfigure =
           >
             <Box>
               <Typography variant="h5" component="h2">Email preview</Typography>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" color="textSecondary">
                 This is how the recipient will see the message.
               </Typography>
             </Box>
@@ -855,21 +855,21 @@ export default function BuilderFollowUpQueue({ canManage = false, canConfigure =
             <Stack spacing={2.25}>
               <Paper variant="outlined" className="builder-follow-up-preview-dialog__metadata">
                 <Box className="builder-follow-up-preview-dialog__metadata-row">
-                  <Typography variant="caption" color="text.secondary">To</Typography>
+                  <Typography variant="caption" color="textSecondary">To</Typography>
                   <Typography>{previewRecipientLabel(preview)}</Typography>
                 </Box>
                 <Box className="builder-follow-up-preview-dialog__metadata-row">
-                  <Typography variant="caption" color="text.secondary">Subject</Typography>
-                  <Typography fontWeight={730}>{preview.rendered.subject}</Typography>
+                  <Typography variant="caption" color="textSecondary">Subject</Typography>
+                  <Typography sx={{ fontWeight: 730 }}>{preview.rendered.subject}</Typography>
                 </Box>
               </Paper>
 
               <Paper variant="outlined" className="builder-follow-up-preview-dialog__message">
                 <Box className="builder-follow-up-preview-dialog__message-bar">
-                  <Typography variant="overline" color="text.secondary">
+                  <Typography variant="overline" color="textSecondary">
                     Rendered email
                   </Typography>
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography variant="caption" color="textSecondary">
                     Links are disabled in preview
                   </Typography>
                 </Box>

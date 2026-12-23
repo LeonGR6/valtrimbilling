@@ -62,10 +62,10 @@ export default function UnscheduledPhases({
       {groups.length === 0 ? (
         <Card variant="outlined" sx={{ p: 5, textAlign: 'center' }}>
           <EventAvailableRoundedIcon color="success" sx={{ fontSize: 42 }} />
-          <Typography fontWeight={750} sx={{ mt: 1 }}>
+          <Typography sx={{ fontWeight: 750, mt: 1 }}>
             Every Phase has Calendar events
           </Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             New Phases created in Sequence Sheets will appear here until they are scheduled.
           </Typography>
         </Card>
@@ -92,8 +92,8 @@ export default function UnscheduledPhases({
                 >
                   <EventBusyRoundedIcon color="warning" />
                   <Box sx={{ minWidth: 0, flex: 1 }}>
-                    <Typography fontWeight={800}>Job #{job.code}</Typography>
-                    <Typography variant="body2" color="text.secondary" noWrap>
+                    <Typography sx={{ fontWeight: 800 }}>Job #{job.code}</Typography>
+                    <Typography variant="body2" color="textSecondary" noWrap>
                       {job.builder} · {job.community}
                     </Typography>
                   </Box>
@@ -112,10 +112,10 @@ export default function UnscheduledPhases({
                       sx={{ px: 2.5, py: 1.5, alignItems: { sm: 'center' } }}
                     >
                       <Box sx={{ flex: 1, minWidth: 0 }}>
-                        <Typography fontWeight={750}>
+                        <Typography sx={{ fontWeight: 750 }}>
                           {formatPhaseBuilding(phase.name, phase.building)}
                         </Typography>
-                        <Typography variant="caption" color="text.secondary">
+                        <Typography variant="caption" color="textSecondary">
                           {lotCount} {lotCount === 1 ? 'lot' : 'lots'}
                           {phase.createdAt ? ` · Created ${phase.createdAt}` : ''}
                         </Typography>

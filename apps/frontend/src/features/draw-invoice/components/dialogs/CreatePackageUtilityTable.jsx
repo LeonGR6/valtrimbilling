@@ -98,12 +98,12 @@ export default function CreatePackageUtilityTable({
                 align="center"
                 sx={{ minWidth: 190, bgcolor: 'primary.light', color: 'primary.main' }}
               >
-                <Typography variant="caption" fontWeight={800} component="div">
+                <Typography variant="caption" sx={{ fontWeight: 800 }} component="div">
                   {column.eventDate
                     ? `${column.eventType} (${formatLongDate(column.eventDate)})`
                     : column.eventType}
                 </Typography>
-                <Typography fontWeight={850}>
+                <Typography sx={{ fontWeight: 850 }}>
                   {formatPercentage(column.percentage)}% configured
                 </Typography>
               </TableCell>
@@ -125,13 +125,13 @@ export default function CreatePackageUtilityTable({
             return (
               <TableRow key={row.id} hover>
                 <TableCell>
-                  <Typography fontWeight={850}>{row.utilityLabel}</Typography>
+                  <Typography sx={{ fontWeight: 850 }}>{row.utilityLabel}</Typography>
                 </TableCell>
                 <TableCell>
-                  <Typography fontWeight={750}>{row.planCode ?? '—'}</Typography>
+                  <Typography sx={{ fontWeight: 750 }}>{row.planCode ?? '—'}</Typography>
                 </TableCell>
                 <TableCell align="right">
-                  <Typography fontWeight={850}>{formatCurrency(row.basePrice)}</Typography>
+                  <Typography sx={{ fontWeight: 850 }}>{formatCurrency(row.basePrice)}</Typography>
                 </TableCell>
                 {isSplit ? eventColumns.map((column) => {
                   const chargeKey = utilityChargeKey(
@@ -152,10 +152,10 @@ export default function CreatePackageUtilityTable({
                           'aria-label': `Charge ${row.utilityLabel} ${column.eventType} Utility portion`,
                         } }}
                       />
-                      <Typography variant="caption" component="div" fontWeight={750}>
+                      <Typography variant="caption" component="div" sx={{ fontWeight: 750 }}>
                         {formatCurrency(billed?.utilityAmount ?? row.utilityEventAmounts?.[column.eventType])}
                       </Typography>
-                      <Typography variant="caption" component="div" color="text.secondary">
+                      <Typography variant="caption" component="div" color="textSecondary">
                         {shareStatus(candidate, billed)}
                       </Typography>
                     </TableCell>
@@ -207,8 +207,8 @@ export default function CreatePackageUtilityTable({
           sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}
         >
           <Box>
-            <Typography fontWeight={800}>Utility Building</Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+            <Typography sx={{ fontWeight: 800 }}>Utility Building</Typography>
+            <Typography variant="body2" color="textSecondary" sx={{ mt: 0.25 }}>
               {isSplit
                 ? 'Each Calendar event bills its share of the Utility Plan Price. A share is suggested when a Lot Draw or Hardware of that event is chosen above, or when the Calendar has the event in this Phase. Uncheck any share that should wait for another package.'
                 : 'Use Charge to add 100% of the Utility Plan Price to this package.'}
@@ -225,7 +225,7 @@ export default function CreatePackageUtilityTable({
       <Divider />
       {pendingRows.length > 0 ? renderTable(pendingRows, 'Choose Utility Building charges') : (
         <Box sx={{ px: { xs: 2, sm: 2.5 }, py: 2 }}>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             Every Utility Building charge of this Phase was already billed.
             There is nothing pending.
           </Typography>

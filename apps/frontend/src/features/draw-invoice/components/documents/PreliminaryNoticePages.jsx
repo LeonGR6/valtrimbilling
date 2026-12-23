@@ -304,7 +304,7 @@ export default function PreliminaryNoticePages({
         loading={(
           <Stack spacing={1.25} sx={{ alignItems: 'center', py: 8 }}>
             <CircularProgress size={30} />
-            <Typography variant="body2" color="text.secondary">Loading the PDF…</Typography>
+            <Typography variant="body2" color="textSecondary">Loading the PDF…</Typography>
           </Stack>
         )}
         error={null}
@@ -321,7 +321,7 @@ export default function PreliminaryNoticePages({
             <Box key={pageSize.page} sx={{ mb: 3 }}>
               <Typography
                 variant="caption"
-                color="text.secondary"
+                color="textSecondary"
                 sx={{ display: 'block', textAlign: 'center', mb: 0.5 }}
               >
                 Page {pageSize.page} of {pageSizes.length}

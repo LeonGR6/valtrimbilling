@@ -210,8 +210,8 @@ export default function ChangeOrderLinesCard({ values, onChange, calendar = null
                       />
                     </TableCell>
                     <TableCell sx={{ py: 1 }}>
-                      <Typography variant="body2" fontWeight={700}>Lot {line.lot}</Typography>
-                      <Typography variant="caption" color="text.secondary" component="div">
+                      <Typography variant="body2" sx={{ fontWeight: 700 }}>Lot {line.lot}</Typography>
+                      <Typography variant="caption" color="textSecondary" component="div">
                         {(calendar
                           ? [line.plan && `Plan ${line.plan}`]
                           : [line.phase, line.building, line.plan && `Plan ${line.plan}`]
@@ -340,13 +340,13 @@ export default function ChangeOrderLinesCard({ values, onChange, calendar = null
       {calendar && byPlan && calendar.plans.length > 0 && (
         <Box sx={{ mb: 2.5 }}>
           <Typography variant="subtitle2" sx={{ mb: 0.5 }}>Calendar event of each Plan</Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+          <Typography variant="body2" color="textSecondary" sx={{ mb: 1 }}>
             The Lots of a Plan added later follow its event too.
           </Typography>
           <Stack direction="row" useFlexGap spacing={1.5} sx={{ flexWrap: 'wrap' }}>
             {calendar.plans.map((plan) => (
               <Stack key={plan.id} direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                <Typography variant="body2" fontWeight={700}>Plan {plan.code}</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 700 }}>Plan {plan.code}</Typography>
                 <EventSelect
                   value={plan.event}
                   onChange={(value) => calendar.onPlan(plan.id, value)}
@@ -359,7 +359,7 @@ export default function ChangeOrderLinesCard({ values, onChange, calendar = null
       )}
 
       {lines.length === 0 ? (
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" color="textSecondary">
           Choose the Job and its coverage above: each lot it reaches shows up here as a line.
         </Typography>
       ) : (
@@ -387,7 +387,7 @@ export default function ChangeOrderLinesCard({ values, onChange, calendar = null
                 htmlInput: { 'aria-label': 'Search lines' },
               }}
             />
-            <Typography variant="caption" color="text.secondary" sx={{ ml: { md: 'auto' } }}>
+            <Typography variant="caption" color="textSecondary" sx={{ ml: { md: 'auto' } }}>
               Highlighted values belong to that lot only.
             </Typography>
           </Stack>
@@ -404,7 +404,7 @@ export default function ChangeOrderLinesCard({ values, onChange, calendar = null
                 bgcolor: 'action.selected',
               }}
             >
-              <Typography variant="body2" fontWeight={700} sx={{ whiteSpace: 'nowrap' }}>
+              <Typography variant="body2" sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
                 {plural(selectedIds.length, 'lot')} selected
               </Typography>
               <PriceField
@@ -492,7 +492,7 @@ export default function ChangeOrderLinesCard({ values, onChange, calendar = null
                 {visible.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={columns}>
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography variant="body2" color="textSecondary">
                         Nothing matches the search.
                       </Typography>
                     </TableCell>
@@ -532,7 +532,7 @@ export default function ChangeOrderLinesCard({ values, onChange, calendar = null
 /** "8 of 12 lots charged with a Calendar event", or that the Calendar is being read or could not be. */
 function CalendarStatus({ calendar }) {
   if (calendar.loading) {
-    return <Typography variant="body2" color="text.secondary" role="status" sx={{ mb: 1.5 }}>Reading the Calendar…</Typography>
+    return <Typography variant="body2" color="textSecondary" role="status" sx={{ mb: 1.5 }}>Reading the Calendar…</Typography>
   }
   if (calendar.error) {
     return (
@@ -543,10 +543,10 @@ function CalendarStatus({ calendar }) {
   }
   const { linked, total, own } = calendar.summary
   return (
-    <Typography variant="body2" fontWeight={600} role="status" aria-live="polite" sx={{ mb: 1.5 }}>
+    <Typography variant="body2" role="status" aria-live="polite" sx={{ fontWeight: 600, mb: 1.5 }}>
       {linked} of {total} {total === 1 ? 'lot' : 'lots'} charged with a Calendar event
       {own > 0 && (
-        <Typography component="span" variant="body2" color="text.secondary" fontWeight={400}>
+        <Typography component="span" variant="body2" color="textSecondary" sx={{ fontWeight: 400 }}>
           {' '}· {own} will need an event of {own === 1 ? 'its' : 'their'} own
         </Typography>
       )}
@@ -565,7 +565,7 @@ function GroupRow({ group, columns, loading, onEvent }) {
             {!loading && <RecordDates dates={group.dates} allPassed={group.allPassed} />}
           </Box>
           <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" color="textSecondary">
               Event of all {group.items.length} {group.items.length === 1 ? 'lot' : 'lots'}
             </Typography>
             <EventSelect value={group.event} mixed onChange={onEvent} label={`Event of every Lot of ${group.label}`} />

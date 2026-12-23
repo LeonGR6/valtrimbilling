@@ -291,8 +291,8 @@ export default function JobDocumentsCatalog({ jobs, documentState }) {
               <FolderOpenRoundedIcon />
             </Box>
             <Box>
-              <Typography variant="h6" fontWeight={850}>Job document center</Typography>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="h6" sx={{ fontWeight: 850 }}>Job document center</Typography>
+              <Typography variant="body2" color="textSecondary">
                 Expand a Job to review its files. Requirements follow its Builder billing setup.
               </Typography>
             </Box>
@@ -368,7 +368,7 @@ export default function JobDocumentsCatalog({ jobs, documentState }) {
               Clear filters
             </Button>
           </Stack>
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1.25 }}>
+          <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 1.25 }}>
             Showing {visibleJobs.length} of {jobs.length} {jobs.length === 1 ? 'Job' : 'Jobs'}.
           </Typography>
         </CardContent>
@@ -406,7 +406,7 @@ export default function JobDocumentsCatalog({ jobs, documentState }) {
         <Box sx={{ minHeight: 180, display: 'grid', placeItems: 'center' }}>
           <Stack spacing={1.25} sx={{ alignItems: 'center' }}>
             <CircularProgress size={30} />
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" color="textSecondary">
               Loading Job documents and Builder requirements…
             </Typography>
           </Stack>
@@ -478,8 +478,8 @@ export default function JobDocumentsCatalog({ jobs, documentState }) {
                         <FolderOpenRoundedIcon />
                       </Box>
                       <Box sx={{ minWidth: 0 }}>
-                        <Typography fontWeight={850}>Job #{jobCode}</Typography>
-                        <Typography variant="body2" color="text.secondary" noWrap>
+                        <Typography sx={{ fontWeight: 850 }}>Job #{jobCode}</Typography>
+                        <Typography variant="body2" color="textSecondary" noWrap>
                           {job.builder} · {job.community}
                         </Typography>
                       </Box>
@@ -561,8 +561,8 @@ export default function JobDocumentsCatalog({ jobs, documentState }) {
           {visibleJobs.length === 0 && (
             <Card variant="outlined" sx={{ p: 5, textAlign: 'center' }}>
               <FolderOpenRoundedIcon color="disabled" sx={{ fontSize: 42 }} />
-              <Typography fontWeight={750} sx={{ mt: 1 }}>No Jobs match these filters</Typography>
-              <Typography variant="body2" color="text.secondary">
+              <Typography sx={{ fontWeight: 750, mt: 1 }}>No Jobs match these filters</Typography>
+              <Typography variant="body2" color="textSecondary">
                 Clear the search and filters to return to the document library.
               </Typography>
               {hasActiveFilters && (

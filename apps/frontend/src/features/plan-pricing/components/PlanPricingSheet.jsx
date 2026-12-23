@@ -140,7 +140,7 @@ export default function PlanPricingSheet({
                             onToggle={() => toggle(plan)}
                           />
                         )}
-                        <Typography variant="body2" fontWeight={800} color="primary.main">
+                        <Typography variant="body2" sx={{ fontWeight: 800 }} color="primary">
                           Plan
                         </Typography>
                       </Stack>
@@ -161,12 +161,12 @@ export default function PlanPricingSheet({
                       </Typography>
                     </TableCell>
                     <TableCell>
-                      <Typography variant="body2" fontWeight={700} sx={{ overflowWrap: 'anywhere' }}>
+                      <Typography variant="body2" sx={{ fontWeight: 700, overflowWrap: 'anywhere' }}>
                         {plan.name || `Plan ${plan.code}`}
                       </Typography>
                       {summary.complete ? (
                         !expanded && (
-                          <Typography variant="caption" color="text.secondary" fontWeight={650}>
+                          <Typography variant="caption" color="textSecondary" sx={{ fontWeight: 650 }}>
                             {summary.label}
                           </Typography>
                         )
@@ -188,12 +188,12 @@ export default function PlanPricingSheet({
                         <>
                           <Typography
                             variant="body2"
-                            fontWeight={800}
-                            color={hasPrice(plan.price) ? 'text.primary' : 'text.secondary'}
+                            sx={{ fontWeight: 800 }}
+                            color={hasPrice(plan.price) ? 'textPrimary' : 'textSecondary'}
                           >
                             {formatPrice(plan.price)}
                           </Typography>
-                          <Typography variant="caption" color="text.secondary">
+                          <Typography variant="caption" color="textSecondary">
                             Plan price
                           </Typography>
                         </>
@@ -212,12 +212,12 @@ export default function PlanPricingSheet({
                           <>
                             <Typography
                               variant="body2"
-                              fontWeight={800}
-                              color={hardwareIsPriced ? 'text.primary' : 'warning.main'}
+                              sx={{ fontWeight: 800 }}
+                              color={hardwareIsPriced ? 'textPrimary' : 'warning'}
                             >
                               {formatPrice(plan.hardwarePrice)}
                             </Typography>
-                            <Typography variant="caption" color="text.secondary" component="div">
+                            <Typography variant="caption" color="textSecondary" component="div">
                               Additional to Plan Price
                             </Typography>
                           </>
@@ -275,7 +275,7 @@ export default function PlanPricingSheet({
                       <TableCell>
                         <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                           <Box sx={{ width: 14, borderTop: 1, borderColor: 'divider' }} />
-                          <Typography variant="body2" color="text.secondary" fontWeight={650}>
+                          <Typography variant="body2" color="textSecondary" sx={{ fontWeight: 650 }}>
                             Option
                           </Typography>
                         </Stack>
@@ -283,8 +283,8 @@ export default function PlanPricingSheet({
                       <TableCell>
                         <Typography
                           variant="body2"
-                          fontWeight={700}
                           sx={{
+                            fontWeight: 700,
                             fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
                             overflowWrap: 'anywhere',
                           }}
@@ -309,7 +309,7 @@ export default function PlanPricingSheet({
                         ) : (
                           <>
                             <OptionPriceValue option={option} />
-                            <Typography variant="caption" color="text.secondary" component="div">
+                            <Typography variant="caption" color="textSecondary" component="div">
                               Option price
                             </Typography>
                           </>
@@ -317,7 +317,7 @@ export default function PlanPricingSheet({
                       </TableCell>
                       {separateHardwarePrice && (
                         <TableCell>
-                          <Typography color="text.disabled">—</Typography>
+                          <Typography color="textDisabled">—</Typography>
                         </TableCell>
                       )}
                       <TableCell align="right">
@@ -348,7 +348,7 @@ export default function PlanPricingSheet({
                           spacing={1}
                           sx={{ alignItems: 'center', justifyContent: 'space-between' }}
                         >
-                          <Typography variant="body2" color="text.secondary">
+                          <Typography variant="body2" color="textSecondary">
                             No Options in this Plan yet.
                           </Typography>
                           <Button

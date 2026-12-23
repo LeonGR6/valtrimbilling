@@ -148,10 +148,10 @@ export default function BuilderDrawSchedules() {
           sx={{ alignItems: { xs: 'stretch', sm: 'center' }, justifyContent: 'space-between' }}
         >
           <Box>
-            <Typography variant="h5" fontWeight={750} color="text.primary">
+            <Typography variant="h5" sx={{ fontWeight: 750 }} color="textPrimary">
               Builder Setups
             </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, maxWidth: 720 }}>
+            <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5, maxWidth: 720 }}>
               One complete setup per builder: draw allocation, cutoff rules,
               payment deductions and required submission documents.
             </Typography>
@@ -202,10 +202,10 @@ export default function BuilderDrawSchedules() {
         ) : (
           <Card variant="outlined" sx={{ p: 6, textAlign: 'center' }}>
             <BusinessRoundedIcon color="action" sx={{ fontSize: 44 }} />
-            <Typography fontWeight={750} sx={{ mt: 1 }}>
+            <Typography sx={{ fontWeight: 750, mt: 1 }}>
               {loading ? 'Loading builder setups...' : 'No builder setups yet'}
             </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: 2 }}>
+            <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5, mb: 2 }}>
               {loading
                 ? 'Loading billing configuration from Supabase.'
                 : 'Create the first setup with draw and billing configuration.'}

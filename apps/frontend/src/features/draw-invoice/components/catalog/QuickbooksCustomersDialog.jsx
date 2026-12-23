@@ -62,7 +62,7 @@ function CustomerPicker({ builderName, customers, takenBy, saving, onSave, onCan
                 <Stack direction="row" spacing={1} sx={{ alignItems: 'center', width: '100%' }}>
                   <span>{option.displayName}</span>
                   {other && (
-                    <Typography variant="caption" color="text.secondary" sx={{ ml: 'auto' }}>
+                    <Typography variant="caption" color="textSecondary" sx={{ ml: 'auto' }}>
                       linked to {other}
                     </Typography>
                   )}
@@ -175,7 +175,7 @@ export default function QuickbooksCustomersDialog({ environment, onClose }) {
       </DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             Invoices go to the QuickBooks Customer linked to the Builder. With no link, the
             first invoice uses the Customer whose name is exactly the Builder&apos;s name and
             remembers it. Link a different Customer here when the names do not match. Each
@@ -188,7 +188,7 @@ export default function QuickbooksCustomersDialog({ environment, onClose }) {
               <Button size="small" onClick={loadCustomers}>
                 Reload the QuickBooks Customers ({customers.items.length})
               </Button>
-              <Typography variant="caption" color="text.secondary" sx={{ ml: 1 }}>
+              <Typography variant="caption" color="textSecondary" sx={{ ml: 1 }}>
                 Use it after creating a new Customer in QuickBooks.
               </Typography>
             </Box>
@@ -198,7 +198,7 @@ export default function QuickbooksCustomersDialog({ environment, onClose }) {
           {!links && !loadError && (
             <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
               <CircularProgress size={20} />
-              <Typography color="text.secondary">Loading…</Typography>
+              <Typography color="textSecondary">Loading…</Typography>
             </Stack>
           )}
           {links && (
@@ -215,7 +215,7 @@ export default function QuickbooksCustomersDialog({ environment, onClose }) {
                   {rows.length === 0 && (
                     <TableRow>
                       <TableCell colSpan={3}>
-                        <Typography color="text.secondary">There are no Builders yet.</Typography>
+                        <Typography color="textSecondary">There are no Builders yet.</Typography>
                       </TableCell>
                     </TableRow>
                   )}
@@ -230,7 +230,7 @@ export default function QuickbooksCustomersDialog({ environment, onClose }) {
                               <Chip size="small" color="success" variant="outlined" label="Linked" />
                             </Stack>
                           ) : (
-                            <Typography variant="body2" color="text.secondary">
+                            <Typography variant="body2" color="textSecondary">
                               Not linked · matched by name when an invoice is sent
                             </Typography>
                           )}
@@ -280,7 +280,7 @@ export default function QuickbooksCustomersDialog({ environment, onClose }) {
                             ) : (
                               <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', py: 1 }}>
                                 <CircularProgress size={20} />
-                                <Typography color="text.secondary">Loading the QuickBooks Customers…</Typography>
+                                <Typography color="textSecondary">Loading the QuickBooks Customers…</Typography>
                               </Stack>
                             )}
                           </TableCell>

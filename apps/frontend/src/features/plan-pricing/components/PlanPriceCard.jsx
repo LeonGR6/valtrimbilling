@@ -85,15 +85,15 @@ export default function PlanPriceCard({
               onClick={onToggle ?? undefined}
               sx={{ minWidth: 0, cursor: onToggle ? 'pointer' : 'default' }}
             >
-              <Typography variant="overline" color="text.secondary" fontWeight={700}>
+              <Typography variant="overline" color="textSecondary" sx={{ fontWeight: 700 }}>
                 Plan code {plan.code}
               </Typography>
-              <Typography variant="h6" fontWeight={800} sx={{ overflowWrap: 'anywhere' }}>
+              <Typography variant="h6" sx={{ fontWeight: 800, overflowWrap: 'anywhere' }}>
                 {plan.name || `Plan ${plan.code}`}
               </Typography>
               {summary.complete ? (
                 !expanded && (
-                  <Typography variant="caption" color="text.secondary" fontWeight={650}>
+                  <Typography variant="caption" color="textSecondary" sx={{ fontWeight: 650 }}>
                     {summary.label}
                   </Typography>
                 )
@@ -112,7 +112,7 @@ export default function PlanPriceCard({
             sx={{ alignItems: 'center', flexWrap: 'wrap' }}
           >
             <Box sx={{ minWidth: worksheet?.editing ? 170 : 130 }}>
-              <Typography variant="caption" color="text.secondary" component="div">
+              <Typography variant="caption" color="textSecondary" component="div">
                 Plan price
               </Typography>
               {worksheet?.editing ? (
@@ -125,8 +125,8 @@ export default function PlanPriceCard({
               ) : (
                 <Typography
                   variant="h6"
-                  fontWeight={800}
-                  color={hasPrice(plan.price) ? 'text.primary' : 'text.secondary'}
+                  sx={{ fontWeight: 800 }}
+                  color={hasPrice(plan.price) ? 'textPrimary' : 'textSecondary'}
                 >
                   {formatPrice(plan.price)}
                 </Typography>
@@ -134,7 +134,7 @@ export default function PlanPriceCard({
             </Box>
             {separateHardwarePrice && (
               <Box sx={{ minWidth: worksheet?.editing ? 190 : 150 }}>
-                <Typography variant="caption" color="text.secondary" component="div">
+                <Typography variant="caption" color="textSecondary" component="div">
                   Hardware price · 100%
                 </Typography>
                 {worksheet?.editing ? (
@@ -147,13 +147,13 @@ export default function PlanPriceCard({
                 ) : (
                   <Typography
                     variant="h6"
-                    fontWeight={800}
-                    color={hardwareIsPriced ? 'text.primary' : 'warning.main'}
+                    sx={{ fontWeight: 800 }}
+                    color={hardwareIsPriced ? 'textPrimary' : 'warning'}
                   >
                     {formatPrice(plan.hardwarePrice)}
                   </Typography>
                 )}
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" color="textSecondary">
                   Additional to Plan Price
                 </Typography>
               </Box>
@@ -201,10 +201,10 @@ export default function PlanPriceCard({
             sx={{ mb: 1.5, alignItems: 'center', justifyContent: 'space-between' }}
           >
             <Box>
-              <Typography variant="subtitle1" fontWeight={750}>
+              <Typography variant="subtitle1" sx={{ fontWeight: 750 }}>
                 Pricing options
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" color="textSecondary">
                 Price for every OPT # configured under this plan.
               </Typography>
             </Box>
@@ -239,16 +239,16 @@ export default function PlanPriceCard({
                   borderColor: 'divider',
                 }}
               >
-                <Typography variant="caption" color="text.secondary" fontWeight={750}>
+                <Typography variant="caption" color="textSecondary" sx={{ fontWeight: 750 }}>
                   OPT #
                 </Typography>
-                <Typography variant="caption" color="text.secondary" fontWeight={750}>
+                <Typography variant="caption" color="textSecondary" sx={{ fontWeight: 750 }}>
                   Description
                 </Typography>
-                <Typography variant="caption" color="text.secondary" fontWeight={750}>
+                <Typography variant="caption" color="textSecondary" sx={{ fontWeight: 750 }}>
                   Option price
                 </Typography>
-                <Typography variant="caption" color="text.secondary" fontWeight={750}>
+                <Typography variant="caption" color="textSecondary" sx={{ fontWeight: 750 }}>
                   Actions
                 </Typography>
               </Box>
@@ -274,7 +274,7 @@ export default function PlanPriceCard({
                   <Box>
                     <Typography
                       variant="caption"
-                      color="text.secondary"
+                      color="textSecondary"
                       sx={{ display: { xs: 'block', md: 'none' }, mb: 0.5 }}
                     >
                       OPT #
@@ -290,7 +290,7 @@ export default function PlanPriceCard({
                   <Box sx={{ minWidth: 0 }}>
                     <Typography
                       variant="caption"
-                      color="text.secondary"
+                      color="textSecondary"
                       sx={{ display: { xs: 'block', md: 'none' }, mb: 0.25 }}
                     >
                       Description
@@ -302,7 +302,7 @@ export default function PlanPriceCard({
                   <Box>
                     <Typography
                       variant="caption"
-                      color="text.secondary"
+                      color="textSecondary"
                       sx={{ display: { xs: 'block', md: 'none' }, mb: 0.25 }}
                     >
                       Option price
@@ -356,10 +356,10 @@ export default function PlanPriceCard({
               }}
             >
               <ReceiptLongRoundedIcon color="disabled" sx={{ mb: 0.5 }} />
-              <Typography variant="body2" fontWeight={700}>
+              <Typography variant="body2" sx={{ fontWeight: 700 }}>
                 No options added to this plan
               </Typography>
-              <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 1.5 }}>
+              <Typography variant="caption" color="textSecondary" component="div" sx={{ mb: 1.5 }}>
                 Add options from the Job view before assigning their prices.
               </Typography>
               <Button

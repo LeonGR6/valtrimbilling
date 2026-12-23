@@ -309,10 +309,10 @@ export default function UsersCatalog() {
         }}
       >
         <Box>
-          <Typography variant="h5" fontWeight={700} color="text.primary">
+          <Typography variant="h5" sx={{ fontWeight: 700 }} color="textPrimary">
             Users &amp; Roles
           </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+          <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }}>
             Manage who can sign in and what each person is allowed to do.
           </Typography>
         </Box>
@@ -468,7 +468,7 @@ export default function UsersCatalog() {
                   <TableRow>
                     <TableCell colSpan={7} sx={{ py: 8, textAlign: 'center' }}>
                       <CircularProgress size={32} aria-label="Loading users" />
-                      <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
+                      <Typography variant="body2" color="textSecondary" sx={{ mt: 1.5 }}>
                         Loading users…
                       </Typography>
                     </TableCell>
@@ -498,13 +498,13 @@ export default function UsersCatalog() {
                         </Avatar>
                         <Box sx={{ minWidth: 0 }}>
                           <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
-                            <Typography variant="body2" fontWeight={600} noWrap>
+                            <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>
                               {user.name}
                             </Typography>
                           </Stack>
                           <Typography
                             variant="caption"
-                            color="text.secondary"
+                            color="textSecondary"
                             noWrap
                             component="div"
                           >
@@ -519,7 +519,7 @@ export default function UsersCatalog() {
                         && user.confirmationSentAt && (
                         <Typography
                           variant="caption"
-                          color="text.secondary"
+                          color="textSecondary"
                           component="div"
                           noWrap
                           sx={{ mt: 0.5 }}
@@ -548,7 +548,7 @@ export default function UsersCatalog() {
                       </Box>
                       <Typography
                         variant="caption"
-                        color="text.secondary"
+                        color="textSecondary"
                         component="div"
                         noWrap
                         sx={{ mt: 0.5 }}
@@ -561,17 +561,17 @@ export default function UsersCatalog() {
                         </Typography>
                     </TableCell>
                     <TableCell>
-                      <Typography variant="body2" color="text.secondary" noWrap>
+                      <Typography variant="body2" color="textSecondary" noWrap>
                         {user.phone ? formatPhoneNumber(user.phone) : 'No phone'}
                       </Typography>
                     </TableCell>
                     <TableCell>
-                      <Typography variant="body2" color="text.secondary" noWrap>
+                      <Typography variant="body2" color="textSecondary" noWrap>
                         {formatDateTime(user.createdAt)}
                       </Typography>
                     </TableCell>
                     <TableCell>
-                      <Typography variant="body2" color="text.secondary" noWrap>
+                      <Typography variant="body2" color="textSecondary" noWrap>
                         {formatDateTime(user.lastPasswordLoginAt, 'Never')}
                       </Typography>
                     </TableCell>
@@ -591,8 +591,8 @@ export default function UsersCatalog() {
                   <TableRow>
                     <TableCell colSpan={7} sx={{ py: 8, textAlign: 'center' }}>
                       <SearchRoundedIcon color="action" sx={{ fontSize: 40, mb: 1 }} />
-                      <Typography fontWeight={600}>No users found</Typography>
-                      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                      <Typography sx={{ fontWeight: 600 }}>No users found</Typography>
+                      <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }}>
                         Try changing your search, role or status filter.
                       </Typography>
                     </TableCell>
@@ -654,7 +654,7 @@ export default function UsersCatalog() {
           {statusTarget?.isActive ? 'Deactivate user?' : 'Reactivate user?'}
         </DialogTitle>
         <DialogContent>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             {statusTarget
               ? statusTarget.isActive
                 ? `${statusTarget.name} will lose access but keep their history.`
@@ -690,7 +690,7 @@ export default function UsersCatalog() {
       >
         <DialogTitle>Resend invitation?</DialogTitle>
         <DialogContent>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             {resendTarget
               ? `A new invitation email will be sent to ${resendTarget.email}. The user should use the newest link.`
               : ''}

@@ -57,8 +57,8 @@ import { focusFormError } from '../utils/formErrorFocus.js'
 function AutoField({ label, value }) {
   return (
     <Box className="production-summary__field">
-      <Typography variant="caption" color="text.secondary">{label}</Typography>
-      <Typography variant="body2" fontWeight={700}>{value || 'Unassigned'}</Typography>
+      <Typography variant="caption" color="textSecondary">{label}</Typography>
+      <Typography variant="body2" sx={{ fontWeight: 700 }}>{value || 'Unassigned'}</Typography>
     </Box>
   )
 }
@@ -68,8 +68,8 @@ function ProductionSummary({ draft }) {
     <Paper variant="outlined" className="production-summary">
       <Box className="production-summary__heading">
         <Box>
-          <Typography variant="subtitle2" fontWeight={800}>Loaded from Job #{draft.jobCode}</Typography>
-          <Typography variant="caption" color="text.secondary">These fields update automatically with the selected phase.</Typography>
+          <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>Loaded from Job #{draft.jobCode}</Typography>
+          <Typography variant="caption" color="textSecondary">These fields update automatically with the selected phase.</Typography>
         </Box>
         <Chip size="small" color="success" variant="outlined" label={`${draft.lotNumbers.length} lots`} />
       </Box>
@@ -277,8 +277,8 @@ export default function ActivityForm({
           <Box className="activity-form__section">
             <Box className="activity-form__heading">
               <Box>
-                <Typography variant="subtitle2" fontWeight={800}>Job and phase</Typography>
-                <Typography variant="caption" color="text.secondary">Choose these two fields; project and staff data load automatically.</Typography>
+                <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>Job and phase</Typography>
+                <Typography variant="caption" color="textSecondary">Choose these two fields; project and staff data load automatically.</Typography>
               </Box>
             </Box>
             <Box className="activity-form__grid">
@@ -374,15 +374,15 @@ export default function ActivityForm({
         <Box className="activity-form__section">
           <Box className="activity-form__heading">
             <Box>
-              <Typography variant="subtitle2" fontWeight={800}>
+              <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>
                 {isEditing ? `${activeType?.label ?? 'Event'} configuration` : 'Production dates'}
               </Typography>
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+              <Typography variant="caption" color="textSecondary" sx={{ display: 'block' }}>
                 {isEditing
                   ? `Update the date and options for this ${activeType?.shortLabel ?? ''} event.`
                   : 'Choose EXT; the builder rule automatically schedules DM and HW.'}
               </Typography>
-              <Typography variant="caption" color="primary.main" fontWeight={700} sx={{ display: 'block' }}>
+              <Typography variant="caption" color="primary" sx={{ fontWeight: 700, display: 'block' }}>
                 {builderDateConfiguration.extToDmWeeks} {' '}
                 {builderDateConfiguration.extToDmWeeks === 1 ? 'week' : 'weeks'} EXT → DM · {' '}
                 {builderDateConfiguration.dmToHwWeeks} {' '}
@@ -390,7 +390,7 @@ export default function ActivityForm({
                 Configured U.S. holidays excluded
               </Typography>
               {draft.dmShutters && (
-                <Typography variant="caption" color="primary.main" fontWeight={700} sx={{ display: 'block' }}>
+                <Typography variant="caption" color="primary" sx={{ fontWeight: 700, display: 'block' }}>
                   Shutter: {builderDateConfiguration.shutterBeforeDmWeeks} {' '}
                   {builderDateConfiguration.shutterBeforeDmWeeks === 1 ? 'week' : 'weeks'} before DM
                 </Typography>

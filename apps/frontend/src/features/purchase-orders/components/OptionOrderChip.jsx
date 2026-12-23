@@ -23,8 +23,8 @@ function formatDate(value) {
 function Fact({ label, children }) {
   return (
     <Box sx={{ minWidth: 0 }}>
-      <Typography variant="caption" color="text.secondary" component="div">{label}</Typography>
-      <Typography variant="body2" fontWeight={650} sx={{ fontVariantNumeric: 'tabular-nums' }}>
+      <Typography variant="caption" color="textSecondary" component="div">{label}</Typography>
+      <Typography variant="body2" sx={{ fontWeight: 650, fontVariantNumeric: 'tabular-nums' }}>
         {children}
       </Typography>
     </Box>
@@ -41,11 +41,10 @@ function OrderSlip({ line, file, opening, onOpen }) {
     <Box>
       <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-end', justifyContent: 'space-between' }}>
         <Box sx={{ minWidth: 0 }}>
-          <Typography variant="caption" color="text.secondary" component="div">Work order</Typography>
+          <Typography variant="caption" color="textSecondary" component="div">Work order</Typography>
           <Typography
             component="div"
-            fontWeight={800}
-            sx={{ fontSize: 18, lineHeight: 1.2, fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }}
+            sx={{ fontWeight: 800, fontSize: 18, lineHeight: 1.2, fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }}
           >
             {info.workOrderNo ?? 'Not printed'}
           </Typography>
@@ -67,14 +66,14 @@ function OrderSlip({ line, file, opening, onOpen }) {
         {info.quantity > 1 && <Fact label="Quantity">{info.quantity}</Fact>}
       </Box>
 
-      <Typography variant="body2" color="text.secondary" sx={{ mt: 1.25 }}>
+      <Typography variant="body2" color="textSecondary" sx={{ mt: 1.25 }}>
         {info.hint}
       </Typography>
 
       <Stack direction="row" spacing={1} sx={{ mt: 1.25, alignItems: 'center' }}>
         <Typography
           variant="caption"
-          color="text.secondary"
+          color="textSecondary"
           noWrap
           title={file?.name}
           sx={{ flex: 1, minWidth: 0 }}
@@ -156,10 +155,10 @@ export default function OptionOrderChip({
         aria-label={`Purchase Order for option ${option.code}`}
       >
         <Box sx={{ px: 2, pt: 1.5, pb: 1 }}>
-          <Typography variant="caption" color="text.secondary" component="div">
+          <Typography variant="caption" color="textSecondary" component="div">
             Lot {lot.lotNumber} · {lines.length === 1 ? 'Purchase Order' : `${lines.length} Purchase Orders`}
           </Typography>
-          <Typography variant="body2" fontWeight={700} sx={{ overflowWrap: 'anywhere' }}>
+          <Typography variant="body2" sx={{ fontWeight: 700, overflowWrap: 'anywhere' }}>
             {label}
           </Typography>
         </Box>

@@ -96,12 +96,12 @@ export default function JobDraftSummary({ item, draft, values, builderId, setup,
           </Typography>
         ))}
         {unstated.length > 0 && (
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             Not in the documents: {unstated.join(', ')}. The Builder’s billing setup decides {unstated.length === 1 ? 'it' : 'them'}.
           </Typography>
         )}
         {review.length > 0 && (
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+          <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 1 }}>
             {review.join(' · ')}. You see them in the price review.
           </Typography>
         )}

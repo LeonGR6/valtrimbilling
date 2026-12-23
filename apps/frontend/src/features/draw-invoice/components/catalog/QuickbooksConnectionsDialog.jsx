@@ -34,7 +34,7 @@ export default function QuickbooksConnectionsDialog({
       <DialogTitle>QuickBooks connections</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             Test and Production are two separate QuickBooks companies, each with its own
             connection. The mode switch decides which one new invoices go to.
           </Typography>
@@ -55,7 +55,7 @@ export default function QuickbooksConnectionsDialog({
                   useFlexGap
                   sx={{ alignItems: 'center', flexWrap: 'wrap' }}
                 >
-                  <Typography fontWeight={800}>{summary.label}</Typography>
+                  <Typography sx={{ fontWeight: 800 }}>{summary.label}</Typography>
                   {environment === activeEnvironment && (
                     <Chip
                       size="small"
@@ -80,13 +80,13 @@ export default function QuickbooksConnectionsDialog({
                 {connected && (
                   <Stack spacing={0.25} sx={{ mt: 1 }}>
                     <Typography variant="body2">{summary.company}</Typography>
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" color="textSecondary">
                       {summary.product ? `Product: ${summary.product}` : 'Product not found'}
                     </Typography>
                     {summary.expiry && (
                       <Typography
                         variant="body2"
-                        color={summary.attention ? `${summary.tone}.main` : 'text.secondary'}
+                        color={summary.attention ? summary.tone : 'textSecondary'}
                       >
                         {summary.expiry}
                       </Typography>

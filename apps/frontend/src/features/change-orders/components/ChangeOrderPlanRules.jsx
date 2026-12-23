@@ -29,7 +29,7 @@ const plural = (count, singular) => `${count} ${singular}${count === 1 ? '' : 's
 export default function ChangeOrderPlanRules({ plans, planRules, onChange, onAmountSettled }) {
   if (plans.length === 0) {
     return (
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5 }}>
+      <Typography variant="body2" color="textSecondary" sx={{ mb: 2.5 }}>
         Choose the Plans above: each one gets its own Scope of Work and Amount here.
       </Typography>
     )
@@ -58,8 +58,8 @@ export default function ChangeOrderPlanRules({ plans, planRules, onChange, onAmo
               return (
                 <TableRow key={plan.id}>
                   <TableCell sx={{ py: 1, verticalAlign: 'top' }}>
-                    <Typography variant="body2" fontWeight={700}>{label}</Typography>
-                    <Typography variant="caption" color="text.secondary" component="div">
+                    <Typography variant="body2" sx={{ fontWeight: 700 }}>{label}</Typography>
+                    <Typography variant="caption" color="textSecondary" component="div">
                       {[
                         plan.name,
                         plan.lots > 0 ? `${plural(plan.lots, 'lot')} today` : 'No lots yet',

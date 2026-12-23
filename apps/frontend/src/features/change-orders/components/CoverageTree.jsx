@@ -70,7 +70,7 @@ export default function CoverageTree({ nodes, selected, onChange, searching }) {
 
   if (nodes.length === 0) {
     return (
-      <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>
+      <Typography variant="body2" color="textSecondary" sx={{ p: 2 }}>
         {searching ? 'Nothing matches the search.' : 'This Job has no lots yet.'}
       </Typography>
     )

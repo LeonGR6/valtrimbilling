@@ -76,11 +76,11 @@ export default function DocumentSection({
                 transition: reduceMotion ? 'none' : 'transform 150ms',
               }}
             />
-            <Typography fontWeight={650}>{title}</Typography>
+            <Typography sx={{ fontWeight: 650 }}>{title}</Typography>
             {/* On a phone the summary drops to a second line instead of being squeezed. */}
             <Typography
               variant="body2"
-              color="text.secondary"
+              color="textSecondary"
               sx={{
                 order: { xs: 3, sm: 1 },
                 flex: { xs: '1 1 100%', sm: '1 1 0' },

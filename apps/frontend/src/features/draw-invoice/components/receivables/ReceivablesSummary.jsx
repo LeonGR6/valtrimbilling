@@ -27,13 +27,13 @@ function SummaryCard({ label, amount, caption, color, selected, onSelect }) {
         '&.Mui-focusVisible': { outline: 2, outlineStyle: 'solid', outlineColor: 'primary.main' },
       }}
     >
-      <Typography variant="body2" fontWeight={750} color="text.secondary" noWrap>
+      <Typography variant="body2" sx={{ fontWeight: 750 }} color="textSecondary" noWrap>
         {label}
       </Typography>
-      <Typography variant="h6" fontWeight={850} sx={{ lineHeight: 1.3, fontVariantNumeric: 'tabular-nums' }} noWrap>
+      <Typography variant="h6" sx={{ fontWeight: 850, lineHeight: 1.3, fontVariantNumeric: 'tabular-nums' }} noWrap>
         {amount}
       </Typography>
-      <Typography variant="caption" color="text.secondary" noWrap component="div">
+      <Typography variant="caption" color="textSecondary" noWrap component="div">
         {caption}
       </Typography>
     </ButtonBase>

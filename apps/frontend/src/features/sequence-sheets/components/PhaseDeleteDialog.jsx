@@ -38,7 +38,7 @@ export default function PhaseDeleteDialog({ busy, target, onClose, onDelete }) {
               ? `, including ${selectedOptionCount} selected ${selectedOptionCount === 1 ? 'option' : 'options'}`
               : ''}. Cancelled Calendar history will remain archived for audit.
           </Alert>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             The Job Total Lots will be recalculated from ordinary Lots only;
             Utility rows never affect that count.
           </Typography>

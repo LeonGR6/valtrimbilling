@@ -159,14 +159,14 @@ function PackageSummaryCard({ status, icon, color, count, total, owed, selected,
       <SummaryIcon color={color}>{icon}</SummaryIcon>
       <Box sx={{ minWidth: 0 }}>
         <Stack direction="row" spacing={0.75} sx={{ alignItems: 'baseline' }}>
-          <Typography variant="h6" fontWeight={850} sx={{ lineHeight: 1.2 }}>
+          <Typography variant="h6" sx={{ fontWeight: 850, lineHeight: 1.2 }}>
             {count}
           </Typography>
-          <Typography variant="body2" fontWeight={750} color="text.secondary" noWrap>
+          <Typography variant="body2" sx={{ fontWeight: 750 }} color="textSecondary" noWrap>
             {DRAW_PACKAGE_STATUS_LABELS[status]}
           </Typography>
         </Stack>
-        <Typography variant="caption" color="text.secondary" noWrap component="div" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+        <Typography variant="caption" color="textSecondary" noWrap component="div" sx={{ fontVariantNumeric: 'tabular-nums' }}>
           {partlyOwed
             ? `${formatCurrency(owed)} owed · ${formatCurrency(total)} invoiced`
             : `${formatCurrency(total)} invoice total`}
@@ -187,15 +187,15 @@ function MissingDocumentsSummaryCard({ count, loading, unavailable }) {
           {loading ? (
             <CircularProgress size={16} aria-label="Loading missing document Jobs" />
           ) : (
-            <Typography variant="h6" fontWeight={850} sx={{ lineHeight: 1.2 }}>
+            <Typography variant="h6" sx={{ fontWeight: 850, lineHeight: 1.2 }}>
               {unavailable ? '—' : count}
             </Typography>
           )}
-          <Typography variant="body2" fontWeight={750} color="text.secondary" noWrap>
+          <Typography variant="body2" sx={{ fontWeight: 750 }} color="textSecondary" noWrap>
             Missing Documents
           </Typography>
         </Stack>
-        <Typography variant="caption" color="text.secondary" noWrap component="div">
+        <Typography variant="caption" color="textSecondary" noWrap component="div">
           {unavailable ? 'Document status unavailable' : 'Packages with pending requirements'}
         </Typography>
       </Box>
@@ -484,10 +484,10 @@ export default function PackageCatalog({
           sx={{ alignItems: 'center', flexWrap: 'wrap', columnGap: 3, rowGap: 0.5 }}
         >
           <Box sx={{ minWidth: 0 }}>
-            <Typography variant="h6" component="h1" fontWeight={800} letterSpacing="-0.01em" sx={{ lineHeight: 1.2 }}>
+            <Typography variant="h6" component="h1" sx={{ fontWeight: 800, letterSpacing: '-0.01em', lineHeight: 1.2 }}>
               Draw & Invoice
             </Typography>
-            <Typography variant="caption" color="text.secondary" sx={{ display: { xs: 'none', sm: 'block' } }}>
+            <Typography variant="caption" color="textSecondary" sx={{ display: { xs: 'none', sm: 'block' } }}>
               {catalogTab === 'packages'
                 ? 'Review active Packages by status and manage their billing workflow.'
                 : catalogTab === 'documents'

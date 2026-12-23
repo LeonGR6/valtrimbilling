@@ -52,7 +52,7 @@ export default function PriceWorksheetBar({
         <Box sx={{ minWidth: 0 }}>
           <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1.5, flexWrap: 'wrap' }} aria-live="polite">
             <Typography sx={{ fontWeight: 600 }}>Editing prices</Typography>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" color="textSecondary">
               {hasChanges ? plural(changeCount, 'change') : 'No changes yet'}
             </Typography>
             {errorCount > 0 && (
@@ -61,7 +61,7 @@ export default function PriceWorksheetBar({
               </Typography>
             )}
           </Box>
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" color="textSecondary">
             Enter or the arrow keys move to the next price. You can paste a column from a spreadsheet.
           </Typography>
         </Box>

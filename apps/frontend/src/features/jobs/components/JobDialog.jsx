@@ -175,10 +175,10 @@ export default function JobDialog({
         noValidate
       >
         <DialogTitle sx={{ pb: 1 }}>
-          <Typography variant="h6" component="div" fontWeight={700}>
+          <Typography variant="h6" component="div" sx={{ fontWeight: 700 }}>
             {job ? 'Edit job' : draft ? draft.title ?? 'New job from documents' : 'Create new job'}
           </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+          <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }}>
             {draft
               ? draft.subtitle ?? 'Filled with what the documents say. Complete what is missing and check the rest.'
               : 'Add the identifying and assigned team information for this job.'}
@@ -190,7 +190,7 @@ export default function JobDialog({
             {error && <Alert severity="error">{error}</Alert>}
             {renderDraft?.({ values, builderId: selectedBuilderId ?? null, setup: resolvedSetup.setup, onEditSetup: openSetupEditor })}
             <Box>
-              <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1.5 }}>
+              <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1.5 }}>
                 Job information
               </Typography>
               <Stack spacing={2}>
@@ -230,7 +230,7 @@ export default function JobDialog({
                       />
                       <Typography
                         variant="caption"
-                        color={errors.builder ? 'error' : 'text.secondary'}
+                        color={errors.builder ? 'error' : 'textSecondary'}
                         sx={{ mt: 0.5, ml: 1.75, minHeight: 18 }}
                       >
                         {errors.builder?.message ?? helperFor('builder', 'Select a builder from the catalog.')}
@@ -260,7 +260,7 @@ export default function JobDialog({
             </Box>
 
             <Box>
-              <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1.5 }}>
+              <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1.5 }}>
                 Job team
               </Typography>
               <Box
@@ -320,7 +320,7 @@ export default function JobDialog({
             </Box>
 
             <Box>
-              <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1.5 }}>
+              <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1.5 }}>
                 Billing setup
               </Typography>
               {draft && !selectedBuilderName ? (

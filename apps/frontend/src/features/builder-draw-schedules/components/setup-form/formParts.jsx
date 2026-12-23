@@ -37,13 +37,13 @@ export function Section({ id = null, title, hint = null, children }) {
         }}
       >
         <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 0.5 }}>
-          <Typography variant="subtitle1" component="h3" fontWeight={800}>{title}</Typography>
+          <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 800 }}>{title}</Typography>
           {count > 0 && (
             <Chip size="small" color="error" label={`${count} to fix`} sx={{ fontWeight: 700 }} />
           )}
         </Stack>
         {hint && (
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25, maxWidth: 560 }}>
+          <Typography variant="body2" color="textSecondary" sx={{ mt: 0.25, maxWidth: 560 }}>
             {hint}
           </Typography>
         )}
@@ -80,8 +80,8 @@ export function ToggleRow({ name, label, description, onChange = undefined, chil
             )}
             label={(
               <Box sx={{ pt: 0.5 }}>
-                <Typography fontWeight={700}>{label}</Typography>
-                <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 520 }}>
+                <Typography sx={{ fontWeight: 700 }}>{label}</Typography>
+                <Typography variant="body2" color="textSecondary" sx={{ maxWidth: 520 }}>
                   {description}
                 </Typography>
               </Box>

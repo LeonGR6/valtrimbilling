@@ -285,7 +285,7 @@ export default function PlanPricing() {
   if (loading && !job) {
     return (
       <Box sx={{ py: 10, px: 3, textAlign: 'center' }}>
-        <Typography color="text.secondary">Loading Job pricing...</Typography>
+        <Typography color="textSecondary">Loading Job pricing...</Typography>
       </Box>
     )
   }
@@ -294,10 +294,10 @@ export default function PlanPricing() {
     return (
       <Box sx={{ py: 10, px: 3, textAlign: 'center' }}>
         <ApartmentRoundedIcon color="action" sx={{ fontSize: 46, mb: 1 }} />
-        <Typography variant="h6" fontWeight={700}>
+        <Typography variant="h6" sx={{ fontWeight: 700 }}>
           {jobId ? 'Job unavailable' : 'No Jobs available'}
         </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: 2 }}>
+        <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5, mb: 2 }}>
           {jobId
             ? 'Return to Jobs and choose a Job that belongs to this builder.'
             : 'Create a Job and configure its plans before assigning prices.'}
@@ -326,11 +326,11 @@ export default function PlanPricing() {
         }}
       >
         <Box>
-          <Typography variant="caption" color="primary.main" fontWeight={700}>
+          <Typography variant="caption" color="primary" sx={{ fontWeight: 700 }}>
             Plan pricing / Job {job.code}
           </Typography>
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-            <Typography variant="h5" fontWeight={700} color="text.primary">
+            <Typography variant="h5" sx={{ fontWeight: 700 }} color="textPrimary">
               Job {job.code} · Plan pricing
             </Typography>
             <Chip
@@ -340,7 +340,7 @@ export default function PlanPricing() {
               variant="outlined"
             />
           </Stack>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+          <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }}>
             {job.builder} · {job.community}
           </Typography>
         </Box>
@@ -438,7 +438,7 @@ export default function PlanPricing() {
           <CardContent sx={{ p: '20px !important' }}>
             <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 2 }}>
               <LocationCityRoundedIcon color="primary" fontSize="small" />
-              <Typography variant="subtitle1" fontWeight={700}>
+              <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
                 Job information
               </Typography>
             </Stack>
@@ -452,7 +452,7 @@ export default function PlanPricing() {
               <JobField label="Builder" value={job.builder} />
               <JobField label="Community / Project" value={job.community} />
             </Stack>
-            <Typography variant="subtitle2" fontWeight={700} sx={{ mt: 2.5, mb: 0.5 }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 700, mt: 2.5, mb: 0.5 }}>
               Contacts
             </Typography>
             <JobContactsGrid contacts={jobContacts} />
@@ -494,10 +494,10 @@ export default function PlanPricing() {
             }}
           >
             <Box>
-              <Typography variant="subtitle1" fontWeight={700}>
+              <Typography variant="subtitle1" sx={{ fontWeight: 700 }}>
                 Plan pricing &amp; pricing options
               </Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+              <Typography variant="body2" color="textSecondary" sx={{ mt: 0.25 }}>
                 Review each plan and set the price for the plan and every option below it.
               </Typography>
             </Box>
@@ -589,8 +589,8 @@ export default function PlanPricing() {
           ) : (
             <Box sx={{ py: 8, px: 3, textAlign: 'center' }}>
               <LayersRoundedIcon color="action" sx={{ fontSize: 42, mb: 1 }} />
-              <Typography fontWeight={700}>No plans configured for this Job</Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, mb: 2 }}>
+              <Typography sx={{ fontWeight: 700 }}>No plans configured for this Job</Typography>
+              <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5, mb: 2 }}>
                 Add plans and options from the Job view before assigning their prices.
               </Typography>
               <Button

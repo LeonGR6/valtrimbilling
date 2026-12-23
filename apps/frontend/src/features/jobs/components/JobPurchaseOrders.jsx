@@ -62,10 +62,10 @@ export default function JobPurchaseOrders({ job }) {
             spacing={{ xs: 0.25, sm: 1.5 }}
             sx={{ minWidth: 0, alignItems: { sm: 'center' } }}
           >
-            <Typography component="h2" variant="subtitle1" fontWeight={700}>
+            <Typography component="h2" variant="subtitle1" sx={{ fontWeight: 700 }}>
               Purchase Orders
             </Typography>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" color="textSecondary">
               Compare them with this Job&apos;s Options and bring in what is missing.
             </Typography>
             {initialized && documents.length > 0 && (
@@ -78,11 +78,11 @@ export default function JobPurchaseOrders({ job }) {
           {!initialized && !error && (
             <Stack direction="row" spacing={1} sx={{ alignItems: 'center', p: 2 }}>
               <CircularProgress size={16} />
-              <Typography variant="body2" color="text.secondary">Loading Purchase Orders…</Typography>
+              <Typography variant="body2" color="textSecondary">Loading Purchase Orders…</Typography>
             </Stack>
           )}
           {initialized && documents.length === 0 && (
-            <Typography variant="body2" color="text.secondary" sx={{ p: 2 }}>
+            <Typography variant="body2" color="textSecondary" sx={{ p: 2 }}>
               This Job has no Purchase Orders yet. They are uploaded from Draw &amp; Invoice.
             </Typography>
           )}

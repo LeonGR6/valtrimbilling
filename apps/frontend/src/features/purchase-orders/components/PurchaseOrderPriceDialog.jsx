@@ -119,7 +119,7 @@ export default function PurchaseOrderPriceDialog({
                     </TableCell>
                     <TableCell sx={{ whiteSpace: 'nowrap' }}>
                       Lot {candidate.lotNumber}
-                      <Typography component="span" variant="caption" color="text.secondary">
+                      <Typography component="span" variant="caption" color="textSecondary">
                         {' · '}Phase {candidate.phaseCode}
                       </Typography>
                     </TableCell>
@@ -134,7 +134,7 @@ export default function PurchaseOrderPriceDialog({
             </Table>
           </TableContainer>
           {candidates.length > 1 && (
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" color="textSecondary">
               Other Lots of this Plan whose Purchase Order prints the same price are listed
               too. Only the ones you tick change.
             </Typography>

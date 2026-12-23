@@ -77,10 +77,10 @@ export default function PriceDialog({ target, onClose, onSave, submitting }) {
           sx={{ alignItems: { sm: 'center' }, justifyContent: 'space-between' }}
         >
           <Box>
-            <Typography variant="h6" component="div" fontWeight={750}>
+            <Typography variant="h6" component="div" sx={{ fontWeight: 750 }}>
               Edit {priceLabel.toLowerCase()}
             </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+            <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }}>
               {isPlan || isHardware
                 ? target.plan.name || `Plan ${target.plan.code}`
                 : target.option.description}
@@ -108,7 +108,7 @@ export default function PriceDialog({ target, onClose, onSave, submitting }) {
             <TableBody>
               <TableRow sx={{ verticalAlign: 'top' }}>
                 <TableCell sx={{ pt: 2.25 }}>
-                  <Typography variant="body2" fontWeight={750}>{itemLabel}</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 750 }}>{itemLabel}</Typography>
                 </TableCell>
                 <TableCell sx={{ pt: 2.25 }}>
                   <Typography

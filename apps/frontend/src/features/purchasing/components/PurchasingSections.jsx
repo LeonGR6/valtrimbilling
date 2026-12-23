@@ -40,7 +40,7 @@ function SectionIntro({ title, children }) {
   return (
     <Box sx={{ mb: 2 }}>
       <Typography variant="h6" component="h2" sx={{ fontWeight: 800 }}>{title}</Typography>
-      {children && <Typography variant="body2" color="text.secondary" sx={{ maxWidth: '75ch' }}>{children}</Typography>}
+      {children && <Typography variant="body2" color="textSecondary" sx={{ maxWidth: '75ch' }}>{children}</Typography>}
     </Box>
   )
 }

@@ -48,7 +48,7 @@ export default function SuggestionRow({ suggestion, disabled, onReview }) {
     >
       <Box sx={{ minWidth: 0 }}>
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 0.25 }}>
-          <Typography fontWeight={800}>Job #{suggestion.job.code}</Typography>
+          <Typography sx={{ fontWeight: 800 }}>Job #{suggestion.job.code}</Typography>
           <Chip
             size="small"
             color={needsAttention ? 'warning' : 'success'}
@@ -58,45 +58,45 @@ export default function SuggestionRow({ suggestion, disabled, onReview }) {
             sx={{ height: 22 }}
           />
         </Stack>
-        <Typography variant="body2" color="text.secondary" noWrap title={`${suggestion.job.builder} · ${suggestion.job.community} · ${phaseScope}`}>
+        <Typography variant="body2" color="textSecondary" noWrap title={`${suggestion.job.builder} · ${suggestion.job.community} · ${phaseScope}`}>
           {suggestion.job.builder} · {suggestion.job.community} · {phaseScope}
         </Typography>
       </Box>
 
       <Box sx={{ minWidth: 0 }}>
-        <Typography variant="body2" fontWeight={750}>
+        <Typography variant="body2" sx={{ fontWeight: 750 }}>
           {items}
-          <Typography component="span" variant="body2" color="text.secondary" fontWeight={400}>
+          <Typography component="span" variant="body2" color="textSecondary" sx={{ fontWeight: 400 }}>
             {' · '}
             {suggestion.eventTypes.length > 0 ? suggestion.eventTypes.join(' / ') : 'Calendar-linked work'}
           </Typography>
         </Typography>
         {suggestion.hardwareSelectionCount > 0 && (
-          <Typography variant="caption" color="text.secondary" component="div">
+          <Typography variant="caption" color="textSecondary" component="div">
             {suggestion.drawSelectionCount} Draw cells · {suggestion.hardwareSelectionCount} Separate Hardware
           </Typography>
         )}
         {warnings.length > 0 && (
-          <Typography variant="caption" color="warning.main" component="div">
+          <Typography variant="caption" color="warning" component="div">
             {warnings.join(' · ')}
           </Typography>
         )}
       </Box>
 
       <Box sx={{ minWidth: 0 }} data-testid="suggestion-submitted-by">
-        <Typography variant="caption" color="text.secondary" sx={{ display: { lg: 'block' } }}>
+        <Typography variant="caption" color="textSecondary" sx={{ display: { lg: 'block' } }}>
           Submitted by{' '}
         </Typography>
-        <Typography variant="body2" fontWeight={750} component="span" noWrap title={submittedTitle}>
+        <Typography variant="body2" sx={{ fontWeight: 750 }} component="span" noWrap title={submittedTitle}>
           {submittedBy}
         </Typography>
       </Box>
 
       <Box sx={{ textAlign: { lg: 'right' } }}>
-        <Typography variant="caption" color="text.secondary" sx={{ display: { lg: 'block' } }}>
+        <Typography variant="caption" color="textSecondary" sx={{ display: { lg: 'block' } }}>
           Estimated{' '}
         </Typography>
-        <Typography fontWeight={800} component="span" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+        <Typography component="span" sx={{ fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>
           {formatCurrency(suggestion.estimatedInvoiceAmount)}
         </Typography>
       </Box>

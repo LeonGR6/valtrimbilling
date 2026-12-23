@@ -65,7 +65,7 @@ function BucketAmounts({ buckets, target, onDrill }) {
           {formatCents(buckets[key])}
         </ButtonBase>
       ) : (
-        <Typography component="span" color="text.disabled">—</Typography>
+        <Typography component="span" color="textDisabled">—</Typography>
       )}
     </TableCell>
   ))
@@ -79,20 +79,20 @@ function InvoiceRow({ invoice, depth }) {
       <TableCell>
         <Box sx={indent(depth)}>
           <InvoiceLink invoice={invoice} />
-          <Typography variant="caption" color="text.secondary" component="div" noWrap>
+          <Typography variant="caption" color="textSecondary" component="div" noWrap>
             {describeDaysPastDue(invoice.daysPastDue)}
           </Typography>
         </Box>
       </TableCell>
       <TableCell>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" color="textSecondary">
           Due {formatDate(invoice.dueDate)}
         </Typography>
       </TableCell>
       {AGING_BUCKETS.map(({ key }) => (
         <TableCell key={key} align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
           {invoice.bucket === key ? (
-            <Typography component="span" fontWeight={750} sx={{ color: BUCKET_COLORS[key] }}>
+            <Typography component="span" sx={{ fontWeight: 750, color: BUCKET_COLORS[key] }}>
               {formatCents(invoice.balanceCents)}
             </Typography>
           ) : null}
@@ -162,11 +162,11 @@ function GroupRows({ group, depth, expanded, onToggle, onDrill }) {
             {open
               ? <KeyboardArrowDownRoundedIcon fontSize="small" color="action" />
               : <KeyboardArrowRightRoundedIcon fontSize="small" color="action" />}
-            <Typography fontWeight={800} sx={{ overflowWrap: 'anywhere' }}>{name}</Typography>
+            <Typography sx={{ fontWeight: 800, overflowWrap: 'anywhere' }}>{name}</Typography>
           </ButtonBase>
         </TableCell>
         <TableCell>
-          <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
+          <Typography variant="body2" color="textSecondary" sx={{ overflowWrap: 'anywhere' }}>
             {detail}
           </Typography>
         </TableCell>

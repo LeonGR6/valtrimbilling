@@ -30,7 +30,7 @@ export default function DocumentDeleteDialog({
       <DialogTitle id="delete-job-document-title">Delete PDF?</DialogTitle>
       <DialogContent>
         <Stack spacing={2}>
-          <Typography color="text.secondary">
+          <Typography color="textSecondary">
             <strong>{target.document.name}</strong> will be permanently deleted from
             {' '}Job #{jobCode}. This action cannot be undone.
           </Typography>

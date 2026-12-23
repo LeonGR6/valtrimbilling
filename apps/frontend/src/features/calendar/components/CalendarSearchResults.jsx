@@ -71,7 +71,7 @@ export default function CalendarSearchResults({ results, query, selectedId, onOp
 
   return (
     <Box className="calendar-search" role="region" aria-label="Search results" aria-live="polite">
-      <Typography variant="body2" color="text.secondary" className="calendar-search__summary">
+      <Typography variant="body2" color="textSecondary" className="calendar-search__summary">
         {results.length === 0
           ? `No events match “${query.trim()}”.`
           : `${results.length} ${results.length === 1 ? 'event matches' : 'events match'} “${query.trim()}” · all events, filters ignored`}

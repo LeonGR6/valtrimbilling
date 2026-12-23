@@ -25,7 +25,7 @@ export default function CollectionSummary({ collection, ready, loading, error, o
   return (
     <Box>
       <Typography variant="h6" component="h2" sx={{ fontWeight: 600 }}>Pending collection</Typography>
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" color="textSecondary">
         {ready
           ? `Unpaid balance of ${pluralize(invoiceCount, 'issued invoice')}`
           : 'Unpaid balance of issued invoices'}
@@ -70,7 +70,7 @@ export default function CollectionSummary({ collection, ready, loading, error, o
                 <Box sx={{ width: 10, height: 10, borderRadius: 0.5, bgcolor: color, alignSelf: 'center' }} />
                 <Link component={RouterLink} to="/draw-invoice" underline="hover" color="text.primary" variant="body2">
                   {label}{' '}
-                  <Typography component="span" variant="body2" color="text.secondary">
+                  <Typography component="span" variant="body2" color="textSecondary">
                     {pluralize(aging[key].count, 'invoice')}
                   </Typography>
                 </Link>

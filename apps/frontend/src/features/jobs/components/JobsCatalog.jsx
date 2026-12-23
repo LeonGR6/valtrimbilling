@@ -497,13 +497,12 @@ export default function JobsCatalog() {
                           type="button"
                           underline="hover"
                           variant="body2"
-                          fontWeight={700}
                           aria-label={`Open Job ${job.code}`}
                           onClick={(event) => {
                             event.stopPropagation()
                             openJobDetails(job)
                           }}
-                          sx={[{ textAlign: 'left' }, focusRingSx]}
+                          sx={[{ fontWeight: 700, textAlign: 'left' }, focusRingSx]}
                         >
                           {job.code}
                         </Link>
@@ -513,7 +512,7 @@ export default function JobsCatalog() {
                       </Stack>
                     </TableCell>
                     <TableCell>
-                      <Typography variant="body2" fontWeight={600} noWrap>
+                      <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>
                         {job.community}
                       </Typography>
                     </TableCell>
@@ -525,7 +524,7 @@ export default function JobsCatalog() {
                     <TableCell align="right">
                       <Typography
                         variant="body2"
-                        color={getJobPlanCount(job) ? 'text.primary' : 'text.disabled'}
+                        color={getJobPlanCount(job) ? 'textPrimary' : 'textDisabled'}
                       >
                         {getJobPlanCount(job)}
                       </Typography>
@@ -533,7 +532,7 @@ export default function JobsCatalog() {
                     <TableCell align="right">
                       <Typography
                         variant="body2"
-                        color={getJobUnitCount(job) ? 'text.primary' : 'text.disabled'}
+                        color={getJobUnitCount(job) ? 'textPrimary' : 'textDisabled'}
                       >
                         {getJobUnitCount(job)}
                       </Typography>
@@ -654,7 +653,7 @@ export default function JobsCatalog() {
       >
         <DialogTitle>Deactivate Job?</DialogTitle>
         <DialogContent>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             {deactivateTarget
               ? `${deactivateTarget.code} — ${deactivateTarget.community} / ${deactivateTarget.builder} will remain in the catalog as inactive. Its existing configuration will be preserved.`
               : ''}

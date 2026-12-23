@@ -99,7 +99,7 @@ export default function BillableChangeOrdersCatalog({ onOpenDocuments = null }) 
 
   return (
     <Stack spacing={1.5} sx={{ p: { xs: 2, md: 3 } }}>
-      <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 820 }}>
+      <Typography variant="body2" color="textSecondary" sx={{ maxWidth: 820 }}>
         Every approved Extra / CO is invoiced on a Package of its own, sent to QuickBooks like any other Package,
         one line for each piece of work. Its Package PDF is the Release (Progress or Final), the invoice and the
         builder's PO. Those marked "From package" were made by a Package that billed a Lot of
@@ -179,7 +179,7 @@ export default function BillableChangeOrdersCatalog({ onOpenDocuments = null }) 
                 {visible.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={COLUMNS}>
-                      <Typography variant="body2" color="text.secondary" sx={{ py: 2 }}>
+                      <Typography variant="body2" color="textSecondary" sx={{ py: 2 }}>
                         {orders.length === 0 ? 'No Extra / CO has been approved yet.' : 'Nothing here matches.'}
                       </Typography>
                     </TableCell>
@@ -222,11 +222,11 @@ export default function BillableChangeOrdersCatalog({ onOpenDocuments = null }) 
                           </IconButton>
                         </TableCell>
                         <TableCell sx={{ whiteSpace: 'nowrap' }}>
-                          <Link onClick={(event) => event.stopPropagation()} component={RouterLink} to={`/change-orders/${order.id}`} fontWeight={700} underline="hover">
+                          <Link onClick={(event) => event.stopPropagation()} component={RouterLink} to={`/change-orders/${order.id}`} sx={{ fontWeight: 700 }} underline="hover">
                             {order.number}
                           </Link>
                           {order.poCoNumber && (
-                            <Typography variant="caption" color="text.secondary" component="div">
+                            <Typography variant="caption" color="textSecondary" component="div">
                               PO / CO # {order.poCoNumber}
                             </Typography>
                           )}
@@ -234,7 +234,7 @@ export default function BillableChangeOrdersCatalog({ onOpenDocuments = null }) 
                         <TableCell sx={{ whiteSpace: 'nowrap' }}>
                           {order.fromPackage ? (
                             <>
-                              <Typography variant="caption" color="primary.main" fontWeight={700} component="div">
+                              <Typography variant="caption" color="primary" sx={{ fontWeight: 700 }} component="div">
                                 From package
                               </Typography>
                               <Typography variant="body2" component="div">
@@ -250,12 +250,12 @@ export default function BillableChangeOrdersCatalog({ onOpenDocuments = null }) 
                               </Typography>
                             </>
                           ) : (
-                            <Typography variant="body2" color="text.secondary">Written by hand</Typography>
+                            <Typography variant="body2" color="textSecondary">Written by hand</Typography>
                           )}
                         </TableCell>
                         <TableCell sx={{ maxWidth: 240 }}>
                           <Typography variant="body2" noWrap title={order.builderName}>{order.builderName}</Typography>
-                          <Typography variant="caption" color="text.secondary" component="div" noWrap>
+                          <Typography variant="caption" color="textSecondary" component="div" noWrap>
                             {[order.jobCode && `#${order.jobCode}`, order.community].filter(Boolean).join(' · ')}
                           </Typography>
                         </TableCell>
@@ -266,18 +266,18 @@ export default function BillableChangeOrdersCatalog({ onOpenDocuments = null }) 
                           {order.invoicePackageId ? (
                             <>
                               {invoicePath ? (
-                                <Link onClick={(event) => event.stopPropagation()} component={RouterLink} to={invoicePath} fontWeight={700} underline="hover">
+                                <Link onClick={(event) => event.stopPropagation()} component={RouterLink} to={invoicePath} sx={{ fontWeight: 700 }} underline="hover">
                                   {order.invoicePackageNumber}
                                 </Link>
                               ) : order.invoicePackageNumber}
-                              <Typography variant="caption" color="text.secondary" component="span">
+                              <Typography variant="caption" color="textSecondary" component="span">
                                 {' · '}{drawPackageStatusLabel(order.invoiceWorkflowStatus)}
                               </Typography>
                               {stage && (
                                 <Typography variant="caption" component="div" sx={{ color: STAGE_COLORS[stage.stage], fontWeight: 700 }}>
                                   {stage.label}
                                   {stage.detail && (
-                                    <Typography variant="caption" color="text.secondary" component="span" fontWeight={400}>
+                                    <Typography variant="caption" color="textSecondary" component="span" sx={{ fontWeight: 400 }}>
                                       {' · '}{stage.detail}
                                     </Typography>
                                   )}
@@ -285,7 +285,7 @@ export default function BillableChangeOrdersCatalog({ onOpenDocuments = null }) 
                               )}
                             </>
                           ) : (
-                            <Typography variant="body2" color="text.secondary">
+                            <Typography variant="body2" color="textSecondary">
                               {invoiceStateOf(order) === 'CANCELLED' ? '—' : 'Not invoiced'}
                             </Typography>
                           )}

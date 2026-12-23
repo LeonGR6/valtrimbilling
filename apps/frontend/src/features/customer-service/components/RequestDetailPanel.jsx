@@ -28,7 +28,7 @@ import { formatLongDate, formatShortDate, formatTime } from '../utils/dates.js'
 function Field({ label, children }) {
   return (
     <Box>
-      <Typography variant="caption" color="text.secondary" display="block">
+      <Typography variant="caption" color="textSecondary" display="block">
         {label}
       </Typography>
       <Box sx={{ mt: 0.25 }}>{children}</Box>
@@ -39,7 +39,7 @@ function Field({ label, children }) {
 function TextField({ label, value }) {
   return (
     <Field label={label}>
-      <Typography variant="body2" color="text.primary">
+      <Typography variant="body2" color="textPrimary">
         {value || '—'}
       </Typography>
     </Field>
@@ -62,7 +62,7 @@ function PanelCard({ title, action, children }) {
         spacing={1}
         sx={{ alignItems: 'center', justifyContent: 'space-between', mb: 1.75 }}
       >
-        <Typography variant="subtitle2" fontWeight={700}>
+        <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
           {title}
         </Typography>
         {action}
@@ -105,7 +105,7 @@ export default function RequestDetailPanel({
           sx={{ alignItems: 'flex-start', justifyContent: 'space-between' }}
         >
           <Box sx={{ minWidth: 0 }}>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" color="textSecondary">
               Service Request
             </Typography>
             <Stack
@@ -113,7 +113,7 @@ export default function RequestDetailPanel({
               spacing={1}
               sx={{ alignItems: 'center', flexWrap: 'wrap', mt: 0.25 }}
             >
-              <Typography variant="h6" fontWeight={700}>
+              <Typography variant="h6" sx={{ fontWeight: 700 }}>
                 {request.requestNumber}
               </Typography>
               <Pill label={status.label} color={status.color} />
@@ -176,21 +176,21 @@ export default function RequestDetailPanel({
       </Box>
 
       <Box sx={{ p: 2.5 }}>
-        <Typography variant="body2" fontWeight={700}>
+        <Typography variant="body2" sx={{ fontWeight: 700 }}>
           {builderLabelsById[request.builder] ?? request.builder} ·{' '}
           {request.community} · Lot {request.lotNumber}
         </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+        <Typography variant="body2" color="textSecondary" sx={{ mt: 0.25 }}>
           {request.street}
         </Typography>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" color="textSecondary">
           {request.city}, {request.state} {request.postalCode}
           {request.plan ? ` · ${request.plan}` : ''}
         </Typography>
 
         <Divider sx={{ my: 2 }} />
 
-        <Typography variant="body2" fontWeight={700}>
+        <Typography variant="body2" sx={{ fontWeight: 700 }}>
           {request.contactName}{' '}
           <Box
             component="span"
@@ -199,11 +199,11 @@ export default function RequestDetailPanel({
             (Homeowner)
           </Box>
         </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25 }}>
+        <Typography variant="body2" color="textSecondary" sx={{ mt: 0.25 }}>
           {formatPhoneNumber(request.contactPhone)}
         </Typography>
         {request.contactEmail && (
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             {request.contactEmail}
           </Typography>
         )}
@@ -213,7 +213,7 @@ export default function RequestDetailPanel({
             title="Request Information"
             action={
               closed ? (
-                <Typography variant="caption" color="text.secondary">
+                <Typography variant="caption" color="textSecondary">
                   Closed {formatShortDate(request.closedAt)}
                 </Typography>
               ) : (
@@ -235,8 +235,7 @@ export default function RequestDetailPanel({
             <Field label="Priority">
               <Typography
                 variant="body2"
-                fontWeight={600}
-                sx={{ color: priority.color }}
+                sx={{ fontWeight: 600, color: priority.color }}
               >
                 {priority.label}
               </Typography>
@@ -249,7 +248,7 @@ export default function RequestDetailPanel({
               >
                 <Pill label={status.label} color={status.color} />
                 {request.statusNote && (
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" color="textSecondary">
                     {request.statusNote}
                   </Typography>
                 )}

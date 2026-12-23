@@ -35,7 +35,7 @@ export function ComparisonColumnHeads() {
       }}
     >
       {['Option', 'In the PDF', 'In the system', 'Result'].map((label) => (
-        <Typography key={label} variant="caption" color="text.secondary" fontWeight={700}>
+        <Typography key={label} variant="caption" color="textSecondary" sx={{ fontWeight: 700 }}>
           {label}
         </Typography>
       ))}
@@ -48,9 +48,8 @@ function SideLabel({ children }) {
   return (
     <Typography
       variant="caption"
-      color="text.secondary"
-      fontWeight={700}
-      sx={{ display: { xs: 'block', md: 'none' } }}
+      color="textSecondary"
+      sx={{ fontWeight: 700, display: { xs: 'block', md: 'none' } }}
     >
       {children}
     </Typography>
@@ -89,10 +88,10 @@ export default function ComparisonLineRow({ line, onImportLine, onUsePrice }) {
       }}
     >
       <Box>
-        <Typography variant="body2" fontWeight={800} sx={{ fontVariantNumeric: 'tabular-nums' }}>
+        <Typography variant="body2" sx={{ fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>
           {line.optionCode}
         </Typography>
-        <Typography variant="caption" color="text.secondary">Ref {line.referenceNo}</Typography>
+        <Typography variant="caption" color="textSecondary">Ref {line.referenceNo}</Typography>
       </Box>
 
       <Box sx={{ minWidth: 0 }}>
@@ -101,17 +100,17 @@ export default function ComparisonLineRow({ line, onImportLine, onUsePrice }) {
         {rest.length > 0 && (
           <Typography
             variant="caption"
-            color="text.secondary"
+            color="textSecondary"
             title={rest.join(' · ')}
             sx={{ display: 'block', overflowWrap: 'anywhere' }}
           >
             {rest.join(' · ')}
           </Typography>
         )}
-        <Typography variant="body2" fontWeight={800} sx={{ mt: 0.25, fontVariantNumeric: 'tabular-nums' }}>
+        <Typography variant="body2" sx={{ fontWeight: 800, mt: 0.25, fontVariantNumeric: 'tabular-nums' }}>
           {formatCurrency(line.poUnitPrice)}
           {line.quantity !== 1 && (
-            <Typography component="span" variant="caption" color="text.secondary" fontWeight={500}>
+            <Typography component="span" variant="caption" color="textSecondary" sx={{ fontWeight: 500 }}>
               {' '}× {line.quantity}
             </Typography>
           )}
@@ -124,7 +123,7 @@ export default function ComparisonLineRow({ line, onImportLine, onUsePrice }) {
           <>
             <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>{line.optionName}</Typography>
             <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center', mt: 0.25 }}>
-              <Typography variant="body2" fontWeight={800} sx={{ fontVariantNumeric: 'tabular-nums' }}>
+              <Typography variant="body2" sx={{ fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>
                 {formatOptionPrice(line.systemPrice, line.systemNotApplicable)}
               </Typography>
               {line.conflictingPoPrices && (
@@ -134,14 +133,14 @@ export default function ComparisonLineRow({ line, onImportLine, onUsePrice }) {
               )}
             </Stack>
             {line.systemQuantity !== null && (line.systemQuantity !== 1 || line.systemLocations.length > 0) && (
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', overflowWrap: 'anywhere' }}>
+              <Typography variant="caption" color="textSecondary" sx={{ display: 'block', overflowWrap: 'anywhere' }}>
                 ×{line.systemQuantity}
                 {line.systemLocations.length > 0 ? ` · ${line.systemLocations.join(', ')}` : ''}
               </Typography>
             )}
           </>
         ) : (
-          <Typography variant="body2" color="text.secondary" sx={{ fontStyle: 'italic' }}>
+          <Typography variant="body2" color="textSecondary" sx={{ fontStyle: 'italic' }}>
             Not in this Plan
           </Typography>
         )}

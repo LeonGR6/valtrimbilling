@@ -36,7 +36,7 @@ export default function PackageNotes({ package: record, canAdd, onAdd }) {
         </Box>
       )}
       {notes.length === 0 ? (
-        <Typography variant="body2" color="text.secondary" sx={{ px: { xs: 2, sm: 2.5 }, py: 1.5 }}>
+        <Typography variant="body2" color="textSecondary" sx={{ px: { xs: 2, sm: 2.5 }, py: 1.5 }}>
           {canAdd
             ? 'No notes yet. Leave one so the next person knows what happened with this Package.'
             : 'No notes yet.'}

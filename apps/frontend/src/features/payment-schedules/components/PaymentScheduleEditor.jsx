@@ -223,7 +223,7 @@ export default function PaymentScheduleEditor({
                   This Payment Schedule is confirmed. Saving changes replaces its amounts.
                 </Alert>
               )}
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" color="textSecondary">
                 The yellow boxes are the amounts a Package will highlight. Check that
                 each one sits on the right amount. Click a box or a Lot to inspect it.
               </Typography>

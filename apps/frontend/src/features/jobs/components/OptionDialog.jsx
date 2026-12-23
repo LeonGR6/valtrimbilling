@@ -53,10 +53,10 @@ export default function OptionDialog({ plan, option, onClose, onSave, submitting
           sx={{ alignItems: { sm: 'center' }, justifyContent: 'space-between' }}
         >
           <Box>
-            <Typography variant="h6" component="div" fontWeight={750}>
+            <Typography variant="h6" component="div" sx={{ fontWeight: 750 }}>
               {option ? 'Edit option' : 'Add option'}
             </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+            <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }}>
               This Option will be grouped under Plan{' '}
               <Box component="span" sx={{ fontWeight: 800, color: 'text.primary' }}>
                 {plan.code}

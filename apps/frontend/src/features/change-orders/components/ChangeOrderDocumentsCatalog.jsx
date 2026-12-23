@@ -144,8 +144,8 @@ export default function ChangeOrderDocumentsCatalog({ orders, loading: ordersLoa
           <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
             <Box sx={iconTileSx}><FolderOpenRoundedIcon /></Box>
             <Box>
-              <Typography variant="h6" fontWeight={850}>Extra / CO document center</Typography>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="h6" sx={{ fontWeight: 850 }}>Extra / CO document center</Typography>
+              <Typography variant="body2" color="textSecondary">
                 One folder per Job, with the builder Purchase Orders and its Extras / Change Orders.
               </Typography>
             </Box>
@@ -203,7 +203,7 @@ export default function ChangeOrderDocumentsCatalog({ orders, loading: ordersLoa
           </Button>
         </Stack>
         {!loading && (
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1.25 }}>
+          <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 1.25 }}>
             Showing {visibleJobs.length} of {count(jobs.length, 'Job', 'Jobs')}.
           </Typography>
         )}
@@ -223,7 +223,7 @@ export default function ChangeOrderDocumentsCatalog({ orders, loading: ordersLoa
         <Box sx={{ minHeight: 180, display: 'grid', placeItems: 'center' }}>
           <Stack spacing={1.25} sx={{ alignItems: 'center' }}>
             <CircularProgress size={30} />
-            <Typography variant="body2" color="text.secondary">Loading Jobs and Purchase Orders…</Typography>
+            <Typography variant="body2" color="textSecondary">Loading Jobs and Purchase Orders…</Typography>
           </Stack>
         </Box>
       )}
@@ -269,8 +269,8 @@ export default function ChangeOrderDocumentsCatalog({ orders, loading: ordersLoa
                     <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', minWidth: 0 }}>
                       <Box sx={iconTileSx}><FolderOpenRoundedIcon /></Box>
                       <Box sx={{ minWidth: 0 }}>
-                        <Typography fontWeight={850}>Job #{job.jobCode}</Typography>
-                        <Typography variant="body2" color="text.secondary" noWrap>
+                        <Typography sx={{ fontWeight: 850 }}>Job #{job.jobCode}</Typography>
+                        <Typography variant="body2" color="textSecondary" noWrap>
                           {job.builderName} · {job.community}
                         </Typography>
                       </Box>
@@ -294,7 +294,7 @@ export default function ChangeOrderDocumentsCatalog({ orders, loading: ordersLoa
                 <Divider />
                 <AccordionDetails id={`co-job-${job.jobId}-documents`} sx={{ p: 0, pb: 1 }}>
                   <Box sx={sectionTitleSx}>
-                    <Typography variant="subtitle2" fontWeight={800}>Purchase Orders</Typography>
+                    <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>Purchase Orders</Typography>
                     {poFiles.canManage && (
                       <Button
                         size="small"
@@ -306,7 +306,7 @@ export default function ChangeOrderDocumentsCatalog({ orders, loading: ordersLoa
                     )}
                   </Box>
                   {job.poFiles.length === 0 ? (
-                    <Typography variant="body2" color="text.secondary" sx={{ px: { xs: 2, sm: 2.5 }, pb: 1 }}>
+                    <Typography variant="body2" color="textSecondary" sx={{ px: { xs: 2, sm: 2.5 }, pb: 1 }}>
                       No Purchase Orders uploaded yet.
                     </Typography>
                   ) : (
@@ -334,10 +334,10 @@ export default function ChangeOrderDocumentsCatalog({ orders, loading: ordersLoa
 
                   <Divider sx={{ mt: 1 }} />
                   <Box sx={sectionTitleSx}>
-                    <Typography variant="subtitle2" fontWeight={800}>Extras / Change Orders</Typography>
+                    <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>Extras / Change Orders</Typography>
                   </Box>
                   {job.orders.length === 0 ? (
-                    <Typography variant="body2" color="text.secondary" sx={{ px: { xs: 2, sm: 2.5 }, pb: 1 }}>
+                    <Typography variant="body2" color="textSecondary" sx={{ px: { xs: 2, sm: 2.5 }, pb: 1 }}>
                       This Job has no Extra / Change Order yet.
                     </Typography>
                   ) : (
@@ -350,16 +350,16 @@ export default function ChangeOrderDocumentsCatalog({ orders, loading: ordersLoa
                           sx={{ px: { xs: 2, sm: 2.5 }, py: 1.25, gap: 2, flexWrap: 'wrap' }}
                         >
                           <Box sx={{ minWidth: 0, flex: 1 }}>
-                            <Typography variant="body2" fontWeight={700}>
+                            <Typography variant="body2" sx={{ fontWeight: 700 }}>
                               {order.number}
                               {order.poCoNumber && (
-                                <Typography component="span" variant="body2" color="text.secondary" fontWeight={500}>
+                                <Typography component="span" variant="body2" color="textSecondary" sx={{ fontWeight: 500 }}>
                                   {' · '}PO / CO # {order.poCoNumber}
                                 </Typography>
                               )}
                             </Typography>
                           </Box>
-                          <Typography variant="body2" fontWeight={600} sx={{ whiteSpace: 'nowrap' }}>
+                          <Typography variant="body2" sx={{ fontWeight: 600, whiteSpace: 'nowrap' }}>
                             {formatCurrency(order.totalAmount)}
                           </Typography>
                           <ChangeOrderStatusChip status={order.status} />
@@ -375,10 +375,10 @@ export default function ChangeOrderDocumentsCatalog({ orders, loading: ordersLoa
           {visibleJobs.length === 0 && (
             <Card variant="outlined" sx={{ p: 5, textAlign: 'center' }}>
               <FolderOpenRoundedIcon color="disabled" sx={{ fontSize: 42 }} />
-              <Typography fontWeight={750} sx={{ mt: 1 }}>
+              <Typography sx={{ fontWeight: 750, mt: 1 }}>
                 {jobs.length === 0 ? 'No Jobs with Extras / COs or Purchase Orders yet' : 'No Jobs match these filters'}
               </Typography>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" color="textSecondary">
                 {jobs.length === 0
                   ? 'A Job gets its folder here once it has an Extra / Change Order or an uploaded Purchase Order.'
                   : 'Clear the search and filters to see every Job.'}
@@ -402,7 +402,7 @@ export default function ChangeOrderDocumentsCatalog({ orders, loading: ordersLoa
         <Dialog open fullWidth maxWidth="xs" onClose={deleting ? undefined : () => setDeleteTarget(null)}>
           <DialogTitle>Delete PDF?</DialogTitle>
           <DialogContent>
-            <Typography color="text.secondary">
+            <Typography color="textSecondary">
               <strong>{deleteTarget.name}</strong> will be permanently deleted. This cannot be undone.
             </Typography>
             {deleteError && <Alert severity="error" sx={{ mt: 2 }}>{deleteError}</Alert>}

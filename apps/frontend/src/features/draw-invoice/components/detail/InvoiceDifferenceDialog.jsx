@@ -96,7 +96,7 @@ export default function InvoiceDifferenceDialog({ record, submissions = [], onCl
             </Alert>
           ) : (
             <>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" color="textSecondary">
                 The same QuickBooks invoice is updated: its number and date stay, and it gets the lines of the
                 Package plus the difference line, with the new total. Type the total the Builder requires: the line
                 is its difference with the Package total{limit != null ? ` (a line that takes off may be up to ${formatCurrency(limit)} for this invoice; one that adds money has no limit but needs a reason)` : ''}.
@@ -163,7 +163,7 @@ export default function InvoiceDifferenceDialog({ record, submissions = [], onCl
                 </Typography>
               )}
               {unchanged && (
-                <Typography variant="caption" color="text.secondary">The invoice already has this line.</Typography>
+                <Typography variant="caption" color="textSecondary">The invoice already has this line.</Typography>
               )}
               {submissions.length > 0 && (
                 <Alert severity="warning">

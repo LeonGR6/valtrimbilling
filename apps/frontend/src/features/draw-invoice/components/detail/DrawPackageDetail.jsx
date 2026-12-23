@@ -478,7 +478,7 @@ export default function DrawPackageDetail() {
           sx={{ alignItems: { md: 'flex-start' }, justifyContent: 'space-between' }}
         >
           <Box sx={{ minWidth: 0 }}>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" color="textSecondary">
               {isPriceAdjustment
                 ? `Price Adjustment · ${focusedJob.builder} / ${focusedJob.community}`
                 : isChangeOrderPackage
@@ -500,9 +500,7 @@ export default function DrawPackageDetail() {
               <Typography
                 variant="h5"
                 component="h1"
-                fontWeight={850}
-                letterSpacing="-0.01em"
-                sx={{ lineHeight: '40px' }}
+                sx={{ fontWeight: 850, letterSpacing: '-0.01em', lineHeight: '40px' }}
               >
                 {focusedPackage?.packageNumber ?? `Job #${focusedJob.code} Draw worksheet`}
               </Typography>
@@ -537,7 +535,7 @@ export default function DrawPackageDetail() {
               )}
             </Stack>
             {(packageContext || focusedInvoiceNumber) && (
-              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+              <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }}>
                 {[packageContext, focusedInvoiceNumber ? `Invoice ${focusedInvoiceNumber}` : null]
                   .filter(Boolean)
                   .join(' · ')}
@@ -926,7 +924,7 @@ export default function DrawPackageDetail() {
                   alignItems: { sm: 'center' },
                 }}
               >
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" color="textSecondary">
                   {packageSummary.phaseCount} Phases / Buildings on one invoice. Jump to a worksheet:
                 </Typography>
                 <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: 'wrap' }}>
@@ -971,7 +969,7 @@ export default function DrawPackageDetail() {
                 spacing={1.5}
                 sx={{ alignItems: { sm: 'center' }, justifyContent: 'space-between' }}
               >
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" color="textSecondary">
                   Choose a Phase / Building to review which lot and draw combinations are available or already packaged.
                 </Typography>
                 <TextField
@@ -1026,8 +1024,8 @@ export default function DrawPackageDetail() {
             {focusedPackage && isChangeOrderPackage && focusedPackage.changeOrderId && (
               <Paper variant="outlined" component="section" aria-label="Lines of the Extra / CO" sx={{ borderRadius: 2, overflow: 'hidden' }}>
                 <Box sx={{ px: 2, py: 1.5 }}>
-                  <Typography fontWeight={800}>Lines of {focusedPackage.changeOrder?.number ?? 'the Extra / CO'}</Typography>
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography sx={{ fontWeight: 800 }}>Lines of {focusedPackage.changeOrder?.number ?? 'the Extra / CO'}</Typography>
+                  <Typography variant="body2" color="textSecondary">
                     What the invoice charges, Lot by Lot. On the invoice, Lots with the same Plan, Scope and price go on one line.
                   </Typography>
                 </Box>

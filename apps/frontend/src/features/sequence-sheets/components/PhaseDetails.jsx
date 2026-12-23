@@ -178,10 +178,10 @@ export default function PhaseDetails({
           }}
         >
           <Box sx={{ px: 2.5, py: 1.5, borderBottom: 1, borderColor: 'divider' }}>
-            <Typography component="h2" variant="subtitle1" fontWeight={700}>
+            <Typography component="h2" variant="subtitle1" sx={{ fontWeight: 700 }}>
               Phase assignments
             </Typography>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" color="textSecondary">
               Lots and Utility rows keep their orientation. Utility rows use only one Plan Price.
               {optionsWithOrder > 0 && ' Options marked with a receipt have a Purchase Order: click one to see it.'}
             </Typography>
@@ -212,7 +212,7 @@ export default function PhaseDetails({
                   return (
                     <TableRow key={lot.id} hover>
                       <TableCell sx={{ width: 110 }}>
-                        <Typography variant="body2" fontWeight={700}>
+                        <Typography variant="body2" sx={{ fontWeight: 700 }}>
                           {lot.isUtilityBuilding
                             ? lot.utilityName
                             : lot.lotNumber}
@@ -227,21 +227,21 @@ export default function PhaseDetails({
                       </TableCell>
                       <TableCell sx={{ width: 100 }}>
                         {lot.elevation && !lot.isUtilityBuilding ? (
-                          <Typography variant="body2" fontWeight={700}>{lot.elevation}</Typography>
+                          <Typography variant="body2" sx={{ fontWeight: 700 }}>{lot.elevation}</Typography>
                         ) : (
-                          <Typography variant="body2" color="text.disabled">—</Typography>
+                          <Typography variant="body2" color="textDisabled">—</Typography>
                         )}
                       </TableCell>
                       <TableCell align="center" sx={{ width: 100 }}>
                         {lot.reverse ? (
                           <Chip size="small" color="primary" label="Reverse" />
                         ) : (
-                          <Typography variant="body2" color="text.disabled">No</Typography>
+                          <Typography variant="body2" color="textDisabled">No</Typography>
                         )}
                       </TableCell>
                       <TableCell sx={{ minWidth: 220 }}>
                         {lot.isUtilityBuilding ? (
-                          <Typography variant="body2" color="text.disabled">—</Typography>
+                          <Typography variant="body2" color="textDisabled">—</Typography>
                         ) : (
                           <Stack direction="row" spacing={0.5} sx={{ alignItems: 'center' }}>
                             <Box sx={{ minWidth: 0 }}>
@@ -250,12 +250,12 @@ export default function PhaseDetails({
                                   <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
                                     {lot.address.text}
                                   </Typography>
-                                  <Typography variant="caption" color="text.secondary">
+                                  <Typography variant="caption" color="textSecondary">
                                     {lot.address.source === 'HYPHEN' ? 'From Hyphen' : 'Entered by hand'}
                                   </Typography>
                                 </>
                               ) : (
-                                <Typography variant="body2" color="text.disabled">No address</Typography>
+                                <Typography variant="body2" color="textDisabled">No address</Typography>
                               )}
                             </Box>
                             {canManage && onSaveLotAddress && (
@@ -274,7 +274,7 @@ export default function PhaseDetails({
                       </TableCell>
                       <TableCell sx={{ minWidth: 320 }}>
                         {lot.isUtilityBuilding ? (
-                          <Typography variant="body2" color="text.secondary">Plan only</Typography>
+                          <Typography variant="body2" color="textSecondary">Plan only</Typography>
                         ) : options.length > 0 ? (
                           <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: 'wrap' }}>
                             {options.map((option) => {
@@ -296,7 +296,7 @@ export default function PhaseDetails({
                                   {detailText && (
                                     <Typography
                                       variant="caption"
-                                      color="text.secondary"
+                                      color="textSecondary"
                                       sx={{ display: 'block', mt: 0.25, ml: 0.5, overflowWrap: 'anywhere' }}
                                     >
                                       {detailText}
@@ -307,7 +307,7 @@ export default function PhaseDetails({
                             })}
                           </Stack>
                         ) : (
-                          <Typography variant="body2" color="text.disabled">
+                          <Typography variant="body2" color="textDisabled">
                             No options selected
                           </Typography>
                         )}

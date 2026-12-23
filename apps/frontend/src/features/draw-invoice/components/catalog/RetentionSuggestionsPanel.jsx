@@ -101,7 +101,7 @@ export default function RetentionSuggestionsPanel({
             >
               <Box sx={{ minWidth: 0 }}>
                 <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 0.25 }}>
-                  <Typography fontWeight={800}>Job #{suggestion.job.code}</Typography>
+                  <Typography sx={{ fontWeight: 800 }}>Job #{suggestion.job.code}</Typography>
                   <Chip
                     size="small"
                     color={content.color}
@@ -113,7 +113,7 @@ export default function RetentionSuggestionsPanel({
                 </Stack>
                 <Typography
                   variant="body2"
-                  color="text.secondary"
+                  color="textSecondary"
                   noWrap
                   title={`${suggestion.job.builder} · ${suggestion.job.community} · ${scopeLabel(suggestion)}`}
                 >
@@ -122,31 +122,30 @@ export default function RetentionSuggestionsPanel({
               </Box>
 
               <Box>
-                <Typography variant="caption" color="text.secondary" component="div">
+                <Typography variant="caption" color="textSecondary" component="div">
                   Projected
                 </Typography>
-                <Typography fontWeight={800} sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                <Typography sx={{ fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>
                   {formatCurrency(suggestion.projectedRetention)}
                 </Typography>
                 {suggestion.draftRetention > 0 && (
-                  <Typography variant="caption" color="warning.main" component="div">
+                  <Typography variant="caption" color="warning" component="div">
                     {formatCurrency(suggestion.draftRetention)} in Draft
                   </Typography>
                 )}
               </Box>
 
               <Box sx={{ minWidth: 0 }}>
-                <Typography variant="caption" color="text.secondary" component="div">
+                <Typography variant="caption" color="textSecondary" component="div">
                   Releasable
                 </Typography>
                 <Typography
-                  fontWeight={800}
-                  color={suggestion.isReady ? 'success.main' : 'text.primary'}
-                  sx={{ fontVariantNumeric: 'tabular-nums' }}
+                  color={suggestion.isReady ? 'success' : 'textPrimary'}
+                  sx={{ fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}
                 >
                   {formatCurrency(suggestion.releasableRetention)}
                 </Typography>
-                <Typography variant="caption" color="text.secondary" component="div">
+                <Typography variant="caption" color="textSecondary" component="div">
                   {eligibilityMessage(suggestion)}
                 </Typography>
               </Box>
@@ -154,10 +153,10 @@ export default function RetentionSuggestionsPanel({
               <Box>
                 {suggestion.sourceCutoffDate && (
                   <>
-                    <Typography variant="caption" color="text.secondary" component="div">
+                    <Typography variant="caption" color="textSecondary" component="div">
                       Final Hardware cutoff
                     </Typography>
-                    <Typography variant="body2" fontWeight={750}>
+                    <Typography variant="body2" sx={{ fontWeight: 750 }}>
                       {formatLongDate(suggestion.sourceCutoffDate)}
                     </Typography>
                   </>

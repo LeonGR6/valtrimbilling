@@ -80,13 +80,13 @@ export default function DocumentRow({
       <Box sx={{ flex: '1 1 200px', minWidth: 0 }}>
         <Typography
           variant="body2"
-          fontWeight={600}
+          sx={{ fontWeight: 600 }}
           noWrap
           title={document.name}
         >
           {document.name}
         </Typography>
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }} noWrap>
+        <Typography variant="caption" color="textSecondary" sx={{ display: 'block' }} noWrap>
           {metaLine}
           {note ? ` · ${note}` : ''}
         </Typography>

@@ -355,10 +355,10 @@ export default function ChangeOrderPlaceLines({
 
   return (
     <Box sx={{ mt: 3, pt: 3, borderTop: 1, borderColor: 'divider' }}>
-      <Typography variant="subtitle2" component="h3" fontWeight={700} sx={{ mb: 0.5 }}>
+      <Typography variant="subtitle2" component="h3" sx={{ fontWeight: 700, mb: 0.5 }}>
         Other lines (not on a lot of the Job yet)
       </Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5, maxWidth: 720 }}>
+      <Typography variant="body2" color="textSecondary" sx={{ mb: 1.5, maxWidth: 720 }}>
         For work that is not on a lot of the Job, such as the Sales Office or a restroom, or for Lots that are
         not in a Sequence Sheet yet.
       </Typography>
@@ -377,19 +377,19 @@ export default function ChangeOrderPlaceLines({
             mb: 1.5,
           }}
         >
-          <Typography variant="body2" fontWeight={600} role="status" aria-live="polite" sx={{ minWidth: 0 }}>
+          <Typography variant="body2" role="status" aria-live="polite" sx={{ fontWeight: 600, minWidth: 0 }}>
             {choosing
               ? `${linkedCount} of ${places.length} ${places.length === 1 ? 'line goes' : 'lines go'} with EXT, DM or HW`
               : 'Each line gets an event of its own, unless you choose EXT, DM or HW.'}
             {choosing && places.length - linkedCount > 0 && (
-              <Typography component="span" variant="body2" color="text.secondary" fontWeight={400}>
+              <Typography component="span" variant="body2" color="textSecondary" sx={{ fontWeight: 400 }}>
                 {' '}· {places.length - linkedCount} will need an event of {places.length - linkedCount === 1 ? 'its' : 'their'} own
               </Typography>
             )}
           </Typography>
           {places.length > 1 && (
             <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1 }}>
-              <Typography variant="caption" color="text.secondary">Event of all {places.length} lines</Typography>
+              <Typography variant="caption" color="textSecondary">Event of all {places.length} lines</Typography>
               <EventSelect value={sharedEvent} mixed onChange={setEveryEvent} label="Calendar event of every line without a lot" />
             </Box>
           )}

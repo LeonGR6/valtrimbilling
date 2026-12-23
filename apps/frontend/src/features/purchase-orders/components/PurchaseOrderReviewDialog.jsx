@@ -54,9 +54,9 @@ function Waiting({ title, children }) {
     <DialogContent dividers sx={{ display: 'grid', placeItems: 'center', minHeight: 260 }}>
       <Stack spacing={1.5} sx={{ alignItems: 'center', textAlign: 'center' }}>
         <CircularProgress />
-        <Typography fontWeight={750}>{title}</Typography>
+        <Typography sx={{ fontWeight: 750 }}>{title}</Typography>
         {children && (
-          <Typography variant="body2" color="text.secondary" sx={{ maxWidth: 380 }}>
+          <Typography variant="body2" color="textSecondary" sx={{ maxWidth: 380 }}>
             {children}
           </Typography>
         )}
@@ -95,8 +95,8 @@ function UncoveredOptions({ uncovered }) {
           }}
         />
         <Box sx={{ flex: 1, minWidth: 0 }}>
-          <Typography fontWeight={850}>In the system, but not in any Purchase Order</Typography>
-          <Typography variant="caption" color="text.secondary" component="div">
+          <Typography sx={{ fontWeight: 850 }}>In the system, but not in any Purchase Order</Typography>
+          <Typography variant="caption" color="textSecondary" component="div">
             Selected for the Lots of this PDF, and no Purchase Order of the Job prints them.
           </Typography>
         </Box>
@@ -109,9 +109,9 @@ function UncoveredOptions({ uncovered }) {
               key={lot.lotId}
               sx={{ px: 2, py: 1.25, borderLeft: 4, borderLeftColor: 'warning.main' }}
             >
-              <Typography variant="body2" fontWeight={800}>Lot {lot.lotNumber}</Typography>
+              <Typography variant="body2" sx={{ fontWeight: 800 }}>Lot {lot.lotNumber}</Typography>
               {lot.options.map((option) => (
-                <Typography key={option.optionId} variant="body2" color="text.secondary">
+                <Typography key={option.optionId} variant="body2" color="textSecondary">
                   <Box component="span" sx={{ fontWeight: 700, color: 'text.primary' }}>
                     {option.optionCode}
                   </Box>
@@ -313,13 +313,13 @@ export default function PurchaseOrderReviewDialog({
         sx={{ display: 'flex', alignItems: 'center', gap: 1.5, pr: 1.5 }}
       >
         <Box sx={{ flex: 1, minWidth: 0 }}>
-          <Typography component="span" variant="h6" fontWeight={850} sx={{ display: 'block' }}>
+          <Typography component="span" variant="h6" sx={{ fontWeight: 850, display: 'block' }}>
             Purchase Order
           </Typography>
           <Typography
             component="span"
             variant="body2"
-            color="text.secondary"
+            color="textSecondary"
             noWrap
             sx={{ display: 'block' }}
           >
@@ -402,7 +402,7 @@ export default function PurchaseOrderReviewDialog({
 
                 {analysis.issueCount > 0 && (
                   <Alert severity="warning">
-                    <Typography variant="body2" fontWeight={700}>
+                    <Typography variant="body2" sx={{ fontWeight: 700 }}>
                       The PDF has {analysis.issueCount === 1 ? 'one thing' : `${analysis.issueCount} things`} that
                       do not add up
                     </Typography>
@@ -437,7 +437,7 @@ export default function PurchaseOrderReviewDialog({
                     spacing={1}
                     sx={{ alignItems: 'center', justifyContent: 'space-between' }}
                   >
-                    <Typography variant="subtitle2" color="text.secondary">
+                    <Typography variant="subtitle2" color="textSecondary">
                       {statusFilter
                         ? `${visibleGroups.length} of ${groups.length} work ${groups.length === 1 ? 'order' : 'orders'} showing “${COMPARISON_STATUSES[statusFilter].label}”`
                         : `${groups.length} work ${groups.length === 1 ? 'order' : 'orders'}, one per Lot`}

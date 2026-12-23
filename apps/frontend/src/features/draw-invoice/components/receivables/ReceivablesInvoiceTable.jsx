@@ -27,15 +27,15 @@ function DaysPastDue({ invoice }) {
   const late = invoice.daysPastDue != null && invoice.daysPastDue > 0
   return late ? (
     <>
-      <Typography fontWeight={850} sx={{ color: BUCKET_COLORS[invoice.bucket], fontVariantNumeric: 'tabular-nums' }}>
+      <Typography sx={{ fontWeight: 850, color: BUCKET_COLORS[invoice.bucket], fontVariantNumeric: 'tabular-nums' }}>
         {invoice.daysPastDue}
       </Typography>
-      <Typography variant="caption" color="text.secondary">
+      <Typography variant="caption" color="textSecondary">
         {describeDaysPastDue(invoice.daysPastDue)}
       </Typography>
     </>
   ) : (
-    <Typography variant="body2" color="text.secondary">
+    <Typography variant="body2" color="textSecondary">
       {describeDaysPastDue(invoice.daysPastDue)}
     </Typography>
   )
@@ -79,7 +79,7 @@ export default function ReceivablesInvoiceTable({
             >
               <TableCell>
                 <InvoiceLink invoice={invoice} />
-                <Typography variant="caption" color="text.secondary" component="div" noWrap>
+                <Typography variant="caption" color="textSecondary" component="div" noWrap>
                   {invoice.packageNumber}
                 </Typography>
               </TableCell>
@@ -93,7 +93,7 @@ export default function ReceivablesInvoiceTable({
               <TableCell align="right" sx={{ fontWeight: 850, fontVariantNumeric: 'tabular-nums' }}>
                 {formatCents(invoice.balanceCents)}
                 {invoice.partiallyPaid && (
-                  <Typography variant="caption" color="warning.dark" component="div" noWrap sx={{ fontWeight: 700 }}>
+                  <Typography variant="caption" component="div" noWrap sx={{ color: 'warning.dark', fontWeight: 700 }}>
                     Partially paid
                   </Typography>
                 )}

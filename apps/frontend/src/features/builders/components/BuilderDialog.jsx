@@ -35,7 +35,7 @@ import ContactTypeField from '../../builder-contacts/components/ContactTypeField
 function OptionalLabel({ children }) {
   return (
     <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
-      <Typography variant="subtitle2" fontWeight={700}>
+      <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
         {children}
       </Typography>
       <Chip
@@ -112,10 +112,10 @@ export default function BuilderDialog({
       noValidate
     >
       <DialogTitle sx={{ pb: 1 }}>
-        <Typography variant="h6" component="div" fontWeight={700}>
+        <Typography variant="h6" component="div" sx={{ fontWeight: 700 }}>
           {builder ? 'Edit builder' : 'New builder'}
         </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+        <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }}>
           {builder
             ? 'Update the company and contact information for this builder.'
             : 'Add a new builder to the company catalog.'}
@@ -125,7 +125,7 @@ export default function BuilderDialog({
       <DialogContent sx={{ pt: '16px !important' }}>
         <Stack spacing={3}>
           <Box>
-            <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1.5 }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1.5 }}>
               Builder information
             </Typography>
             <Stack spacing={2}>
@@ -280,7 +280,7 @@ export default function BuilderDialog({
           {!builder && (
             <Box>
               <OptionalLabel>Other contacts</OptionalLabel>
-              <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 0.5 }}>
+              <Typography variant="caption" color="textSecondary" component="div" sx={{ mt: 0.5 }}>
                 People at the builder besides the primary contact. Pick a contact type
                 or type a new one: it is saved for the next builder.
               </Typography>
@@ -385,10 +385,10 @@ export default function BuilderDialog({
               }
               label={
                 <Box>
-                  <Typography variant="body2" fontWeight={600}>
+                  <Typography variant="body2" sx={{ fontWeight: 600 }}>
                     Active builder
                   </Typography>
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography variant="caption" color="textSecondary">
                     Inactive builders remain visible in the catalog.
                   </Typography>
                 </Box>

@@ -48,12 +48,11 @@ function InfoRow({ icon, label, muted = false, children }) {
     <Box className="activity-detail__row">
       <Box className="activity-detail__row-icon" aria-hidden="true">{icon}</Box>
       <Box sx={{ minWidth: 0 }}>
-        <Typography variant="caption" color="text.secondary" component="p" sx={{ m: 0 }}>{label}</Typography>
+        <Typography variant="caption" color="textSecondary" component="p" sx={{ m: 0 }}>{label}</Typography>
         <Typography
           variant="body2"
-          fontWeight={muted ? 500 : 650}
-          color={muted ? 'text.secondary' : 'text.primary'}
-          sx={{ overflowWrap: 'anywhere' }}
+          color={muted ? 'textSecondary' : 'textPrimary'}
+          sx={{ fontWeight: muted ? 500 : 650, overflowWrap: 'anywhere' }}
         >
           {children}
         </Typography>
@@ -155,8 +154,8 @@ export default function ChangeOrderEventPanel({ event, onClose, onChanged }) {
             <Box className="activity-detail__section activity-tone--change-order">
               <Box className="activity-detail__section-title">
                 <Box>
-                  <Typography variant="subtitle1" fontWeight={750}>Scope of Work</Typography>
-                  <Typography variant="caption" color="text.secondary">What is done on this day, and where.</Typography>
+                  <Typography variant="subtitle1" sx={{ fontWeight: 750 }}>Scope of Work</Typography>
+                  <Typography variant="caption" color="textSecondary">What is done on this day, and where.</Typography>
                 </Box>
                 <Chip size="small" label={describeEventCount(event.lots)} className="activity-detail__chip" />
               </Box>
@@ -190,13 +189,13 @@ export default function ChangeOrderEventPanel({ event, onClose, onChanged }) {
 
         {event.note && (
           <Paper variant="outlined" className="activity-detail__notes">
-            <Typography variant="caption" color="text.secondary" fontWeight={750}>NOTE</Typography>
+            <Typography variant="caption" color="textSecondary" sx={{ fontWeight: 750 }}>NOTE</Typography>
             <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{event.note}</Typography>
           </Paper>
         )}
 
         {stamps && (
-          <Typography variant="caption" color="text.secondary" className="co-event__stamps">{stamps}</Typography>
+          <Typography variant="caption" color="textSecondary" className="co-event__stamps">{stamps}</Typography>
         )}
       </Box>
 

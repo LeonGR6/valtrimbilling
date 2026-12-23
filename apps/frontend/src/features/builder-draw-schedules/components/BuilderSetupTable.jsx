@@ -62,7 +62,7 @@ function retentionText(schedule) {
 }
 
 function Quiet({ children }) {
-  return <Typography variant="body2" color="text.disabled">{children}</Typography>
+  return <Typography variant="body2" color="textDisabled">{children}</Typography>
 }
 
 function SetupRow({ row, open, onToggle, canManage, onEdit, onDeactivate, rowRef }) {
@@ -120,9 +120,9 @@ function SetupRow({ row, open, onToggle, canManage, onEdit, onDeactivate, rowRef
             {initials(builder)}
           </Box>
           <Box sx={{ minWidth: 0 }}>
-            <Typography fontWeight={750} noWrap>{builder.name}</Typography>
+            <Typography sx={{ fontWeight: 750 }} noWrap>{builder.name}</Typography>
             <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
-              <Typography variant="caption" color="text.secondary">{builder.code}</Typography>
+              <Typography variant="caption" color="textSecondary">{builder.code}</Typography>
               {schedule.utilityBuilding && (
                 <Chip size="small" variant="outlined" label="Utility" sx={{ height: 18, fontSize: 11 }} />
               )}
@@ -142,10 +142,10 @@ function SetupRow({ row, open, onToggle, canManage, onEdit, onDeactivate, rowRef
           Net {schedule.paymentTermsDays}
         </Typography>
         <Box sx={{ display: { xs: 'none', lg: 'block' } }}>
-          {retention ? <Typography variant="body2" fontWeight={650}>{retention}</Typography> : <Quiet>—</Quiet>}
+          {retention ? <Typography variant="body2" sx={{ fontWeight: 650 }}>{retention}</Typography> : <Quiet>—</Quiet>}
         </Box>
         <Box sx={{ display: { xs: 'none', lg: 'block' } }}>
-          {wrap ? <Typography variant="body2" fontWeight={650}>{wrap}</Typography> : <Quiet>—</Quiet>}
+          {wrap ? <Typography variant="body2" sx={{ fontWeight: 650 }}>{wrap}</Typography> : <Quiet>—</Quiet>}
         </Box>
         <Chip
           size="small"
@@ -155,7 +155,7 @@ function SetupRow({ row, open, onToggle, canManage, onEdit, onDeactivate, rowRef
         />
 
         {/* On a narrower screen the figures that matter sit on one line under the Draws. */}
-        <Typography variant="caption" color="text.secondary" sx={{ display: { xs: 'block', lg: 'none' } }}>
+        <Typography variant="caption" color="textSecondary" sx={{ display: { xs: 'block', lg: 'none' } }}>
           v{schedule.versionNumber} · {describeCutoff(schedule)} · Net {schedule.paymentTermsDays}
           {retention ? ` · Retention ${retention}` : ''}
           {wrap ? ` · Wrap ${wrap}` : ''}
@@ -319,7 +319,7 @@ export default function BuilderSetupTable({
             />
           ))}
           <Box sx={{ flex: 1 }} />
-          <Typography variant="body2" color="text.secondary" aria-live="polite">
+          <Typography variant="body2" color="textSecondary" aria-live="polite">
             {filtering
               ? `${rows.length} of ${allRows.length} ${allRows.length === 1 ? 'builder' : 'builders'}`
               : `${allRows.length} ${allRows.length === 1 ? 'builder' : 'builders'} with a setup`}
@@ -348,7 +348,7 @@ export default function BuilderSetupTable({
           }}
         >
           {['Builder', 'Draws', 'Cutoff', 'Terms', 'Retention', 'OCIP / WRAP', 'Version'].map((label) => (
-            <Typography key={label} variant="caption" color="text.secondary" fontWeight={700}>
+            <Typography key={label} variant="caption" color="textSecondary" sx={{ fontWeight: 700 }}>
               {label}
             </Typography>
           ))}
@@ -372,8 +372,8 @@ export default function BuilderSetupTable({
 
         {rows.length === 0 && (
           <Box sx={{ p: 4, textAlign: 'center', borderTop: 1, borderColor: 'divider' }}>
-            <Typography fontWeight={750}>No builder matches</Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+            <Typography sx={{ fontWeight: 750 }}>No builder matches</Typography>
+            <Typography variant="body2" color="textSecondary" sx={{ mb: 1.5 }}>
               Try another name, or take a filter off.
             </Typography>
             <Button size="small" onClick={clear} sx={{ textTransform: 'none' }}>Clear filters</Button>
@@ -396,10 +396,10 @@ export default function BuilderSetupTable({
       {missing.length > 0 && (
         <Paper variant="outlined" sx={{ borderRadius: 2, overflow: 'hidden' }}>
           <Box sx={{ px: 1.75, py: 1.1, bgcolor: 'action.hover' }}>
-            <Typography fontWeight={800}>
+            <Typography sx={{ fontWeight: 800 }}>
               Builders without a setup ({missing.length})
             </Typography>
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" color="textSecondary">
               A Builder needs a billing setup before it can have Jobs.
             </Typography>
           </Box>
@@ -412,7 +412,7 @@ export default function BuilderSetupTable({
             >
               <Typography sx={{ flex: 1, minWidth: 0 }} noWrap>
                 {builder.name}
-                <Typography component="span" variant="caption" color="text.secondary">
+                <Typography component="span" variant="caption" color="textSecondary">
                   {' '}{builder.code}
                 </Typography>
               </Typography>

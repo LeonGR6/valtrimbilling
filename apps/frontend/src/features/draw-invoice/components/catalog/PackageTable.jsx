@@ -127,7 +127,7 @@ function PackageDocumentProgress({ job, documentState }) {
         {loading ? (
           <CircularProgress size={18} aria-label="Loading document status" />
         ) : (
-          <Typography variant="body2" color="text.secondary">Unavailable</Typography>
+          <Typography variant="body2" color="textSecondary">Unavailable</Typography>
         )}
       </Box>
     )
@@ -146,11 +146,10 @@ function PackageDocumentProgress({ job, documentState }) {
 
   return (
     <Box aria-label={`Documents ${progress.countLabel}, ${progress.statusLabel}`}>
-      <Typography fontWeight={850}>{progress.countLabel}</Typography>
+      <Typography sx={{ fontWeight: 850 }}>{progress.countLabel}</Typography>
       <Typography
         variant="body2"
-        fontWeight={750}
-        sx={{ color: statusColor }}
+        sx={{ fontWeight: 750, color: statusColor }}
       >
         {progress.statusLabel}
       </Typography>
@@ -168,7 +167,7 @@ function PackageLatestNote({ record }) {
     <Tooltip
       title={(
         <Box>
-          <Typography variant="caption" component="div" fontWeight={800}>
+          <Typography variant="caption" component="div" sx={{ fontWeight: 800 }}>
             {packageNoteAuthor(latest)} · {formatDateTime(latest.createdAt)}
           </Typography>
           <Typography variant="caption" component="div" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
@@ -195,15 +194,15 @@ function PackageLatestNote({ record }) {
 function PackageQuickbooksStatus({ record }) {
   const view = quickbooksTableStatusView(record)
 
-  if (!view) return <Typography variant="body2" color="text.secondary">—</Typography>
+  if (!view) return <Typography variant="body2" color="textSecondary">—</Typography>
 
   return (
     <Box aria-label={`QuickBooks ${view.status}`}>
-      <Typography fontWeight={750} sx={{ color: quickbooksToneColors[view.tone] }}>
+      <Typography sx={{ fontWeight: 750, color: quickbooksToneColors[view.tone] }}>
         {view.status}
       </Typography>
       {view.detail && (
-        <Typography variant="body2" color="text.secondary">{view.detail}</Typography>
+        <Typography variant="body2" color="textSecondary">{view.detail}</Typography>
       )}
     </Box>
   )
@@ -335,7 +334,7 @@ export default function PackageTable({
                     >
                       {record.packageNumber}
                     </Button>
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" color="textSecondary">
                       Job #{job.code} · {record.packageType === 'PRICE_ADJUSTMENT'
                         ? 'Price adjustment'
                         : record.packageType === 'CHANGE_ORDER'
@@ -402,7 +401,7 @@ export default function PackageTable({
                       <Typography
                         key={scope.phaseId}
                         variant="caption"
-                        color="text.secondary"
+                        color="textSecondary"
                         component="div"
                       >
                         {formatPhase(scope.phaseCode)}: {scope.draws.map((draw) => [
@@ -416,7 +415,7 @@ export default function PackageTable({
                     ))}
                     <Typography
                       variant="caption"
-                      color="text.secondary"
+                      color="textSecondary"
                       component="div"
                       sx={{ mt: 0.5 }}
                     >
@@ -430,8 +429,8 @@ export default function PackageTable({
                   </TableCell>
                   <TableCell><PackageQuickbooksStatus record={record} /></TableCell>
                   <TableCell>
-                    <Typography color="text.primary" sx={{ fontWeight: 'medium'}}>{job.builder}</Typography>
-                    <Typography variant="body2" color="text.secondary">{job.community}</Typography>
+                    <Typography color="textPrimary" sx={{ fontWeight: 'medium'}}>{job.builder}</Typography>
+                    <Typography variant="body2" color="textSecondary">{job.community}</Typography>
                   </TableCell>
                   <TableCell>
                     {record.packageType === 'RETENTION_RELEASE'
@@ -441,7 +440,7 @@ export default function PackageTable({
                         : formatBillingPeriod(record)}
                   </TableCell>
                   <TableCell>
-                    <Typography fontWeight={750}>
+                    <Typography sx={{ fontWeight: 750 }}>
                       {record.packageType === 'PRICE_ADJUSTMENT'
                         ? `${record.priceAdjustment?.lineCount ?? 0} ${record.priceAdjustment?.lineCount === 1 ? 'line' : 'lines'}`
                         : record.packageType === 'CHANGE_ORDER'
@@ -453,11 +452,11 @@ export default function PackageTable({
                         : summary.lotCount > 0 ? summary.lotRange : 'No Lots'}
                     </Typography>
                     {record.packageType === 'DRAW' && summary.utilityCount > 0 && (
-                      <Typography variant="caption" color="primary.main" component="div">
+                      <Typography variant="caption" color="primary" component="div">
                         {summary.utilityCount} Utility {summary.utilityCount === 1 ? 'row' : 'rows'}
                       </Typography>
                     )}
-                    <Typography variant="caption" color="text.secondary">
+                    <Typography variant="caption" color="textSecondary">
                       {record.packageType === 'PRICE_ADJUSTMENT'
                         ? `From ${record.priceAdjustment?.sourcePackageCount ?? 0} ${record.priceAdjustment?.sourcePackageCount === 1 ? 'Package' : 'Packages'}`
                         : record.packageType === 'CHANGE_ORDER'
@@ -470,14 +469,14 @@ export default function PackageTable({
                         : formatPackageScopeEventTypes(summary.scopeEventTypes)}
                     </Typography>
                   </TableCell>
-                  <TableCell><Typography fontWeight={750} sx={{ fontWeight: 'bold' }}>
+                  <TableCell><Typography sx={{ fontWeight: 'bold' }}>
                     {record.packageType === 'RETENTION_RELEASE'
                       ? `+${formatCurrency(record.retentionRelease?.retainedAmount)}`
                       : formatCurrency(summary.currentDraw)}
                   </Typography></TableCell>
                   <TableCell>
                     {record.packageType === 'RETENTION_RELEASE' ? (
-                      <Typography variant="body2" color="success.dark" fontWeight={800}>
+                      <Typography variant="body2" sx={{ color: 'success.dark', fontWeight: 800 }}>
                         +{formatCurrency(record.retentionRelease?.retainedAmount)} retention
                       </Typography>
                     ) : (
@@ -498,23 +497,23 @@ export default function PackageTable({
                     )}
                   </TableCell>
                   <TableCell>
-                    <Typography fontWeight={850} sx={{ fontWeight: 'bold' }}>
+                    <Typography sx={{ fontWeight: 'bold' }}>
                       {formatCurrency(summary.invoiceAmount)}
                     </Typography>
                     {summary.optionsTotal > 0 && (
-                      <Typography variant="caption" color="text.secondary">
+                      <Typography variant="caption" color="textSecondary">
                         Includes {formatCurrency(summary.optionsTotal)} options
                       </Typography>
                     )}
                     {summary.utilityTotal > 0 && (
-                      <Typography variant="caption" color="text.secondary" component="div">
+                      <Typography variant="caption" color="textSecondary" component="div">
                         Includes {formatCurrency(summary.utilityTotal)} Utility
                       </Typography>
                     )}
                     {summary.difference && (
                       <Typography
                         variant="caption"
-                        color={summary.difference.amount < 0 ? 'error.main' : 'text.secondary'}
+                        color={summary.difference.amount < 0 ? 'error' : 'textSecondary'}
                         component="div"
                         data-testid="invoice-difference-caption"
                       >
@@ -545,10 +544,10 @@ export default function PackageTable({
       {filteredContexts.length === 0 && (
         <Card variant="outlined" sx={{ p: 4, textAlign: 'center', ...(embedded && { m: 1.5 }) }}>
           <ReceiptLongRoundedIcon color="disabled" sx={{ fontSize: 42 }} />
-          <Typography fontWeight={750} sx={{ mt: 1 }}>
+          <Typography sx={{ fontWeight: 750, mt: 1 }}>
             {activeContexts.length === 0 ? 'No active Packages yet' : 'No Packages match these filters'}
           </Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             Cancelled Packages are kept in audit history, not in this table.
           </Typography>
           {activeContexts.length > 0 && (

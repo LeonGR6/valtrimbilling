@@ -52,7 +52,7 @@ function PeriodsPreview() {
         }}
       >
         {['Cutoff', 'Invoice dated', 'Payment about'].map((heading) => (
-          <Typography key={heading} variant="caption" color="text.secondary" fontWeight={700}>
+          <Typography key={heading} variant="caption" color="textSecondary" sx={{ fontWeight: 700 }}>
             {heading}
           </Typography>
         ))}
@@ -71,7 +71,7 @@ function PeriodsPreview() {
             fontVariantNumeric: 'tabular-nums',
           }}
         >
-          <Typography variant="body2" fontWeight={700}>{formatPeriodDate(period.cutoffDate)}</Typography>
+          <Typography variant="body2" sx={{ fontWeight: 700 }}>{formatPeriodDate(period.cutoffDate)}</Typography>
           <Typography variant="body2">{formatPeriodDate(period.invoiceDate)}</Typography>
           <Typography variant="body2">{formatPeriodDate(period.estimatedPaymentDate)}</Typography>
         </Box>
@@ -123,7 +123,7 @@ export default function CycleSection() {
           <ToggleButton value="FIXED" sx={{ px: 2, textTransform: 'none' }}>Fixed cutoff</ToggleButton>
           <ToggleButton value="ANY" sx={{ px: 2, textTransform: 'none' }}>Any date</ToggleButton>
         </ToggleButtonGroup>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 1, maxWidth: 560 }}>
+        <Typography variant="body2" color="textSecondary" sx={{ mt: 1, maxWidth: 560 }}>
           {RHYTHM_TEXT[rhythm]}
         </Typography>
       </Box>
@@ -213,7 +213,7 @@ export default function CycleSection() {
 
       {!anyDate && (
         <Box>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+          <Typography variant="body2" color="textSecondary" sx={{ mb: 1 }}>
             Work is accepted through the cutoff date, and the invoice carries that date. The next
             three:
           </Typography>

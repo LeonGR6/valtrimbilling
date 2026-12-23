@@ -181,10 +181,10 @@ export default function BuilderContactsCatalog() {
         }}
       >
         <Box>
-          <Typography variant="h5" fontWeight={700} color="text.primary">
+          <Typography variant="h5" sx={{ fontWeight: 700 }} color="textPrimary">
             Builder Contacts
           </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+          <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }}>
             Superintendents and accounts payable contacts on the builder side.
           </Typography>
         </Box>
@@ -348,12 +348,12 @@ export default function BuilderContactsCatalog() {
                           {getInitials(contact.name)}
                         </Avatar>
                         <Box sx={{ minWidth: 0 }}>
-                          <Typography variant="body2" fontWeight={600} noWrap>
+                          <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>
                             {contact.name}
                           </Typography>
                           <Typography
                             variant="caption"
-                            color="text.secondary"
+                            color="textSecondary"
                             noWrap
                             component="div"
                           >
@@ -363,7 +363,7 @@ export default function BuilderContactsCatalog() {
                       </Stack>
                     </TableCell>
                     <TableCell>
-                      <Typography variant="body2" color="text.secondary" noWrap>
+                      <Typography variant="body2" color="textSecondary" noWrap>
                         {buildersById.get(contact.builderId)?.name ?? 'Unknown builder'}
                       </Typography>
                     </TableCell>
@@ -376,7 +376,7 @@ export default function BuilderContactsCatalog() {
                       />
                     </TableCell>
                     <TableCell>
-                      <Typography variant="body2" color="text.secondary" noWrap>
+                      <Typography variant="body2" color="textSecondary" noWrap>
                         {contact.phone
                           ? formatPhoneNumber(contact.phone)
                           : contact.officePhone
@@ -413,10 +413,10 @@ export default function BuilderContactsCatalog() {
                       sx={{ py: 8, textAlign: 'center' }}
                     >
                       <SearchRoundedIcon color="action" sx={{ fontSize: 40, mb: 1 }} />
-                      <Typography fontWeight={600}>
+                      <Typography sx={{ fontWeight: 600 }}>
                         {loading ? 'Loading contacts...' : 'No contacts found'}
                       </Typography>
-                      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                      <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }}>
                         {loading
                           ? 'Loading Builder Contacts from Supabase.'
                           : 'Try changing your search, builder, type or status filter.'}
@@ -474,7 +474,7 @@ export default function BuilderContactsCatalog() {
       >
         <DialogTitle>Deactivate contact?</DialogTitle>
         <DialogContent>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             {deactivateTarget
               ? `${deactivateTarget.name} will remain in the ${buildersById.get(deactivateTarget.builderId)?.name ?? 'builder'} contact history, but will no longer be available for new assignments.`
               : ''}

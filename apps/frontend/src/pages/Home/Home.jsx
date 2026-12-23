@@ -141,7 +141,7 @@ export default function HomePage() {
           {queueLoading
             ? <Skeleton variant="text" width={360} sx={{ maxWidth: '100%', fontSize: '1rem' }} />
             : (
-              <Typography color="text.secondary" sx={{ maxWidth: '60ch' }}>
+              <Typography color="textSecondary" sx={{ maxWidth: '60ch' }}>
                 {actionSummary(summarizeActionQueue(actionItems), queueIncomplete)}
               </Typography>
             )}

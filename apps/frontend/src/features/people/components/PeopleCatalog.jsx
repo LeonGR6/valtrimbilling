@@ -153,10 +153,10 @@ export default function PeopleCatalog() {
         }}
       >
         <Box>
-          <Typography variant="h5" fontWeight={700} color="text.primary">
+          <Typography variant="h5" sx={{ fontWeight: 700 }} color="textPrimary">
             Company Contacts
           </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+          <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }}>
             Manage the Valtrim people who can be assigned to jobs: supervisors, estimators, coordinators and more.
           </Typography>
         </Box>
@@ -281,12 +281,12 @@ export default function PeopleCatalog() {
                           {getInitials(person.name)}
                         </Avatar>
                         <Box sx={{ minWidth: 0 }}>
-                          <Typography variant="body2" fontWeight={600} noWrap>
+                          <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>
                             {person.name}
                           </Typography>
                           <Typography
                             variant="caption"
-                            color="text.secondary"
+                            color="textSecondary"
                             noWrap
                             component="div"
                           >
@@ -296,12 +296,12 @@ export default function PeopleCatalog() {
                       </Stack>
                     </TableCell>
                     <TableCell>
-                      <Typography variant="body2" color="text.secondary" noWrap>
+                      <Typography variant="body2" color="textSecondary" noWrap>
                         {person.phone ? formatPhoneNumber(person.phone) : 'No phone'}
                       </Typography>
                     </TableCell>
                     <TableCell>
-                      <Typography variant="body2" color="text.secondary" noWrap>
+                      <Typography variant="body2" color="textSecondary" noWrap>
                         {person.officePhone ? formatPhoneNumber(person.officePhone) : 'No office phone'}
                       </Typography>
                     </TableCell>
@@ -324,7 +324,7 @@ export default function PeopleCatalog() {
                       </Stack>
                     </TableCell>
                     <TableCell>
-                      <Typography variant="body2" color="text.secondary" noWrap>
+                      <Typography variant="body2" color="textSecondary" noWrap>
                         {person.types.includes('SUPERVISOR')
                           ? person.territory || 'Not assigned'
                           : '—'}
@@ -365,7 +365,7 @@ export default function PeopleCatalog() {
                       colSpan={6 + Number(canManageContacts)}
                       sx={{ py: 8, textAlign: 'center' }}
                     >
-                      <Typography color="text.secondary">Loading contacts...</Typography>
+                      <Typography color="textSecondary">Loading contacts...</Typography>
                     </TableCell>
                   </TableRow>
                 )}
@@ -377,8 +377,8 @@ export default function PeopleCatalog() {
                       sx={{ py: 8, textAlign: 'center' }}
                     >
                       <SearchRoundedIcon color="action" sx={{ fontSize: 40, mb: 1 }} />
-                      <Typography fontWeight={600}>No contacts found</Typography>
-                      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                      <Typography sx={{ fontWeight: 600 }}>No contacts found</Typography>
+                      <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }}>
                         {people.length === 0
                           ? 'Create the first contact to start the list.'
                           : 'Try changing your search or status filter.'}
@@ -431,7 +431,7 @@ export default function PeopleCatalog() {
       >
         <DialogTitle>Deactivate contact?</DialogTitle>
         <DialogContent>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             {deactivateTarget
               ? `${deactivateTarget.name} will remain in the list as inactive.`
               : ''}

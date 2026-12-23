@@ -75,7 +75,7 @@ function OptionList({ lot, writing }) {
   // What the order says, plus what only the Sheet has, so the person sees the Lot as it will be.
   const rows = lot.options.rows.filter((row) => row.description)
   if (rows.length === 0) {
-    return <Typography variant="body2" color="text.secondary">{lot.options.listed ? '—' : 'Not in this order'}</Typography>
+    return <Typography variant="body2" color="textSecondary">{lot.options.listed ? '—' : 'Not in this order'}</Typography>
   }
   return (
     <Stack spacing={0.75}>
@@ -88,7 +88,7 @@ function OptionList({ lot, writing }) {
           <Typography key={row.key} variant="body2" component="div" sx={{ lineHeight: 1.7 }}>
             <Filled on={fills}><strong>{row.code}</strong> {row.description}{detail ? ` · ${detail}` : ''}</Filled>
             {fills && row.state === FIELD_STATE.CHANGE && (
-              <Typography variant="caption" color="text.secondary"> was {describeOptionDetail(row.today) ?? '×1'}</Typography>
+              <Typography variant="caption" color="textSecondary"> was {describeOptionDetail(row.today) ?? '×1'}</Typography>
             )}
           </Typography>
         )
@@ -143,7 +143,7 @@ function LotRow({ lot, plans, included, onInclude, planId, onPlan, reversed, onR
       <TableCell>
         <OptionList lot={lot} writing={writing} />
         {notes.map((note) => (
-          <Typography key={note} variant="caption" color="warning.main" component="div" sx={{ mt: 0.5 }}>{note}</Typography>
+          <Typography key={note} variant="caption" color="warning" component="div" sx={{ mt: 0.5 }}>{note}</Typography>
         ))}
       </TableCell>
       <TableCell sx={{ minWidth: 150 }}>
@@ -283,7 +283,7 @@ function CommunityReview({ community, onSaved }) {
         <Typography sx={{ fontWeight: 600 }}>
           Hyphen filled in {summaryOf(pending)}. Check that it is right and confirm.
         </Typography>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" color="textSecondary">
           <Filled on>Green</Filled> is what will be added.
           {pending.some((lot) => lot.isNew) && ' Mark the new Lots that are Reverse: Hyphen does not say it.'}
         </Typography>
@@ -331,7 +331,7 @@ function CommunityReview({ community, onSaved }) {
         <Button variant="contained" size="large" disabled={saving || chosen.length === 0 || missing.length > 0} onClick={confirm}>
           {saving ? 'Saving…' : 'Confirm and save'}
         </Button>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" color="textSecondary">
           {missing.length > 0 ? `Choose ${missing.join(' and ')} to continue.` : 'Nothing is saved until you confirm.'}
         </Typography>
       </Stack>
@@ -410,7 +410,7 @@ export default function HyphenSheets({ version = 0, onSaved }) {
 
       <Section title={groups.ready.length > 0 ? `Ready to confirm (${groups.ready.length})` : 'Nothing to confirm'}>
         {groups.ready.length === 0 && (
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             The Sequence Sheets already have everything Hyphen sent. New Lots and Options will show up here.
           </Typography>
         )}
@@ -428,7 +428,7 @@ export default function HyphenSheets({ version = 0, onSaved }) {
               <AccordionSummary expandIcon={<ExpandMoreRoundedIcon />}>
                 <Box>
                   <Typography sx={{ fontWeight: 700 }}>Job {community.job.code} · {community.job.community}</Typography>
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" color="textSecondary">
                     {summaryOf(community.proposal.lots)} from Hyphen
                   </Typography>
                 </Box>
@@ -461,7 +461,7 @@ export default function HyphenSheets({ version = 0, onSaved }) {
 
       {groups.waiting.length > 0 && (
         <Section title="Waiting for a Job or its prices">
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 0.5 }}>
+          <Typography variant="body2" color="textSecondary" sx={{ mb: 0.5 }}>
             When the Job and its price list are in Valtrim, these Lots will show up above, filled in.
           </Typography>
           {groups.waiting.map((community) => (
@@ -475,7 +475,7 @@ export default function HyphenSheets({ version = 0, onSaved }) {
 
       {groups.done.length > 0 && (
         <Section title="Up to date">
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             {groups.done.map((community) => `Job ${community.job.code} · ${community.job.community}`).join(', ')}
           </Typography>
         </Section>

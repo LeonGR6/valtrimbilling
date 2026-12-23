@@ -97,10 +97,10 @@ export function DateLeaf({ date, today }) {
         </Box>
       </Box>
       <Box sx={{ minWidth: 0 }}>
-        <Typography variant="body2" fontWeight={600}>
+        <Typography variant="body2" sx={{ fontWeight: 600 }}>
           {valid ? WEEKDAYS[parsed.getDay()] : 'No date yet'}
         </Typography>
-        <Typography variant="caption" color={past ? 'error.main' : 'text.secondary'}>
+        <Typography variant="caption" color={past ? 'error' : 'textSecondary'}>
           {valid ? distance : 'It shows here once you pick it'}
         </Typography>
       </Box>
@@ -139,7 +139,7 @@ function LotPicker({ lines, chosen, onChange, error }) {
         <Typography component="legend" variant="subtitle2" sx={{ p: 0 }}>
           {hasOther ? 'Lots and other lines in this event' : 'Lots in this event'}
         </Typography>
-        <Typography variant="caption" color={chosen.size === 0 ? 'error.main' : 'text.secondary'} aria-live="polite">
+        <Typography variant="caption" color={chosen.size === 0 ? 'error' : 'textSecondary'} aria-live="polite">
           {chosen.size} of {lines.length} chosen
         </Typography>
       </Box>
@@ -162,9 +162,9 @@ function LotPicker({ lines, chosen, onChange, error }) {
               <FormControlLabel
                 sx={{ m: 0, mb: 0.5 }}
                 label={(
-                  <Typography variant="body2" fontWeight={700}>
+                  <Typography variant="body2" sx={{ fontWeight: 700 }}>
                     {label}
-                    <Typography component="span" variant="caption" color="text.secondary" fontWeight={400}>
+                    <Typography component="span" variant="caption" color="textSecondary" sx={{ fontWeight: 400 }}>
                       {' '}· {count} of {ids.length}
                     </Typography>
                   </Typography>
@@ -237,11 +237,11 @@ function ModeCard({ value, mode, onChoose, icon, title, detail }) {
         sx={{ p: 0, mt: 0.25 }}
       />
       <Box sx={{ minWidth: 0, flex: 1 }}>
-        <Typography variant="body2" fontWeight={700} sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
+        <Typography variant="body2" sx={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 0.75 }}>
           {icon}
           {title}
         </Typography>
-        <Typography variant="caption" color="text.secondary" component="p" sx={{ m: 0 }}>
+        <Typography variant="caption" color="textSecondary" component="p" sx={{ m: 0 }}>
           {detail}
         </Typography>
       </Box>
@@ -270,7 +270,7 @@ function EachLineDates({ lines, dates, onChange, problemOf, today }) {
         <Typography component="legend" variant="subtitle2" sx={{ p: 0 }}>
           The date of each event
         </Typography>
-        <Typography variant="caption" color={dated === 0 ? 'error.main' : 'text.secondary'} aria-live="polite">
+        <Typography variant="caption" color={dated === 0 ? 'error' : 'textSecondary'} aria-live="polite">
           {dated} of {lines.length} with a date
         </Typography>
       </Box>
@@ -291,7 +291,7 @@ function EachLineDates({ lines, dates, onChange, problemOf, today }) {
           bgcolor: 'action.hover',
         }}
       >
-        <Typography variant="body2" color="text.secondary" sx={{ flex: '1 1 140px' }}>
+        <Typography variant="body2" color="textSecondary" sx={{ flex: '1 1 140px' }}>
           Same date for all
         </Typography>
         <DateField
@@ -330,10 +330,10 @@ function EachLineDates({ lines, dates, onChange, problemOf, today }) {
               sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 1.5, px: 1.5, py: 1.25 }}
             >
               <Box sx={{ minWidth: 0, flex: '1 1 200px' }}>
-                <Typography variant="body2" fontWeight={700} sx={{ overflowWrap: 'anywhere' }}>
+                <Typography variant="body2" sx={{ fontWeight: 700, overflowWrap: 'anywhere' }}>
                   {lineLabel(line)}
                   {where && (
-                    <Typography component="span" variant="caption" color="text.secondary" fontWeight={400}>
+                    <Typography component="span" variant="caption" color="textSecondary" sx={{ fontWeight: 400 }}>
                       {' '}· {where}
                     </Typography>
                   )}
@@ -341,7 +341,7 @@ function EachLineDates({ lines, dates, onChange, problemOf, today }) {
                 {line.scope && (
                   <Typography
                     variant="caption"
-                    color="text.secondary"
+                    color="textSecondary"
                     component="p"
                     sx={{
                       m: 0,
@@ -369,7 +369,7 @@ function EachLineDates({ lines, dates, onChange, problemOf, today }) {
           )
         })}
       </Stack>
-      <Typography variant="caption" color="text.secondary" component="p" sx={{ m: 0, mt: 0.75 }}>
+      <Typography variant="caption" color="textSecondary" component="p" sx={{ m: 0, mt: 0.75 }}>
         A line left without a date keeps waiting: it stays in Unscheduled COs on the Calendar.
       </Typography>
     </Box>
@@ -489,13 +489,13 @@ export default function ChangeOrderEventDialog({
               {step}
             </Typography>
           )}
-          <Typography variant="caption" color="text.secondary" component="p" sx={{ m: 0, fontWeight: 600 }}>
+          <Typography variant="caption" color="textSecondary" component="p" sx={{ m: 0, fontWeight: 600 }}>
             {order.number}
           </Typography>
           {!creating ? 'Change the CO event' : each ? 'Schedule CO events' : 'Schedule CO event'}
         </DialogTitle>
         <DialogContent>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5 }}>
+          <Typography variant="body2" color="textSecondary" sx={{ mb: 2.5 }}>
             {!creating
               ? 'Only the date, the note and Confirmed change. What is in it stays as it is.'
               : each
@@ -585,7 +585,7 @@ export default function ChangeOrderEventDialog({
           </Stack>
         </DialogContent>
         <DialogActions sx={{ px: 3, py: 2, justifyContent: 'space-between', flexWrap: 'wrap', gap: 1 }}>
-          <Typography variant="body2" color="text.secondary" sx={{ minWidth: 0, flex: '1 1 180px' }}>
+          <Typography variant="body2" color="textSecondary" sx={{ minWidth: 0, flex: '1 1 180px' }}>
             {summary}
           </Typography>
           <Box sx={{ display: 'flex', gap: 1 }}>

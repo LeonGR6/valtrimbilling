@@ -65,10 +65,10 @@ export default function PlanDialog({ plans, plan, onClose, onSave, submitting })
           sx={{ alignItems: { sm: 'center' }, justifyContent: 'space-between' }}
         >
           <Box>
-            <Typography variant="h6" component="div" fontWeight={750}>
+            <Typography variant="h6" component="div" sx={{ fontWeight: 750 }}>
               {plan ? 'Edit plan' : 'Add plan'}
             </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+            <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }}>
               Enter the Plan exactly as it should appear in the Job worksheet.
             </Typography>
           </Box>
@@ -120,10 +120,10 @@ export default function PlanDialog({ plans, plan, onClose, onSave, submitting })
 
         {copySources.length > 0 && (
           <Box sx={{ mt: 2.5 }}>
-            <Typography variant="subtitle2" fontWeight={800} sx={{ mb: 0.25 }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 800, mb: 0.25 }}>
               Options
             </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 1.25 }}>
+            <Typography variant="body2" color="textSecondary" sx={{ mb: 1.25 }}>
               If this plan has the same options as another one, copy them instead of
               typing them again. You can choose which ones.
             </Typography>

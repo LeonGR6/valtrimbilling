@@ -199,18 +199,18 @@ export default function PlansOptionsSheet({
                           expanded={isExpanded(plan)}
                           onToggle={() => toggle(plan)}
                         />
-                        <Typography variant="body2" fontWeight={700} color="primary.main">
+                        <Typography variant="body2" sx={{ fontWeight: 700 }} color="primary">
                           Plan
                         </Typography>
                       </Stack>
                     </TableCell>
                     <TableCell>
-                      <Typography variant="body1" fontWeight={800}>
+                      <Typography variant="body1" sx={{ fontWeight: 800 }}>
                         {plan.code}
                       </Typography>
                     </TableCell>
                     <TableCell>
-                      <Typography variant="body2" fontWeight={700} sx={{ overflowWrap: 'anywhere' }}>
+                      <Typography variant="body2" sx={{ fontWeight: 700, overflowWrap: 'anywhere' }}>
                         {plan.name || `Plan ${plan.code}`}
                       </Typography>
                     </TableCell>
@@ -251,7 +251,7 @@ export default function PlansOptionsSheet({
                           />
                         </Stack>
                       ) : (
-                        <Typography variant="caption" color="text.secondary">Read only</Typography>
+                        <Typography variant="caption" color="textSecondary">Read only</Typography>
                       )}
                     </TableCell>
                   </TableRow>
@@ -264,7 +264,7 @@ export default function PlansOptionsSheet({
                             aria-hidden="true"
                             sx={{ width: 14, height: 14, borderLeft: 1, borderBottom: 1, borderColor: 'divider', mt: -0.5 }}
                           />
-                          <Typography variant="body2" color="text.secondary">
+                          <Typography variant="body2" color="textSecondary">
                             Option
                           </Typography>
                         </Stack>
@@ -272,8 +272,7 @@ export default function PlansOptionsSheet({
                       <TableCell>
                         <Typography
                           variant="body2"
-                          fontWeight={700}
-                          sx={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}
+                          sx={{ fontWeight: 700, fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}
                         >
                           {option.code}
                         </Typography>
@@ -294,7 +293,7 @@ export default function PlansOptionsSheet({
                             })}
                           />
                         ) : (
-                          <Typography variant="caption" color="text.secondary">Read only</Typography>
+                          <Typography variant="caption" color="textSecondary">Read only</Typography>
                         )}
                       </TableCell>
                     </TableRow>
@@ -306,7 +305,7 @@ export default function PlansOptionsSheet({
                           spacing={1}
                           sx={{ alignItems: 'center', justifyContent: 'space-between' }}
                         >
-                          <Typography variant="body2" color="text.secondary">
+                          <Typography variant="body2" color="textSecondary">
                             No options in this plan yet.
                           </Typography>
                           {canManage && (

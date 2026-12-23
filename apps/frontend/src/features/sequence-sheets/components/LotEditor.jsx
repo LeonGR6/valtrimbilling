@@ -60,7 +60,7 @@ export default function LotEditor({ index, fieldId, job, control, register, erro
           >
             {index + 1}
           </Box>
-          <Typography variant="subtitle2" fontWeight={750}>
+          <Typography variant="subtitle2" sx={{ fontWeight: 750 }}>
             Lot assignment
           </Typography>
         </Stack>
@@ -163,7 +163,7 @@ export default function LotEditor({ index, fieldId, job, control, register, erro
         <Box>
           {!selectedPlan || planOptions.length === 0 ? (
             <>
-              <Typography variant="subtitle2" fontWeight={700} sx={{ mb: 1 }}>
+              <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1 }}>
                 Options for selected plan
               </Typography>
               <Box
@@ -176,7 +176,7 @@ export default function LotEditor({ index, fieldId, job, control, register, erro
                   bgcolor: 'action.hover',
                 }}
               >
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" color="textSecondary">
                   {!selectedPlan
                     ? 'Choose a plan first.'
                     : 'This plan does not have options configured yet.'}

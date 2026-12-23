@@ -88,7 +88,7 @@ export default function JobBillingSetupBlock({
             )}
             label={`I reviewed this setup (version ${setup.versionNumber}). The Job will bill with it.`}
           />
-          <Typography variant="caption" color="text.secondary" component="div" sx={{ ml: 4 }}>
+          <Typography variant="caption" color="textSecondary" component="div" sx={{ ml: 4 }}>
             {onEditSetup ? 'Something is wrong? Edit it here before creating the Job. ' : 'Something is wrong? Ask for a change in Builder Setups and press Reload. '}
             Jobs the Builder already has keep the version they were created with.
           </Typography>

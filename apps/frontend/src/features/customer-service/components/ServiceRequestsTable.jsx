@@ -38,7 +38,7 @@ import { formatLongDate, formatShortDate, formatTime } from '../utils/dates.js'
 
 function MutedLine({ children }) {
   return (
-    <Typography variant="caption" color="text.secondary" display="block">
+    <Typography variant="caption" color="textSecondary" display="block">
       {children}
     </Typography>
   )
@@ -82,7 +82,7 @@ function AppointmentCell({ request, onSchedule }) {
           <EventBusyOutlinedIcon
             sx={{ fontSize: 16, color: 'text.disabled' }}
           />
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             Not scheduled
           </Typography>
         </Stack>
@@ -107,7 +107,7 @@ function AppointmentCell({ request, onSchedule }) {
       <Stack spacing={1} sx={{ alignItems: 'flex-start' }}>
         <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
           <ErrorOutlineRoundedIcon sx={{ fontSize: 16, color: 'error.main' }} />
-          <Typography variant="body2" color="error.main">
+          <Typography variant="body2" color="error">
             Overdue
           </Typography>
         </Stack>
@@ -144,7 +144,7 @@ function AppointmentCell({ request, onSchedule }) {
         )}
         <Typography
           variant="body2"
-          color={completed ? 'success.main' : 'text.primary'}
+          color={completed ? 'success' : 'textPrimary'}
         >
           {completed ? 'Completed' : formatLongDate(request.appointmentDate)}
         </Typography>
@@ -242,7 +242,7 @@ export default function ServiceRequestsTable({
                   }}
                 >
                   <TableCell>
-                    <Typography variant="body2" fontWeight={700}>
+                    <Typography variant="body2" sx={{ fontWeight: 700 }}>
                       {request.requestNumber}
                     </Typography>
                     {tag && (
@@ -261,7 +261,7 @@ export default function ServiceRequestsTable({
                   </TableCell>
 
                   <TableCell sx={{ maxWidth: 260 }}>
-                    <Typography variant="body2" fontWeight={600}>
+                    <Typography variant="body2" sx={{ fontWeight: 600 }}>
                       {builderLabelsById[request.builder] ?? request.builder} ·{' '}
                       {request.community} · Lot {request.lotNumber}
                     </Typography>
@@ -275,7 +275,7 @@ export default function ServiceRequestsTable({
                   </TableCell>
 
                   <TableCell>
-                    <Typography variant="body2" fontWeight={600}>
+                    <Typography variant="body2" sx={{ fontWeight: 600 }}>
                       {request.contactName}
                     </Typography>
                     <Box sx={{ mt: 0.25 }}>
@@ -327,8 +327,7 @@ export default function ServiceRequestsTable({
                   <TableCell>
                     <Typography
                       variant="body2"
-                      fontWeight={600}
-                      sx={{ color: priority.color }}
+                      sx={{ fontWeight: 600, color: priority.color }}
                     >
                       {priority.label}
                     </Typography>
@@ -365,10 +364,10 @@ export default function ServiceRequestsTable({
                     color="action"
                     sx={{ fontSize: 40, mb: 1 }}
                   />
-                  <Typography fontWeight={600}>No requests found</Typography>
+                  <Typography sx={{ fontWeight: 600 }}>No requests found</Typography>
                   <Typography
                     variant="body2"
-                    color="text.secondary"
+                    color="textSecondary"
                     sx={{ mt: 0.5 }}
                   >
                     Try changing your search or filters.
@@ -392,7 +391,7 @@ export default function ServiceRequestsTable({
           borderColor: 'divider',
         }}
       >
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="body2" color="textSecondary">
           Showing {firstRow} to {lastRow} of {totalCount} requests
         </Typography>
         <Pagination

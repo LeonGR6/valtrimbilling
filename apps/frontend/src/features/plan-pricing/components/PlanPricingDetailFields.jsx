@@ -23,10 +23,10 @@ export function DetailMetric({ icon, label, value }) {
           {icon}
         </Box>
         <Box>
-          <Typography variant="h6" fontWeight={700} sx={{ lineHeight: 1.2 }}>
+          <Typography variant="h6" sx={{ fontWeight: 700, lineHeight: 1.2 }}>
             {value}
           </Typography>
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" color="textSecondary">
             {label}
           </Typography>
         </Box>
@@ -38,10 +38,10 @@ export function DetailMetric({ icon, label, value }) {
 export function JobField({ label, value }) {
   return (
     <Box sx={{ minWidth: 170 }}>
-      <Typography variant="caption" color="text.secondary" component="div">
+      <Typography variant="caption" color="textSecondary" component="div">
         {label}
       </Typography>
-      <Typography variant="body2" fontWeight={600} sx={{ mt: 0.25 }}>
+      <Typography variant="body2" sx={{ fontWeight: 600, mt: 0.25 }}>
         {value || 'Unassigned'}
       </Typography>
     </Box>

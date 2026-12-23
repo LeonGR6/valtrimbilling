@@ -26,7 +26,7 @@ function Status({ issues, blockedByNoChange, attempted, onSelectIssue }) {
     >
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
         <Icon fontSize="small" sx={{ color }} />
-        <Typography fontWeight={800} aria-live="polite">
+        <Typography sx={{ fontWeight: 800 }} aria-live="polite">
           {ready
             ? 'Ready to save'
             : issues.length > 0
@@ -37,7 +37,7 @@ function Status({ issues, blockedByNoChange, attempted, onSelectIssue }) {
       {issues.length > 0 && (
         <Box sx={{ mt: 0.75 }}>
           <IssueList items={issues} onSelect={onSelectIssue} />
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.75 }}>
+          <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 0.75 }}>
             Select one to go to it.
           </Typography>
         </Box>
@@ -52,14 +52,14 @@ function Changes({ rows, fromVersion }) {
   return (
     <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 2, overflow: 'hidden' }}>
       <Box sx={{ px: 1.75, py: 1, bgcolor: 'action.hover' }}>
-        <Typography fontWeight={800}>
+        <Typography sx={{ fontWeight: 800 }}>
           {changed.length === 0
             ? 'Compared with version ' + fromVersion
             : `${changed.length} ${changed.length === 1 ? 'change' : 'changes'} from version ${fromVersion}`}
         </Typography>
       </Box>
       {changed.length === 0 ? (
-        <Typography variant="body2" color="text.secondary" sx={{ px: 1.75, py: 1.25 }}>
+        <Typography variant="body2" color="textSecondary" sx={{ px: 1.75, py: 1.25 }}>
           Edit the form and what differs shows here, before you save.
         </Typography>
       ) : (
@@ -68,11 +68,11 @@ function Changes({ rows, fromVersion }) {
             key={`${row.group}-${row.label}`}
             sx={{ px: 1.75, py: 0.9, borderTop: 1, borderColor: 'divider', borderLeft: 4, borderLeftColor: 'warning.main' }}
           >
-            <Typography variant="caption" color="text.secondary" component="div">{row.label}</Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ textDecoration: 'line-through', overflowWrap: 'anywhere' }}>
+            <Typography variant="caption" color="textSecondary" component="div">{row.label}</Typography>
+            <Typography variant="body2" color="textSecondary" sx={{ textDecoration: 'line-through', overflowWrap: 'anywhere' }}>
               {row.from}
             </Typography>
-            <Typography variant="body2" fontWeight={800} sx={{ overflowWrap: 'anywhere' }}>{row.to}</Typography>
+            <Typography variant="body2" sx={{ fontWeight: 800, overflowWrap: 'anywhere' }}>{row.to}</Typography>
           </Box>
         ))
       )}

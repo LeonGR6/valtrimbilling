@@ -283,10 +283,10 @@ export default function CustomerServiceCatalog() {
         }}
       >
         <Box>
-          <Typography variant="h5" fontWeight={700} color="text.primary">
+          <Typography variant="h5" sx={{ fontWeight: 700 }} color="textPrimary">
             Customer Service
           </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+          <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }}>
             Warranty work, punch list items and callbacks reported after
             handover.
           </Typography>
@@ -480,7 +480,7 @@ export default function CustomerServiceCatalog() {
         transformOrigin={{ vertical: 'top', horizontal: 'right' }}
       >
         <Stack spacing={2} sx={{ p: 2.5, width: 260 }}>
-          <Typography variant="subtitle2" fontWeight={700}>
+          <Typography variant="subtitle2" sx={{ fontWeight: 700 }}>
             More filters
           </Typography>
 
@@ -587,7 +587,7 @@ export default function CustomerServiceCatalog() {
       >
         <DialogTitle>Delete request?</DialogTitle>
         <DialogContent>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             {deleteTarget
               ? `${deleteTarget.requestNumber} will be removed from the service log.`
               : ''}

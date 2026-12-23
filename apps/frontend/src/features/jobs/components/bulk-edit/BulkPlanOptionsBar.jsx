@@ -53,11 +53,11 @@ export default function BulkPlanOptionsBar({
         <Box sx={{ minWidth: 0 }}>
           <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1.5, flexWrap: 'wrap' }} aria-live="polite">
             <Typography sx={{ fontWeight: 600 }}>Editing plans &amp; options</Typography>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" color="textSecondary">
               {describeBulkSummary(summary)}
             </Typography>
             {summary.optionsSkipped > 0 && (
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" color="textSecondary">
                 {plural(summary.optionsSkipped, 'option')} already there
               </Typography>
             )}
@@ -67,14 +67,14 @@ export default function BulkPlanOptionsBar({
               </Typography>
             )}
           </Box>
-          <Typography variant="caption" color="text.secondary">
+          <Typography variant="caption" color="textSecondary">
             Edit any cell, tick rows to delete them, or paste new rows at the bottom. Enter moves down.
           </Typography>
         </Box>
         <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
           {selectedCount > 0 && (
             <>
-              <Typography variant="body2" color="text.secondary">{selectedCount} selected</Typography>
+              <Typography variant="body2" color="textSecondary">{selectedCount} selected</Typography>
               <Button
                 color="error"
                 variant="outlined"

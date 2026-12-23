@@ -36,7 +36,7 @@ export default function UtilityRowEditor({ index, job, control, register, errors
           justifyContent: 'space-between',
         }}
       >
-        <Typography variant="subtitle2" fontWeight={750}>
+        <Typography variant="subtitle2" sx={{ fontWeight: 750 }}>
           {displayName}
         </Typography>
         <Tooltip title={canRemove ? 'Remove Utility row' : 'A Phase needs at least one row'}>

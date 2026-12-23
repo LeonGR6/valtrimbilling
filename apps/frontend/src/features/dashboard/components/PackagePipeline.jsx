@@ -17,7 +17,7 @@ export default function PackagePipeline({ statusCounts, loading }) {
   return (
     <Box>
       <Typography variant="h6" component="h2" sx={{ fontWeight: 600 }}>Packages</Typography>
-      <Typography variant="body2" color="text.secondary">
+      <Typography variant="body2" color="textSecondary">
         {total === 0
           ? 'No Draw & Invoice Packages yet'
           : `${total} Draw & Invoice ${total === 1 ? 'Package' : 'Packages'}, by status`}

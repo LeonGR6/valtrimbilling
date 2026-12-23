@@ -92,7 +92,7 @@ function Legend() {
       {Object.entries(STATE_LABEL).map(([state, label]) => (
         <Stack key={state} direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
           <Box sx={{ width: 14, height: 8, borderRadius: 0.75, bgcolor: `${STATE_COLOR[state]}.main` }} />
-          <Typography variant="caption" color="text.secondary">{label}</Typography>
+          <Typography variant="caption" color="textSecondary">{label}</Typography>
         </Stack>
       ))}
     </Stack>
@@ -109,7 +109,7 @@ function Runway({ result, onPickDay }) {
         <Typography id="runway-title" variant="h6" component="h2" sx={{ fontWeight: 800 }}>
           The next 21 days of installations
         </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+        <Typography variant="body2" color="textSecondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>
           {total} DM, HW and WS events, {open ? `${open} need a look` : 'all on track'}
         </Typography>
       </Stack>
@@ -158,7 +158,7 @@ function AttentionList({ items, onGo }) {
           >
             <Box sx={{ flex: 1, minWidth: 0 }}>
               <Typography variant="body1" sx={{ fontWeight: 700 }}>{item.label}</Typography>
-              <Typography variant="body2" color="text.secondary">{item.hint}</Typography>
+              <Typography variant="body2" color="textSecondary">{item.hint}</Typography>
             </Box>
             <ChevronRightRoundedIcon color="action" />
           </ButtonBase>

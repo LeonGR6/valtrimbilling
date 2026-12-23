@@ -20,7 +20,7 @@ import { getJobPricingStatus } from '../utils/jobPricingStatus.js'
 
 function PricingMeter({ status }) {
   if (status.total === 0) {
-    return <Typography variant="body2" color="text.secondary">No plans yet</Typography>
+    return <Typography variant="body2" color="textSecondary">No plans yet</Typography>
   }
 
   return (
@@ -84,12 +84,12 @@ function JobRow({ job, status }) {
             Job {job.code}
           </Typography>
           {job.isActive === false && (
-            <Typography component="span" variant="caption" color="text.secondary">
+            <Typography component="span" variant="caption" color="textSecondary">
               Inactive, read-only
             </Typography>
           )}
         </Box>
-        <Typography variant="body2" color="text.secondary" noWrap>
+        <Typography variant="body2" color="textSecondary" noWrap>
           {job.builder} · {job.community}
         </Typography>
       </Box>
@@ -143,7 +143,7 @@ export default function JobPricingSelector({ jobs, loading, error, onRetry }) {
         <Typography variant="h5" component="h1" sx={{ fontWeight: 700, letterSpacing: '-0.015em' }}>
           Plan pricing
         </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+        <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }}>
           Choose a Job to review and update the prices of its plans and options.
         </Typography>
       </Box>
@@ -218,7 +218,7 @@ export default function JobPricingSelector({ jobs, loading, error, onRetry }) {
                     ? 'Every Job has all its prices set'
                     : 'No Jobs match your search'}
               </Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+              <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }}>
                 {jobs.length === 0
                   ? 'Create a Job and configure its plans before assigning prices.'
                   : filter === 'needs' && !search.trim()

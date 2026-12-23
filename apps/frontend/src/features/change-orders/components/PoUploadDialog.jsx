@@ -82,8 +82,8 @@ export default function PoUploadDialog({ job: fixedJob = null, jobs = [], onClos
   return (
     <Dialog open onClose={uploading ? undefined : () => onClose(null)} fullWidth maxWidth="sm">
       <DialogTitle sx={{ pr: 6 }}>
-        <Typography variant="h6" component="div" fontWeight={850}>Upload Purchase Orders</Typography>
-        <Typography variant="body2" color="text.secondary">
+        <Typography variant="h6" component="div" sx={{ fontWeight: 850 }}>Upload Purchase Orders</Typography>
+        <Typography variant="body2" color="textSecondary">
           {fixedJob
             ? `Job ${jobChoiceLabel({ code: fixedJob.jobCode, community: fixedJob.community })} · ${fixedJob.builderName}`
             : 'PDFs the builder sent for the Extras / Change Orders of a Job.'}
@@ -146,8 +146,8 @@ export default function PoUploadDialog({ job: fixedJob = null, jobs = [], onClos
             }}
           >
             <CloudUploadRoundedIcon color="primary" sx={{ fontSize: 36 }} />
-            <Typography fontWeight={700}>Drop PDFs here or click to choose</Typography>
-            <Typography variant="body2" color="text.secondary">
+            <Typography sx={{ fontWeight: 700 }}>Drop PDFs here or click to choose</Typography>
+            <Typography variant="body2" color="textSecondary">
               Several at once. One PDF can hold several Purchase Orders. Up to 25 MB each.
             </Typography>
             <input
@@ -183,7 +183,7 @@ export default function PoUploadDialog({ job: fixedJob = null, jobs = [], onClos
             label={(
               <span>
                 Read the orders in them with AI after uploading
-                <Typography variant="caption" color="text.secondary" component="div">
+                <Typography variant="caption" color="textSecondary" component="div">
                   Finds each PO number, date, Lots and amounts. Every number is checked against the PDF.
                 </Typography>
               </span>

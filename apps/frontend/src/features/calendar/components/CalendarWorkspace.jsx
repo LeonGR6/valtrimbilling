@@ -182,7 +182,7 @@ export default function CalendarWorkspace({
           <Box className="calendar-status" role="status" aria-live="polite">
             {loading && <CircularProgress size={14} thickness={5} aria-hidden="true" />}
             {(loading || (!searching && loadingPhase === 'idle')) && (
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" color="textSecondary">
                 {loading ? LOADING_MESSAGES[loadingPhase] : `Showing ${events.length} of ${totalEventCount} events`}
               </Typography>
             )}
@@ -219,7 +219,7 @@ export default function CalendarWorkspace({
             </Stack>
 
             <Stack direction="row" spacing={0.5} className="calendar-period__title-group">
-              <Typography variant="h6" fontWeight={750} className="calendar-period__title">{viewTitle}</Typography>
+              <Typography variant="h6" sx={{ fontWeight: 750 }} className="calendar-period__title">{viewTitle}</Typography>
               <Tooltip
                 title={viewType === 'listWeek'
                   ? 'Weekly list · Open any row to view or edit its full Production group'

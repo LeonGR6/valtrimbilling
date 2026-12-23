@@ -164,8 +164,8 @@ export default function ChangeOrderPoPrefill({ job, onApply, onOrderApplied = ()
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ alignItems: { sm: 'center' } }}>
           <AutoAwesomeRoundedIcon color="primary" />
           <Box sx={{ flex: 1, minWidth: 0 }}>
-            <Typography fontWeight={750}>Have the builder&apos;s PO?</Typography>
-            <Typography variant="body2" color="text.secondary">
+            <Typography sx={{ fontWeight: 750 }}>Have the builder&apos;s PO?</Typography>
+            <Typography variant="body2" color="textSecondary">
               Upload it first: its Job is found and the PO #, Lots, Scope of Work and amounts are filled in for you.
             </Typography>
           </Box>
@@ -197,8 +197,8 @@ export default function ChangeOrderPoPrefill({ job, onApply, onOrderApplied = ()
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ alignItems: { sm: 'center' } }}>
           <AutoAwesomeRoundedIcon color="primary" />
           <Box sx={{ flex: 1, minWidth: 0 }}>
-            <Typography fontWeight={750}>Fill from the builder&apos;s PO</Typography>
-            <Typography variant="body2" color="text.secondary">
+            <Typography sx={{ fontWeight: 750 }}>Fill from the builder&apos;s PO</Typography>
+            <Typography variant="body2" color="textSecondary">
               Upload the PDF: it is saved in Documents and the PO #, Lots, Scope of Work and amounts are filled in. Optional.
             </Typography>
           </Box>
@@ -251,7 +251,7 @@ export default function ChangeOrderPoPrefill({ job, onApply, onOrderApplied = ()
 
         {orders.length > 0 && (
           <Box>
-            <Typography variant="body2" fontWeight={700} sx={{ mb: 1 }}>
+            <Typography variant="body2" sx={{ fontWeight: 700, mb: 1 }}>
               {file?.name} has {orders.length} orders. Which one is this Extra / CO?
             </Typography>
             <Stack spacing={1}>

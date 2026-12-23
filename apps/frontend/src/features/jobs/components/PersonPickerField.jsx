@@ -124,7 +124,7 @@ export default function PersonPickerField({
                       <li key={key} {...rest}>
                         <Box sx={{ minWidth: 0 }}>
                           <Typography variant="body2">{option.name}</Typography>
-                          <Typography variant="caption" color="text.secondary">
+                          <Typography variant="caption" color="textSecondary">
                             {optionCaption(option)}
                           </Typography>
                         </Box>
@@ -139,10 +139,10 @@ export default function PersonPickerField({
               noOptionsText={onCreate
                 ? (
                     <Box sx={{ textAlign: 'center', py: 0.5 }}>
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography variant="body2" color="textSecondary">
                         Nobody matches that name
                       </Typography>
-                      <Typography variant="caption" color="primary.main">
+                      <Typography variant="caption" color="primary">
                         Use + to add them
                       </Typography>
                     </Box>
@@ -241,7 +241,7 @@ export default function PersonPickerField({
               >
                 <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1.5 }}>
                   <PersonAddAltRoundedIcon fontSize="small" sx={{ color: 'primary.main' }} />
-                  <Typography variant="body2" fontWeight={700} color="primary.main">
+                  <Typography variant="body2" sx={{ fontWeight: 700 }} color="primary">
                     {draft.id ? editTitle : createTitle}
                   </Typography>
                 </Stack>
@@ -304,7 +304,7 @@ export default function PersonPickerField({
                   {createError && (
                     <Typography
                       variant="caption"
-                      color="error.main"
+                      color="error"
                       sx={{ flex: 1, alignSelf: 'center' }}
                     >
                       {createError}

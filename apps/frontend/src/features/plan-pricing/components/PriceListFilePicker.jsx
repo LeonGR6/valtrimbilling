@@ -34,7 +34,7 @@ export default function PriceListFilePicker({ files, setFiles, busy, prompt }) {
       >
         <UploadFileRoundedIcon color="action" />
         <Typography variant="body2" sx={{ mt: 1 }}>{prompt}</Typography>
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block' }}>
+        <Typography variant="caption" color="textSecondary" sx={{ display: 'block' }}>
           PDF, Excel (.xlsx), CSV or images · up to {PRICE_LIST_MAX_FILES} files, 25 MB each
         </Typography>
         <Button
@@ -68,7 +68,7 @@ export default function PriceListFilePicker({ files, setFiles, busy, prompt }) {
                 <Typography variant="body2" sx={{ flex: 1, minWidth: 0 }} noWrap title={file.name}>
                   {file.name}
                 </Typography>
-                <Typography variant="caption" color={problem ? 'error' : 'text.secondary'}>
+                <Typography variant="caption" color={problem ? 'error' : 'textSecondary'}>
                   {problem ?? `${Math.max(1, Math.round(file.size / 1024))} KB`}
                 </Typography>
                 <IconButton

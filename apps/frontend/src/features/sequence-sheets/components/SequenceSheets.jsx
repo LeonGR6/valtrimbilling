@@ -579,7 +579,7 @@ export default function SequenceSheets() {
             </Button>
             <Typography
               variant="body2"
-              color="text.secondary"
+              color="textSecondary"
               role="status"
               sx={{ flexShrink: 0, px: { md: 1 } }}
             >
@@ -603,7 +603,7 @@ export default function SequenceSheets() {
               spacing={1.25}
               sx={{ px: 2.5, py: 1.5, borderBottom: 1, borderColor: 'divider', alignItems: 'center' }}
             >
-              <Typography component="h2" variant="subtitle1" fontWeight={700}>
+              <Typography component="h2" variant="subtitle1" sx={{ fontWeight: 700 }}>
                 Phases
               </Typography>
               <Chip size="small" variant="outlined" label={focusedPhaseCount} />
@@ -675,8 +675,8 @@ export default function SequenceSheets() {
                         }}
                       >
                         <Box sx={{ minWidth: 0 }}>
-                          <Typography fontWeight={800}>Job #{job.code}</Typography>
-                          <Typography variant="body2" color="text.secondary" noWrap>
+                          <Typography sx={{ fontWeight: 800 }}>Job #{job.code}</Typography>
+                          <Typography variant="body2" color="textSecondary" noWrap>
                             {job.community} · {job.builder}
                           </Typography>
                         </Box>
@@ -686,7 +686,7 @@ export default function SequenceSheets() {
                           useFlexGap
                           sx={{ alignItems: 'center', flexWrap: 'wrap' }}
                         >
-                          <Typography variant="body2" color="text.secondary">
+                          <Typography variant="body2" color="textSecondary">
                             {getJobPlanCount(job)} {getJobPlanCount(job) === 1 ? 'plan' : 'plans'}
                             {' · '}
                             {phases.length} {phases.length === 1 ? 'phase' : 'phases'}

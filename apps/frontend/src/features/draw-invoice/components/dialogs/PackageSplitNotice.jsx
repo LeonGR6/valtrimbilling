@@ -75,7 +75,7 @@ export default function PackageSplitNotice({
               component="li"
               sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}
             >
-              <Typography variant="body2" fontWeight={750}>
+              <Typography variant="body2" sx={{ fontWeight: 750 }}>
                 Package {index + 1}: {group?.label ?? 'Draw'}
               </Typography>
               {options && <Chip size="small" variant="outlined" label="Options only" />}
@@ -87,7 +87,7 @@ export default function PackageSplitNotice({
                   label={TYPE_LABELS[group.type]}
                 />
               )}
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" color="textSecondary">
                 {options
                   ? plural(input.optionSelections.length, 'option')
                   : plural(

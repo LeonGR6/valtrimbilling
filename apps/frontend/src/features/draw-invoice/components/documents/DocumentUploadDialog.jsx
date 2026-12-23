@@ -87,10 +87,10 @@ export default function DocumentUploadDialog({ job, type, uploading, onClose, on
             <Icon />
           </Box>
           <Box sx={{ flex: 1 }}>
-            <Typography variant="h6" component="div" fontWeight={850}>
+            <Typography variant="h6" component="div" sx={{ fontWeight: 850 }}>
               Upload {type.pluralLabel}
             </Typography>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" color="textSecondary">
               Job #{jobCode} · {job.builder} · {job.community}
             </Typography>
           </Box>
@@ -113,7 +113,7 @@ export default function DocumentUploadDialog({ job, type, uploading, onClose, on
           </Alert>
 
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" color="textSecondary">
               Document type
             </Typography>
             <Chip
@@ -160,13 +160,13 @@ export default function DocumentUploadDialog({ job, type, uploading, onClose, on
           >
             <Stack spacing={1} sx={{ alignItems: 'center', pointerEvents: 'none' }}>
               <CloudUploadRoundedIcon color={type.color} sx={{ fontSize: 42 }} />
-              <Typography fontWeight={850}>
+              <Typography sx={{ fontWeight: 850 }}>
                 Drop {type.pluralLabel.toLowerCase()} here
               </Typography>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" color="textSecondary">
                 or click to select one or multiple files
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" color="textSecondary">
                 PDF · Up to 25 MB per file
               </Typography>
             </Stack>
@@ -190,7 +190,7 @@ export default function DocumentUploadDialog({ job, type, uploading, onClose, on
 
           {files.length > 0 && (
             <Stack spacing={1}>
-              <Typography variant="subtitle2" fontWeight={800}>
+              <Typography variant="subtitle2" sx={{ fontWeight: 800 }}>
                 Selected files ({files.length})
               </Typography>
               {files.map((file) => (
@@ -208,10 +208,10 @@ export default function DocumentUploadDialog({ job, type, uploading, onClose, on
                 >
                   <PictureAsPdfRoundedIcon color="error" fontSize="small" />
                   <Box sx={{ flex: 1, minWidth: 0 }}>
-                    <Typography variant="body2" fontWeight={750} noWrap title={file.name}>
+                    <Typography variant="body2" sx={{ fontWeight: 750 }} noWrap title={file.name}>
                       {file.name}
                     </Typography>
-                    <Typography variant="caption" color="text.secondary">
+                    <Typography variant="caption" color="textSecondary">
                       {type.singularLabel} · {formatFileSize(file.size)}
                     </Typography>
                   </Box>

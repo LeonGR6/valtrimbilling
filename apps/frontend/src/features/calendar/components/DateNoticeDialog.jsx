@@ -59,7 +59,7 @@ export default function DateNoticeDialog({ notice, onClose, onSent }) {
         <Typography variant="h6" component="span" sx={{ display: 'block', fontWeight: 700 }}>
           {preview ? `Ask ${preview.recipient.name} to confirm` : 'Ask the Superintendent to confirm'}
         </Typography>
-        <Typography variant="body2" color="text.secondary" component="span">The new date is saved. This email asks to confirm it.</Typography>
+        <Typography variant="body2" color="textSecondary" component="span">The new date is saved. This email asks to confirm it.</Typography>
       </DialogTitle>
       <DialogContent dividers>
         <Stack spacing={2}>

@@ -20,10 +20,10 @@ export default function BilledRowsAccordion({ count, nouns, children }) {
       <AccordionSummary expandIcon={<ExpandMoreRoundedIcon />}>
         <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
           <CheckCircleRoundedIcon color="success" fontSize="small" />
-          <Typography fontWeight={750}>
+          <Typography sx={{ fontWeight: 750 }}>
             {count} {count === 1 ? nouns[0] : nouns[1]} already billed
           </Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             In earlier Packages, nothing to choose here
           </Typography>
         </Stack>

@@ -208,7 +208,7 @@ export default function DrawsSection() {
           Add draw
         </Button>
         {fields.length >= MAX_DRAW_COUNT && (
-          <Typography variant="caption" color="text.secondary" sx={{ ml: 1 }}>
+          <Typography variant="caption" color="textSecondary" sx={{ ml: 1 }}>
             {MAX_DRAW_COUNT} is the most.
           </Typography>
         )}
@@ -217,10 +217,10 @@ export default function DrawsSection() {
       <Box>
         <DrawBar schedule={{ draws }} showTotal={false} />
         <Stack direction="row" sx={{ mt: 0.5, justifyContent: 'space-between' }} aria-live="polite">
-          <Typography variant="body2" fontWeight={750} color={totalIsValid ? 'success.main' : 'error.main'}>
+          <Typography variant="body2" sx={{ fontWeight: 750 }} color={totalIsValid ? 'success' : 'error'}>
             Total {formatSetupPercentage(Math.round(total * 1000) / 1000)}%
           </Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             {totalIsValid
               ? 'Adds up to 100%'
               : total < 100

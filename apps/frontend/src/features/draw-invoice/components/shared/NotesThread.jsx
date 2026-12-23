@@ -70,8 +70,8 @@ export function NoteEntry({ author, moment, body, tag }) {
       }}
     >
       <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'baseline', flexWrap: 'wrap' }}>
-        <Typography variant="body2" fontWeight={800}>{author}</Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+        <Typography variant="body2" sx={{ fontWeight: 800 }}>{author}</Typography>
+        <Typography variant="body2" color="textSecondary" sx={{ fontVariantNumeric: 'tabular-nums' }}>
           {moment}
         </Typography>
         {tag && <Chip size="small" variant="outlined" label={tag} sx={{ alignSelf: 'center' }} />}

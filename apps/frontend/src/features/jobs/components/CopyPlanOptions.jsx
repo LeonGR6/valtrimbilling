@@ -113,7 +113,7 @@ export function CopyOptionsPicker({ sources, target = null, value, onChange, dis
                 />
               )}
             />
-            <Typography variant="caption" color="text.secondary">
+            <Typography variant="caption" color="textSecondary">
               {selectedCount} selected
             </Typography>
           </Stack>
@@ -152,7 +152,7 @@ export function CopyOptionsPicker({ sources, target = null, value, onChange, dis
                       {option.description}
                     </Typography>
                     {alreadyInTarget && (
-                      <Typography variant="caption" color="text.secondary">
+                      <Typography variant="caption" color="textSecondary">
                         Already in this plan
                       </Typography>
                     )}
@@ -175,10 +175,10 @@ export function CopyOptionsDialog({ plan, sources, onClose, onCopy, submitting }
   return (
     <Dialog open onClose={submitting ? undefined : onClose} fullWidth maxWidth="sm">
       <DialogTitle sx={{ pb: 1 }}>
-        <Typography variant="h6" component="div" fontWeight={750}>
+        <Typography variant="h6" component="div" sx={{ fontWeight: 750 }}>
           Copy options into Plan {plan.code}
         </Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+        <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }}>
           Pick the plan that has them and choose which ones to add. Prices are
           not copied; set them in Plan pricing.
         </Typography>

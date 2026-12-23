@@ -194,7 +194,7 @@ export default function ChangeOrderBasicsCard({
               </span>
             </Tooltip>
             {values.attachments.length === 0 && (
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" color="textSecondary">
                 Not available yet.
               </Typography>
             )}

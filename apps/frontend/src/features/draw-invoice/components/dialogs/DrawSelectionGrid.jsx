@@ -102,8 +102,8 @@ export default function DrawSelectionGrid({
         sx={{ alignItems: { sm: 'center' }, justifyContent: 'space-between', mb: 1 }}
       >
         <Box>
-          <Typography fontWeight={800}>Select Lot / Draw cells</Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography sx={{ fontWeight: 800 }}>Select Lot / Draw cells</Typography>
+          <Typography variant="body2" color="textSecondary">
             Choose each cell independently. Yellow cells already belong to
             another Package.
           </Typography>
@@ -181,8 +181,7 @@ export default function DrawSelectionGrid({
                     >
                       <Typography
                         variant="caption"
-                        color="primary.main"
-                        fontWeight={800}
+                        color="primary"
                         component="div"
                         title={drawCalendarHeadings[drawIndex]?.lag
                           ? `Billed ${formatLag(drawCalendarHeadings[drawIndex].lag)} after ${drawCalendarHeadings[drawIndex].eventType}. Available: ${(drawCalendarHeadings[drawIndex].availableDates ?? [])
@@ -191,20 +190,20 @@ export default function DrawSelectionGrid({
                           : (drawCalendarHeadings[drawIndex]?.eventDates ?? [])
                             .map(formatLongDate)
                             .join(' · ')}
-                        sx={{ mb: 0.25, whiteSpace: 'normal' }}
+                        sx={{ fontWeight: 800, mb: 0.25, whiteSpace: 'normal' }}
                       >
                         {calendarHeadingLabel(drawCalendarHeadings[drawIndex])}
                       </Typography>
                       <Box sx={{ color: 'primary.main' }}>
                         <HeadingDivisions heading={drawCalendarHeadings[drawIndex]} />
                       </Box>
-                      <Typography color="primary.main" fontWeight={850}>
+                      <Typography color="primary" sx={{ fontWeight: 850 }}>
                         Draw #{drawIndex + 1}
                       </Typography>
                       <Typography
                         variant="caption"
-                        color="primary.main"
-                        fontWeight={750}
+                        color="primary"
+                        sx={{ fontWeight: 750 }}
                         component="div"
                       >
                         {formatPercentage(draw.percentage)}%
@@ -225,7 +224,7 @@ export default function DrawSelectionGrid({
                             'aria-label': `Select available cells for Draw ${drawIndex + 1}`,
                           } }}
                         />
-                        <Typography variant="caption" color="text.secondary">
+                        <Typography variant="caption" color="textSecondary">
                           {selectedCount}/{availableRows.length}
                         </Typography>
                       </Stack>
@@ -263,22 +262,22 @@ export default function DrawSelectionGrid({
                             } }}
                           />
                         )}
-                        <Typography color="error.main" fontWeight={850}>
+                        <Typography color="error" sx={{ fontWeight: 850 }}>
                           {row.utilityLabel ?? row.lotNumber}
                         </Typography>
                       </Stack>
                     </TableCell>
                     <TableCell>
-                      <Typography fontWeight={750}>{planWithElevation(row.planCode, row.lotElevation) || '—'}</Typography>
+                      <Typography sx={{ fontWeight: 750 }}>{planWithElevation(row.planCode, row.lotElevation) || '—'}</Typography>
                       {(row.selectedOptions?.length ?? 0) > 0 && (
-                        <Typography variant="caption" color="text.secondary">
+                        <Typography variant="caption" color="textSecondary">
                           {row.selectedOptions.length}{' '}
                           {row.selectedOptions.length === 1 ? 'option' : 'options'}
                         </Typography>
                       )}
                     </TableCell>
                     <TableCell align="right">
-                      <Typography fontWeight={750}>
+                      <Typography sx={{ fontWeight: 750 }}>
                         {formatCurrency(row.drawBasePrice)}
                       </Typography>
                     </TableCell>
@@ -342,7 +341,7 @@ export default function DrawSelectionGrid({
                                 sx={{ alignItems: 'center', justifyContent: 'center' }}
                               >
                                 <LockRoundedIcon sx={{ fontSize: 14 }} />
-                                <Typography variant="caption" fontWeight={850}>
+                                <Typography variant="caption" sx={{ fontWeight: 850 }}>
                                   {owner.packageNumber}
                                 </Typography>
                               </Stack>
@@ -366,7 +365,7 @@ export default function DrawSelectionGrid({
                                   'aria-label': `Select lot ${row.lotNumber}, Draw ${drawIndex + 1}`,
                                 } }}
                               />
-                              <Typography variant="body2" fontWeight={850}>
+                              <Typography variant="body2" sx={{ fontWeight: 850 }}>
                                 {formatCurrency(row.drawAmounts[drawIndex])}
                               </Typography>
                             </Stack>
@@ -387,20 +386,19 @@ export default function DrawSelectionGrid({
                       spacing={1.5}
                       sx={{ alignItems: 'center', justifyContent: 'space-between' }}
                     >
-                      <Typography fontWeight={850}>
+                      <Typography sx={{ fontWeight: 850 }}>
                         {selectedLotKeys.length}{' '}
                         {selectedLotKeys.length === 1 ? 'lot' : 'lots'} ·{' '}
                         {selectedSelections.length}{' '}
                         {selectedSelections.length === 1 ? 'cell' : 'cells'}
                       </Typography>
                       <Box sx={{ textAlign: 'right' }}>
-                        <Typography variant="caption" color="text.secondary" component="div">
+                        <Typography variant="caption" color="textSecondary" component="div">
                           Selected total
                         </Typography>
                         <Typography
-                          fontWeight={900}
-                          color={selectedTotals.count > 0 ? 'primary.main' : 'text.disabled'}
-                          sx={{ fontVariantNumeric: 'tabular-nums' }}
+                          color={selectedTotals.count > 0 ? 'primary' : 'textDisabled'}
+                          sx={{ fontWeight: 900, fontVariantNumeric: 'tabular-nums' }}
                         >
                           {selectedTotals.count > 0 ? formatCurrency(selectedTotals.total) : '—'}
                         </Typography>
@@ -414,13 +412,12 @@ export default function DrawSelectionGrid({
                       sx={[{ ...footerCellSx, borderLeft: 1 }, solidTone(null)]}
                     >
                       <Typography
-                        fontWeight={850}
-                        color={selected.count > 0 ? 'primary.main' : 'text.disabled'}
-                        sx={{ fontVariantNumeric: 'tabular-nums' }}
+                        color={selected.count > 0 ? 'primary' : 'textDisabled'}
+                        sx={{ fontWeight: 850, fontVariantNumeric: 'tabular-nums' }}
                       >
                         {selected.count > 0 ? formatCurrency(selected.total) : '—'}
                       </Typography>
-                      <Typography variant="caption" color="text.secondary" component="div">
+                      <Typography variant="caption" color="textSecondary" component="div">
                         {selected.count} selected
                       </Typography>
                     </TableCell>

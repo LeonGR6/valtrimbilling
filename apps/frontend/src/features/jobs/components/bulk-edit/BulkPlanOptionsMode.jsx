@@ -87,11 +87,11 @@ export default function BulkPlanOptionsMode({ plans, usage, onSave, onClose }) {
           spacing={1.25}
           sx={{ px: 2.5, py: 1.5, borderBottom: 1, borderColor: 'divider', alignItems: 'center' }}
         >
-          <Typography component="h2" variant="subtitle1" fontWeight={700}>
+          <Typography component="h2" variant="subtitle1" sx={{ fontWeight: 700 }}>
             Plans &amp; options
           </Typography>
           <Chip label="Bulk edit" size="small" color="primary" variant="outlined" />
-          <Typography variant="body2" color="text.secondary" sx={{ display: { xs: 'none', md: 'block' } }}>
+          <Typography variant="body2" color="textSecondary" sx={{ display: { xs: 'none', md: 'block' } }}>
             A Plan or Option that Lots use cannot be deleted. Prices are not changed here.
           </Typography>
         </Stack>

@@ -37,7 +37,7 @@ function Comparison({ diff, fromVersion, toVersion }) {
         spacing={1}
         sx={{ px: 1.5, py: 1, alignItems: 'center', bgcolor: 'action.hover' }}
       >
-        <Typography fontWeight={800} sx={{ flex: 1 }}>
+        <Typography sx={{ fontWeight: 800, flex: 1 }}>
           {diff.changedCount === 0
             ? 'Nothing differs between the two versions'
             : `${diff.changedCount} ${diff.changedCount === 1 ? 'difference' : 'differences'}`}
@@ -61,10 +61,10 @@ function Comparison({ diff, fromVersion, toVersion }) {
         aria-hidden="true"
       >
         <span />
-        <Typography variant="caption" color="text.secondary" fontWeight={700}>
+        <Typography variant="caption" color="textSecondary" sx={{ fontWeight: 700 }}>
           Now · Version {fromVersion}
         </Typography>
-        <Typography variant="caption" color="text.secondary" fontWeight={700}>
+        <Typography variant="caption" color="textSecondary" sx={{ fontWeight: 700 }}>
           After · Version {toVersion}
         </Typography>
       </Box>
@@ -85,18 +85,17 @@ function Comparison({ diff, fromVersion, toVersion }) {
             borderLeftColor: row.changed ? 'warning.main' : 'transparent',
           }}
         >
-          <Typography variant="body2" color="text.secondary">{row.label}</Typography>
+          <Typography variant="body2" color="textSecondary">{row.label}</Typography>
           <Typography
             variant="body2"
-            color={row.changed ? 'text.secondary' : 'text.primary'}
+            color={row.changed ? 'textSecondary' : 'textPrimary'}
             sx={{ overflowWrap: 'anywhere', textDecoration: row.changed ? 'line-through' : 'none' }}
           >
             {row.from}
           </Typography>
           <Typography
             variant="body2"
-            fontWeight={row.changed ? 800 : 400}
-            sx={{ overflowWrap: 'anywhere' }}
+            sx={{ fontWeight: row.changed ? 800 : 400, overflowWrap: 'anywhere' }}
           >
             {row.to}
           </Typography>
@@ -187,10 +186,10 @@ export default function ChangeJobSetupDialog({ job, currentSetup, onClose, onCha
       aria-labelledby="change-job-setup-title"
     >
       <DialogTitle id="change-job-setup-title" sx={{ pb: 1 }}>
-        <Typography variant="h6" component="span" fontWeight={750} sx={{ display: 'block' }}>
+        <Typography variant="h6" component="span" sx={{ fontWeight: 750, display: 'block' }}>
           Change the billing setup of Job {job.code}
         </Typography>
-        <Typography variant="body2" color="text.secondary" component="span" sx={{ display: 'block' }}>
+        <Typography variant="body2" color="textSecondary" component="span" sx={{ display: 'block' }}>
           The Job keeps its Plans, Options and prices. Only what it bills with changes, and only while
           it has no Package.
         </Typography>
@@ -231,14 +230,14 @@ export default function ChangeJobSetupDialog({ job, currentSetup, onClose, onCha
           {checking && (
             <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
               <CircularProgress size={16} />
-              <Typography variant="body2" color="text.secondary">Checking the Job…</Typography>
+              <Typography variant="body2" color="textSecondary">Checking the Job…</Typography>
             </Stack>
           )}
           {preview.error && selected && !checking && <Alert severity="error">{preview.error}</Alert>}
 
           {result?.blockers.length > 0 && (
             <Alert severity="error">
-              <Typography variant="body2" fontWeight={700}>This version cannot be used yet</Typography>
+              <Typography variant="body2" sx={{ fontWeight: 700 }}>This version cannot be used yet</Typography>
               {result.blockers.map((blocker) => (
                 <Typography key={blocker.code} variant="body2">• {blocker.message}</Typography>
               ))}
@@ -246,7 +245,7 @@ export default function ChangeJobSetupDialog({ job, currentSetup, onClose, onCha
           )}
           {result?.warnings.length > 0 && (
             <Alert severity="warning">
-              <Typography variant="body2" fontWeight={700}>Take a look before you confirm</Typography>
+              <Typography variant="body2" sx={{ fontWeight: 700 }}>Take a look before you confirm</Typography>
               {result.warnings.map((warning) => (
                 <Typography key={warning.code} variant="body2">• {warning.message}</Typography>
               ))}

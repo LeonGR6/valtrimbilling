@@ -35,8 +35,8 @@ export default function ChangeOrderPosCard({ summary, loading, error, openingId,
       <Stack direction="row" spacing={1.5} sx={{ px: { xs: 2, md: 3 }, py: 2, alignItems: 'center' }}>
         <ReceiptLongRoundedIcon color={complete ? 'success' : 'action'} />
         <Box sx={{ minWidth: 0 }}>
-          <Typography variant="subtitle1" component="h2" fontWeight={700}>Purchase Orders</Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 700 }}>Purchase Orders</Typography>
+          <Typography variant="body2" color="textSecondary">
             {loading
               ? 'Looking for the POs of each Lot…'
               : total === 0
@@ -67,14 +67,14 @@ export default function ChangeOrderPosCard({ summary, loading, error, openingId,
                   ? <WarningAmberRoundedIcon color="warning" fontSize="small" titleAccess={level.label} />
                   : <CheckCircleRoundedIcon color="success" fontSize="small" titleAccess={level.label} />}
                 <Box sx={{ minWidth: 0, flex: 1 }}>
-                  <Typography variant="body2" fontWeight={700} sx={{ overflowWrap: 'anywhere' }}>
+                  <Typography variant="body2" sx={{ fontWeight: 700, overflowWrap: 'anywhere' }}>
                     {po.kindLabel} {po.number || '(no number printed)'}
                   </Typography>
-                  <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>
+                  <Typography variant="body2" color="textSecondary" sx={{ overflowWrap: 'anywhere' }}>
                     {[lots, places].filter(Boolean).join(' · ')}
                     {po.level === 'LOT' && ' · only the Lot matches: check the amount'}
                   </Typography>
-                  <Typography variant="caption" color="text.secondary" noWrap component="div" title={po.file.name}>
+                  <Typography variant="caption" color="textSecondary" noWrap component="div" title={po.file.name}>
                     {po.file.name}
                   </Typography>
                 </Box>
@@ -121,10 +121,10 @@ export default function ChangeOrderPosCard({ summary, loading, error, openingId,
           })}
           {missing.length > 0 && (
             <Box sx={{ px: { xs: 2, md: 3 }, py: 1.5, borderTop: pos.length > 0 ? 1 : 0, borderColor: 'divider', bgcolor: 'action.hover' }}>
-              <Typography variant="body2" fontWeight={600}>
+              <Typography variant="body2" sx={{ fontWeight: 600 }}>
                 Without a PO: {missing.map((line) => (line.lot ? `Lot ${line.lot}` : line.location || 'line with no Lot')).join(', ')}
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" color="textSecondary">
                 Upload the builder&apos;s PO in Extras / COs → Documents and read it; it is matched here by Lot.
               </Typography>
             </Box>

@@ -20,10 +20,10 @@ export default function RouteErrorPage() {
         textAlign: 'center',
       }}
     >
-      <Typography variant="h5" fontWeight={600}>
+      <Typography variant="h5" sx={{ fontWeight: 600 }}>
         Something went wrong
       </Typography>
-      <Typography color="text.secondary">{message}</Typography>
+      <Typography color="textSecondary">{message}</Typography>
       <Link component={RouterLink} to="/" underline="hover">
         Go home
       </Link>

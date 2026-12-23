@@ -67,28 +67,28 @@ export default function CreateRetentionReleaseDialog({
               after the final Hardware cutoff. You can review it now.
             </Alert>
           )}
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" color="textSecondary">
             The database will revalidate Hardware completion, source Package
             statuses, cutoff timing, and the unreleased balance before creation.
           </Typography>
           <Stack spacing={0.5}>
-            <Typography fontWeight={850}>Job #{suggestion.job.code}</Typography>
-            <Typography variant="body2" color="text.secondary">
+            <Typography sx={{ fontWeight: 850 }}>Job #{suggestion.job.code}</Typography>
+            <Typography variant="body2" color="textSecondary">
               {suggestion.job.builder} · {suggestion.job.community}
             </Typography>
             <Typography variant="body2">Scope: {scopeLabel(suggestion)}</Typography>
           </Stack>
           <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2}>
             <Stack sx={{ flex: 1 }}>
-              <Typography variant="caption" color="text.secondary">Positive release amount</Typography>
-              <Typography variant="h5" fontWeight={900} color="success.dark">
+              <Typography variant="caption" color="textSecondary">Positive release amount</Typography>
+              <Typography variant="h5" sx={{ fontWeight: 900, color: 'success.dark' }}>
                 {formatCurrency(suggestion.releasableRetention)}
               </Typography>
             </Stack>
             <Stack sx={{ flex: 1 }}>
-              <Typography variant="caption" color="text.secondary">Final Hardware cutoff</Typography>
-              <Typography fontWeight={750}>{formatLongDate(suggestion.sourceCutoffDate)}</Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" color="textSecondary">Final Hardware cutoff</Typography>
+              <Typography sx={{ fontWeight: 750 }}>{formatLongDate(suggestion.sourceCutoffDate)}</Typography>
+              <Typography variant="caption" color="textSecondary">
                 Available {formatLongDate(suggestion.availableDate)}
               </Typography>
             </Stack>

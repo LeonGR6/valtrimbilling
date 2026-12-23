@@ -31,7 +31,7 @@ export default function PackageReleasesNotice({ state, action, removable = true 
     return (
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
         <CircularProgress size={16} />
-        <Typography variant="body2" color="text.secondary">Checking Package documents…</Typography>
+        <Typography variant="body2" color="textSecondary">Checking Package documents…</Typography>
       </Stack>
     )
   }
@@ -59,10 +59,10 @@ export default function PackageReleasesNotice({ state, action, removable = true 
         >
           <PictureAsPdfRoundedIcon color="error" fontSize="small" />
           <Box sx={{ flex: 1, minWidth: 0 }}>
-            <Typography variant="body2" fontWeight={700} sx={{ overflowWrap: 'anywhere' }}>
+            <Typography variant="body2" sx={{ fontWeight: 700, overflowWrap: 'anywhere' }}>
               {file.name}
             </Typography>
-            <Typography variant="caption" color="text.secondary">{label}</Typography>
+            <Typography variant="caption" color="textSecondary">{label}</Typography>
           </Box>
           {!removable ? null : confirmingId === id ? (
             <>

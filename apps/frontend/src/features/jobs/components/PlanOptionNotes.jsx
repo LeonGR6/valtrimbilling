@@ -81,10 +81,10 @@ function NoteThread({ thread, jobCode, notes, loading, error, canAdd, onAdd, onR
         {thread.icon}
         <Box sx={{ minWidth: 0, flex: 1 }}>
           <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-            <Typography fontWeight={800}>{thread.title}</Typography>
+            <Typography sx={{ fontWeight: 800 }}>{thread.title}</Typography>
             <Chip size="small" variant="outlined" label={loading ? '…' : error ? '–' : notes.length} />
           </Stack>
-          <Typography variant="caption" color="text.secondary" noWrap component="div">
+          <Typography variant="caption" color="textSecondary" noWrap component="div">
             {open || !latest
               ? 'Internal. Who wrote each note and when is kept.'
               : `${planOptionNoteAuthor(latest)} · ${formatDateTime(latest.createdAt)}: ${notePreview(latest, 70)}`}
@@ -111,7 +111,7 @@ function NoteThread({ thread, jobCode, notes, loading, error, canAdd, onAdd, onR
               {error}
             </Alert>
           ) : notes.length === 0 ? (
-            <Typography variant="body2" color="text.secondary" sx={{ px: { xs: 2, sm: 2.5 }, py: 1.5 }}>
+            <Typography variant="body2" color="textSecondary" sx={{ px: { xs: 2, sm: 2.5 }, py: 1.5 }}>
               {thread.empty}
             </Typography>
           ) : (

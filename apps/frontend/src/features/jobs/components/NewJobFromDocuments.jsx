@@ -181,8 +181,8 @@ export default function NewJobFromDocuments({ pageBuilder = null, onClose }) {
   return (
     <Dialog open onClose={busy ? undefined : onClose} fullWidth maxWidth="sm">
       <DialogTitle sx={{ pb: 1 }}>
-        <Typography variant="h6" component="div" fontWeight={700}>New job from documents</Typography>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+        <Typography variant="h6" component="div" sx={{ fontWeight: 700 }}>New job from documents</Typography>
+        <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }}>
           Upload everything the builder sent for one Job. The form is filled with what the documents say and lists what is missing.
         </Typography>
       </DialogTitle>
@@ -209,7 +209,7 @@ export default function NewJobFromDocuments({ pageBuilder = null, onClose }) {
                     <Typography variant="body2" noWrap>
                       {entry.jobFacts.find((fact) => fact.key === 'community')?.value ?? entry.files.map((file) => file.name).join(', ')}
                     </Typography>
-                    <Typography variant="caption" color="text.secondary">{formatMoment(entry.createdAt)}</Typography>
+                    <Typography variant="caption" color="textSecondary">{formatMoment(entry.createdAt)}</Typography>
                   </Stack>
                   <Button size="small" color="inherit" disabled={Boolean(busy)} onClick={() => setAside(entry)}>Set aside</Button>
                   <Button size="small" disabled={Boolean(busy)} onClick={() => openRead(entry)}>Continue</Button>

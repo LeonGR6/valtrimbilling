@@ -75,8 +75,8 @@ export default function PackageSuggestionsPanel({
 
       {empty && (
         <Box sx={{ px: 2, py: 1.5 }}>
-          <Typography variant="body2" fontWeight={750}>No Package Suggestions right now</Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="body2" sx={{ fontWeight: 750 }}>No Package Suggestions right now</Typography>
+          <Typography variant="body2" color="textSecondary">
             No Calendar-linked work is ready within the next 5 business days.
           </Typography>
         </Box>
@@ -109,13 +109,13 @@ export default function PackageSuggestionsPanel({
               }}
             >
               <EventRoundedIcon color="action" sx={{ fontSize: 16 }} />
-              <Typography variant="body2" fontWeight={800}>
+              <Typography variant="body2" sx={{ fontWeight: 800 }}>
                 {anyDate ? 'Ready anytime' : `Cutoff ${formatLongDate(first.cutoffDate)}`}
               </Typography>
-              <Typography variant="caption" color="text.secondary" sx={{ flex: 1 }}>
+              <Typography variant="caption" color="textSecondary" sx={{ flex: 1 }}>
                 {anyDate ? 'Highest-value rolling Calendar window' : businessDaysLabel(first)}
               </Typography>
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" color="textSecondary">
                 {items.length} {items.length === 1 ? 'Job' : 'Jobs'}
               </Typography>
             </Stack>

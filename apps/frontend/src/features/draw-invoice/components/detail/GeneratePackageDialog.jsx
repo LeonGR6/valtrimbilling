@@ -737,7 +737,7 @@ export default function GeneratePackageDialog({
                   </>
                 )}
                 {!hasQuickbooksInvoice && !willCreateInvoice && (
-                  <Typography variant="body2" color="text.secondary">
+                  <Typography variant="body2" color="textSecondary">
                     {invoiceCanBeCreated
                       ? 'The invoice is left out, so it is not created and the PDF is generated without it. Tick Create and include to create it with the Package.'
                       : `This Package has no QuickBooks invoice, so there is no invoice to include. ${isChangeOrderPackage ? 'The Release is' : 'The Release and the Payment Schedule are'} generated as usual.`}
@@ -776,7 +776,7 @@ export default function GeneratePackageDialog({
                 {hasQuickbooksInvoice && invoicePdf.loading && (
                   <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
                     <CircularProgress size={18} />
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" color="textSecondary">
                       Looking for the saved invoice PDF…
                     </Typography>
                   </Stack>
@@ -850,7 +850,7 @@ export default function GeneratePackageDialog({
               )}
             >
               {releaseNotNeeded && (
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" color="textSecondary">
                   The billing setup of this Package does not ask for a Release. Tick “In the PDF” to
                   add one anyway.
                 </Typography>
@@ -895,7 +895,7 @@ export default function GeneratePackageDialog({
         }}
       >
         <Box sx={{ minWidth: 0 }}>
-          <Typography variant="h6" component="span" fontWeight={850} sx={{ display: 'block' }}>
+          <Typography variant="h6" component="span" sx={{ fontWeight: 850, display: 'block' }}>
             Generate Package (PDF)
             {isTestPackage && (
               <Chip
@@ -906,7 +906,7 @@ export default function GeneratePackageDialog({
               />
             )}
           </Typography>
-          <Typography variant="body2" color="text.secondary" component="span" sx={{ display: 'block' }}>
+          <Typography variant="body2" color="textSecondary" component="span" sx={{ display: 'block' }}>
             {packageRecord.packageNumber} · Job #{job.code}
           </Typography>
         </Box>
@@ -978,7 +978,7 @@ export default function GeneratePackageDialog({
               )}
             >
               {scheduleNotNeeded && (
-                <Typography variant="body2" color="text.secondary">
+                <Typography variant="body2" color="textSecondary">
                   The billing setup of this Package does not ask for a Payment Schedule. Tick “In the
                   PDF” to add one anyway.
                 </Typography>
@@ -1026,7 +1026,7 @@ export default function GeneratePackageDialog({
                       </Alert>
                     )}
                     {changeOrderPos.status === 'ready' && orders.length === 0 && (
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography variant="body2" color="textSecondary">
                         No PO PDF is linked to the lines of this Extra / CO, so none is added. Upload it from the Extra /
                         CO page (View PO) and generate again.
                       </Typography>
@@ -1034,10 +1034,10 @@ export default function GeneratePackageDialog({
                     {orders.map((order) => (
                       <Stack key={orderKey(order)} direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
                         <Box sx={{ flex: 1, minWidth: 0 }}>
-                          <Typography variant="body2" fontWeight={750} sx={{ overflowWrap: 'anywhere' }}>
+                          <Typography variant="body2" sx={{ fontWeight: 750, overflowWrap: 'anywhere' }}>
                             {describeChangeOrderPo(order)}
                           </Typography>
-                          <Typography variant="caption" color="text.secondary">
+                          <Typography variant="caption" color="textSecondary">
                             Backs {order.lineCount} {order.lineCount === 1 ? 'line' : 'lines'} of the Extra / CO
                           </Typography>
                         </Box>
@@ -1065,17 +1065,17 @@ export default function GeneratePackageDialog({
                   )}
                   <PackagePurchaseOrderWarning unbacked={orderPlan?.unbacked} />
                   {orderPlan && orderPlan.orders.length === 0 && (
-                    <Typography variant="body2" color="text.secondary">
+                    <Typography variant="body2" color="textSecondary">
                       No Purchase Order is linked to the options this Package charges, so none is added to the PDF.
                     </Typography>
                   )}
                   {orderPlan?.orders.map((order) => (
                     <Stack key={order.documentId} direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
                       <Box sx={{ flex: 1, minWidth: 0 }}>
-                        <Typography variant="body2" fontWeight={750} sx={{ overflowWrap: 'anywhere' }}>
+                        <Typography variant="body2" sx={{ fontWeight: 750, overflowWrap: 'anywhere' }}>
                           {order.file?.name ?? 'The PDF of this Purchase Order is not available'}
                         </Typography>
-                        <Typography variant="caption" color="text.secondary">
+                        <Typography variant="caption" color="textSecondary">
                           Backs {describeOrderOptions(order)}
                         </Typography>
                       </Box>
@@ -1143,8 +1143,8 @@ export default function GeneratePackageDialog({
             variant="outlined"
             sx={{ p: 2.5, borderRadius: 2, position: { lg: 'sticky' }, top: { lg: 0 } }}
           >
-            <Typography variant="subtitle1" fontWeight={850}>Package PDF</Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
+            <Typography variant="subtitle1" sx={{ fontWeight: 850 }}>Package PDF</Typography>
+            <Typography variant="body2" color="textSecondary" sx={{ mb: 1.5 }}>
               {isChangeOrderPackage
                 ? 'One file, joined in this order. The Release is also saved to the Package; the POs stay with the Job.'
                 : `One file, joined in this order. The Release and the Payment Schedule that go in are also saved to the Package${showOrdersCard ? '; the Purchase Orders stay with the Job' : ''}.`}
@@ -1154,23 +1154,23 @@ export default function GeneratePackageDialog({
                 <Stack key={row.title} direction="row" spacing={1.25} sx={{ alignItems: 'center' }}>
                   {STATUS_ICONS[row.status.tone] ?? STATUS_ICONS.default}
                   <Box sx={{ flex: 1, minWidth: 0 }}>
-                    <Typography variant="body2" fontWeight={750}>
+                    <Typography variant="body2" sx={{ fontWeight: 750 }}>
                       {index + 1}. {row.title}
                     </Typography>
-                    <Typography variant="caption" color="text.secondary">{row.note}</Typography>
+                    <Typography variant="caption" color="textSecondary">{row.note}</Typography>
                   </Box>
                 </Stack>
               ))}
             </Stack>
             <Typography
               variant="caption"
-              color="text.secondary"
+              color="textSecondary"
               sx={{ display: 'block', mt: 2, overflowWrap: 'anywhere' }}
             >
               File name: {nameBundle()}
             </Typography>
             {movesToAwaitingPaymentOnGenerate(packageRecord, { isTestInvoice: isTestPackage }) && (
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+              <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 0.5 }}>
                 Generating the Package moves it to Awaiting payment.
               </Typography>
             )}
@@ -1196,8 +1196,8 @@ export default function GeneratePackageDialog({
                             : <RadioButtonUncheckedRoundedIcon fontSize="small" color="disabled" />}
                         <Typography
                           variant="body2"
-                          color={finished || active ? 'text.primary' : 'text.secondary'}
-                          fontWeight={active ? 750 : 400}
+                          color={finished || active ? 'textPrimary' : 'textSecondary'}
+                          sx={{ fontWeight: active ? 750 : 400 }}
                         >
                           {item.label}
                         </Typography>

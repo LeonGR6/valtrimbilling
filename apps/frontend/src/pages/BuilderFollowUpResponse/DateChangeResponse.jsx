@@ -58,7 +58,7 @@ export default function DateChangeResponse({ token, startsNotReady }) {
                   {nameOf(item)}: <strong>{day(item.currentDate)}</strong>{notice.response === 'CONFIRMED' ? ' is confirmed.' : ' is the new date.'}
                 </Typography>
               ))}
-              <Typography variant="body2" color="text.secondary">You can close this page.</Typography>
+              <Typography variant="body2" color="textSecondary">You can close this page.</Typography>
             </Stack>
           )}
           {notice && !notice.answered && (
@@ -67,16 +67,16 @@ export default function DateChangeResponse({ token, startsNotReady }) {
                 <Typography variant="h5" component="h1" sx={{ fontWeight: 780 }}>
                   {main.length === 1 ? 'Does this date work?' : 'Do these dates work?'}
                 </Typography>
-                <Typography color="text.secondary">
+                <Typography color="textSecondary">
                   {notice.community} · Phase {notice.phaseCode}{notice.building ? `, Building ${notice.building}` : ''} · Valtrim Job #{notice.jobCode}
                 </Typography>
               </Box>
               {main.map((item) => (
                 <Box key={item.scheduleId} sx={{ p: 2, borderRadius: 2, bgcolor: 'action.hover' }}>
                   <Typography sx={{ fontWeight: 700 }}>{nameOf(item)}</Typography>
-                  {item.lots && <Typography variant="body2" color="text.secondary">Lots {item.lots}</Typography>}
+                  {item.lots && <Typography variant="body2" color="textSecondary">Lots {item.lots}</Typography>}
                   <Typography variant="h6" component="p" sx={{ mt: 0.5 }}>{day(item.to)}</Typography>
-                  <Typography variant="body2" color="text.secondary">It was {day(item.from)}</Typography>
+                  <Typography variant="body2" color="textSecondary">It was {day(item.from)}</Typography>
                   {choosing && (
                     <TextField
                       type="date"

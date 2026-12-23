@@ -270,7 +270,7 @@ export default function PurchasingControl() {
   }
 
   const runLine = latestSuccess && result && (
-    <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, fontVariantNumeric: 'tabular-nums' }}>
+    <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5, fontVariantNumeric: 'tabular-nums' }}>
       Checked {dateTime(latestSuccess.finished_at)}
       {latestSuccess.trigger === 'SCHEDULED' ? ', scheduled' : ` by ${dash(latestSuccess.started_by_user?.name)}`}
       {` — installations ${formatDay(result.today)} to ${formatDay(result.windowEnd)}, ${latestSuccess.purchasing_rows?.toLocaleString('en-US') ?? '—'} Purchasing Log rows`}

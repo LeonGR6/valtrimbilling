@@ -7,6 +7,7 @@ import {
 import { CatalogEmptyState, CatalogSkeletonRows } from '../../../components/common/CatalogPage'
 import { catalogTableSx } from '../../../components/common/CatalogPage/catalogStyles.js'
 import { formatMoment } from '../../../utils/format.js'
+import { KB_AUTOMATIC_READS_ENABLED } from '../../../config/appConfig.js'
 import { EmailStatusChip } from '../../purchasing/components/PurchasingEmails.jsx'
 import { invalidRecipients, parseRecipients } from '../../purchasing/services/purchasingRecord.js'
 import { getKbNoticeSettings, previewKbNotice, sendKbNoticeTest, setKbNotices } from '../services/kbOrdersRepository.js'
@@ -79,7 +80,9 @@ export default function KbEmails({ scheduledReads }) {
           </Typography>
         </Box>
         {settings?.enabled && !scheduledReads && (
-          <Alert severity="warning">Automatic reads are off, so no email goes out. Turn them on at the top of the page.</Alert>
+          <Alert severity="warning">{KB_AUTOMATIC_READS_ENABLED
+            ? 'Automatic reads are off, so no email goes out. Turn them on at the top of the page.'
+            : 'Automatic reads are not set up yet, so no email goes out. Preview and the test copy work.'}</Alert>
         )}
 
         <Box>

@@ -6,6 +6,7 @@ import {
 import SyncRoundedIcon from '@mui/icons-material/SyncRounded'
 
 import { CatalogPageHeader } from '../../../components/common/CatalogPage'
+import { KB_AUTOMATIC_READS_ENABLED } from '../../../config/appConfig.js'
 import { useKbRead } from '../hooks/useKbRead.js'
 import { countLots, describeRun, runProblem } from '../services/kbOrderRecord.js'
 import { getKbOverview, listKbLots, setKbSchedule } from '../services/kbOrdersRepository.js'
@@ -112,12 +113,14 @@ export default function KbOrders() {
         meta={overview && <LastReads divisions={overview.divisions} />}
         actions={(
           <>
-            <Tooltip title="On business days, 7 AM to 6 PM: every hour the communities with a Job, once a day the others.">
-              <FormControlLabel
-                control={<Switch checked={overview?.scheduledReads ?? false} disabled={!overview} onChange={changeSchedule} />}
-                label="Automatic reads" slotProps={{ typography: { variant: 'body2' } }}
-              />
-            </Tooltip>
+            {KB_AUTOMATIC_READS_ENABLED && (
+              <Tooltip title="On business days, 7 AM to 6 PM: every hour the communities with a Job, once a day the others.">
+                <FormControlLabel
+                  control={<Switch checked={overview?.scheduledReads ?? false} disabled={!overview} onChange={changeSchedule} />}
+                  label="Automatic reads" slotProps={{ typography: { variant: 'body2' } }}
+                />
+              </Tooltip>
+            )}
             <Button
               variant="contained" disabled={busy || !overview}
               startIcon={busy ? <CircularProgress size={16} color="inherit" /> : <SyncRoundedIcon />}
@@ -152,7 +155,7 @@ export default function KbOrders() {
       <Box sx={{ px: { xs: 2, md: 4 }, py: 2.5 }}>
         {[error, readError].filter(Boolean).map((message) => <Alert key={message} severity="error" sx={{ mb: 2 }}>{message}</Alert>)}
         {overview?.divisions.map((item) => {
-          const problem = told(item.lastRun?.errorCode) ? null : runProblem(item.lastRun)
+          const problem = told(item.lastRun?.errorCode) ? null : runProblem(item.lastRun, { automatic: KB_AUTOMATIC_READS_ENABLED })
           return problem && <Alert key={item.code} severity="warning" sx={{ mb: 2 }}>{item.name}: {problem}</Alert>
         })}
 

@@ -18,3 +18,11 @@ export const CALENDAR_CUSTOMER_SERVICE_ENABLED = false
 // The Hyphen Requests page (route and sidebar entry). Hidden for now. The page only reads the
 // messages, so hiding it does not affect how they are received. Set to true to show it again.
 export const HYPHEN_REQUESTS_ENABLED = false
+
+// The switches "Automatic reads" and "Automatic PDFs" of KB Orders. Hidden until the schedule has its secret
+// (KB_PORTAL_CRON_SECRET, and its two values in Vault): without it they would do nothing. Reading by hand works.
+export const KB_AUTOMATIC_READS_ENABLED = false
+
+// The button that downloads every missing PDF of KB Orders at once. Hidden until it is known whether opening an order
+// makes KB Home show it as viewed. One PDF at a time still works, and warns when nobody opened the order.
+export const KB_BULK_PDFS_ENABLED = false

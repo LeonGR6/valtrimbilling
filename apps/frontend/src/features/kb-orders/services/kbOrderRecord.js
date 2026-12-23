@@ -152,9 +152,10 @@ export function describeRun(run) {
 // The schedule does not try these again by itself (private.kb_portal_schedule_due).
 const NEEDS_A_PERSON = ['LOGIN_FAILED', 'WRONG_DIVISION', 'NOT_SET_UP', 'PORTAL_CHANGED', 'NOT_ALLOWED']
 
-export function runProblem(run) {
+/** `automatic`: whether there are automatic reads to talk about. */
+export function runProblem(run, { automatic = true } = {}) {
   if (run?.status !== 'FAILED') return null
-  return NEEDS_A_PERSON.includes(run.errorCode)
+  return automatic && NEEDS_A_PERSON.includes(run.errorCode)
     ? `${run.error} Automatic reads of this division are stopped until a read by hand works.`
     : run.error
 }

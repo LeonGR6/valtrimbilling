@@ -6,6 +6,7 @@ import {
 import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded'
 
 import { CatalogEmptyState, CatalogSkeletonRows } from '../../../components/common/CatalogPage'
+import { KB_AUTOMATIC_READS_ENABLED, KB_BULK_PDFS_ENABLED } from '../../../config/appConfig.js'
 import { useKbFiles } from '../hooks/useKbFiles.js'
 import {
   canFill, fillable, filterHouses, HOUSE_VIEWS, houseKey,
@@ -128,13 +129,15 @@ export default function KbHouses({ version, onOpenLot, onOpenPdf, onChanged }) {
           ]}
         />
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ alignItems: { sm: 'center' } }}>
-          <Tooltip title="After each automatic read, downloads the PDFs that are missing or changed. KB Home may show those orders as viewed.">
-            <FormControlLabel
-              control={<Switch checked={data?.automatic ?? false} disabled={!data} onChange={changeSchedule} />}
-              label="Automatic PDFs" slotProps={{ typography: { variant: 'body2', noWrap: true } }}
-            />
-          </Tooltip>
-          {(missing > 0 || files.downloading) && (
+          {KB_AUTOMATIC_READS_ENABLED && (
+            <Tooltip title="After each automatic read, downloads the PDFs that are missing or changed. KB Home may show those orders as viewed.">
+              <FormControlLabel
+                control={<Switch checked={data?.automatic ?? false} disabled={!data} onChange={changeSchedule} />}
+                label="Automatic PDFs" slotProps={{ typography: { variant: 'body2', noWrap: true } }}
+              />
+            </Tooltip>
+          )}
+          {KB_BULK_PDFS_ENABLED && (missing > 0 || files.downloading) && (
             <Button
               variant="outlined" disabled={files.downloading} onClick={() => files.download(waiting.map(([division]) => division))}
               startIcon={files.downloading ? <CircularProgress size={16} color="inherit" /> : <DownloadRoundedIcon />} sx={{ flexShrink: 0 }}
@@ -181,7 +184,7 @@ export default function KbHouses({ version, onOpenLot, onOpenPdf, onChanged }) {
                 <TableCell colSpan={view === 'fill' ? 6 : 5}>
                   <CatalogEmptyState
                     title={search ? 'Nothing matches' : lots.length ? EMPTY[view].title : 'No houses yet'}
-                    description={search ? 'Try another search.' : lots.length ? (missing > 0 ? 'Download the PDFs that are missing to see more.' : EMPTY[view].text) : 'They appear once KB Home sends the order with their Options.'}
+                    description={search ? 'Try another search.' : lots.length ? (missing > 0 ? 'Open the PDF of a house in “Not compared” to see more.' : EMPTY[view].text) : 'They appear once KB Home sends the order with their Options.'}
                   />
                 </TableCell>
               </TableRow>

@@ -1,11 +1,27 @@
 // A user has a main role (`profile.role`) and may also work as other roles (`profile.extraRoles`);
-// `profile.roles` holds them all, the main one first. Every check below takes either one role or such a
-// list, and lets the person in when any of their roles is allowed (the database checks the same way).
+// `profile.roles` holds them all, the main one first. Every check below takes one role, such a
+// list or a profile, and lets the person in when any of their roles is allowed (the database
+// checks the same way).
 
-/** Every role in `roleOrRoles`: one role, a list of roles, or nothing. */
-export function rolesOf(roleOrRoles) {
-  if (Array.isArray(roleOrRoles)) return roleOrRoles.filter(Boolean)
-  return roleOrRoles ? [roleOrRoles] : []
+/** Every role in `value`: one role, a list of roles, a profile (its `roles`, else its role), or nothing. */
+export function rolesOf(value) {
+  if (Array.isArray(value)) return value.filter(Boolean)
+  if (value && typeof value === 'object') {
+    return Array.isArray(value.roles) ? rolesOf(value.roles) : profileRoles(value)
+  }
+  return value ? [value] : []
+}
+
+/**
+ * The roles of a profile as the app reads them: the main role, the extra roles and, for a
+ * Scheduling user with the personal access an ADMIN gave them in Users, CUSTOMER_SERVICE
+ * too. That access counts only while the main role is SCHEDULING (the database says the same).
+ */
+export function profileRoles({ role, extraRoles, customerServiceAccess } = {}) {
+  if (!role) return []
+  const roles = [role, ...(extraRoles ?? [])]
+  if (role === 'SCHEDULING' && customerServiceAccess === true) roles.push('CUSTOMER_SERVICE')
+  return [...new Set(roles.filter(Boolean))]
 }
 
 /** Whether any of the roles is one of `roles`. */
@@ -37,7 +53,7 @@ export const ADMIN_ROLES = ['ADMIN'] // People, Builder Contacts, Users
 export const ASSISTANT_ROLES = ['ADMIN']
 
 // FIELD and READ_ONLY work in no area of their own; they open every page to
-// look, and the database lets them change nothing.
+// look, except Customer Service, and the database lets them change nothing.
 const OBSERVER_ROLES = ['FIELD', 'READ_ONLY']
 
 // The roles that may open a page: the ones that work there, plus the observers.
@@ -56,13 +72,14 @@ export const PAGE_ROLES = {
   drawInvoice: pageRoles(DRAW_INVOICE_ROLES),
   billing: pageRoles(BILLING_ROLES),
   scheduling: pageRoles(SCHEDULING_ROLES),
-  customerService: pageRoles(CUSTOMER_SERVICE_ROLES),
+  // No observers: it holds homeowners' contact details, and the database refuses them.
+  customerService: CUSTOMER_SERVICE_ROLES,
   admin: pageRoles(ADMIN_ROLES),
 }
 
-// Who sees the A/R tab inside Draw & Invoice: the billing roles and the
-// observers, but not the Draw & Invoice role.
-export const RECEIVABLES_ROLES = PAGE_ROLES.billing
+// Who sees what is owed: the A/R tab inside Draw & Invoice and the Home card. The
+// billing roles and READ_ONLY, but not the Draw & Invoice role nor FIELD.
+export const RECEIVABLES_ROLES = PAGE_ROLES.billing.filter((role) => role !== 'FIELD')
 
 // Whether the role may open the pages of an area (a key of PAGE_ROLES). A link
 // to a page a role cannot open only leads to "Access denied", so it is not shown.

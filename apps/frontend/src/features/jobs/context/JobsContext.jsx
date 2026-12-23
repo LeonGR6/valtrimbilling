@@ -9,6 +9,10 @@ import {
   updateJob as updateJobRecord,
 } from '../services/jobsRepository.js'
 import {
+  createJobCommunityAlias,
+  deleteJobCommunityAlias,
+} from '../services/jobCommunityAliasesRepository.js'
+import {
   applyPlanOptionChanges as applyPlanOptionChangesRecord,
   createJobPlan as createJobPlanRecord,
   createPlanOption as createPlanOptionRecord,
@@ -36,7 +40,7 @@ import {
 } from '../../sequence-sheets/services/sequenceSheetsRepository.js'
 import { sortOptionsByCode } from '../../../utils/optionOrder.js'
 import { JobsContext } from './jobsContext.js'
-import { PLANNING_ROLES, canWork } from '../../auth/authorization/roleAccess.js'
+import { PLANNING_ROLES, canWork, rolesOf } from '../../auth/authorization/roleAccess.js'
 
 function sortJobs(jobs) {
   return [...jobs].sort((left, right) => left.code.localeCompare(right.code))
@@ -68,7 +72,9 @@ export function JobsProvider({ children }) {
   const [jobRecords, setJobRecords] = useState([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
-  const canManageJobs = canWork(profile?.roles, PLANNING_ROLES)
+  const canManageJobs = canWork(rolesOf(profile), PLANNING_ROLES)
+  // Customer Service coordinators save the other names of a community (26 Nov 2026).
+  const canManageCommunityAliases = canWork(rolesOf(profile), ['ADMIN', 'CUSTOMER_SERVICE', 'PROJECT_MANAGEMENT'])
   const buildersById = useMemo(
     () => new Map(builders.map((builder) => [String(builder.id), builder])),
     [builders],
@@ -195,6 +201,29 @@ export function JobsProvider({ children }) {
     )))
     setError(null)
     return updated
+  }, [])
+
+  const addCommunityAlias = useCallback(async ({ jobId, builderId, alias, aliasKey }) => {
+    const created = await createJobCommunityAlias({ jobId, builderId, alias, aliasKey })
+    setJobRecords((current) => current.map((job) => (
+      String(job.id) === String(jobId)
+        ? {
+            ...job,
+            communityAliases: [...(job.communityAliases ?? []), created]
+              .sort((left, right) => left.alias.localeCompare(right.alias)),
+          }
+        : job
+    )))
+    return created
+  }, [])
+
+  const removeCommunityAlias = useCallback(async (jobId, aliasId) => {
+    await deleteJobCommunityAlias(aliasId)
+    setJobRecords((current) => current.map((job) => (
+      String(job.id) === String(jobId)
+        ? { ...job, communityAliases: (job.communityAliases ?? []).filter((entry) => entry.id !== aliasId) }
+        : job
+    )))
   }, [])
 
   const createJobPlan = useCallback(async (jobId, plan) => {
@@ -488,9 +517,12 @@ export function JobsProvider({ children }) {
     loading,
     error,
     canManageJobs,
+    canManageCommunityAliases,
     refreshJobs,
     refreshJob,
     createJob,
+    addCommunityAlias,
+    removeCommunityAlias,
     updateJob,
     deactivateJob,
     createJobPlan,
@@ -510,6 +542,8 @@ export function JobsProvider({ children }) {
     deactivateSequenceSheetPhase,
   }), [
     applyPlanOptionChanges,
+    addCommunityAlias,
+    canManageCommunityAliases,
     canManageJobs,
     createJobPlan,
     createPlanOption,
@@ -524,6 +558,7 @@ export function JobsProvider({ children }) {
     refreshJob,
     refreshJobs,
     reorderJobPlans,
+    removeCommunityAlias,
     saveJobPlanPrice,
     saveJobPrices,
     savePlanOptionPrice,

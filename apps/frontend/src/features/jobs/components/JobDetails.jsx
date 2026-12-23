@@ -10,6 +10,7 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  Divider,
   IconButton,
   InputAdornment,
   Snackbar,
@@ -40,6 +41,10 @@ import PriceListImportDialog from '../../plan-pricing/components/PriceListImport
 import { useJobs } from '../context/useJobs.js'
 import { builderJobsPath } from '../utils/jobRoutes.js'
 import JobModuleNavigation from './JobModuleNavigation.jsx'
+import {
+  formatJobCoordinates,
+  jobCoordinatesGoogleMapsUrl,
+} from '../utils/jobCoordinates.js'
 import { CopyOptionsDialog } from './CopyPlanOptions.jsx'
 import { plansToCopyFrom } from '../services/planOptionCopy.js'
 import { JobContactsGrid } from './JobContacts.jsx'
@@ -72,7 +77,12 @@ export default function JobDetails({
     createPlanOptions,
     updatePlanOption,
     deactivatePlanOption,
+    canManageCommunityAliases,
+    removeCommunityAlias,
   } = useJobs()
+  const coordinates = formatJobCoordinates(job.communityLatitude, job.communityLongitude)
+  const coordinatesUrl = jobCoordinatesGoogleMapsUrl(job.communityLatitude, job.communityLongitude)
+  const [removingAliasId, setRemovingAliasId] = useState(null)
   const [planDialog, setPlanDialog] = useState(null)
   // The bulk mode: Plans and Options edited, deleted and added in a grid, and saved together.
   const [bulkOpen, setBulkOpen] = useState(false)
@@ -207,6 +217,23 @@ export default function JobDetails({
     }
   }
 
+  // Other names of the community saved from Customer Service emails (26 Nov 2026).
+  const communityAliases = job.communityAliases ?? []
+  const handleAliasRemove = async (entry) => {
+    setRemovingAliasId(entry.id)
+    try {
+      await removeCommunityAlias(job.id, entry.id)
+      setNotice({
+        severity: 'success',
+        message: `“${entry.alias}” removed. Emails that use it will need the Job chosen by hand.`,
+      })
+    } catch (removeError) {
+      setNotice({ severity: 'error', message: removeError.message })
+    } finally {
+      setRemovingAliasId(null)
+    }
+  }
+
   const handleDelete = async () => {
     if (!deleteTarget || deletionBlocked) {
       setNotice({
@@ -312,6 +339,58 @@ export default function JobDetails({
               Job team
             </Typography>
             <JobContactsGrid contacts={contacts} />
+            <Divider sx={{ my: 2 }} />
+            <Stack direction={{ xs: 'column', md: 'row' }} spacing={{ xs: 2, md: 4 }}>
+              <Box sx={{ minWidth: 200 }}>
+                <Typography variant="caption" color="textSecondary" component="div">
+                  Community coordinates
+                </Typography>
+                <Typography
+                  variant="body2"
+                  component={coordinatesUrl ? 'a' : 'div'}
+                  href={coordinatesUrl || undefined}
+                  target={coordinatesUrl ? '_blank' : undefined}
+                  rel={coordinatesUrl ? 'noreferrer' : undefined}
+                  sx={{ fontWeight: 600,
+                    mt: 0.25,
+                    color: coordinatesUrl ? 'primary.main' : 'text.primary',
+                    textDecoration: 'none',
+                    '&:hover': coordinatesUrl ? { textDecoration: 'underline' } : undefined,
+                  }}
+                >
+                  {coordinates || 'Not set'}
+                </Typography>
+              </Box>
+              <Box sx={{ minWidth: 0, flex: 1 }}>
+                <Typography variant="caption" color="textSecondary" component="div">
+                  Other names from emails
+                </Typography>
+                <Typography variant="body2" color="textSecondary" sx={{ mt: 0.25 }}>
+                  Customer Service emails that name the community this way link to this Job by themselves.
+                  {canManageCommunityAliases && ' Remove a name that belongs to another Job.'}
+                </Typography>
+                <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', mt: 1 }}>
+                  {communityAliases.length > 0
+                    ? communityAliases.map((entry) => (
+                        <Chip
+                          key={entry.id}
+                          label={entry.alias}
+                          size="small"
+                          variant="outlined"
+                          disabled={removingAliasId === entry.id}
+                          onDelete={canManageCommunityAliases && removingAliasId === null
+                            ? () => handleAliasRemove(entry)
+                            : undefined}
+                        />
+                      ))
+                    : (
+                        <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                          None yet. They are saved while reviewing a Customer Service request.
+                        </Typography>
+                      )}
+                </Stack>
+              </Box>
+            </Stack>
           </CardContent>
         </Card>
 

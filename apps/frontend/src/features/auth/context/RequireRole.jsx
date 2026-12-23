@@ -1,11 +1,11 @@
 import { Alert, AlertTitle, Box } from '@mui/material'
 import { useAuth } from './useAuth.js'
-import { isRoleAllowed } from '../authorization/roleAccess.js'
+import { isRoleAllowed, rolesOf } from '../authorization/roleAccess.js'
 
 export default function RequireRole({ allowedRoles, children }) {
   const { profile } = useAuth()
 
-  if (isRoleAllowed(profile?.roles, allowedRoles)) return children
+  if (isRoleAllowed(rolesOf(profile), allowedRoles)) return children
 
   return (
     <Box sx={{ p: { xs: 2.5, md: 4 } }}>

@@ -1,25 +1,37 @@
 import { Suspense } from 'react'
 import {
   createBrowserRouter,
+  Outlet,
 } from 'react-router-dom'
 import RouteLoading from '../components/common/RouteLoading'
 import AppLayout from '../components/layout/AppLayout'
 import ErrorPage from '../pages/ErrorPage'
+import PublicErrorPage from '../pages/PublicErrorPage'
 import NotFound from '../pages/NotFound'
 import { contextualRoutes, navigationRoutes } from './navigation.jsx'
+import { isCustomerServiceTabPath } from './customerServiceRoutes.js'
 import {
   AcceptInvitePage,
   BuilderFollowUpResponsePage,
+  CustomerProposalResponsePage,
   ForgotPasswordPage,
   LoginPage,
   ResetPasswordPage,
 } from './lazyPages.jsx'
 import RequireAuth from '../features/auth/context/RequireAuth.jsx'
 import RequireRole from '../features/auth/context/RequireRole.jsx'
+import CustomerServicePrototypeProvider from '../features/customer-service/context/CustomerServicePrototypeProvider.jsx'
 
 function withRoleAccess(element, allowedRoles) {
   if (!allowedRoles?.length) return element
   return <RequireRole allowedRoles={allowedRoles}>{element}</RequireRole>
+}
+
+function toChildRoute({ path, element, allowedRoles }) {
+  return {
+    ...(path === '/' ? { index: true } : { path: path.slice(1) }),
+    element: withRoleAccess(element, allowedRoles),
+  }
 }
 
 export const appRouter = createBrowserRouter([
@@ -42,6 +54,14 @@ export const appRouter = createBrowserRouter([
   {
     path: '/follow-up/respond',
     element: <Suspense fallback={<RouteLoading />}><BuilderFollowUpResponsePage /></Suspense>,
+    errorElement: <PublicErrorPage />,
+  },
+  {
+    // A customer's answer to a Customer Service proposal; no sign-in (step B5).
+    path: '/customer-service/respond',
+    element: <Suspense fallback={<RouteLoading />}><CustomerProposalResponsePage /></Suspense>,
+    // A message for the customer, never the technical one (finding H-20a, 14 Dec 2026).
+    errorElement: <PublicErrorPage />,
   },
   {
     path: '/',
@@ -54,10 +74,13 @@ export const appRouter = createBrowserRouter([
     ),
     errorElement: <ErrorPage />,
     children: [
-      ...navigationRoutes.map(({ path, element, allowedRoles }) => ({
-        ...(path === '/' ? { index: true } : { path: path.slice(1) }),
-        element: withRoleAccess(element, allowedRoles),
-      })),
+      ...navigationRoutes.filter(({ path }) => !isCustomerServiceTabPath(path)).map(toChildRoute),
+      {
+        // Customer Service loads its data only on its own tabs, and keeps it while moving
+        // between them: the other pages no longer query it every minute (M8, 7 Dec 2026).
+        element: <CustomerServicePrototypeProvider><Outlet /></CustomerServicePrototypeProvider>,
+        children: navigationRoutes.filter(({ path }) => isCustomerServiceTabPath(path)).map(toChildRoute),
+      },
       ...contextualRoutes.map(({ path, element, allowedRoles }) => ({
         path: path.slice(1),
         element: withRoleAccess(element, allowedRoles),

@@ -34,6 +34,14 @@ test('the current user can keep their email while another user cannot reuse it',
   assert.equal(createUserSchema(users, null).safeParse(validUser()).success, false)
 })
 
+test('Customer Service is given as an extra role, with no separate switch', () => {
+  const saved = createUserSchema([], null).parse(
+    validUser({ role: 'SCHEDULING', allProjects: true, extraRoles: ['CUSTOMER_SERVICE'], customerServiceAccess: true }),
+  )
+  assert.deepEqual(saved.extraRoles, ['CUSTOMER_SERVICE'])
+  assert.equal('customerServiceAccess' in saved, false)
+})
+
 test('the extra roles are kept without the main role, and an Admin has none', () => {
   const schema = createUserSchema([], null)
   assert.deepEqual(

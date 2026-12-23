@@ -205,6 +205,7 @@ export default function UsersCatalog() {
   }
 
   const openStatusDialog = () => {
+    if (selectedUser?.id === profile?.id) return
     setStatusTarget(selectedUser)
     handleMenuClose()
   }
@@ -501,6 +502,9 @@ export default function UsersCatalog() {
                             <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>
                               {user.name}
                             </Typography>
+                            {user.id === profile.id && (
+                              <Chip label="You" size="small" variant="outlined" />
+                            )}
                           </Stack>
                           <Typography
                             variant="caption"
@@ -621,21 +625,24 @@ export default function UsersCatalog() {
             Resend invitation
           </MenuItem>
         )}
-        <MenuItem
-          onClick={openStatusDialog}
-          sx={{ color: selectedUser?.isActive ? 'error.main' : 'success.main' }}
-        >
-          {selectedUser?.isActive
-            ? <PersonOffRoundedIcon fontSize="small" sx={{ mr: 1.25 }} />
-            : <CheckCircleOutlineRoundedIcon fontSize="small" sx={{ mr: 1.25 }} />}
-          {selectedUser?.isActive ? 'Deactivate' : 'Reactivate'}
-        </MenuItem>
+        {selectedUser?.id !== profile.id && (
+          <MenuItem
+            onClick={openStatusDialog}
+            sx={{ color: selectedUser?.isActive ? 'error.main' : 'success.main' }}
+          >
+            {selectedUser?.isActive
+              ? <PersonOffRoundedIcon fontSize="small" sx={{ mr: 1.25 }} />
+              : <CheckCircleOutlineRoundedIcon fontSize="small" sx={{ mr: 1.25 }} />}
+            {selectedUser?.isActive ? 'Deactivate' : 'Reactivate'}
+          </MenuItem>
+        )}
       </Menu>
 
       {dialogState && (
         <UserDialog
           key={dialogState.user?.id ?? 'new'}
           communities={communities}
+          currentUserId={profile.id}
           saving={saving}
           user={dialogState.user}
           users={users}

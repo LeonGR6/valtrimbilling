@@ -17,6 +17,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
+import GoogleGIcon from '../../../components/common/GoogleGIcon'
 import { personTypeLabels } from '../../people/data/people.js'
 import JobBillingSetupBlock from './JobBillingSetupBlock.jsx'
 import BuilderSetupDialog from '../../builder-draw-schedules/components/setup-form/BuilderSetupDialog.jsx'
@@ -27,6 +28,11 @@ import PersonPickerField from './PersonPickerField.jsx'
 import { emptyJob } from '../data/jobs.js'
 import { jobContactRoles } from '../data/jobContactRoles.js'
 import { createJobSchema } from '../schemas/jobSchema.js'
+import {
+  formatJobCoordinates,
+  jobCoordinatesGoogleMapsUrl,
+  parseJobCoordinates,
+} from '../utils/jobCoordinates.js'
 
 export default function JobDialog({
   builderOptions,
@@ -71,6 +77,10 @@ export default function JobDialog({
           code: job.code,
           builder: job.builder,
           community: job.community,
+          coordinates: formatJobCoordinates(
+            job.communityLatitude,
+            job.communityLongitude,
+          ),
           supervisorId: job.supervisorId ?? null,
           ...Object.fromEntries(jobContactRoles.map(
             ({ field }) => [field, job[field] ?? null],
@@ -89,6 +99,11 @@ export default function JobDialog({
     return note.source === 'documents' ? 'From the documents.' : note.text
   }
   const selectedBuilderId = builderIdsByName.get(selectedBuilderName)
+  const coordinatesValue = useWatch({ control, name: 'coordinates' })
+  const coordinates = parseJobCoordinates(coordinatesValue)
+  const coordinatesUrl = coordinates
+    ? jobCoordinatesGoogleMapsUrl(coordinates.latitude, coordinates.longitude)
+    : ''
   // The billing setup the Job will use (a new Job takes the Builder's current one), and which
   // version of it the person confirmed.
   const {
@@ -255,6 +270,40 @@ export default function JobDialog({
                     fullWidth
                     slotProps={{ htmlInput: { maxLength: 100 } }}
                   />
+                </Stack>
+                <Stack
+                  direction={{ xs: 'column', sm: 'row' }}
+                  spacing={2}
+                  sx={{ alignItems: { sm: 'flex-start' } }}
+                >
+                  <TextField
+                    label="Community coordinates"
+                    {...register('coordinates')}
+                    error={Boolean(errors.coordinates)}
+                    helperText={
+                      errors.coordinates?.message
+                      ?? 'Optional. Latitude and longitude, for example: 33.977882, -117.345208'
+                    }
+                    fullWidth
+                  />
+                  <Button
+                    component="a"
+                    href={coordinatesUrl || undefined}
+                    target={coordinatesUrl ? '_blank' : undefined}
+                    rel={coordinatesUrl ? 'noreferrer' : undefined}
+                    variant="outlined"
+                    startIcon={<GoogleGIcon />}
+                    disabled={!coordinatesUrl}
+                    aria-label="Open in Google Maps"
+                    sx={{
+                      minHeight: 56,
+                      flexShrink: 0,
+                      whiteSpace: 'nowrap',
+                      '&.Mui-disabled .MuiButton-startIcon': { filter: 'grayscale(1)', opacity: 0.5 },
+                    }}
+                  >
+                    Maps
+                  </Button>
                 </Stack>
               </Stack>
             </Box>

@@ -4,6 +4,7 @@ import {
   toJob,
   toJobMutation,
 } from '../src/features/jobs/services/jobRecord.js'
+import { formatJobCoordinates } from '../src/features/jobs/utils/jobCoordinates.js'
 import { jobContactRoles as jobContactRolesForTest } from '../src/features/jobs/data/jobContactRoles.js'
 import { contactTypesToAdd, resolveJobContacts } from '../src/features/jobs/utils/jobAssignments.js'
 
@@ -13,6 +14,8 @@ test('Job rows map the persisted catalog and initialize unopened child modules',
     code: 'JOB-91',
     builder_id: 12,
     community: 'Andara',
+    community_latitude: '33.561437',
+    community_longitude: '-117.194302',
     supervisor_id: 31,
     superintendent_id: 44,
     estimator_id: 45,
@@ -33,6 +36,8 @@ test('Job rows map the persisted catalog and initialize unopened child modules',
     code: 'JOB-91',
     builderId: 12,
     community: 'Andara',
+    communityLatitude: 33.561437,
+    communityLongitude: -117.194302,
     supervisorId: 31,
     superintendentId: 44,
     estimatorId: 45,
@@ -48,6 +53,7 @@ test('Job rows map the persisted catalog and initialize unopened child modules',
     isActive: true,
     createdAt: '2026-09-09T20:00:00Z',
     updatedAt: '2026-09-09T20:00:00Z',
+    communityAliases: [],
     sequenceSheet: {
       name: 'Options Sequence Sheet',
       plans: [],
@@ -56,12 +62,26 @@ test('Job rows map the persisted catalog and initialize unopened child modules',
   })
 })
 
+test('Job rows carry the other community names saved from emails, sorted by name', () => {
+  const job = toJob({
+    id: 694, code: 'KB-RM', builder_id: 10, community: 'Rancho Madrina',
+    community_latitude: '33.7', community_longitude: '-117.1', status: 'ACTIVE', is_active: true,
+    job_community_aliases: [{ id: 5, alias: 'Rancho Madrina Phase 2' }, { id: 4, alias: 'KB Rancho Madrina' }],
+  })
+  assert.deepEqual(job.communityAliases, [
+    { id: 4, alias: 'KB Rancho Madrina' },
+    { id: 5, alias: 'Rancho Madrina Phase 2' },
+  ])
+})
+
 test('Job mutations expose only the fields owned by the current form', () => {
   assert.deepEqual(toJobMutation({
     id: 91,
     code: ' job-91 ',
     builderId: '12',
     community: '  Andara  ',
+    communityLatitude: 33.561437,
+    communityLongitude: -117.194302,
     supervisorId: '31',
     superintendentId: '44',
     estimatorId: '45',
@@ -76,6 +96,8 @@ test('Job mutations expose only the fields owned by the current form', () => {
     code: 'JOB-91',
     builder_id: 12,
     community: 'Andara',
+    community_latitude: 33.561437,
+    community_longitude: -117.194302,
     supervisor_id: 31,
     superintendent_id: 44,
     estimator_id: 45,
@@ -195,4 +217,16 @@ test('the Project Manager is a contact of a Job, listed last and left out of the
     contactTypesToAdd({ projectManagerId: 60 }, [{ id: 60, types: ['SCHEDULING'] }], jobContactRolesForTest),
     [{ person: { id: 60, types: ['SCHEDULING'] }, types: ['SCHEDULING', 'PROJECT_MANAGER'] }],
   )
+})
+
+test('a Job without coordinates keeps them empty instead of 0, 0', () => {
+  const job = toJob({ id: 1, code: 'JOB-1', community_latitude: null, community_longitude: null })
+  assert.equal(job.communityLatitude, null)
+  assert.equal(job.communityLongitude, null)
+  assert.equal(formatJobCoordinates(job.communityLatitude, job.communityLongitude), '')
+  assert.equal(formatJobCoordinates(0, 0), '0, 0')
+
+  const mutation = toJobMutation({ ...job, community: 'Andara', supervisorId: 1, superintendentId: 2 })
+  assert.equal(mutation.community_latitude, null)
+  assert.equal(mutation.community_longitude, null)
 })

@@ -69,6 +69,7 @@ export const userRoleOptions = [
   },
 ]
 
+
 export function isScopedRole(role) {
   return Boolean(userRoleOptions.find((option) => option.value === role)?.scoped)
 }

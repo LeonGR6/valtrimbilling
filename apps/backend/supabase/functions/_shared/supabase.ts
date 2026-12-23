@@ -34,9 +34,10 @@ export function userClient(req: Request) {
   })
 }
 
-export function serviceClient() {
+export function serviceClient(fetcher?: typeof fetch) {
   return createClient(supabaseUrl, secretKey(), {
     db: { schema: 'valtrim' },
     auth: { persistSession: false, autoRefreshToken: false },
+    ...(fetcher ? { global: { fetch: fetcher } } : {}),
   })
 }

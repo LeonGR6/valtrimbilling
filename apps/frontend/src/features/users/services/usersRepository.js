@@ -30,6 +30,9 @@ function userPayload(user) {
     extraRoles: user.extraRoles ?? [],
     allProjects: user.allProjects,
     projectAccess: user.projectAccess,
+    // Customer Service is given in "Also works as" (14 Dec 2026). The old personal switch of a
+    // Scheduling user is gone from Users, so saving a user always leaves it off.
+    customerServiceAccess: false,
   }
 }
 

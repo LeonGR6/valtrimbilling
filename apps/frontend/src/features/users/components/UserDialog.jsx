@@ -49,7 +49,7 @@ function getUserFormValues(user) {
 // Summary tile shown above the table. `color` is a theme palette key, so the
 // tinted badge follows light and dark mode without hardcoded values.
 
-export default function UserDialog({ communities, saving, user, users, onClose, onSave }) {
+export default function UserDialog({ communities, currentUserId, saving, user, users, onClose, onSave }) {
   const {
     control,
     register,
@@ -67,6 +67,7 @@ export default function UserDialog({ communities, saving, user, users, onClose, 
   const selectedRole = useWatch({ control, name: 'role' })
   const selectedExtraRoles = useWatch({ control, name: 'extraRoles' })
   const allProjects = useWatch({ control, name: 'allProjects' })
+  const editingSelf = Boolean(user && user.id === currentUserId)
   const showScopeSelector = hasScopedRole(selectedRole, selectedExtraRoles)
   const showProjectPicker = showScopeSelector && !allProjects
 
@@ -141,6 +142,7 @@ export default function UserDialog({ communities, saving, user, users, onClose, 
                   value={field.value}
                   onChange={field.onChange}
                   onBlur={field.onBlur}
+                  disabled={editingSelf}
                 >
                   {userRoleOptions.map((option) => (
                     <MenuItem key={option.value} value={option.value}>
@@ -149,7 +151,10 @@ export default function UserDialog({ communities, saving, user, users, onClose, 
                   ))}
                 </Select>
                 <FormHelperText>
-                  {errors.role?.message ?? userRoleDescriptions[field.value]}
+                  {errors.role?.message
+                    ?? (editingSelf
+                      ? 'Another administrator must change your role.'
+                      : userRoleDescriptions[field.value])}
                 </FormHelperText>
               </FormControl>
             )}
@@ -221,7 +226,6 @@ export default function UserDialog({ communities, saving, user, users, onClose, 
               )
             }}
           />
-
           {showScopeSelector && (
             <Controller
               name="allProjects"
@@ -295,14 +299,17 @@ export default function UserDialog({ communities, saving, user, users, onClose, 
                       field.onChange(event.target.value === 'active')
                     }
                     onBlur={field.onBlur}
+                    disabled={editingSelf}
                   >
                     <MenuItem value="active">Active</MenuItem>
                     <MenuItem value="inactive">Inactive</MenuItem>
                   </Select>
                   <FormHelperText>
-                    {field.value
-                      ? 'The user can sign in.'
-                      : 'The user keeps their history but cannot sign in.'}
+                    {editingSelf
+                      ? 'You cannot deactivate your own account.'
+                      : field.value
+                        ? 'The user can sign in.'
+                        : 'The user keeps their history but cannot sign in.'}
                   </FormHelperText>
                 </FormControl>
               )}

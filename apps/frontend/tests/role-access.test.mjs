@@ -17,6 +17,7 @@ import {
   hasAnyRole,
   isRoleAllowed,
   pageRoles,
+  profileRoles,
   rolesOf,
   startPageOf,
 } from '../src/features/auth/authorization/roleAccess.js'
@@ -107,9 +108,11 @@ test('every role opens exactly its own pages and Home', () => {
   assert.deepEqual(opens('SCHEDULING'), ['changeOrders', 'scheduling'])
   assert.deepEqual(opens('CHANGE_ORDERS'), ['changeOrders'])
   assert.deepEqual(opens('CUSTOMER_SERVICE'), ['customerService'])
-  // The observers look at every page except Users, which is not an area page.
-  assert.deepEqual(opens('FIELD'), everyArea)
-  assert.deepEqual(opens('READ_ONLY'), everyArea)
+  // The observers look at every page except Users, which is not an area page, and
+  // Customer Service, which only ADMIN and CUSTOMER_SERVICE open.
+  const observed = everyArea.filter((area) => area !== 'customerService')
+  assert.deepEqual(opens('FIELD'), observed)
+  assert.deepEqual(opens('READ_ONLY'), observed)
 })
 
 test('Scheduling works Extras / COs next to Project Management, and nothing else of planning', () => {
@@ -138,13 +141,15 @@ test('Builder Setup stays with Accounting: the Draw & Invoice role does not open
   assert.equal(canOpenPage('DRAW_INVOICE', 'billing'), false)
 })
 
-test('the A/R tab is for the billing roles and the observers, not for the Draw & Invoice role', () => {
-  for (const role of ['ADMIN', 'ACCOUNTING', 'FIELD', 'READ_ONLY']) {
+test('what is owed is for the billing roles and READ_ONLY, not for FIELD or the Draw & Invoice role', () => {
+  for (const role of ['ADMIN', 'ACCOUNTING', 'READ_ONLY']) {
     assert.equal(isRoleAllowed(role, RECEIVABLES_ROLES), true, role)
   }
-  for (const role of ['DRAW_INVOICE', 'PROJECT_MANAGEMENT', 'SCHEDULING', 'CUSTOMER_SERVICE']) {
+  for (const role of ['FIELD', 'DRAW_INVOICE', 'PROJECT_MANAGEMENT', 'SCHEDULING', 'CUSTOMER_SERVICE']) {
     assert.equal(isRoleAllowed(role, RECEIVABLES_ROLES), false, role)
   }
+  // Only what is owed is hidden: FIELD still opens the billing pages to look.
+  assert.equal(canOpenPage('FIELD', 'billing'), true)
 })
 
 test('the Draw & Invoice and Extra / Change Orders roles start on their page, everyone else on Home', () => {
@@ -221,4 +226,41 @@ test('Hyphen Orders opens for Admins and Scheduling, and only Admins get the ord
 
   const page = readFileSync(new URL('../src/features/hyphen-orders/components/HyphenOrders.jsx', import.meta.url), 'utf8')
   assert.match(page, /canWork\(profile\?\.roles, ADMIN_ROLES\) \? <AdminHyphenOrders \/> : <SchedulingHyphenOrders \/>/)
+})
+
+test('a Scheduling user with the personal access also opens Customer Service; the rest do not', () => {
+  const opens = (profile, area) => isRoleAllowed(rolesOf(profile), PAGE_ROLES[area])
+  const anelda = { role: 'SCHEDULING', customerServiceAccess: true }
+
+  assert.deepEqual(rolesOf(anelda), ['SCHEDULING', 'CUSTOMER_SERVICE'])
+  for (const area of ['customerService', 'scheduling', 'changeOrders']) {
+    assert.equal(opens(anelda, area), true, area)
+  }
+  for (const area of ['planning', 'billing', 'drawInvoice', 'admin']) {
+    assert.equal(opens(anelda, area), false, area)
+  }
+
+  assert.equal(opens({ role: 'SCHEDULING', customerServiceAccess: false }, 'customerService'), false)
+  assert.equal(opens({ role: 'SCHEDULING' }, 'customerService'), false)
+  // It counts for no other role, so it stops by itself when the role changes.
+  for (const role of ['PROJECT_MANAGEMENT', 'ACCOUNTING', 'DRAW_INVOICE', 'FIELD', 'READ_ONLY']) {
+    assert.deepEqual(rolesOf({ role, customerServiceAccess: true }), [role])
+    assert.equal(opens({ role, customerServiceAccess: true }, 'customerService'), false, role)
+  }
+  assert.deepEqual(rolesOf(null), [])
+  assert.equal(opens(null, 'customerService'), false)
+})
+
+test('a profile joins its extra roles and the personal Customer Service access', () => {
+  const scheduler = { role: 'SCHEDULING', extraRoles: ['CHANGE_ORDERS'], customerServiceAccess: true }
+  assert.deepEqual(profileRoles(scheduler), ['SCHEDULING', 'CHANGE_ORDERS', 'CUSTOMER_SERVICE'])
+  assert.deepEqual(rolesOf(scheduler), ['SCHEDULING', 'CHANGE_ORDERS', 'CUSTOMER_SERVICE'])
+  // The signed-in profile already carries `roles`: that list is the one read.
+  assert.deepEqual(rolesOf({ ...scheduler, roles: ['SCHEDULING', 'CHANGE_ORDERS'] }), ['SCHEDULING', 'CHANGE_ORDERS'])
+  // An extra CUSTOMER_SERVICE role opens Customer Service by itself, once.
+  const accountant = { role: 'ACCOUNTING', extraRoles: ['CUSTOMER_SERVICE'], customerServiceAccess: true }
+  assert.deepEqual(profileRoles(accountant), ['ACCOUNTING', 'CUSTOMER_SERVICE'])
+  assert.equal(isRoleAllowed(rolesOf(accountant), PAGE_ROLES.customerService), true)
+  assert.deepEqual(profileRoles({ role: 'SCHEDULING', extraRoles: ['CUSTOMER_SERVICE'], customerServiceAccess: true }),
+    ['SCHEDULING', 'CUSTOMER_SERVICE'])
 })

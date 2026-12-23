@@ -94,13 +94,14 @@ test('CUSTOMER_SERVICE sees Customer Service only', () => {
   ])
 })
 
-test('the observers see every page except Users, and no empty heading', () => {
+test('the observers see every page except Users and Customer Service, and no empty heading', () => {
   for (const role of ['FIELD', 'READ_ONLY']) {
     const menu = menuOf(role)
     const pages = menu.flatMap(({ pages: items }) => items)
 
-    assert.equal(pages.length, accessByPath.size - 1, role)
+    assert.equal(pages.length, accessByPath.size - 2, role)
     assert.ok(!pages.includes('Users & Roles'), role)
+    assert.ok(!pages.includes('Customer Service'), role)
     assert.ok(!menu.some(({ section }) => section === 'ADMINISTRATION'), role)
   }
 })
@@ -117,4 +118,12 @@ test('a section of placeholders alone keeps its heading, as it always did', () =
 
 test('pageRoles keeps the order of the working roles first', () => {
   assert.deepEqual(pageRoles(['ADMIN', 'ACCOUNTING']), ['ADMIN', 'ACCOUNTING', 'FIELD', 'READ_ONLY'])
+})
+
+test('a Scheduling user with the personal access sees their own menu plus Customer Service', () => {
+  const pages = (role) => menuOf(role).flatMap(({ pages: items }) => items)
+  assert.deepEqual(
+    pages(['SCHEDULING', 'CUSTOMER_SERVICE']).sort(),
+    [...pages('SCHEDULING'), 'Customer Service'].sort(),
+  )
 })

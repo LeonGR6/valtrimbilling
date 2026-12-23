@@ -1,9 +1,25 @@
+// One time zone for all of Customer Service, fixed on purpose (M3, 7 Dec 2026).
 import { formatDay } from '../../../utils/format.js'
+import { customerServiceTimeZone } from './customerServiceScheduling.js'
 
-// Dates travel as 'YYYY-MM-DD' strings everywhere in this feature, which is
-// what Postgres will hand back and what compares correctly as plain text.
-// Building the string by hand keeps it on the local day: toISOString() would
-// shift to UTC and land on the previous date west of Greenwich.
+export { customerServiceTimeZone }
+
+const operationalClock = new Intl.DateTimeFormat('en-US', {
+  timeZone: customerServiceTimeZone,
+  year: 'numeric', month: '2-digit', day: '2-digit',
+  hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+})
+
+export function getCustomerServiceClock(now = new Date()) {
+  const parts = Object.fromEntries(operationalClock.formatToParts(now).map(({ type, value }) => [type, value]))
+  return {
+    date: `${parts.year}-${parts.month}-${parts.day}`,
+    minutesSinceMidnight: Number(parts.hour) * 60 + Number(parts.minute),
+  }
+}
+
+// Calendar-only arithmetic keeps a YYYY-MM-DD day without converting it to UTC.
+// Use getCustomerServiceClock for the operational current day/time instead.
 export function toIsoDate(date) {
   const year = date.getFullYear()
   const month = String(date.getMonth() + 1).padStart(2, '0')
@@ -13,13 +29,48 @@ export function toIsoDate(date) {
 }
 
 // The same trap in reverse: new Date(iso) reads the string as UTC, so the date
-// has to be rebuilt from its parts to stay on the local day (formatDay does).
+// has to be rebuilt from its parts to stay on the local day (formatDay does the same).
+function parseDate(value) {
+  const [year, month, day] = value.split('-').map(Number)
+
+  return new Date(year, month - 1, day)
+}
+
 export function formatShortDate(value) {
   return formatDay(value, { style: 'numeric' })
 }
 
+export function formatUsDateInput(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/u.test(value ?? '') || toIsoDate(parseDate(value)) !== value) {
+    return value ?? ''
+  }
+
+  const [year, month, day] = value.split('-')
+  return `${month}/${day}/${year}`
+}
+
+export function parseUsDateInput(value) {
+  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/u.exec(value ?? '')
+  if (!match) return ''
+
+  const [, month, day, year] = match
+  const isoDate = `${year}-${month}-${day}`
+  const parsed = parseDate(isoDate)
+
+  return toIsoDate(parsed) === isoDate ? isoDate : ''
+}
+
 export function formatLongDate(value) {
   return formatDay(value)
+}
+
+// '2026-11-12' reads as 'Thu, Nov 12' in any browser time zone.
+export function formatWeekdayDate(value) {
+  if (!value) return ''
+
+  return new Date(`${value}T12:00:00Z`).toLocaleDateString('en-US', {
+    weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC',
+  })
 }
 
 // '09:00' reads as '9:00 AM'. The date only exists to carry the clock.

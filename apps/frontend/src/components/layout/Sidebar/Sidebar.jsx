@@ -41,6 +41,7 @@ import SellIcon from '@mui/icons-material/Sell';
 import SupportAgentIcon from '@mui/icons-material/SupportAgent';
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded'
 import SyncAltIcon from '@mui/icons-material/SyncAlt'
+import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded'
 import AutoAwesomeRoundedIcon from '@mui/icons-material/AutoAwesomeRounded'
 import MoveToInboxRoundedIcon from '@mui/icons-material/MoveToInboxRounded'
 import HomeWorkRoundedIcon from '@mui/icons-material/HomeWorkRounded'
@@ -51,7 +52,7 @@ import valtrimLogoLight from '../../../assets/icons/Valtrim-Blue-Transparent.png
 import { navigationRoutes } from '../../../routes/navigation.jsx'
 import ColorModeToggle from '../../common/ColorModeToggle'
 import { useAuth } from '../../../features/auth/context/useAuth.js'
-import { isRoleAllowed, startPageOf } from '../../../features/auth/authorization/roleAccess.js'
+import { isRoleAllowed, rolesOf, startPageOf } from '../../../features/auth/authorization/roleAccess.js'
 import { MANUAL_SIGN_OUT_STORAGE_KEY } from '../../../config/appConfig.js'
 import { useSidebarBadges } from './useSidebarBadges.js'
 import { hasAvailableItem as hasAvailableSectionItem, sectionsForRole } from './sidebarSections.js'
@@ -114,7 +115,12 @@ const navigationSections = [
   },
   {
     label: 'ADMINISTRATION',
-    items: [{ path: '/users', icon: ManageAccountsRoundedIcon }],
+    items: [
+      { path: '/users', icon: ManageAccountsRoundedIcon, end: true },
+      { path: '/history', icon: HistoryRoundedIcon, end: true },
+      // Listed only while HYPHEN_REQUESTS_ENABLED adds its route.
+      { path: '/hyphen-requests', icon: MoveToInboxRoundedIcon, end: true },
+    ],
   },
 ].map((section) => ({
   ...section,
@@ -124,7 +130,7 @@ const navigationSections = [
     .map((item) => ({ ...item, label: routeLabelByPath.get(item.path) })),
 }))
 
-function NavigationItem({ label, path, icon: Icon, nested = false, onNavigate, collapsed, badge }) {
+function NavigationItem({ label, path, icon: Icon, nested = false, onNavigate, collapsed, badge, end }) {
   return (
     <Tooltip
       title={collapsed ? [label, badge?.label].filter(Boolean).join(' · ') : (badge?.label ?? '')}
@@ -134,7 +140,7 @@ function NavigationItem({ label, path, icon: Icon, nested = false, onNavigate, c
       <ListItemButton
         component={NavLink}
         to={path}
-        end={path === '/'}
+        end={end ?? path === '/'}
         onClick={onNavigate}
         sx={{
           minHeight: 40,
@@ -249,10 +255,10 @@ const hasAvailableItem = (section) => hasAvailableSectionItem(section, available
 function SidebarContent({ onNavigate, collapsed = false, onToggleCollapsed, badges = {} }) {
   const navigate = useNavigate()
   const { profile, signOut, user } = useAuth()
-  const visibleSections = useMemo(() => sectionsForRole(navigationSections, profile?.roles, {
+  const visibleSections = useMemo(() => sectionsForRole(navigationSections, rolesOf(profile), {
     accessByPath: routeAccessByPath,
     availablePaths,
-  }), [profile?.roles])
+  }), [profile])
   // A role that starts on a page of its own has no Home to go back to.
   const hasHome = startPageOf(profile?.roles) === homeItem.path
   const [signOutDialogOpen, setSignOutDialogOpen] = useState(false)

@@ -23,6 +23,8 @@ const BUILDER_COLUMNS = [
   'ext_to_dm_weeks',
   'shutter_before_dm_weeks',
   'dm_to_hw_weeks',
+  // Other names of the Builder, saved from Customer Service requests (finding 3, 8 Dec 2026).
+  'builder_aliases(id, alias)',
 ].join(', ')
 
 function optionalValue(value) {
@@ -69,6 +71,9 @@ function toBuilder(row) {
       shutterBeforeDmWeeks: row.shutter_before_dm_weeks,
       dmToHwWeeks: row.dm_to_hw_weeks,
     }),
+    builderAliases: (row.builder_aliases ?? [])
+      .map(({ id, alias }) => ({ id, alias }))
+      .sort((left, right) => left.alias.localeCompare(right.alias)),
   }
 }
 

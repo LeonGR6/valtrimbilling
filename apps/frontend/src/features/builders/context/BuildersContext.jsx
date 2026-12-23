@@ -4,6 +4,7 @@ import {
   PLANNING_ROLES,
   SCHEDULING_ROLES,
   canWork,
+  rolesOf,
 } from '../../auth/authorization/roleAccess.js'
 import {
   createBuilder as createBuilderRecord,
@@ -12,6 +13,7 @@ import {
   updateBuilder as updateBuilderRecord,
   updateBuilderDateConfiguration as updateBuilderDateConfigurationRecord,
 } from '../services/buildersRepository.js'
+import { createBuilderAlias } from '../services/builderAliasesRepository.js'
 import { BuildersContext } from './buildersContext.js'
 
 function sortBuilders(builders) {
@@ -26,6 +28,9 @@ export function BuildersProvider({ children }) {
   // Builders are created and edited from the Jobs screen.
   const canManageBuilders = canWork(profile?.roles, PLANNING_ROLES)
   const canManageBuilderDateConfiguration = canWork(profile?.roles, SCHEDULING_ROLES)
+  // The roles the builder_aliases policies let save a name: Customer Service, from the request
+  // window, and Project Management, who keeps the Builders (as for the names of a community).
+  const canManageBuilderAliases = canWork(rolesOf(profile), ['ADMIN', 'CUSTOMER_SERVICE', 'PROJECT_MANAGEMENT'])
 
   const refreshBuilders = useCallback(async () => {
     if (!profile?.id) {
@@ -96,19 +101,37 @@ export function BuildersProvider({ children }) {
     return updated
   }, [])
 
+  const addBuilderAlias = useCallback(async ({ builderId, alias, aliasKey }) => {
+    const created = await createBuilderAlias({ builderId, alias, aliasKey })
+    setBuilders((current) => current.map((builder) => (
+      String(builder.id) === String(builderId)
+        ? {
+            ...builder,
+            builderAliases: [...(builder.builderAliases ?? []), created]
+              .sort((left, right) => left.alias.localeCompare(right.alias)),
+          }
+        : builder
+    )))
+    return created
+  }, [])
+
   const value = useMemo(() => ({
     builders,
     loading,
     error,
     canManageBuilders,
     canManageBuilderDateConfiguration,
+    canManageBuilderAliases,
+    addBuilderAlias,
     refreshBuilders,
     createBuilder,
     updateBuilder,
     deactivateBuilder,
     updateBuilderDateConfiguration,
   }), [
+    addBuilderAlias,
     builders,
+    canManageBuilderAliases,
     canManageBuilderDateConfiguration,
     canManageBuilders,
     createBuilder,

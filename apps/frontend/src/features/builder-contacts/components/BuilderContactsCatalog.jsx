@@ -5,6 +5,7 @@ import {
   Box,
   Button,
   Chip,
+  CircularProgress,
   Dialog,
   DialogActions,
   DialogContent,
@@ -28,6 +29,7 @@ import {
   Typography,
 } from '@mui/material'
 import BlockRoundedIcon from '@mui/icons-material/BlockRounded'
+import CheckCircleOutlineRoundedIcon from '@mui/icons-material/CheckCircleOutlineRounded'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import FilterListRoundedIcon from '@mui/icons-material/FilterListRounded'
 import MoreHorizRoundedIcon from '@mui/icons-material/MoreHorizRounded'
@@ -47,10 +49,11 @@ export default function BuilderContactsCatalog() {
     loading: contactsLoading,
     error: contactsError,
     canManageBuilderContacts,
-    refreshBuilderContacts,
-    createBuilderContact,
-    updateBuilderContact,
-    deactivateBuilderContact,
+    refreshContacts,
+    createContact,
+    updateContact,
+    deactivateContact,
+    reactivateContact,
   } = useBuilderContacts()
   const {
     builders,
@@ -65,7 +68,7 @@ export default function BuilderContactsCatalog() {
   const [menuAnchor, setMenuAnchor] = useState(null)
   const [selectedContact, setSelectedContact] = useState(null)
   const [dialogState, setDialogState] = useState(null)
-  const [deactivateTarget, setDeactivateTarget] = useState(null)
+  const [statusTarget, setStatusTarget] = useState(null)
   const [submitting, setSubmitting] = useState(false)
   const [notice, setNotice] = useState(null)
   const typeNames = useMemo(() => contactTypeNames(contactTypes), [contactTypes])
@@ -73,6 +76,10 @@ export default function BuilderContactsCatalog() {
     () => new Map(builders.map((builder) => [builder.id, builder])),
     [builders],
   )
+
+  const availableBuilders = useMemo(() => builders.filter((builder) => (
+    builder.isActive || contacts.some((contact) => contact.builderId === builder.id)
+  )), [builders, contacts])
 
   const filteredContacts = useMemo(() => {
     const query = search.trim().toLowerCase()
@@ -86,6 +93,8 @@ export default function BuilderContactsCatalog() {
           contact.phone,
           contact.officePhone,
           contact.typeName,
+          contact.builderCode,
+          contact.builderName,
           buildersById.get(contact.builderId)?.name,
           buildersById.get(contact.builderId)?.code,
         ]
@@ -121,8 +130,8 @@ export default function BuilderContactsCatalog() {
     handleMenuClose()
   }
 
-  const openDeactivateDialog = () => {
-    setDeactivateTarget(selectedContact)
+  const openStatusDialog = () => {
+    setStatusTarget(selectedContact)
     handleMenuClose()
   }
 
@@ -130,10 +139,10 @@ export default function BuilderContactsCatalog() {
     setSubmitting(true)
     try {
       if (dialogState?.mode === 'edit') {
-        await updateBuilderContact(dialogState.contact.id, form)
+        await updateContact(dialogState.contact.id, form)
         setNotice({ severity: 'success', message: 'Contact updated.' })
       } else {
-        await createBuilderContact(form)
+        await createContact(form)
         setNotice({ severity: 'success', message: 'Contact created.' })
       }
 
@@ -145,14 +154,21 @@ export default function BuilderContactsCatalog() {
     }
   }
 
-  const handleDeactivate = async () => {
+  const handleStatusChange = async () => {
+    if (!statusTarget) return
+
     setSubmitting(true)
     try {
-      await deactivateBuilderContact(deactivateTarget.id)
-      setDeactivateTarget(null)
-      setNotice({ severity: 'success', message: 'Contact deactivated.' })
-    } catch (deactivateError) {
-      setNotice({ severity: 'error', message: deactivateError.message })
+      if (statusTarget.isActive) {
+        await deactivateContact(statusTarget.id)
+        setNotice({ severity: 'success', message: 'Contact deactivated.' })
+      } else {
+        await reactivateContact(statusTarget.id)
+        setNotice({ severity: 'success', message: 'Contact reactivated.' })
+      }
+      setStatusTarget(null)
+    } catch (statusError) {
+      setNotice({ severity: 'error', message: statusError.message })
     } finally {
       setSubmitting(false)
     }
@@ -181,7 +197,7 @@ export default function BuilderContactsCatalog() {
         }}
       >
         <Box>
-          <Typography variant="h5" sx={{ fontWeight: 700 }} color="textPrimary">
+          <Typography variant="h5" color="textPrimary" sx={{ fontWeight: 700 }}>
             Builder Contacts
           </Typography>
           <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }}>
@@ -242,7 +258,7 @@ export default function BuilderContactsCatalog() {
                 }
               >
                 <MenuItem value="all">All builders</MenuItem>
-                {builders.map((builder) => (
+                {availableBuilders.map((builder) => (
                   <MenuItem key={builder.id} value={String(builder.id)}>
                     {builder.name}
                   </MenuItem>
@@ -265,7 +281,7 @@ export default function BuilderContactsCatalog() {
                 ))}
               </Select>
             </FormControl>
-            <FormControl size="small" sx={{ minWidth: 160 }}>
+            <FormControl size="small" sx={{ minWidth: 170 }}>
               <InputLabel id="contact-status-filter-label">Status</InputLabel>
               <Select
                 labelId="contact-status-filter-label"
@@ -288,7 +304,7 @@ export default function BuilderContactsCatalog() {
                   color="inherit"
                   size="small"
                   onClick={() => {
-                    refreshBuilderContacts().catch(() => {})
+                    refreshContacts().catch(() => {})
                     refreshBuilders().catch(() => {})
                   }}
                 >
@@ -302,7 +318,7 @@ export default function BuilderContactsCatalog() {
           )}
 
           <TableContainer>
-            <Table sx={{ minWidth: 900 }}>
+            <Table sx={{ minWidth: 1000 }}>
               <TableHead>
                 <TableRow
                   sx={{
@@ -327,7 +343,21 @@ export default function BuilderContactsCatalog() {
                 </TableRow>
               </TableHead>
               <TableBody>
-                {filteredContacts.map((contact) => (
+                {loading && (
+                  <TableRow>
+                    <TableCell
+                      colSpan={canManageBuilderContacts ? 6 : 5}
+                      sx={{ py: 8, textAlign: 'center' }}
+                    >
+                      <CircularProgress size={32} aria-label="Loading Builder Contacts" />
+                      <Typography variant="body2" color="textSecondary" sx={{ mt: 1.5 }}>
+                        Loading Builder Contacts…
+                      </Typography>
+                    </TableCell>
+                  </TableRow>
+                )}
+
+                {!loading && filteredContacts.map((contact) => (
                   <TableRow
                     key={contact.id}
                     hover
@@ -348,7 +378,7 @@ export default function BuilderContactsCatalog() {
                           {getInitials(contact.name)}
                         </Avatar>
                         <Box sx={{ minWidth: 0 }}>
-                          <Typography variant="body2" sx={{ fontWeight: 600 }} noWrap>
+                          <Typography variant="body2" noWrap sx={{ fontWeight: 600 }}>
                             {contact.name}
                           </Typography>
                           <Typography
@@ -364,7 +394,9 @@ export default function BuilderContactsCatalog() {
                     </TableCell>
                     <TableCell>
                       <Typography variant="body2" color="textSecondary" noWrap>
-                        {buildersById.get(contact.builderId)?.name ?? 'Unknown builder'}
+                        {contact.builderName
+                          || buildersById.get(contact.builderId)?.name
+                          || 'Unknown builder'}
                       </Typography>
                     </TableCell>
                     <TableCell>
@@ -406,7 +438,7 @@ export default function BuilderContactsCatalog() {
                   </TableRow>
                 ))}
 
-                {filteredContacts.length === 0 && (
+                {!loading && filteredContacts.length === 0 && (
                   <TableRow>
                     <TableCell
                       colSpan={canManageBuilderContacts ? 6 : 5}
@@ -443,12 +475,13 @@ export default function BuilderContactsCatalog() {
             Edit
           </MenuItem>
           <MenuItem
-            onClick={openDeactivateDialog}
-            disabled={!selectedContact?.isActive}
-            sx={{ color: 'error.main' }}
+            onClick={openStatusDialog}
+            sx={{ color: selectedContact?.isActive ? 'error.main' : 'success.main' }}
           >
-            <BlockRoundedIcon fontSize="small" sx={{ mr: 1.25 }} />
-            Deactivate
+            {selectedContact?.isActive
+              ? <BlockRoundedIcon fontSize="small" sx={{ mr: 1.25 }} />
+              : <CheckCircleOutlineRoundedIcon fontSize="small" sx={{ mr: 1.25 }} />}
+            {selectedContact?.isActive ? 'Deactivate' : 'Reactivate'}
           </MenuItem>
         </Menu>
       )}
@@ -467,35 +500,35 @@ export default function BuilderContactsCatalog() {
       )}
 
       <Dialog
-        open={Boolean(deactivateTarget)}
-        onClose={submitting ? undefined : () => setDeactivateTarget(null)}
+        open={Boolean(statusTarget)}
+        onClose={submitting ? undefined : () => setStatusTarget(null)}
         fullWidth
         maxWidth="xs"
       >
-        <DialogTitle>Deactivate contact?</DialogTitle>
+        <DialogTitle>
+          {statusTarget?.isActive ? 'Deactivate contact?' : 'Reactivate contact?'}
+        </DialogTitle>
         <DialogContent>
           <Typography variant="body2" color="textSecondary">
-            {deactivateTarget
-              ? `${deactivateTarget.name} will remain in the ${buildersById.get(deactivateTarget.builderId)?.name ?? 'builder'} contact history, but will no longer be available for new assignments.`
-              : ''}
+            {statusTarget?.isActive
+              ? `${statusTarget.name} will remain in the history but will no longer be available for new assignments.`
+              : `${statusTarget?.name ?? 'This contact'} will be available for assignments again.`}
           </Typography>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2.5 }}>
-          <Button
-            color="inherit"
-            disabled={submitting}
-            onClick={() => setDeactivateTarget(null)}
-          >
+          <Button color="inherit" disabled={submitting} onClick={() => setStatusTarget(null)}>
             Cancel
           </Button>
           <Button
-            color="error"
+            color={statusTarget?.isActive ? 'error' : 'success'}
             variant="contained"
             disabled={submitting}
-            onClick={handleDeactivate}
+            onClick={handleStatusChange}
             disableElevation
           >
-            {submitting ? 'Deactivating...' : 'Deactivate contact'}
+            {submitting
+              ? 'Saving...'
+              : statusTarget?.isActive ? 'Deactivate contact' : 'Reactivate contact'}
           </Button>
         </DialogActions>
       </Dialog>

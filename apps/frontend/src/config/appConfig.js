@@ -10,3 +10,11 @@ export const PUBLIC_APP_URL = (import.meta.env?.VITE_PUBLIC_APP_URL?.trim() || '
 // The Extra / Change Orders pages (routes, sidebar entry and the "CO" tabs) are open everywhere.
 // Set to false to close them again.
 export const CHANGE_ORDERS_ENABLED = true
+
+// The "Customer Service" checkbox of the production Calendar. Nothing loads visits into it yet, so it
+// would always look empty; the visits are in Customer Service > Calendar. Connect it before setting to true.
+export const CALENDAR_CUSTOMER_SERVICE_ENABLED = false
+
+// The Hyphen Requests page (route and sidebar entry). Hidden for now. The page only reads the
+// messages, so hiding it does not affect how they are received. Set to true to show it again.
+export const HYPHEN_REQUESTS_ENABLED = false

@@ -19,10 +19,12 @@ import {
   BuilderContactsPage,
   CustomerServicePage,
   UsersPage,
+  ActivityHistoryPage,
+  HyphenRequestsPage,
 } from './lazyPages.jsx'
 import { ADMIN_ROLES, ASSISTANT_ROLES, PAGE_ROLES, SCHEDULING_ROLES } from '../features/auth/authorization/roleAccess.js'
 import StartPageGate from '../features/auth/context/StartPageGate.jsx'
-import { CHANGE_ORDERS_ENABLED } from '../config/appConfig.js'
+import { CHANGE_ORDERS_ENABLED, HYPHEN_REQUESTS_ENABLED } from '../config/appConfig.js'
 
 // Who may open each page: the roles that work there, plus the observers
 // (FIELD, READ_ONLY) who only look. Home has no list, so everyone opens it,
@@ -60,6 +62,14 @@ const changeOrdersContextualRoutes = [
   },
   { path: '/change-orders/:changeOrderId/edit', element: <EditChangeOrderPage />, allowedRoles: changeOrdersPage },
 ]
+
+const hyphenRequestsRoute = {
+  path: '/hyphen-requests',
+  label: 'Hyphen Requests',
+  icon: 'hyphen-requests',
+  element: <HyphenRequestsPage />,
+  allowedRoles: ADMIN_ROLES,
+}
 
 export const navigationRoutes = [
   {
@@ -108,6 +118,13 @@ export const navigationRoutes = [
   { path: '/people', label: 'Company Contacts', icon: 'people', element: <PeoplePage />, allowedRoles: adminPage },
   { path: '/pricing', label: 'Plan Pricing', icon: 'pricing', element: <PricingPage />, allowedRoles: planningPage },
   {
+    path: '/history',
+    label: 'Activity History',
+    icon: 'activity-history',
+    element: <ActivityHistoryPage />,
+    allowedRoles: ['ADMIN'],
+  },
+  {
     path: '/users',
     label: 'Users & Roles',
     icon: 'users',
@@ -150,6 +167,28 @@ export const navigationRoutes = [
   {
     path: '/customer-service',
     label: 'Customer Service',
+    icon: 'customer-service',
+    element: <CustomerServicePage />,
+    allowedRoles: customerServicePage,
+  },
+  ...(HYPHEN_REQUESTS_ENABLED ? [hyphenRequestsRoute] : []),
+  {
+    path: '/customer-service/proposals',
+    label: 'Customer Service Proposals',
+    icon: 'customer-service',
+    element: <CustomerServicePage />,
+    allowedRoles: customerServicePage,
+  },
+  {
+    path: '/customer-service/calendar',
+    label: 'Customer Service Calendar',
+    icon: 'customer-service',
+    element: <CustomerServicePage />,
+    allowedRoles: customerServicePage,
+  },
+  {
+    path: '/customer-service/history',
+    label: 'Customer Service History',
     icon: 'customer-service',
     element: <CustomerServicePage />,
     allowedRoles: customerServicePage,

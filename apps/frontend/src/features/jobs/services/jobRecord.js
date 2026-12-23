@@ -7,11 +7,18 @@ function optionalId(value) {
   return value === null || value === undefined || value === '' ? null : Number(value)
 }
 
+// Coordinates are optional: empty stays null instead of becoming 0.
+function optionalCoordinate(value) {
+  return value === null || value === undefined || value === '' ? null : Number(value)
+}
+
 export function toJobMutation(job) {
   return {
     code: job.code.trim().toUpperCase(),
     builder_id: requiredId(job.builderId),
     community: job.community.trim(),
+    community_latitude: optionalCoordinate(job.communityLatitude),
+    community_longitude: optionalCoordinate(job.communityLongitude),
     supervisor_id: requiredId(job.supervisorId),
     superintendent_id: requiredId(job.superintendentId),
     estimator_id: optionalId(job.estimatorId),
@@ -29,6 +36,8 @@ export function toJob(row) {
     code: row.code,
     builderId: row.builder_id,
     community: row.community,
+    communityLatitude: optionalCoordinate(row.community_latitude),
+    communityLongitude: optionalCoordinate(row.community_longitude),
     supervisorId: row.supervisor_id,
     superintendentId: row.superintendent_id,
     estimatorId: row.estimator_id,
@@ -44,6 +53,10 @@ export function toJob(row) {
     isActive: row.is_active,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
+    // Other names of the community that link Customer Service emails to this Job.
+    communityAliases: (row.job_community_aliases ?? [])
+      .map((entry) => ({ id: entry.id, alias: entry.alias }))
+      .sort((left, right) => left.alias.localeCompare(right.alias)),
     sequenceSheet: {
       name: row.sequence_sheet_name || 'Options Sequence Sheet',
       plans: [],

@@ -29,6 +29,7 @@ import {
   getActivityTone,
 } from '../data/calendarEvents.js'
 import { ghostEventSource } from '../utils/calendarLoading.js'
+import { CALENDAR_CUSTOMER_SERVICE_ENABLED } from '../../../config/appConfig.js'
 import CalendarEventCard from './CalendarEventCard.jsx'
 import CalendarEventGhost from './CalendarEventGhost.jsx'
 import CalendarSearchResults from './CalendarSearchResults.jsx'
@@ -42,6 +43,7 @@ const LOADING_MESSAGES = {
   loading: 'Loading events…',
   slow: 'Still loading. This is taking longer than usual.',
 }
+import { getServiceEventTone } from '../../customer-service/data/serviceCalendarEvents.js'
 
 export default function CalendarWorkspace({
   calendarRef,
@@ -58,6 +60,7 @@ export default function CalendarWorkspace({
   visibleTypes,
   // The kinds of event that can be shown or hidden (EXT, Shutter, DM, HW, and Extra / CO when it is on).
   typeOptions = activityTypeOptions,
+  showCustomerService,
   onChangeView,
   onDatesSet,
   onEventClick,
@@ -68,6 +71,7 @@ export default function CalendarWorkspace({
   search,
   searchResults,
   onChangeSearch,
+  onToggleCustomerService,
 }) {
   const searching = search.trim() !== ''
   // The calendar stays mounted while searching so it comes back on the same
@@ -103,6 +107,19 @@ export default function CalendarWorkspace({
             <span />
             DM · Baseboard install
           </Box>
+          {CALENDAR_CUSTOMER_SERVICE_ENABLED && (
+            <FormControlLabel
+              className="calendar-type-filter calendar-type-filter--service"
+              control={(
+                <Checkbox
+                  checked={showCustomerService}
+                  onChange={(event) => onToggleCustomerService(event.target.checked)}
+                  size="small"
+                />
+              )}
+              label="Customer Service"
+            />
+          )}
         </Box>
 
         <Box className="calendar-scope-filters" aria-label="Search and filter events">
@@ -271,7 +288,7 @@ export default function CalendarWorkspace({
               }}
               listDayFormat={{ weekday: 'long', month: 'short', day: 'numeric' }}
               listDaySideFormat={{ year: 'numeric' }}
-              noEventsContent="No production activities in this period"
+              noEventsContent="No calendar events in this period"
               height="100%"
               expandRows
               fixedWeekCount={false}
@@ -311,6 +328,14 @@ export default function CalendarWorkspace({
                   ))}
               eventClassNames={({ event }) => {
                 if (event.extendedProps.ghost) return ['calendar-ghost']
+                if (event.extendedProps.calendarType === 'CUSTOMER_SERVICE') {
+                  const serviceTone = getServiceEventTone(event.extendedProps.status)
+                  return [
+                    `fc-service--${serviceTone}`,
+                    `service-tone--${serviceTone}`,
+                    event.id === selectedId ? 'is-selected' : '',
+                  ]
+                }
                 const tone = getActivityTone(
                   event.extendedProps.activityType,
                   event.extendedProps.orderMaterial,

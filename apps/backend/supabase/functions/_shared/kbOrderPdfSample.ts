@@ -6,6 +6,8 @@ export interface SampleOrder {
   orderNumber: string
   revision?: string
   place?: string
+  /** The start of a long community name, printed in the line above. */
+  placeStart?: string
   street?: string
   city?: string
   plan?: string
@@ -53,7 +55,8 @@ export async function sampleKbOrderPdf(order: SampleOrder): Promise<Uint8Array> 
     endAt(label, 448, y)
     values.push([value, 452, y])
   }
-  for (const [text, y] of [[place, 547.2], [street, 532.6], [city, 517.9], ['USA', 507.3]] as const) put(text, 20, y)
+  for (const [text, y] of [[place, order.placeStart ? 537.2 : 547.2], [street, 526], [city, 514], ['USA', 507.3]] as const) put(text, 20, y)
+  if (order.placeStart) put(order.placeStart, 20, 547.2)
   for (const [label, value, y] of [
     ['House plan', plan, 547.2], ['Elevation', elevation, 532.6], ['Lot orientation', orientation, 517.9], ['Color scheme', color, 503.3],
   ] as const) {
@@ -95,7 +98,7 @@ export async function sampleKbOrderPdf(order: SampleOrder): Promise<Uint8Array> 
     line('Interior Trim Options', option.amount, option.word)
   }
   next()
-  endAt(`${place} total`, 484, y)
+  endAt(`${order.placeStart ? `${order.placeStart} ` : ''}${place} total`, 484, y)
   endAt('0.00', 534, y)
   endAt(money(total), 592, y)
   if (options.length) {

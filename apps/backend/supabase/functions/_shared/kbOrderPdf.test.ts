@@ -50,6 +50,12 @@ Deno.test('an order of several pages is read whole', async () => {
   assertEquals([order.options.length, order.options.at(-1)!.amountCents, order.options.every(({ quantity }) => quantity === 1), order.problems], [30, 3900, true, []])
 })
 
+Deno.test('a community name in two lines is one, and its total is not an Option', async () => {
+  const order = readKbOrder(await read({ options: OPTIONS, placeStart: 'Sample Village At The', place: 'Oaks/12345/043' }))!
+  assertEquals([order.community, order.lot, order.address], ['Sample Village At The Oaks', '043', '100 Sample Way, Sample City, CA 90000'])
+  assertEquals([order.options.map(({ amountCents }) => amountCents), order.totalCents, order.problems], [[60000, 4000, 0], 204000, []])
+})
+
 Deno.test('lines that do not add up are told, never used in silence', async () => {
   const order = readKbOrder(await read({ options: OPTIONS, total: 2000 }))!
   assertEquals(order.problems, ['The lines of the order do not add up to its total.'])

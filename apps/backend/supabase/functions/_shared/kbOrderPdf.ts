@@ -124,7 +124,7 @@ function planOf(text: string | null) {
   return Number.isInteger(at) && text.slice(at, at + 3) === ' - ' && text.slice(0, at) === text.slice(at + 3) ? text.slice(0, at) : text
 }
 
-/** The house: "Sample Oaks/12345/043" and, under it, its street and city, all in the left column. */
+/** The house: "Sample Oaks/12345/043" (a long name takes two lines) and, under it, its street and city, all in the left column. */
 function houseOf(rows: Row[], from: number, to: number) {
   const left = rows.slice(from, to).map(({ runs }) => runs[0]).filter((run) => run && run.x < 170).map(({ text }) => clean(text))
   const at = left.findIndex((text) => /^.+\/[^/]*\/[^/]+$/.test(text))
@@ -135,7 +135,7 @@ function houseOf(rows: Row[], from: number, to: number) {
   const whole = lines.length >= 2 && /\b[A-Z]{2} \d{5}(-\d{4})?$/.test(lines.at(-1)!)
   return {
     place: left[at],
-    community: parts.slice(0, -2).join('/'),
+    community: [...left.slice(0, at), parts.slice(0, -2).join('/')].join(' '),
     lot: parts.at(-1)!,
     address: whole ? lines.join(', ') : null,
   }
@@ -201,7 +201,8 @@ export function readKbOrder(pages: PageContent[]): KbPdfOrder | null {
         continue
       }
       if (part !== 'LINES' || !columns) continue
-      if (texts.some((text) => text === `${house.place} total`)) {
+      // It has the whole name in one line, where the house may have only its end.
+      if (texts.some((text) => text.endsWith(`${house.place} total`))) {
         part = 'BETWEEN'
         continue
       }

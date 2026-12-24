@@ -403,6 +403,300 @@ verify_jwt = false
 [functions.users-admin]
 verify_jwt = true
 
+# ADMIN-only Hyphen Requests screen. The function checks the admin, then reads the
+# SPConnect UAT messages from the teammate's webhook project with that project's
+# secret key (SPCONNECT_UAT_SECRET_KEY), which never leaves the server.
+[functions.hyphen-messages]
+verify_jwt = true
+
+# A signed-in administrator initiates OAuth. Google then returns through the
+# callback without a Supabase JWT; its one-time, expiring state is the trust
+# boundary before the callback performs any privileged write.
+[functions.google-calendar-oauth-start]
+verify_jwt = true
+
+[functions.google-calendar-oauth-callback]
+verify_jwt = false
+
+# Hyphen SPConnect posts Orders here with no Valtrim session. The gate is the
+# X-API-Key header (SPCONNECT_UAT_API_KEY / SPCONNECT_PROD_API_KEY secrets),
+# checked by the function before anything is read or stored.
+[functions.spconnect-orders]
+verify_jwt = false
+
+# A signed-in administrator initiates the QuickBooks OAuth connection. Intuit then
+# returns through the callback without a Supabase JWT; its one-time, expiring
+# state is the trust boundary before the callback performs any privileged write.
+[functions.quickbooks-oauth-start]
+verify_jwt = true
+
+[functions.quickbooks-oauth-callback]
+verify_jwt = false
+
+# A signed-in ADMIN, ACCOUNTING or DRAW_INVOICE user creates the QuickBooks invoice of a
+# Package. The function re-checks the role before any service-role access.
+[functions.quickbooks-invoice-create]
+verify_jwt = true
+
+# A signed-in ADMIN, ACCOUNTING or DRAW_INVOICE user links Builders to QuickBooks Customers.
+# The function re-checks the role before any service-role access.
+[functions.quickbooks-customers]
+verify_jwt = true
+
+# A signed-in ADMIN, ACCOUNTING or DRAW_INVOICE user voids a Package's QuickBooks invoice, or
+# saves QuickBooks' PDF of it. Each function re-checks the role before any
+# service-role access.
+[functions.quickbooks-invoice-void]
+verify_jwt = true
+
+[functions.quickbooks-invoice-reset]
+verify_jwt = true
+
+# Lets a Package whose invoice was voided get a new one. Same role check.
+[functions.quickbooks-invoice-detach]
+verify_jwt = true
+
+[functions.quickbooks-invoice-pdf]
+verify_jwt = true
+
+# Edits a Package that already has a QuickBooks invoice and updates that same invoice (preview, apply,
+# retry). Same role check, made inside the function before any service-role access.
+[functions.quickbooks-invoice-update]
+verify_jwt = true
+
+# Reads what QuickBooks shows for Package invoices (open, overdue, paid...). A
+# signed-in Admin or Accounting user is checked inside the function; the
+# scheduled run sends QUICKBOOKS_SYNC_CRON_SECRET instead. No request is trusted
+# solely because it reached this public endpoint.
+[functions.quickbooks-payments-sync]
+verify_jwt = false
+
+# A signed-in administrator requests one-way synchronization and is checked
+# inside the function before service-role access to Vault and event mappings;
+# the database, after a calendar change, sends GOOGLE_CALENDAR_SYNC_CRON_SECRET
+# instead. No request is trusted solely because it reached this public endpoint.
+[functions.google-calendar-sync]
+verify_jwt = false
+
+# Customer Service staff send a PDF to Mistral OCR through this authenticated
+# boundary. The provider key never reaches the browser and no document is
+# persisted by ValtrimBilling during this first extraction phase.
+[functions.extract-customer-service-pdf]
+verify_jwt = true
+
+# Customer Service staff upload one private source PDF after the request has
+# been created and request short-lived signed URLs for review. The function
+# validates the caller before using service-role-only Storage and database RPCs.
+[functions.customer-service-source-pdf]
+verify_jwt = true
+
+# Registers an accepted appointment for ADMIN/CUSTOMER_SERVICE staff. The function
+# revalidates capacity with the shared planner rules before calling the
+# service-role-only register_customer_service_appointment RPC.
+[functions.customer-service-appointments]
+verify_jwt = true
+
+# Sends a Customer Service proposal (one or two held days) from the coordinator's
+# mailbox and records the customer's answer, for ADMIN/CUSTOMER_SERVICE staff. Capacity is
+# revalidated with the shared planner rules before the service-role-only RPCs.
+[functions.customer-service-proposals]
+verify_jwt = true
+
+# Follow-ups of proposals still waiting for the customer (24-hour reminder, 48-hour and
+# days-passed notices), called by pg_cron every 15 minutes. No JWT: pg_cron sends a
+# single-use pass for the task instead (plan v2 step 1.5), checked before any work.
+[functions.customer-service-proposal-reminders]
+verify_jwt = false
+
+# The reminder of a confirmed visit the business day before, called by pg_cron every 15
+# minutes. No JWT: pg_cron sends a single-use pass for the task instead (plan v2 step 1.5).
+[functions.customer-service-visit-reminders]
+verify_jwt = false
+
+# Resend a failed automatic reminder or coordinator notice from Customer Service (plan v2
+# step 1.3). Only signed-in users with Customer Service access; the function checks it.
+[functions.customer-service-resend-reminder]
+verify_jwt = true
+
+# The customer's page for a proposal (step B5). No sign-in: the signed token in the
+# link is the credential, and it only works while the proposal waits for an answer.
+[functions.customer-service-proposal-response]
+verify_jwt = false
+
+# Travel minutes between visits from Google Routes API for ADMIN/CUSTOMER_SERVICE
+# staff. The GOOGLE_MAPS_API_KEY secret stays on the server.
+[functions.customer-service-travel-estimates]
+verify_jwt = true
+
+# Called by pg_cron every minute. No JWT: pg_cron sends a single-use pass for the
+# task instead (plan v2 step 1.5), checked before any work.
+[functions.customer-service-appointment-transitions]
+verify_jwt = false
+
+# Reduced WebP copies of email photos (25 Nov 2026), called by pg_cron every minute. No
+# JWT: pg_cron sends a single-use pass for the task instead (plan v2 step 1.5).
+[functions.customer-service-email-photos]
+verify_jwt = false
+
+# Called by pg_cron every afternoon (block R6). No JWT: pg_cron sends a single-use
+# pass for the task instead (plan v2 step 1.5), checked before any work.
+[functions.customer-service-travel-check]
+verify_jwt = false
+
+# Nightly cleanup of Customer Service files without an owner (finding 4, 8 Dec 2026). No
+# JWT: pg_cron sends a single-use pass for the task instead (plan v2 step 1.5).
+[functions.customer-service-file-cleanup]
+verify_jwt = false
+
+# Read-only short-lived URLs for finalized email attachments. The caller RPC
+# checks active Customer Service roles; no uploads are exposed to the browser.
+[functions.customer-service-import-source]
+verify_jwt = true
+
+# Server-only worker: authenticates its own high-entropy secret before using
+# service role. Disabled by default; no browser JWT, cron or Graph is activated.
+[functions.customer-service-email-worker]
+verify_jwt = false
+
+[functions.customer-service-email-retry]
+verify_jwt = true
+
+# Server-only Graph intake. Its own secret is checked before service-role access;
+# both the global switch and the private connection must be explicitly enabled.
+[functions.customer-service-email-sync]
+verify_jwt = false
+
+# Browser requests are authorized inside the function, while scheduled runs use
+# a separate high-entropy FOLLOW_UP_CRON_SECRET. No request is trusted solely
+# because it reached this public endpoint.
+[functions.builder-follow-up-email]
+verify_jwt = false
+
+# Jobsite Superintendents do not have ValtrimBilling accounts. The function is
+# public at the gateway, then validates a signed one-time response token before
+# any service-role RPC. GET-style inspection is read-only; submission is POST.
+[functions.builder-follow-up-response]
+verify_jwt = false
+
+# A signed-in Admin, Accounting or Project Management user asks to analyze a
+# RELEASE Job document. The function checks that role, reads the document with
+# the caller's permissions, then downloads the private PDF and writes the
+# analysis with the service role. It never trusts an unauthenticated request.
+[functions.release-template-analyze]
+verify_jwt = true
+
+# Finds the Lots and draws of a Payment Schedule PDF. Same trust model as
+# release-template-analyze: the function checks the caller's JWT and role, reads
+# the document with the caller's permissions, then writes as service_role.
+[functions.payment-schedule-analyze]
+verify_jwt = true
+
+# Reads the option lines of a Purchase Order PDF and matches them with the Job's
+# Lots. Same trust model as payment-schedule-analyze: the function checks the
+# caller's JWT and role, reads the document with the caller's permissions, then
+# writes as service_role.
+[functions.purchase-order-analyze]
+verify_jwt = true
+
+# Reads the orders inside a builder Purchase Order PDF of the Extras / Change Orders
+# (OCR for scans, AI with every number checked against the PDF). Same trust model:
+# the caller's JWT and role first, then writes as service_role.
+[functions.change-order-po-read]
+verify_jwt = true
+
+# Reads a Job's pricing documents (proposals, builder Excel and PDFs, scans) into a price list
+# draft that a person reviews and applies. Code readers first, AI (Gemini) only for the layouts
+# they do not know. Same trust model: the caller's JWT and role first, then writes as service_role.
+[functions.price-list-read]
+verify_jwt = true
+
+# Emails Purchasing and the Job Coordinator the options a Purchase Order added to the
+# Sequence Sheet. Previews and sends as the signed-in Admin or Project Management user;
+# it leaves from the company mailbox through Microsoft 365 (the MS365 secrets and
+# PURCHASE_ORDER_OPTIONS_MAILBOX, or PACKAGE_SUBMISSION_MAILBOX when that one is not set).
+[functions.purchase-order-options-email]
+verify_jwt = true
+
+# Emails Purchasing and the Job Coordinator the options removed from a Sequence Sheet.
+# Same trust model and sender as purchase-order-options-email.
+[functions.sequence-sheet-options-removed-email]
+verify_jwt = true
+
+# Emails Purchasing and the Job Coordinator the options added to a Sequence Sheet by
+# editing a Phase. Same trust model and sender as purchase-order-options-email.
+[functions.sequence-sheet-options-added-email]
+verify_jwt = true
+
+# The DM reminder: tells a Job's Supervisor and Project Manager, the day before, that a DM is
+# scheduled and which Sequence Sheet lots it covers. Lists, previews and sends as the
+# signed-in Admin, Project Management or Scheduling user; it reuses the Sequence Sheet
+# email's Resend secrets.
+[functions.dm-reminder-email]
+verify_jwt = true
+
+# Tells a Jobsite Superintendent that dates changed on the Calendar; the answer comes back through
+# builder-follow-up-response. Off until the secret DATE_CHANGE_EMAIL_MODE is LIVE.
+[functions.production-date-notice-email]
+verify_jwt = true
+
+# Tells a Job's Scheduling contact which lots of an Extra / Change Order are charged with an event
+# already on the Calendar (EXT, DM or HW). Previews and sends as the signed-in Admin or Project
+# Management user; it leaves from the company mailbox through Microsoft 365 (the MS365 secrets and
+# CHANGE_ORDER_EVENT_MAILBOX, or PACKAGE_SUBMISSION_MAILBOX when that one is not set).
+[functions.change-order-event-email]
+verify_jwt = true
+# Scheduled metadata inventory; authenticates with the existing sync secret.
+[functions.customer-service-email-reconcile]
+verify_jwt = false
+
+# Tells the Job Coordinator and Scheduling of a Job that an Extra / Change Order was approved, with its
+# Lots and Scope of Work (no amounts). Previews and sends as the signed-in Admin, Project Management or
+# Scheduling user; it leaves from the company mailbox through Microsoft 365 (the MS365 secrets and
+# CHANGE_ORDER_APPROVED_MAILBOX, or PACKAGE_SUBMISSION_MAILBOX when that one is not set).
+[functions.change-order-approved-email]
+verify_jwt = true
+
+# The Valtrim Billing Assistant: Gemini (GEMINI_API_KEY) answers questions by running read-only SELECT queries
+# with the caller's own permissions (valtrim.assistant_query). Admins only, decided by the database.
+[functions.billing-assistant]
+verify_jwt = true
+
+# Purchasing Control (PO Check): reads the Purchasing Log spreadsheet (read-only, Google service account in
+# GOOGLE_SERVICE_ACCOUNT_JSON, spreadsheet id in PURCHASING_LOG_SPREADSHEET_ID), matches POs and saves the
+# Calendar lines and exceptions; only reads Google Calendar. A signed-in Admin runs it now; the database runs it
+# on business mornings (x-cron-secret = PURCHASING_CHECK_CRON_SECRET, the same secret as Vault's
+# purchasing_check_cron_secret) and then sends the reports while report emails are on. verify_jwt is off so the
+# database can call it: nothing runs before one of those two checks passes.
+# GOOGLE_SHEETS_API_URL is for local tests only.
+[functions.purchasing-check]
+verify_jwt = false
+
+# Purchasing Control (PO Check) stage 3: previews the purchasing exception reports and sends them (a test
+# copy to the caller, or the report to the recipients in purchasing_settings while report emails are on).
+# Admins only; it leaves from the company mailbox through Microsoft 365 (the MS365 secrets and
+# PURCHASING_REPORT_MAILBOX, or PACKAGE_SUBMISSION_MAILBOX when that one is not set).
+[functions.purchasing-report-email]
+verify_jwt = true
+
+# KB Orders: reads the KB Home portal (read only) and saves its orders. verify_jwt is off because the database
+# calls it on a schedule with x-cron-secret (KB_PORTAL_CRON_SECRET); without it, the caller's JWT opens the run
+# and the database lets only an active Admin through.
+[functions.kb-portal-read]
+verify_jwt = false
+
+# KB Orders: downloads the PDF of an order, read only too. The same two callers as kb-portal-read.
+[functions.kb-portal-file]
+verify_jwt = false
+
+# KB Orders AI: explains a Lot and proposes rules, or how to read a changed list, with Gemini. Runs with the caller's
+# JWT (the database lets only Admins through) and saves nothing but the count of tokens.
+[functions.kb-portal-ai]
+verify_jwt = true
+
+# KB Orders by email: the preview and a test copy to the Admin who asks. The real emails leave from kb-portal-read.
+[functions.kb-portal-notice]
+verify_jwt = true
+
 [analytics]
 enabled = true
 port = 54327

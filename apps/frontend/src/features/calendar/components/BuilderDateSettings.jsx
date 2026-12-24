@@ -21,6 +21,7 @@ import {
   defaultBuilderDateConfiguration,
   getBuilderDateConfiguration,
 } from '../../builders/data/builders.js'
+import { activityTypeMap } from '../data/calendarEvents.js'
 
 function createDrafts(builders) {
   return Object.fromEntries(builders.map((builder) => [
@@ -50,7 +51,7 @@ export default function BuilderDateSettings() {
     builders,
     loading,
     error,
-    canManageBuilders,
+    canManageBuilderDateConfiguration,
     updateBuilderDateConfiguration,
   } = useBuilders()
   const [drafts, setDrafts] = useState(() => createDrafts(builders))
@@ -112,8 +113,8 @@ export default function BuilderDateSettings() {
     <Box className="builder-date-settings">
       <Box className="builder-date-settings__intro">
         <Box>
-          <Typography variant="h5" fontWeight={780}>Builder date configuration</Typography>
-          <Typography variant="body2" color="text.secondary">
+          <Typography variant="h5" sx={{ fontWeight: 780 }}>Builder date configuration</Typography>
+          <Typography variant="body2" color="textSecondary">
             Set the automatic spacing between EXT, Shutter, DM and HW for each builder.
           </Typography>
         </Box>
@@ -131,10 +132,10 @@ export default function BuilderDateSettings() {
       </Alert>
 
       {error && <Alert severity="error">{error}</Alert>}
-      {!canManageBuilders && !loading && (
+      {!canManageBuilderDateConfiguration && !loading && (
         <Alert severity="info">Your role has read-only access to builder date settings.</Alert>
       )}
-      {loading && <Typography color="text.secondary">Loading builders...</Typography>}
+      {loading && <Typography color="textSecondary">Loading builders...</Typography>}
 
       <Box className="builder-date-settings__grid">
         {builders.map((builder) => {
@@ -149,8 +150,8 @@ export default function BuilderDateSettings() {
                 <Box className="builder-date-rule-card__identity">
                   <Box className="builder-date-rule-card__icon"><BusinessRoundedIcon /></Box>
                   <Box>
-                    <Typography variant="subtitle1" fontWeight={780}>{builder.name}</Typography>
-                    <Typography variant="caption" color="text.secondary">{builder.code}</Typography>
+                    <Typography variant="subtitle1" sx={{ fontWeight: 780 }}>{builder.name}</Typography>
+                    <Typography variant="caption" color="textSecondary">{builder.code}</Typography>
                   </Box>
                 </Box>
                 <Stack direction="row" spacing={0.75}>
@@ -165,7 +166,7 @@ export default function BuilderDateSettings() {
               </Box>
 
               <Box className="builder-date-rule-card__flow">
-                <StageBadge label="EXT" tone="ext" />
+                <StageBadge label="EXT" tone={activityTypeMap.EXT.tone} />
                 <ArrowForwardRoundedIcon color="action" />
                 <TextField
                   label="EXT to DM"
@@ -173,7 +174,7 @@ export default function BuilderDateSettings() {
                   type="number"
                   value={draft.extToDmWeeks}
                   onChange={(event) => changeDraft(builder.id, 'extToDmWeeks', event.target.value)}
-                  disabled={!canManageBuilders || savingBuilderId === builder.id}
+                  disabled={!canManageBuilderDateConfiguration || savingBuilderId === builder.id}
                   error={!extToDmValid}
                   helperText={extToDmValid ? 'Weeks' : 'Use 0–52 whole weeks.'}
                   size="small"
@@ -191,7 +192,7 @@ export default function BuilderDateSettings() {
                   type="number"
                   value={draft.dmToHwWeeks}
                   onChange={(event) => changeDraft(builder.id, 'dmToHwWeeks', event.target.value)}
-                  disabled={!canManageBuilders || savingBuilderId === builder.id}
+                  disabled={!canManageBuilderDateConfiguration || savingBuilderId === builder.id}
                   error={!dmToHwValid}
                   helperText={dmToHwValid ? 'Weeks' : 'Use 0–52 whole weeks.'}
                   size="small"
@@ -207,8 +208,8 @@ export default function BuilderDateSettings() {
               <Box className="builder-date-rule-card__shutter activity-tone--shutter">
                 <StageBadge label="SHUTTER" tone="shutter" />
                 <Box className="builder-date-rule-card__shutter-copy">
-                  <Typography variant="subtitle2" fontWeight={750}>Shutter timing</Typography>
-                  <Typography variant="caption" color="text.secondary">
+                  <Typography variant="subtitle2" sx={{ fontWeight: 750 }}>Shutter timing</Typography>
+                  <Typography variant="caption" color="textSecondary">
                     Used when the Shutter checkbox is enabled on a DM event.
                   </Typography>
                 </Box>
@@ -218,7 +219,7 @@ export default function BuilderDateSettings() {
                   type="number"
                   value={draft.shutterBeforeDmWeeks}
                   onChange={(event) => changeDraft(builder.id, 'shutterBeforeDmWeeks', event.target.value)}
-                  disabled={!canManageBuilders || savingBuilderId === builder.id}
+                  disabled={!canManageBuilderDateConfiguration || savingBuilderId === builder.id}
                   error={!shutterBeforeDmValid}
                   helperText={shutterBeforeDmValid ? 'Weeks before DM' : 'Use 1–52 whole weeks.'}
                   size="small"
@@ -235,7 +236,7 @@ export default function BuilderDateSettings() {
                   color="inherit"
                   startIcon={<RestartAltRoundedIcon />}
                   onClick={() => resetConfiguration(builder)}
-                  disabled={!canManageBuilders || savingBuilderId === builder.id}
+                  disabled={!canManageBuilderDateConfiguration || savingBuilderId === builder.id}
                 >
                   Reset default
                 </Button>
@@ -245,7 +246,7 @@ export default function BuilderDateSettings() {
                   startIcon={<SaveRoundedIcon />}
                   onClick={() => saveConfiguration(builder)}
                   disabled={
-                    !canManageBuilders
+                    !canManageBuilderDateConfiguration
                     || savingBuilderId === builder.id
                     || !extToDmValid
                     || !shutterBeforeDmValid

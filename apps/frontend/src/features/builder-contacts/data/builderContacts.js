@@ -1,6 +1,8 @@
-// Builder-side contacts. Unlike features/people — which holds Valtrim's own
-// supervisors and crews — everyone here works for the builder and never signs
-// in to the app.
+// Builder-side contacts: everyone here works for the builder and never signs in
+// to the app. The Jobsite Superintendent and the AP Contact are fixed types;
+// any other contact carries a type the team typed ("Coordinator", "Land
+// Manager"), saved so it can be picked again. Valtrim's own people live in
+// features/people as Company Contacts.
 
 export const contactTypeOptions = [
   {
@@ -15,16 +17,38 @@ export const contactTypeOptions = [
   },
 ]
 
+export const OTHER_CONTACT_TYPE = 'OTHER'
+export const MAX_CONTACT_TYPE_LENGTH = 60
+
 export const contactTypeLabels = Object.fromEntries(
   contactTypeOptions.map(({ value, label }) => [value, label]),
 )
+
+/** Collapses spaces so "Land   manager " and "land manager" are one type. */
+export function cleanContactTypeName(name) {
+  return String(name ?? '').trim().replace(/\s+/g, ' ')
+}
+
+/**
+ * The stored type for what was typed: a fixed type when the text is its label,
+ * otherwise OTHER with the typed name (to be saved as a custom type).
+ */
+export function resolveContactType(typeName) {
+  const name = cleanContactTypeName(typeName)
+  const fixed = contactTypeOptions.find(
+    (option) => option.label.toLowerCase() === name.toLowerCase(),
+  )
+  return fixed
+    ? { type: fixed.value, name: fixed.label }
+    : { type: OTHER_CONTACT_TYPE, name }
+}
 
 export const contactTypeDescriptions = Object.fromEntries(
   contactTypeOptions.map(({ value, description }) => [value, description]),
 )
 
-// Placeholder builder list. Replace with the builders table once the backend
-// exists — this becomes a foreign key.
+// Legacy fixture options are still consumed by the not-yet-persisted Customer
+// Service screens. Builder Contacts itself now loads builders from Supabase.
 export const builderOptions = [
   { value: 'KB_HOME', label: 'KB Home' },
   { value: 'TRUMARK', label: 'Trumark Homes' },
@@ -38,73 +62,23 @@ export const builderLabels = Object.fromEntries(
 
 export const emptyContact = {
   name: '',
-  type: 'JOBSITE_SUPERINTENDENT',
-  builder: '',
+  // What the contact is: a fixed type's label or any text the team types.
+  typeName: 'Jobsite Superintendent',
+  builderId: '',
   email: '',
   phone: '',
   officePhone: '',
   notes: '',
+  isActive: true,
 }
 
-export const initialContacts = [
-  {
-    id: 1,
-    name: 'Daniel Torres',
-    type: 'JOBSITE_SUPERINTENDENT',
-    builder: 'KB_HOME',
-    email: 'daniel.torres@kbhome.com',
-    phone: '+19515550184',
-    officePhone: '+19515550100',
-    notes: '',
-  },
-  {
-    id: 2,
-    name: 'Andrea Collins',
-    type: 'JOBSITE_SUPERINTENDENT',
-    builder: 'CITY_VENTURES',
-    email: 'a.collins@cityventures.com',
-    phone: '+14155550132',
-    officePhone: '',
-    notes: 'Covers Cedar Grove and the north communities.',
-  },
-  {
-    id: 3,
-    name: 'Marcus Webb',
-    type: 'AP_CONTACT',
-    builder: 'KB_HOME',
-    email: 'ap.riverside@kbhome.com',
-    phone: '',
-    officePhone: '+19515550177',
-    notes: 'Billing goes through Textura, not email.',
-  },
-  {
-    id: 4,
-    name: 'Yuki Tanaka',
-    type: 'AP_CONTACT',
-    builder: 'TRUMARK',
-    email: 'accounts.payable@trumarkhomes.com',
-    phone: '',
-    officePhone: '+19255550190',
-    notes: '',
-  },
-  {
-    id: 5,
-    name: 'Olusegun Adeyemi',
-    type: 'JOBSITE_SUPERINTENDENT',
-    builder: 'BROOKFIELD',
-    email: 'o.adeyemi@brookfieldrp.com',
-    phone: '+17145550146',
-    officePhone: '',
-    notes: '',
-  },
-  {
-    id: 6,
-    name: 'Rebecca Lindqvist',
-    type: 'AP_CONTACT',
-    builder: 'CITY_VENTURES',
-    email: 'r.lindqvist@cityventures.com',
-    phone: '+14155550158',
-    officePhone: '+14155550100',
-    notes: 'Prefers the payment schedule as Excel.',
-  },
-]
+/** Every contact type name to offer: the fixed ones, then the ones saved. */
+export function contactTypeNames(customTypes = []) {
+  const names = contactTypeOptions.map(({ label }) => label)
+  for (const { name } of customTypes) {
+    if (!names.some((existing) => existing.toLowerCase() === name.toLowerCase())) {
+      names.push(name)
+    }
+  }
+  return names
+}

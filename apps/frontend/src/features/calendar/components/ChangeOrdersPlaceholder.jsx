@@ -8,8 +8,8 @@ export default function ChangeOrdersPlaceholder() {
         <EventAvailableRoundedIcon />
       </Box>
       <Chip size="small" label="PENDING" color="success" variant="outlined" />
-      <Typography variant="h5" fontWeight={800}>Extra / Change Orders</Typography>
-      <Typography color="text.secondary" align="center">
+      <Typography variant="h5" sx={{ fontWeight: 800 }}>Extra / Change Orders</Typography>
+      <Typography color="textSecondary" align="center">
         This workspace is reserved for extra work and change orders. Its events will use green when scheduling is enabled.
       </Typography>
       <Box className="change-orders-placeholder__legend">

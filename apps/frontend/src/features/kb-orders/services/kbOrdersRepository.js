@@ -7,7 +7,8 @@ import { functionErrorMessage } from '../../../services/functionErrors.js'
 async function call(name, args, fallback) {
   const client = await requireSupabase()
   const { data, error } = await client.rpc(name, args)
-  if (error) throw new Error(error.message || fallback)
+  // 57014: the database stopped it for taking too long. Its own words say nothing to a person.
+  if (error) throw new Error(error.code === '57014' ? `${fallback} It took too long: reload the page to try again.` : error.message || fallback)
   return data
 }
 

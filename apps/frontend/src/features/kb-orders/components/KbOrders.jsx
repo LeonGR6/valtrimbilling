@@ -64,11 +64,13 @@ export default function KbOrders() {
 
   useEffect(() => {
     let active = true
-    Promise.all([getKbOverview(), listKbLots()])
-      .then(([nextOverview, nextLots]) => {
-        if (active) { setOverview(nextOverview); setLots(nextLots); setError(null) }
-      })
-      .catch((loadError) => { if (active) { setError(loadError.message); setLots([]) } })
+    // Each one is shown even when the other cannot be loaded.
+    Promise.allSettled([getKbOverview(), listKbLots()]).then(([nextOverview, nextLots]) => {
+      if (!active) return
+      if (nextOverview.status === 'fulfilled') setOverview(nextOverview.value)
+      setLots((current) => (nextLots.status === 'fulfilled' ? nextLots.value : current ?? []))
+      setError([nextOverview, nextLots].find(({ status }) => status === 'rejected')?.reason.message ?? null)
+    })
     return () => { active = false }
   }, [version])
 

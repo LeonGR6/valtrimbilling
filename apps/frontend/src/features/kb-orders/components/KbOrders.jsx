@@ -8,6 +8,7 @@ import SyncRoundedIcon from '@mui/icons-material/SyncRounded'
 import { CatalogPageHeader } from '../../../components/common/CatalogPage'
 import { KB_AUTOMATIC_READS_ENABLED } from '../../../config/appConfig.js'
 import { useKbRead } from '../hooks/useKbRead.js'
+import { useKbWatch } from '../hooks/useKbWatch.js'
 import { countLots, describeRun, runProblem } from '../services/kbOrderRecord.js'
 import { getKbOverview, listKbLots, setKbSchedule } from '../services/kbOrdersRepository.js'
 import KbChangedPage from './KbChangedPage.jsx'
@@ -61,6 +62,7 @@ export default function KbOrders() {
 
   const reload = useCallback(() => setVersion((value) => value + 1), [])
   const { read, reading, error: readError } = useKbRead(setOverview, reload)
+  useKbWatch({ overview, paused: reading, onOverview: setOverview, onSaved: reload })
 
   useEffect(() => {
     let active = true

@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 
 import {
-  countLots, describeKbChange, describeKbRule, describeRuleEffect, describeRun, filterLots, kbOptionsAmount, nextReadStep, orderState, runProblem,
+  countLots, describeKbChange, describeKbRule, describeRuleEffect, describeRun, filterLots, kbOptionsAmount, finishedReads, nextReadStep, orderState, runProblem,
 } from '../src/features/kb-orders/services/kbOrderRecord.js'
 
 const lot = (lotKey, status, more = {}) => ({
@@ -87,4 +87,16 @@ test('a read by hand goes on part by part, and never round and round', () => {
 test('only Admins open KB Orders', async () => {
   const routes = await readFile(new URL('../src/routes/navigation.jsx', import.meta.url), 'utf8')
   assert.match(routes, /path: '\/kb-orders',[^}]*?allowedRoles: ADMIN_ROLES,/)
+})
+
+test('a read that finished since the last look is told once', () => {
+  const look = (...runs) => ({ divisions: runs.map(([code, id, status]) => ({ code, lastRun: id ? { id, status } : null })) })
+  const ids = (before, after) => finishedReads(before, after).map(({ id }) => id)
+  const running = look(['A', 5, 'RUNNING'], ['B', 4, 'SUCCESS'])
+  assert.deepEqual(ids(look(['A', 3, 'SUCCESS'], ['B', 4, 'SUCCESS']), running), [])
+  assert.deepEqual(ids(running, look(['A', 5, 'SUCCESS'], ['B', 4, 'SUCCESS'])), [5])
+  // It started and finished between two looks.
+  assert.deepEqual(ids(running, look(['A', 5, 'FAILED'], ['B', 6, 'SUCCESS'])), [5, 6])
+  assert.deepEqual(ids(running, running), [])
+  assert.deepEqual(ids(look(['A', null]), look(['A', 1, 'SUCCESS'])), [1])
 })

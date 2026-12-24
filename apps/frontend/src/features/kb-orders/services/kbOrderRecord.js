@@ -170,3 +170,12 @@ export function nextReadStep(run, runId) {
   if (run.status === 'RUNNING') return 'WAIT'
   return run.status === 'SUCCESS' && run.left > 0 && run.read + run.failed > 0 ? 'NEXT' : 'DONE'
 }
+
+/** The last read of each division that finished between two looks at the overview. */
+export const finishedReads = (before, after) => after.divisions
+  .filter(({ code, lastRun }) => {
+    if (!lastRun || lastRun.status === 'RUNNING') return false
+    const known = before?.divisions.find((division) => division.code === code)?.lastRun
+    return known?.id !== lastRun.id || known.status === 'RUNNING'
+  })
+  .map(({ lastRun }) => lastRun)

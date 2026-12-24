@@ -9,7 +9,7 @@ const PROPOSAL_COLUMNS = [
 ].join(', ')
 
 // answer_handled_at (finding H-03, 14 Dec 2026) arrives with migration 20270108135300 and
-// invitation_failed_at (D7, 23 Dec 2026) with 20270108137600. Until they are applied the
+// invitation_failed_at (D7, 23 Dec 2026) with 20270109102000. Until they are applied the
 // proposals are read without them, so this screen works in either order.
 const NEWER_COLUMNS = [', answer_handled_at, invitation_failed_at', ', answer_handled_at', '']
 

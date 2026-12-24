@@ -72,7 +72,7 @@ function transactionBody(sql, end) {
   return body
 }
 // A rollback does not give back what a sequence gave, so each run used up real request folios
-// (finding 25, 23 Dec 2026). The folio's default reads this setting (20270108137700).
+// (finding 25, 23 Dec 2026). The folio's default reads this setting (20270109103000).
 const testFolios = `create temporary sequence valtrim_test_folio_seq start 900000001;
 grant usage on sequence pg_temp.valtrim_test_folio_seq to public;
 set local valtrim.folio_sequence = 'pg_temp.valtrim_test_folio_seq';`

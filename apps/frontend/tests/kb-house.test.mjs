@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import {
-  canFill, describeOption, fillable, filterHouses, houseDifferences, oddOptions,
+  canFill, describeFill, describeOption, fillable, fillItems, fillKeys, filterHouses, houseDifferences, oddOptions,
 } from '../src/features/kb-orders/services/kbHouse.js'
 
 const value = (state, kb = 'A', valtrim = null) => ({ state, kb, valtrim })
@@ -18,6 +18,23 @@ test('only what is empty is offered to be filled', () => {
   assert.deepEqual(fillable(house('1', { address: value('EMPTY'), elevation: value('IN_PLAN') })), { address: true, elevation: false })
   assert.equal(canFill(house('1', { address: value('DIFFERENT'), elevation: value('NONE') })), false)
   assert.equal(canFill({ pdf: { state: 'PENDING', missing: ['101'] } }), false)
+})
+
+test('each value is filled or left by itself', () => {
+  const both = house('1', { address: value('EMPTY'), elevation: value('EMPTY') })
+  const one = house('2', { address: value('EMPTY'), elevation: value('IN_PLAN') })
+  assert.deepEqual(fillKeys([both, one]), ['3020_1_1:address', '3020_1_1:elevation', '3020_1_2:address'])
+  assert.deepEqual(fillKeys([both, one], 'elevation'), ['3020_1_1:elevation'])
+  const asked = (left) => fillItems([both, one], left).map(({ lotKey, address, elevation }) => [lotKey, address, elevation])
+  assert.deepEqual(asked([]), [['1', true, true], ['2', true, false]])
+  assert.deepEqual(asked(['3020_1_1:elevation', '3020_1_2:address']), [['1', true, false]])
+  assert.deepEqual(asked(fillKeys([both, one])), [])
+  // With only its Elevation filled, the house still has something to fill.
+  const later = { ...both, pdf: { ...both.pdf, elevation: value('SAME', 'A', 'A') } }
+  assert.equal(filterHouses([later], { view: 'fill' }).length, 1)
+  assert.deepEqual(fillKeys([later]), ['3020_1_1:address'])
+  assert.equal(describeFill({ addresses: 2, elevations: 1 }), '2 addresses and 1 Elevation')
+  assert.equal(describeFill({ addresses: 0, elevations: 3 }), '3 Elevations')
 })
 
 test('the Options that are not right read as words', () => {

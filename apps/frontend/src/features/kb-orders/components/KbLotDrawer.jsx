@@ -60,13 +60,18 @@ function House({ target, pdf, onFilled }) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(null)
   const wanted = fillable({ pdf })
-  const missing = [wanted.address && 'address', wanted.elevation && 'Elevation'].filter(Boolean).join(' and ')
+  // With both missing, a person can fill only one: the other stays to fill.
+  const choices = [
+    wanted.address && wanted.elevation && ['Fill both', wanted],
+    wanted.address && ['Fill the address', { address: true, elevation: false }],
+    wanted.elevation && ['Fill the Elevation', { address: false, elevation: true }],
+  ].filter(Boolean)
 
-  const fill = async () => {
+  const fill = async (fields) => {
     setSaving(true)
     setError(null)
     try {
-      await fillKbHouses([{ ...target, ...wanted }])
+      await fillKbHouses([{ ...target, ...fields }])
       onFilled()
     } catch (fillError) {
       setError(fillError.message)
@@ -87,8 +92,10 @@ function House({ target, pdf, onFilled }) {
       </Box>
       {canFill({ pdf }) && (
         <Stack direction="row" spacing={1.5} useFlexGap sx={{ mt: 1.5, alignItems: 'center', flexWrap: 'wrap' }}>
-          <Button size="small" variant="outlined" disabled={saving} onClick={fill}>Fill the {missing}</Button>
-          <Typography variant="body2" color="textSecondary">The Lot in Valtrim has none.</Typography>
+          {choices.map(([label, fields]) => (
+            <Button key={label} size="small" variant="outlined" disabled={saving} onClick={() => fill(fields)}>{label}</Button>
+          ))}
+          <Typography variant="body2" color="textSecondary">The Lot in Valtrim has {choices.length > 1 ? 'neither' : 'none'}.</Typography>
         </Stack>
       )}
       {error && <Alert severity="error" sx={{ mt: 1 }}>{error}</Alert>}

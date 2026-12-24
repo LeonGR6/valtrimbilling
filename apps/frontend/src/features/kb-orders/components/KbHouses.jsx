@@ -9,7 +9,7 @@ import { CatalogEmptyState, CatalogSkeletonRows } from '../../../components/comm
 import { KB_AUTOMATIC_READS_ENABLED, KB_BULK_PDFS_ENABLED } from '../../../config/appConfig.js'
 import { useKbFiles } from '../hooks/useKbFiles.js'
 import {
-  canFill, fillable, filterHouses, HOUSE_VIEWS, houseKey,
+  canFill, describeFill, fillItems, fillKeys, filterHouses, HOUSE_VIEWS, houseKey,
 } from '../services/kbHouse.js'
 import { fillKbHouses, getKbHouses, rereadKbFiles, setKbFilesSchedule } from '../services/kbOrdersRepository.js'
 import { KbFilter, OpenLot } from './KbBits.jsx'
@@ -19,7 +19,7 @@ import KbTakeValue from './KbTakeValue.jsx'
 import { listTableSx } from './kbListStyles.js'
 
 const HINT = {
-  fill: 'In green, what the PDF of KB Home says and the Lot does not have. Take out the Lots you do not want to fill.',
+  fill: 'In green, what the PDF of KB Home says and the Lot does not have. Uncheck what you do not want: it stays here to fill later.',
   differences: 'When KB Home is right, use its address or Elevation here; a Plan is changed in the Sequence Sheet. Amounts and Options are in KB vs Valtrim.',
   waiting: 'The PDF of the order with the Options is not here yet, or could not be read well.',
   all: 'Every house KB Home has sent the order with the Options for.',
@@ -47,11 +47,25 @@ function Value({ value }) {
   )
 }
 
+/** Chooses some values at once: all, some or none of them are chosen. */
+function Choose({ keys, left, onChange, label, ...props }) {
+  const chosen = keys.filter((key) => !left.includes(key)).length
+  const all = chosen === keys.length
+  return (
+    <Checkbox
+      checked={keys.length > 0 && all} indeterminate={chosen > 0 && !all} disabled={keys.length === 0}
+      onClick={(event) => event.stopPropagation()} onChange={() => onChange(keys, !all)}
+      slotProps={{ input: { 'aria-label': label } }} {...props}
+    />
+  )
+}
+
 /** The houses as the PDFs of KB Home describe them: what can be filled in Valtrim, and what is not the same. */
 export default function KbHouses({ version, onOpenLot, onOpenPdf, onChanged }) {
   const [data, setData] = useState(null)
   const [view, setView] = useState('fill')
   const [search, setSearch] = useState('')
+  // The values taken out, by fillKeys.
   const [left, setLeft] = useState([])
   const [filling, setFilling] = useState(false)
   const [rereading, setRereading] = useState(false)
@@ -72,24 +86,37 @@ export default function KbHouses({ version, onOpenLot, onOpenPdf, onChanged }) {
   const lots = data?.lots ?? []
   const count = (name) => lots.filter(HOUSE_VIEWS[name]).length
   const rows = filterHouses(lots, { view, search })
-  // Everything that can be filled starts chosen; a person takes out what should not be.
-  const offered = rows.filter(canFill)
-  const chosen = offered.filter((lot) => !left.includes(houseKey(lot)))
+  // Everything that can be filled starts chosen; a person takes out what should not be, value by value.
+  const offered = view === 'fill' ? rows.filter(canFill) : []
+  const chosen = fillItems(offered, left)
+  const choosing = {
+    addresses: chosen.filter(({ address }) => address).length, elevations: chosen.filter(({ elevation }) => elevation).length,
+  }
   const waiting = Object.entries(data?.waiting ?? {}).filter(([, number]) => number > 0)
   const missing = waiting.reduce((sum, [, number]) => sum + number, 0)
 
-  const toggle = (lot) => setLeft((current) => (current.includes(houseKey(lot))
-    ? current.filter((key) => key !== houseKey(lot))
-    : [...current, houseKey(lot)]))
+  const choose = (keys, take) => setLeft((current) => [...current.filter((key) => !keys.includes(key)), ...(take ? [] : keys)])
+  const chooser = (lot, field, name) => view === 'fill' && fillKeys([lot], field).length > 0 && (
+    <Choose
+      size="small" keys={fillKeys([lot], field)} left={left} onChange={choose} label={`Fill the ${name} of Job ${lot.jobCode} Lot ${lot.lotKey}`}
+      sx={{ p: 0.25, ml: -0.5, mr: 0.5 }}
+    />
+  )
+  const heading = (field, name, title) => (view === 'fill'
+    ? (
+      <Stack direction="row" sx={{ alignItems: 'center' }}>
+        <Choose size="small" keys={fillKeys(offered, field)} left={left} onChange={choose} label={`Choose every ${name}`} sx={{ p: 0.25, ml: -0.5, mr: 0.5 }} />
+        {title}
+      </Stack>
+    )
+    : title)
 
   const fill = async () => {
     setFilling(true)
     setMessage(null)
     try {
-      const done = await fillKbHouses(chosen.map((lot) => ({
-        division: lot.division, communityId: lot.communityId, lotKey: lot.lotKey, ...fillable(lot),
-      })))
-      setMessage(`Filled ${done.addresses} ${done.addresses === 1 ? 'address' : 'addresses'} and ${done.elevations} ${done.elevations === 1 ? 'Elevation' : 'Elevations'}.${
+      const done = await fillKbHouses(chosen)
+      setMessage(`Filled ${describeFill(done) || 'nothing'}.${
         done.skipped ? ` ${done.skipped} already had a value and stayed as they were.` : ''}`)
       reload()
       onChanged()
@@ -134,7 +161,7 @@ export default function KbHouses({ version, onOpenLot, onOpenPdf, onChanged }) {
       ))}
       {[message, files.message].filter(Boolean).map((text) => <Alert key={text} severity="success" sx={{ mb: 2 }}>{text}</Alert>)}
 
-      <Stack direction={{ xs: 'column', lg: 'row' }} spacing={1.5} sx={{ mb: 1.5, alignItems: { lg: 'center' }, justifyContent: 'space-between' }}>
+      <Stack direction={{ xs: 'column', lg: 'row' }} spacing={1.5} useFlexGap sx={{ mb: 1.5, alignItems: { lg: 'center' }, justifyContent: 'space-between', flexWrap: { lg: 'wrap' } }}>
         <KbFilter
           value={view} onChange={setView} label="Houses"
           options={[
@@ -168,7 +195,7 @@ export default function KbHouses({ version, onOpenLot, onOpenPdf, onChanged }) {
         <Typography variant="body2" color="textSecondary">{HINT[view]}</Typography>
         {view === 'fill' && offered.length > 0 && (
           <Button variant="contained" disabled={filling || chosen.length === 0} onClick={fill} sx={{ flexShrink: 0 }}>
-            Fill {chosen.length} {chosen.length === 1 ? 'Lot' : 'Lots'}
+            {chosen.length === 0 ? 'Nothing chosen' : `Fill ${describeFill(choosing)}`}
           </Button>
         )}
         {view === 'waiting' && data?.toReread > 0 && (
@@ -184,18 +211,14 @@ export default function KbHouses({ version, onOpenLot, onOpenPdf, onChanged }) {
             <TableRow>
               {view === 'fill' && (
                 <TableCell padding="checkbox">
-                  <Checkbox
-                    checked={offered.length > 0 && chosen.length === offered.length} indeterminate={chosen.length > 0 && chosen.length < offered.length}
-                    disabled={offered.length === 0} onChange={() => setLeft(chosen.length === offered.length ? offered.map(houseKey) : [])}
-                    slotProps={{ input: { 'aria-label': 'Choose every Lot' } }}
-                  />
+                  <Choose keys={fillKeys(offered)} left={left} onChange={choose} label="Choose everything" />
                 </TableCell>
               )}
               <TableCell>Lot</TableCell>
               <TableCell>PDF</TableCell>
               <TableCell>Plan</TableCell>
-              <TableCell>Elevation</TableCell>
-              <TableCell>Address</TableCell>
+              <TableCell>{heading('elevation', 'Elevation', 'Elevation')}</TableCell>
+              <TableCell>{heading('address', 'address', 'Address')}</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
@@ -214,10 +237,7 @@ export default function KbHouses({ version, onOpenLot, onOpenPdf, onChanged }) {
               <TableRow key={houseKey(lot)} hover sx={{ cursor: 'pointer', verticalAlign: 'top' }} onClick={() => onOpenLot(lot, rows)}>
                 {view === 'fill' && (
                   <TableCell padding="checkbox" onClick={(event) => event.stopPropagation()}>
-                    <Checkbox
-                      checked={!left.includes(houseKey(lot))} onChange={() => toggle(lot)}
-                      slotProps={{ input: { 'aria-label': `Choose Job ${lot.jobCode} Lot ${lot.lotKey}` } }}
-                    />
+                    <Choose keys={fillKeys([lot])} left={left} onChange={choose} label={`Fill all of Job ${lot.jobCode} Lot ${lot.lotKey}`} />
                   </TableCell>
                 )}
                 <TableCell>
@@ -241,11 +261,15 @@ export default function KbHouses({ version, onOpenLot, onOpenPdf, onChanged }) {
                       </Typography>
                     </TableCell>
                     <TableCell>
+                      {chooser(lot, 'elevation', 'Elevation')}
                       <Value value={lot.pdf.elevation} />
                       <KbTakeValue target={lot} field="elevation" value={lot.pdf.elevation} onDone={taken} />
                     </TableCell>
                     <TableCell sx={{ minWidth: 180 }}>
-                      <Value value={lot.pdf.address} />
+                      <Stack direction="row" sx={{ alignItems: 'flex-start' }}>
+                        {chooser(lot, 'address', 'address')}
+                        <Box><Value value={lot.pdf.address} /></Box>
+                      </Stack>
                       <KbTakeValue target={lot} field="address" value={lot.pdf.address} onDone={taken} />
                     </TableCell>
                   </>

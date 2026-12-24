@@ -33,6 +33,28 @@ export const fillable = ({ pdf }) => ({
 })
 export const canFill = (lot) => Object.values(fillable(lot)).some(Boolean)
 
+/** Each value that can be filled, by itself: "<house>:address" and "<house>:elevation". */
+export const fillKeys = (lots, field = null) => lots.flatMap((lot) => Object.entries(fillable(lot))
+  .filter(([name, empty]) => empty && (!field || name === field))
+  .map(([name]) => `${houseKey(lot)}:${name}`))
+
+/** What is asked to be filled: the values nobody took out (`left`), and only the Lots that still have one. */
+export function fillItems(lots, left) {
+  const chosen = new Set(fillKeys(lots).filter((key) => !left.includes(key)))
+  return lots
+    .map(({ division, communityId, lotKey }) => {
+      const key = houseKey({ division, communityId, lotKey })
+      return { division, communityId, lotKey, address: chosen.has(`${key}:address`), elevation: chosen.has(`${key}:elevation`) }
+    })
+    .filter(({ address, elevation }) => address || elevation)
+}
+
+const many = (number, one, several) => `${number} ${number === 1 ? one : several}`
+/** "3 addresses and 1 Elevation" */
+export const describeFill = ({ addresses, elevations }) => [
+  addresses > 0 && many(addresses, 'address', 'addresses'), elevations > 0 && many(elevations, 'Elevation', 'Elevations'),
+].filter(Boolean).join(' and ')
+
 /** What of the house is not the same in both places. */
 export function houseDifferences({ pdf }) {
   if (!pdf?.lotId) return []

@@ -168,9 +168,6 @@ export default function KbOrderPdfDialog({ orderNumber, onClose, onChanged }) {
                 ? 'The PDF of this order is not in Valtrim yet. It is downloaded once and stays saved.'
                 : 'The PDF of this order is not in Valtrim. An administrator can download it from KB Orders.'}
             </Typography>
-            {order.canDownload && !order.dateViewed && (
-              <Typography variant="body2" color="textSecondary">Nobody has opened this order at KB Home yet: it may show it as viewed after this.</Typography>
-            )}
             {downloadButton('Download from KB Home', 'contained')}
           </Centered>
         )}

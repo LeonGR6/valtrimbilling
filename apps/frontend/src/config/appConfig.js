@@ -19,9 +19,9 @@ export const CALENDAR_CUSTOMER_SERVICE_ENABLED = false
 // messages, so hiding it does not affect how they are received. Set to true to show it again.
 export const HYPHEN_REQUESTS_ENABLED = false
 
-// The switches "Automatic reads" and "Automatic PDFs" of KB Orders. Hidden until the schedule has its secret
-// (KB_PORTAL_CRON_SECRET, and its two values in Vault): without it they would do nothing. Reading by hand works.
-export const KB_AUTOMATIC_READS_ENABLED = false
+// The switches "Automatic reads" and "Automatic PDFs" of KB Orders. They need the secret of the
+// schedule (KB_PORTAL_CRON_SECRET, and its two values in Vault), saved and tried on 2026-12-24. Set to false to hide them.
+export const KB_AUTOMATIC_READS_ENABLED = true
 
 // The button that downloads every missing PDF of KB Orders at once (the ones of the orders with the Options). Tried with an
 // order nobody had opened (2026-12-24): KB Home did not show it as viewed. Set to false to hide it again.

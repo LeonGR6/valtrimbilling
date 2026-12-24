@@ -146,7 +146,7 @@ export default function KbHouses({ version, onOpenLot, onOpenPdf, onChanged }) {
         />
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ alignItems: { sm: 'center' } }}>
           {KB_AUTOMATIC_READS_ENABLED && (
-            <Tooltip title="After each automatic read, downloads the PDFs that are missing or changed. KB Home may show those orders as viewed.">
+            <Tooltip title="After each automatic read, downloads the PDFs that are missing or changed.">
               <FormControlLabel
                 control={<Switch checked={data?.automatic ?? false} disabled={!data} onChange={changeSchedule} />}
                 label="Automatic PDFs" slotProps={{ typography: { variant: 'body2', noWrap: true } }}

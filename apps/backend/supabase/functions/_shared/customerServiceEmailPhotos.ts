@@ -67,6 +67,22 @@ export function photoRetryMinutes(attempts: number) {
   return attempts <= 1 ? 5 : 30;
 }
 
+// While Outlook does not answer, or does not let the app in, the photo waits without using its
+// attempts (finding 14, 23 Dec 2026): before, an outage of 40 minutes left it out for good.
+const OUTLOOK_CODES = [
+  "AUTH_FAILED", "FORBIDDEN", "FOLDER_NOT_FOUND", "GRAPH_THROTTLED", "GRAPH_UNAVAILABLE", "SYNC_INTERRUPTED",
+];
+export const PHOTO_OUTLOOK_WAIT_DAYS = 7;
+export function isOutlookProblem(error: unknown) {
+  return OUTLOOK_CODES.includes(String((error as { code?: unknown } | null)?.code));
+}
+// Minutes to wait before asking Outlook again (30, or longer when Microsoft asks for it), or
+// null once the photo has waited for a week.
+export function outlookWaitMinutes(queuedAt: string, now: Date, retryAfterSeconds = 0) {
+  if (now.getTime() - Date.parse(queuedAt) >= PHOTO_OUTLOOK_WAIT_DAYS * 86_400_000) return null;
+  return Math.max(30, Math.ceil(retryAfterSeconds / 60));
+}
+
 export async function sha256Hex(bytes: Uint8Array<ArrayBuffer>) {
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
   return [...digest].map((byte) => byte.toString(16).padStart(2, "0")).join("");

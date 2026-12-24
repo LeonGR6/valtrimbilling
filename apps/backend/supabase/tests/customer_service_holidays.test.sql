@@ -28,9 +28,9 @@ insert into auth.users(id, email, raw_user_meta_data)
 select admin_id, admin_id::text || '@example.com', '{"name":"Holiday Admin Test"}'::jsonb from holiday_fixture
 union all select scheduler_id, scheduler_id::text || '@example.com', '{"name":"Holiday Scheduler Test"}'::jsonb from holiday_fixture
 union all select field_id, field_id::text || '@example.com', '{"name":"Holiday Field Test"}'::jsonb from holiday_fixture;
-update valtrim.app_users set role = 'ADMIN' where id = (select admin_id from holiday_fixture);
-update valtrim.app_users set role = 'SCHEDULING' where id = (select scheduler_id from holiday_fixture);
-update valtrim.app_users set role = 'FIELD' where id = (select field_id from holiday_fixture);
+update valtrim.app_users set role = 'ADMIN', is_active = true where id = (select admin_id from holiday_fixture);
+update valtrim.app_users set role = 'CUSTOMER_SERVICE', is_active = true where id = (select scheduler_id from holiday_fixture);
+update valtrim.app_users set role = 'FIELD', is_active = true where id = (select field_id from holiday_fixture);
 grant select on holiday_fixture to authenticated;
 
 set local role authenticated;

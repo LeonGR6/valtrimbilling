@@ -9,6 +9,7 @@ import {
 import {
   dayMapStops, googleMapsDayLabel, googleMapsDayUrl, googleMapsStopLimit, missingLocationText,
 } from '../utils/dayMap.js'
+import { labelColor } from '../utils/labelColor.js'
 
 // Riverside County, where the visits are, for a day with no pin.
 const defaultCenter = { lat: 33.75, lng: -117.2 }
@@ -163,7 +164,7 @@ export default function CustomerServiceDayMap({ day, selectedId, onSelectVisit, 
       )}
 
       {missing && (
-        <Typography variant="body2" sx={{ color: 'warning.main', display: 'flex', alignItems: 'center', gap: 0.75 }}>
+        <Typography variant="body2" sx={{ color: (theme) => labelColor(theme, 'warning'), display: 'flex', alignItems: 'center', gap: 0.75 }}>
           <LocationOffOutlinedIcon fontSize="small" />{missing}
         </Typography>
       )}

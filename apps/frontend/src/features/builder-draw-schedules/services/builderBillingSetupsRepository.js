@@ -1,5 +1,6 @@
 import { requireSupabase } from '../../../services/api.js'
 import {
+  setupSaveErrorMessage,
   toBuilderBillingSetupRpc,
   toBuilderDrawSchedule,
 } from './builderBillingSetupRecord.js'
@@ -10,22 +11,32 @@ const VERSION_COLUMNS = [
   'version_number',
   'status',
   'separate_hardware_price',
-  'hardware_billing_draw_number',
+  'hardware_billing_mode',
+  'hardware_ext_percentage',
+  'hardware_dm_percentage',
+  'hardware_hw_percentage',
+  'utility_building',
+  'utility_billing_mode',
+  'utility_ext_percentage',
+  'utility_dm_percentage',
+  'utility_hw_percentage',
   'options_billing_draw_number',
   'frequency',
+  'cutoff_any_date',
   'cutoff_day',
-  'submission_day',
   'cutoff_days',
   'cutoff_weekday',
-  'submission_offset_days',
-  'work_accepted_through',
-  'invoice_date_rule',
   'payment_terms_days',
   'retention_enabled',
   'retention_percentage',
+  'retention_release_scope',
+  'final_release_scope',
+  'single_invoice_scope',
   'wrap_enabled',
   'wrap_percentage',
   'invoice_line_format',
+  'submission_method',
+  'submission_destination',
   'portal_name',
   'notes',
 ].join(', ')
@@ -36,6 +47,9 @@ const DRAW_COLUMNS = [
   'draw_number',
   'name',
   'percentage',
+  'event_type',
+  'lag_value',
+  'lag_unit',
 ].join(', ')
 
 const DOCUMENT_COLUMNS = [
@@ -49,43 +63,10 @@ const DOCUMENT_COLUMNS = [
 function throwRepositoryError(error) {
   if (!error) return
 
-  if (error.code === '42501') {
-    throw new Error('You do not have permission to change Builder billing setups.', {
-      cause: error,
-    })
-  }
-
-  if (error.code === '23503') {
-    throw new Error('Select an active Builder that still exists.', { cause: error })
-  }
-
-  if (error.code === '23505') {
-    throw new Error('This Builder already has an active billing setup.', {
-      cause: error,
-    })
-  }
-
-  if (error.code === '23514') {
-    throw new Error('Review the billing frequency, draws and deduction values.', {
-      cause: error,
-    })
-  }
-
-  throw new Error(error.message || 'The Builder billing setup request failed.', {
-    cause: error,
-  })
+  throw new Error(setupSaveErrorMessage(error), { cause: error })
 }
 
-export async function listBuilderBillingSetups() {
-  const client = await requireSupabase()
-  const { data: versions, error: versionsError } = await client
-    .from('billing_setup_versions')
-    .select(VERSION_COLUMNS)
-    .eq('status', 'ACTIVE')
-    .order('builder_id', { ascending: true })
-
-  throwRepositoryError(versionsError)
-
+async function hydrateBillingSetupVersions(client, versions) {
   if (!versions?.length) return []
 
   const versionIds = versions.map(({ id }) => id)
@@ -112,6 +93,51 @@ export async function listBuilderBillingSetups() {
     drawResult.data ?? [],
     documentResult.data ?? [],
   ))
+}
+
+export async function listBuilderBillingSetups() {
+  const client = await requireSupabase()
+  const { data: versions, error: versionsError } = await client
+    .from('billing_setup_versions')
+    .select(VERSION_COLUMNS)
+    .eq('status', 'ACTIVE')
+    .order('builder_id', { ascending: true })
+
+  throwRepositoryError(versionsError)
+  return hydrateBillingSetupVersions(client, versions)
+}
+
+export async function listJobBillingSetupVersions(versionIds = []) {
+  const normalizedIds = [...new Set(
+    versionIds.map(Number).filter((value) => Number.isInteger(value) && value > 0),
+  )]
+  if (normalizedIds.length === 0) return []
+
+  const client = await requireSupabase()
+  const { data: versions, error: versionsError } = await client
+    .from('billing_setup_versions')
+    .select(VERSION_COLUMNS)
+    .in('id', normalizedIds)
+    .in('status', ['ACTIVE', 'SUPERSEDED'])
+    .order('builder_id', { ascending: true })
+    .order('version_number', { ascending: false })
+
+  throwRepositoryError(versionsError)
+  return hydrateBillingSetupVersions(client, versions)
+}
+
+/** Every version of one Builder's setup a Job can use (the current one and the replaced ones), newest first. */
+export async function listBuilderSetupVersions(builderId) {
+  const client = await requireSupabase()
+  const { data: versions, error } = await client
+    .from('billing_setup_versions')
+    .select(VERSION_COLUMNS)
+    .eq('builder_id', Number(builderId))
+    .in('status', ['ACTIVE', 'SUPERSEDED'])
+    .order('version_number', { ascending: false })
+
+  throwRepositoryError(error)
+  return hydrateBillingSetupVersions(client, versions)
 }
 
 export async function saveBuilderBillingSetup(schedule) {

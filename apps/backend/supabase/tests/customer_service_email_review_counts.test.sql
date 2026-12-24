@@ -8,7 +8,7 @@ create temporary table review_counts_fixture as select gen_random_uuid() tenant,
   gen_random_uuid() connection_id,gen_random_uuid() actor,null::uuid import_id;
 insert into auth.users(id,email,raw_user_meta_data)
   select actor,actor::text || '@example.com','{"name":"Review counts fixture"}' from review_counts_fixture;
-update valtrim.app_users set role = 'ADMIN' where id = (select actor from review_counts_fixture);
+update valtrim.app_users set role = 'ADMIN', is_active = true where id = (select actor from review_counts_fixture);
 delete from private.customer_service_email_automation;
 insert into private.customer_service_email_connections(id,tenant_id,mailbox_id,folder_id,enabled,initial_sync_mode,initialized_at)
   select connection_id,tenant,mailbox,'ReviewCountsFixture',true,'BASELINE_ONLY',clock_timestamp() from review_counts_fixture;
@@ -45,7 +45,7 @@ insert into review_counts_tap select ok((c ->> 'unmatched')::int + (c ->> 'impor
 reset role;
 insert into review_counts_tap select ok(not has_function_privilege(actor,'valtrim.count_customer_service_email_inbox()','EXECUTE'),
   actor || ' cannot read guarded counts') from unnest(array['anon','service_role']) actor;
-update valtrim.app_users set role = 'READ_ONLY' where id = (select actor from review_counts_fixture);
+update valtrim.app_users set role = 'READ_ONLY', is_active = true where id = (select actor from review_counts_fixture);
 set local role authenticated;
 insert into review_counts_tap select throws_ok('select valtrim.count_customer_service_email_inbox()','42501',null::text,'Read-only users cannot read counts');
 reset role;

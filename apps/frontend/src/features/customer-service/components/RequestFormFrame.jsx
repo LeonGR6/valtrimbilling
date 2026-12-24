@@ -3,7 +3,6 @@ import {
   Box,
   Button,
   Checkbox,
-  Chip,
   Dialog,
   DialogActions,
   DialogContent,
@@ -19,7 +18,7 @@ import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import FactCheckRoundedIcon from '@mui/icons-material/FactCheckRounded'
 import PictureAsPdfRoundedIcon from '@mui/icons-material/PictureAsPdfRounded'
-import { customerServiceTimeZone } from '../utils/dates.js'
+import { formatLongCaliforniaDateTime } from '../utils/dates.js'
 import { failedEmailText } from '../utils/automationHealth.js'
 import { failedEmailsHeading, planningLockedText, readyToProposeNotice } from '../utils/requestFormStatus.js'
 import { isRequestOverdue } from '../utils/requestInbox.js'
@@ -147,9 +146,7 @@ export function RequestFormNotices({
         Ready to propose. Review completed
         {request.review?.completedBy ? ` by ${request.review.completedBy}` : ''}
         {request.review?.completedAt
-          ? ` on ${new Date(request.review.completedAt).toLocaleString('en-US', {
-            timeZone: customerServiceTimeZone, timeZoneName: 'short',
-          })}` : ''}.
+          ? ` on ${formatLongCaliforniaDateTime(request.review.completedAt)}` : ''}.
         {ready.neverProposed && ' No appointment has been proposed or scheduled yet.'}
       </Alert>
     )}
@@ -284,11 +281,9 @@ export function RequestReviewPanel({
           title="Review request"
           description="Validate the request before it moves to proposal planning."
         />
-        <Chip
-          size="small"
+        <Pill
           color={requestReview.isComplete ? 'success' : 'warning'}
           label={`${requestReview.completedCount} of ${requestReview.checks.length} checks complete`}
-          sx={{ flexShrink: 0 }}
         />
       </Stack>
 

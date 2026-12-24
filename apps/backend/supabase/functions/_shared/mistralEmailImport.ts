@@ -160,7 +160,7 @@ export function mistralEmailImportExtractor(
 ): EmailImportExtractor {
   const key = apiKey.trim();
   if (!key) {
-    throw new Error("Missing Edge Function secret: API_KEY_MISTRAL_IA.");
+    throw new Error("Missing Edge Function secret: MISTRAL_API_KEY.");
   }
   const timedFetch: typeof fetch = async (input, init) => {
     const controller = new AbortController();

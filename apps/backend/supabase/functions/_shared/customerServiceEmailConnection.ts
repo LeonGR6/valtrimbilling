@@ -379,11 +379,14 @@ export function createCustomerServiceEmailConnectionRepository(
       return data as string[];
     },
     // M5 (7 Dec 2026): links a new email to the single open request of its Outlook
-    // conversation. Null means it must be imported as usual.
+    // conversation. Null means it must be imported as usual. With checkOnly nothing is linked:
+    // it answers which request it would be, with the PDFs that conversation already brought
+    // (knownPdfs, their SHA-256), so a reply with a new PDF goes to review instead (finding 9).
     async linkReply(
       row: EmailConnectionState,
       reply: EmailReplyHeader,
-    ): Promise<{ requestId: number; requestFolio: string; linked: boolean } | null> {
+      checkOnly = false,
+    ): Promise<{ requestId: number; requestFolio: string; linked: boolean; knownPdfs?: string[] } | null> {
       const { data, error } = await admin.rpc(
         "link_customer_service_email_reply",
         {
@@ -394,6 +397,7 @@ export function createCustomerServiceEmailConnectionRepository(
           p_subject: reply.subject,
           p_sender: reply.sender,
           p_received_at: reply.receivedAt,
+          p_check_only: checkOnly,
         },
       );
       if (error) throw error;
@@ -401,12 +405,15 @@ export function createCustomerServiceEmailConnectionRepository(
       if (
         typeof data !== "object" || !Number.isSafeInteger(data.requestId) ||
         data.requestId <= 0 || typeof data.requestFolio !== "string" ||
-        typeof data.linked !== "boolean"
+        typeof data.linked !== "boolean" ||
+        data.knownPdfs !== undefined &&
+          (!Array.isArray(data.knownPdfs) || data.knownPdfs.some((sha: unknown) => typeof sha !== "string"))
       ) throw new Error("The email link was not confirmed.");
       return {
         requestId: data.requestId,
         requestFolio: data.requestFolio,
         linked: data.linked,
+        ...(data.knownPdfs === undefined ? {} : { knownPdfs: data.knownPdfs as string[] }),
       };
     },
     async finish(

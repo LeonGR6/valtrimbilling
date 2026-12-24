@@ -1,12 +1,40 @@
+import { localStandInBase, localStandInFromEnv } from './localStandIn.ts'
+
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token'
 const GOOGLE_CALENDAR_API_URL = 'https://www.googleapis.com/calendar/v3'
 const VALTRIM_SOURCE = 'ValtrimBilling'
+
+// A local copy may send the Google calls to a stand-in server instead (GOOGLE_API_LOCAL_URL, for tests in
+// Docker); see localStandIn.ts. A deployed function always talks to Google.
+export const localGoogleApiBase = localStandInBase
+
+function localGoogleBase() {
+  return localStandInFromEnv('GOOGLE_API_LOCAL_URL')
+}
+
+function googleTokenUrl() {
+  const base = localGoogleBase()
+  return base ? `${base}/token` : GOOGLE_TOKEN_URL
+}
+
+function googleCalendarApiUrl() {
+  const base = localGoogleBase()
+  return base ? `${base}/calendar/v3` : GOOGLE_CALENDAR_API_URL
+}
+
+// The colors of the company ValTrim calendar: EXT Grape, EXT with Order material yellow
+// (Banana, the yellow the Google API offers), DM Tomato, Tentative DM Tangerine, HW Peacock.
+// `false`: EXT events are purple (Grape), and yellow (Banana) only with Order material. `true`
+// makes every EXT event yellow. The app has its own switch with the same name in calendarEvents.js: change
+// both together.
+export const EXT_ALWAYS_YELLOW = false
 
 const GOOGLE_EVENT_COLOR_IDS = {
   EXT: '3',
   EXT_ORDER_MATERIAL: '5',
   DM: '11',
-  HW: '9',
+  DM_TENTATIVE: '6',
+  HW: '7',
 } as const
 
 type Fetcher = typeof fetch
@@ -15,9 +43,11 @@ export interface GoogleCalendarSchedule {
   scheduleId: string
   activityId: string
   stageType: 'EXT' | 'SHUTTER' | 'DM' | 'HW'
-  variant: 'BASE' | 'DIVISION' | 'INSTALL_ONLY' | 'LOCK_UP'
+  variant: 'BASE' | 'DIVISION' | 'INSTALL_ONLY' | 'BASEBOARD_INSTALL' | 'LOCK_UP' | 'WEATHERSTRIPPING'
   scheduledDate: string
   dateOwner: 'SUPERVISOR' | 'JOBSITE_SUPERINTENDENT' | 'TENTATIVE'
+  // A confirmed event has "* " before its name, like in the app. Older payloads may not carry it.
+  confirmed?: boolean
   scheduleNote: string
   activityNotes: string
   orderMaterial: boolean
@@ -29,7 +59,9 @@ export interface GoogleCalendarSchedule {
   supervisorName: string
   superintendentName: string
   lotNumbers: string[]
-  sourceUpdatedAt: string
+  // The purchasing lines the app writes under the details (PO Check, once it owns that section). Absent or
+  // null: the section added in Google is kept as it is. An empty list writes no section.
+  purchasingLines?: string[] | null
 }
 
 export interface GoogleCalendarLink {
@@ -94,8 +126,22 @@ export interface GoogleCalendarSyncOutcome {
   unchanged: number
   deleted: number
   failed: number
+  /** Google operations left for the next call because the time budget ran out. */
+  remaining: number
   lastError: string | null
   results: GoogleCalendarSyncResult[]
+}
+
+export interface GoogleCalendarSyncOptions {
+  /** Google writes in flight at once. */
+  concurrency?: number
+  /**
+   * Epoch milliseconds. Once reached, no new Google write starts; the rest is
+   * counted in `remaining` and picked up by the next call.
+   */
+  deadline?: number
+  now?: () => number
+  sleep?: (ms: number) => Promise<void>
 }
 
 export class GoogleCalendarRequestError extends Error {
@@ -197,7 +243,7 @@ export async function refreshGoogleAccessToken(
   refreshToken: string,
   fetcher: Fetcher = fetch,
 ) {
-  const response = await fetcher(GOOGLE_TOKEN_URL, {
+  const response = await fetcher(googleTokenUrl(), {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
@@ -244,7 +290,8 @@ function lotLabel(lotNumbers: string[]) {
     let start = numericLots[0]
     let end = numericLots[0]
     for (const lot of numericLots.slice(1)) {
-      if (lot === end + 1) {
+      // Only whole Lots run together: 12, 12.1 and 13 are three Lots, not "12–13".
+      if (Number.isInteger(lot) && Number.isInteger(end) && lot === end + 1) {
         end = lot
       } else {
         ranges.push(start === end ? `${start}` : `${start}–${end}`)
@@ -260,13 +307,41 @@ function lotLabel(lotNumbers: string[]) {
   return `${labels.length === 1 ? 'Lot' : 'Lots'} ${labels.join(', ')}`
 }
 
+// The short names the Month view of the app uses.
 function stageLabel(stageType: GoogleCalendarSchedule['stageType']) {
   return {
-    EXT: 'EXT FRAMES',
-    SHUTTER: 'Shutter',
+    EXT: 'EXT',
+    SHUTTER: 'SHUTTER',
     DM: 'DM',
-    HW: 'Hardware',
+    HW: 'HW',
   }[stageType]
+}
+
+// "Phase 1" -> "P1", "Building 2" -> "B2", like the Month view. "Building B" stays "B".
+function shortPhaseOrBuilding(prefix: string, value: string) {
+  const text = String(value ?? '').trim().replace(/^(phase|building)\s*/iu, '')
+  if (!text) return ''
+  return text.toLowerCase().startsWith(prefix.toLowerCase()) ? text : `${prefix}${text}`
+}
+
+/**
+ * The name of the event, the same line the Month view of the app shows:
+ * "* Community · P1 B2 · (Lots) · Event". "* " only when it is confirmed.
+ */
+export function googleEventSummary(schedule: GoogleCalendarSchedule) {
+  const phaseBuilding = [
+    shortPhaseOrBuilding('P', schedule.phaseCode),
+    shortPhaseOrBuilding('B', schedule.building),
+  ].filter(Boolean).join(' ')
+  const lots = schedule.lotNumbers.length
+    ? lotLabel(schedule.lotNumbers).replace(/^Lots?\s+/u, '')
+    : ''
+  return (schedule.confirmed ? '* ' : '') + [
+    schedule.community,
+    phaseBuilding,
+    lots ? `(${lots})` : '',
+    `${stageLabel(schedule.stageType)}${variantSuffix(schedule.variant)}`,
+  ].filter(Boolean).join(' · ')
 }
 
 function variantSuffix(variant: GoogleCalendarSchedule['variant']) {
@@ -274,7 +349,9 @@ function variantSuffix(variant: GoogleCalendarSchedule['variant']) {
     BASE: '',
     DIVISION: '',
     INSTALL_ONLY: ' INSTALL ONLY',
+    BASEBOARD_INSTALL: ' BASEBOARD INSTALL',
     LOCK_UP: ' LOCK UP',
+    WEATHERSTRIPPING: ' WEATHERSTRIPPING',
   }[variant]
 }
 
@@ -287,16 +364,116 @@ function dateOwnerLabel(owner: GoogleCalendarSchedule['dateOwner']) {
 }
 
 export function googleEventColorId(
-  schedule: Pick<GoogleCalendarSchedule, 'stageType' | 'orderMaterial'>,
+  schedule: Pick<GoogleCalendarSchedule, 'stageType' | 'orderMaterial'> &
+    Partial<Pick<GoogleCalendarSchedule, 'dateOwner' | 'variant'>>,
 ) {
   if (schedule.stageType === 'EXT') {
-    return schedule.orderMaterial
+    return EXT_ALWAYS_YELLOW || schedule.orderMaterial
       ? GOOGLE_EVENT_COLOR_IDS.EXT_ORDER_MATERIAL
       : GOOGLE_EVENT_COLOR_IDS.EXT
   }
-  if (schedule.stageType === 'DM') return GOOGLE_EVENT_COLOR_IDS.DM
+  if (schedule.stageType === 'DM') {
+    // A DM whose date is still Tentative is orange (Tangerine), like in the app.
+    // The Baseboard install keeps its own color there, so it is left out here too.
+    if (schedule.dateOwner === 'TENTATIVE' && schedule.variant !== 'BASEBOARD_INSTALL') {
+      return GOOGLE_EVENT_COLOR_IDS.DM_TENTATIVE
+    }
+    return GOOGLE_EVENT_COLOR_IDS.DM
+  }
   if (schedule.stageType === 'HW') return GOOGLE_EVENT_COLOR_IDS.HW
   return undefined
+}
+
+// What others write in Google under the ValtrimBilling details is kept: the PO Check automation
+// adds its Purchasing Log at the bottom of the description, after a few blank lines, and updates it
+// every day. The kept part starts at the first two blank lines in a row (three line breaks; Google
+// may give them as <br>). The ValtrimBilling details never hold two blank lines in a row (see
+// `descriptionNote`), so that part is always what was added in Google.
+//
+// A line that looks blank in Google is not always empty: the automation writes each separator line
+// as an invisible left-to-right mark (U+200E) and two spaces. So a blank line is one with nothing but
+// spaces, invisible format marks or &nbsp;.
+const BLANK_FILLER = String.raw`(?:[^\S\r\n]|[​-‏‪-‮⁠-⁤﻿]|&nbsp;)`
+const LINE_BREAK = String.raw`(?:\r?\n|<br\s*\/?>)`
+const KEPT_SECTION_START = new RegExp(`(?:${LINE_BREAK}${BLANK_FILLER}*){3,}`, 'iu')
+const BLANK_TEXT = new RegExp(`(?:${LINE_BREAK}|${BLANK_FILLER}|\\s)+`, 'giu')
+
+/** The part of a Google description that was added under the ValtrimBilling details; '' if none. */
+export function keptGoogleDescription(description: string | undefined | null) {
+  const text = description ?? ''
+  const match = KEPT_SECTION_START.exec(text)
+  if (!match) return ''
+  // Only a section with something in it is kept: blank lines alone at the end are not.
+  const kept = text.slice(match.index)
+  return kept.replace(BLANK_TEXT, '') ? kept : ''
+}
+
+/** The event to write: the ValtrimBilling details, followed by what was added in Google. */
+export function withKeptGoogleDescription(
+  desired: GoogleEventPayload,
+  existingDescription: string | undefined | null,
+): GoogleEventPayload {
+  const kept = keptGoogleDescription(existingDescription)
+  return kept ? { ...desired, description: desired.description + kept } : desired
+}
+
+// The purchasing section the app writes, laid out like the outside PO Check automation does: five
+// separator lines (an invisible left-to-right mark and two spaces each), then one line per PO.
+export const PURCHASING_SEPARATOR_LINE = '\u200e  '
+const PURCHASING_SEPARATOR_COUNT = 5
+
+export function purchasingSection(lines: readonly string[]) {
+  const written = lines.map((line) => line.trim()).filter(Boolean)
+  if (written.length === 0) return ''
+  return '\n' + Array(PURCHASING_SEPARATOR_COUNT).fill(PURCHASING_SEPARATOR_LINE).join('\n') + '\n'
+    + written.join('\n')
+}
+
+/** The event with the app's own purchasing section under the details. */
+export function withPurchasingSection(
+  details: GoogleEventPayload,
+  lines: readonly string[],
+): GoogleEventPayload {
+  const section = purchasingSection(lines)
+  return section ? { ...details, description: details.description + section } : details
+}
+
+const HTML_ENTITIES: Record<string, string> = {
+  '&nbsp;': ' ',
+  '&amp;': '&',
+  '&lt;': '<',
+  '&gt;': '>',
+  '&quot;': '"',
+  '&#39;': "'",
+}
+
+/**
+ * The purchasing lines a Google description shows today, under the ValtrimBilling details: one entry per
+ * line with text, whatever wrote them (the outside automation or the app). Google may give the description
+ * as HTML (<p>, <br />), which is read as plain lines. null when there is no such section.
+ */
+export function googlePurchasingLines(description: string | undefined | null): string[] | null {
+  const kept = keptGoogleDescription(description)
+  if (!kept) return null
+  const text = kept
+    .replace(/<br\s*\/?>/giu, '\n')
+    .replace(/<\/p>\s*<p[^>]*>/giu, '\n')
+    .replace(/<[^>]+>/gu, '')
+    .replace(/&(?:nbsp|amp|lt|gt|quot|#39);/gu, (entity) => HTML_ENTITIES[entity] ?? entity)
+  const lines = text
+    .split(/\r?\n/u)
+    .map((line) => line.replace(new RegExp(`${BLANK_FILLER}+`, 'gu'), ' ').trim())
+    .filter(Boolean)
+  return lines.length > 0 ? lines : null
+}
+
+// A note is written as the person wrote it, but with at most one blank line in a row, so it never
+// looks like the start of the section added in Google.
+function descriptionNote(value: string) {
+  return value
+    .replace(/\r\n?/gu, '\n')
+    .replace(new RegExp(`(?:\\n${BLANK_FILLER}*){2,}`, 'gu'), '\n\n')
+    .trim()
 }
 
 export function buildGoogleCalendarEvent(
@@ -318,13 +495,17 @@ export function buildGoogleCalendarEvent(
     `Jobsite Superintendent: ${schedule.superintendentName}`,
     `Date owner: ${dateOwnerLabel(schedule.dateOwner)}`,
     ...(schedule.orderMaterial ? ['Order material: Yes'] : []),
-    ...(schedule.scheduleNote ? [`Schedule note: ${schedule.scheduleNote}`] : []),
-    ...(schedule.activityNotes ? [`Activity notes: ${schedule.activityNotes}`] : []),
+    ...(descriptionNote(schedule.scheduleNote ?? '')
+      ? [`Schedule note: ${descriptionNote(schedule.scheduleNote)}`]
+      : []),
+    ...(descriptionNote(schedule.activityNotes ?? '')
+      ? [`Activity notes: ${descriptionNote(schedule.activityNotes)}`]
+      : []),
   ].join('\n')
   const colorId = googleEventColorId(schedule)
 
   return {
-    summary: `${stageLabel(schedule.stageType)}${variantSuffix(schedule.variant)} • ${lots}`,
+    summary: googleEventSummary(schedule),
     description,
     location: `${schedule.builderName} — ${schedule.community}`,
     ...(colorId ? { colorId } : {}),
@@ -337,7 +518,8 @@ export function buildGoogleCalendarEvent(
         valtrimSchemaVersion: '1',
         valtrimScheduleId: schedule.scheduleId,
         valtrimActivityId: schedule.activityId,
-        valtrimSourceUpdatedAt: schedule.sourceUpdatedAt,
+        // No "last updated" time here: it would rewrite every event of a Job,
+        // Phase or Builder each time one is saved, with nothing new to show.
       },
     },
   }
@@ -392,7 +574,7 @@ export async function listManagedGoogleEvents(
 
   do {
     const url = new URL(
-      `${GOOGLE_CALENDAR_API_URL}/calendars/${encodeURIComponent(calendarId)}/events`,
+      `${googleCalendarApiUrl()}/calendars/${encodeURIComponent(calendarId)}/events`,
     )
     url.searchParams.set('privateExtendedProperty', `valtrimSource=${VALTRIM_SOURCE}`)
     url.searchParams.set('showDeleted', 'false')
@@ -440,7 +622,7 @@ async function upsertGoogleEvent(
     'Content-Type': 'application/json',
   }
   const collectionUrl =
-    `${GOOGLE_CALENDAR_API_URL}/calendars/${encodeURIComponent(calendarId)}/events`
+    `${googleCalendarApiUrl()}/calendars/${encodeURIComponent(calendarId)}/events`
 
   if (existingEventId) {
     const updateResponse = await fetcher(
@@ -483,7 +665,7 @@ async function deleteGoogleEvent(
   fetcher: Fetcher,
 ) {
   const response = await fetcher(
-    `${GOOGLE_CALENDAR_API_URL}/calendars/${encodeURIComponent(calendarId)}`
+    `${googleCalendarApiUrl()}/calendars/${encodeURIComponent(calendarId)}`
       + `/events/${encodeURIComponent(eventId)}?sendUpdates=none`,
     {
       method: 'DELETE',
@@ -500,11 +682,93 @@ function shortError(error: unknown) {
   return message.slice(0, 1000)
 }
 
+// Google asks clients that hit its per-user rate limit to back off and retry.
+// Only answers that guarantee the request was not applied are retried, so a
+// create is never repeated after Google may already have stored it.
+const GOOGLE_RETRY_DELAYS_MS = [500, 1500, 3500]
+const GOOGLE_RATE_LIMIT_REASONS = new Set(['rateLimitExceeded', 'userRateLimitExceeded'])
+const DEFAULT_GOOGLE_WRITE_CONCURRENCY = 3
+
+async function isTransientGoogleFailure(response: Response) {
+  if (response.ok) return false
+  if (response.status === 429 || response.status === 503) return true
+  if (response.status !== 403) return false
+
+  const payload = await responsePayload(response.clone())
+  return GOOGLE_RATE_LIMIT_REASONS.has(googleErrorDetails(response, payload).reason ?? '')
+}
+
+function retryingFetcher(
+  fetcher: Fetcher,
+  sleep: (ms: number) => Promise<void>,
+): Fetcher {
+  return (async (input: string | URL | Request, init?: RequestInit) => {
+    for (let attempt = 0; ; attempt += 1) {
+      const response = await fetcher(input, init)
+      if (
+        attempt >= GOOGLE_RETRY_DELAYS_MS.length
+        || !(await isTransientGoogleFailure(response))
+      ) return response
+
+      await response.body?.cancel().catch(() => {})
+      await sleep(GOOGLE_RETRY_DELAYS_MS[attempt] * (0.75 + Math.random() * 0.5))
+    }
+  }) as Fetcher
+}
+
+/**
+ * Runs `handler` over `items` with a bounded number in flight. No new item
+ * starts once `shouldStop()` is true; the number of items that never started
+ * is returned. An error thrown by a handler stops the pool and propagates.
+ */
+async function runPool<T>(
+  items: T[],
+  concurrency: number,
+  shouldStop: () => boolean,
+  handler: (item: T) => Promise<void>,
+) {
+  let next = 0
+  let aborted = false
+
+  const worker = async () => {
+    while (!aborted && next < items.length && !shouldStop()) {
+      const item = items[next]
+      next += 1
+      try {
+        await handler(item)
+      } catch (error) {
+        aborted = true
+        throw error
+      }
+    }
+  }
+
+  const workers = Math.min(Math.max(1, Math.floor(concurrency)), items.length)
+  await Promise.all(Array.from({ length: workers }, worker))
+  return items.length - next
+}
+
+interface PendingUpsert {
+  schedule: GoogleCalendarSchedule
+  desired: GoogleEventPayload
+  payloadHash: string
+  remote: ManagedGoogleEvent | undefined
+  linkedId: string | null
+}
+
 export async function synchronizeGoogleCalendar(
   snapshot: GoogleCalendarSyncSnapshot,
   accessToken: string,
-  fetcher: Fetcher = fetch,
+  baseFetcher: Fetcher = fetch,
+  options: GoogleCalendarSyncOptions = {},
 ): Promise<GoogleCalendarSyncOutcome> {
+  const now = options.now ?? Date.now
+  const sleep = options.sleep
+    ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)))
+  const concurrency = options.concurrency ?? DEFAULT_GOOGLE_WRITE_CONCURRENCY
+  const shouldStop = () => options.deadline !== undefined && now() >= options.deadline
+  const fetcher = retryingFetcher(baseFetcher, sleep)
+
   const remoteEvents = await listManagedGoogleEvents(
     accessToken,
     snapshot.calendarId,
@@ -531,15 +795,34 @@ export async function synchronizeGoogleCalendar(
     }
   }
 
+  // Events that already match cost no Google call, so only the rest is queued.
+  const pendingUpserts: PendingUpsert[] = []
   for (const schedule of snapshot.schedules) {
-    const desired = buildGoogleCalendarEvent(schedule)
-    const payloadHash = await hashGoogleCalendarEvent(desired)
+    const details = buildGoogleCalendarEvent(schedule)
     const remote = remoteBySchedule.get(schedule.scheduleId)
-    const linkedId = links.get(schedule.scheduleId)?.googleEventId ?? null
+    // Once the app writes the purchasing section, the event is the details and the app's lines, and
+    // what Google had there is replaced. Until then the section added in Google is kept, and the hash
+    // is of the ValtrimBilling details only: that section changes every day and is not what this link
+    // records.
+    const ownsPurchasing = Array.isArray(schedule.purchasingLines)
+    const written = ownsPurchasing
+      ? withPurchasingSection(details, schedule.purchasingLines ?? [])
+      : details
+    const payloadHash = await hashGoogleCalendarEvent(written)
+    const desired = ownsPurchasing
+      ? written
+      : withKeptGoogleDescription(details, remote?.resource.description)
 
-    try {
-      if (remote && googleEventMatches(remote.resource, desired)) {
-        unchanged += 1
+    if (remote && googleEventMatches(remote.resource, desired)) {
+      unchanged += 1
+      // Only a link that says something else is saved again: this runs after
+      // every calendar change, and a change touches few events.
+      const link = links.get(schedule.scheduleId)
+      if (
+        link?.status !== 'SYNCED'
+        || link.googleEventId !== remote.id
+        || link.payloadHash !== payloadHash
+      ) {
         results.set(schedule.scheduleId, {
           scheduleId: schedule.scheduleId,
           googleEventId: remote.id,
@@ -547,9 +830,21 @@ export async function synchronizeGoogleCalendar(
           status: 'SYNCED',
           lastError: null,
         })
-        continue
       }
+      continue
+    }
 
+    pendingUpserts.push({
+      schedule,
+      desired,
+      payloadHash,
+      remote,
+      linkedId: links.get(schedule.scheduleId)?.googleEventId ?? null,
+    })
+  }
+
+  const upsert = async ({ schedule, desired, payloadHash, remote, linkedId }: PendingUpsert) => {
+    try {
       const saved = await upsertGoogleEvent(
         accessToken,
         snapshot.calendarId,
@@ -581,7 +876,7 @@ export async function synchronizeGoogleCalendar(
     }
   }
 
-  for (const remote of remoteToDelete) {
+  const removeRemote = async (remote: ManagedGoogleEvent) => {
     try {
       if (await deleteGoogleEvent(
         accessToken,
@@ -617,10 +912,7 @@ export async function synchronizeGoogleCalendar(
     }
   }
 
-  for (const link of snapshot.links) {
-    if (activeScheduleIds.has(link.scheduleId) || link.status === 'DELETED') continue
-    if (results.has(link.scheduleId)) continue
-
+  const removeLink = async (link: GoogleCalendarLink) => {
     try {
       if (link.googleEventId && !deletedEventIds.has(link.googleEventId)) {
         if (await deleteGoogleEvent(
@@ -652,15 +944,39 @@ export async function synchronizeGoogleCalendar(
     }
   }
 
+  const orphanLinks = () => snapshot.links.filter((link) =>
+    !activeScheduleIds.has(link.scheduleId)
+    && link.status !== 'DELETED'
+    && !results.has(link.scheduleId)
+  )
+
+  // Creates and updates first, then deletions; each phase only starts once the
+  // previous one finished, and a phase that runs out of time hands the rest
+  // (and every later phase) to the next call.
+  let remaining = await runPool(pendingUpserts, concurrency, shouldStop, upsert)
+  if (remaining > 0) {
+    remaining += remoteToDelete.length + orphanLinks().length
+  } else {
+    remaining = await runPool(remoteToDelete, concurrency, shouldStop, removeRemote)
+    if (remaining > 0) {
+      remaining += orphanLinks().length
+    } else {
+      remaining = await runPool(orphanLinks(), concurrency, shouldStop, removeLink)
+    }
+  }
+
   return {
     created,
     updated,
     unchanged,
     deleted,
     failed,
+    remaining,
     lastError: failed > 0
       ? `${failed} Google Calendar operation${failed === 1 ? '' : 's'} failed. ${errors[0]}`
         .slice(0, 1000)
+      : remaining > 0
+      ? `${remaining} Google Calendar operation${remaining === 1 ? '' : 's'} still pending. Run Sync now again.`
       : null,
     results: [...results.values()],
   }

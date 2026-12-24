@@ -1,5 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {
+  formatCaliforniaTime, formatLongCaliforniaDate, formatLongCaliforniaDateTime,
+} from '../src/features/customer-service/utils/dates.js'
 import { emailHistoryText, toEmailHistory, toFailedReminders, toSentToday } from '../src/features/customer-service/utils/automationHealth.js'
 import {
   alternativeButtonLabel,
@@ -21,9 +24,6 @@ import {
   resolveEmailChoice,
   sentByLabel,
   visitDetailsEmail,
-  formatEmailDate,
-  formatEmailDateTime,
-  formatEmailTime,
   withEmailTopics,
   withResendOptions,
 } from '../src/features/customer-service/utils/customerServiceEmailResend.js'
@@ -253,7 +253,7 @@ test('the Emails window groups the emails by visit and proposal, the current one
   ])
   const listed = withEmailTopics(emails, {
     appointments: new Map([
-      // Fri, 12/11/26, 10:00 AM–12:00 PM in California.
+      // Fri, Dec 11, 2026, 10:00 AM–12:00 PM in California.
       [326, { state: 'SCHEDULED', isCurrent: true, windowStartsAt: '2026-12-11T18:00:00Z', windowEndsAt: '2026-12-11T20:00:00Z' }],
       [300, { state: 'CANCELLED', isCurrent: false, windowStartsAt: '2026-12-08T18:00:00Z', windowEndsAt: '2026-12-08T20:00:00Z' }],
       [290, { state: 'CANCELLED', isCurrent: false, windowStartsAt: '2026-12-03T18:00:00Z', windowEndsAt: '2026-12-03T20:00:00Z' }],
@@ -265,13 +265,13 @@ test('the Emails window groups the emails by visit and proposal, the current one
   })
   const { latest, earlier, notices } = groupEmailsByTopic(listed)
   assert.deepEqual(latest.map(({ title, subtitle, status, tone, emails: list }) => [title, subtitle, status, tone, list.map((email) => email.id)]), [
-    ['Visit', 'Fri, 12/11/26, 10:00 AM–12:00 PM', 'Scheduled', 'success', [9, 7]],
-    ['Proposal', 'Offered Tue, 12/08/26', 'Accepted', 'success', [5]],
+    ['Visit', 'Fri, Dec 11, 2026, 10:00 AM–12:00 PM', 'Scheduled', 'success', [9, 7]],
+    ['Proposal', 'Offered Tue, Dec 8, 2026', 'Accepted', 'success', [5]],
   ])
   assert.deepEqual(earlier.map(({ subtitle, status, tone }) => [subtitle, status, tone]), [
-    ['Tue, 12/08/26, 10:00 AM–12:00 PM', 'Moved or cancelled', 'neutral'],
-    ['Thu, 12/03/26, 10:00 AM–12:00 PM', 'Cancelled', 'neutral'],
-    ['Offered Mon, 11/30/26 or Tue, 12/01/26', 'Declined', 'neutral'],
+    ['Tue, Dec 8, 2026, 10:00 AM–12:00 PM', 'Moved or cancelled', 'neutral'],
+    ['Thu, Dec 3, 2026, 10:00 AM–12:00 PM', 'Cancelled', 'neutral'],
+    ['Offered Mon, Nov 30, 2026 or Tue, Dec 1, 2026', 'Declined', 'neutral'],
   ])
   assert.equal(notices, 1)
   const withNotices = groupEmailsByTopic(listed, { showNotices: true })
@@ -304,11 +304,11 @@ test('the Emails list names each email in short, with its weekday, date and time
   const [failed] = toFailedReminders([{ id: 4, kind: 'CUSTOMER_CONFIRMATION', request_id: 1, failed_at: '2026-12-07T14:22:00Z' }])
   assert.deepEqual([failed.shortLabel, failed.label], ['Confirmation', 'Confirmation to the customer'])
   // Monday, 6:22 AM in California: two emails of one day read apart by their time.
-  assert.equal(formatEmailDate(invitation.at), 'Mon, 12/07/26')
-  assert.equal(formatEmailTime(invitation.at), '6:22 AM')
-  assert.equal(formatEmailDateTime(invitation.at), 'Mon, 12/07/26, 6:22 AM')
-  assert.equal(formatEmailDate(null), '')
-  assert.equal(formatEmailTime(null), '')
+  assert.equal(formatLongCaliforniaDate(invitation.at), 'Mon, Dec 7, 2026')
+  assert.equal(formatCaliforniaTime(invitation.at), '6:22 AM')
+  assert.equal(formatLongCaliforniaDateTime(invitation.at), 'Mon, Dec 7, 2026, 6:22 AM')
+  assert.equal(formatLongCaliforniaDate(null), '')
+  assert.equal(formatCaliforniaTime(null), '')
 })
 
 test('another proposal reminder can go out once a day, counting the invitation and every reminder (D1, D2)', () => {

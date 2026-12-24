@@ -4,7 +4,8 @@ import {
   formatWorkTypes,
   getServiceEventTone,
 } from '../data/serviceCalendarEvents.js'
-import { delayMarginHint, delayMarginLabel } from '../utils/proposalDraft.js'
+import { delayMarginHint, delayMarginLabel, delayMarginMissedHint } from '../utils/proposalDraft.js'
+import Pill from './Pill.jsx'
 import './CustomerServiceCalendar.css'
 
 const timeFormatter = new Intl.DateTimeFormat('en-US', {
@@ -86,6 +87,16 @@ function statusShort(props) {
   return statusText(props)
 }
 
+// The delay margin of a visit. One that would finish after its customer window is a problem to
+// solve, so it shows as a label and not as another line of the card (22 Dec 2026).
+function DelayMargin({ margin }) {
+  const label = delayMarginLabel(margin)
+  if (!label) return null
+  return margin < 0
+    ? <span className="service-margin-missed" title={delayMarginMissedHint}><Pill dense label={label} color="atRisk" /></span>
+    : <span className="service-work-event__time service-work-event__margin" title={delayMarginHint}>{label}</span>
+}
+
 // What each view shows (25 Nov 2026): the folio first, so a visit is recognized at a
 // glance, then where, who and when. The visit history is in the full request: the List said
 // "No previous visits" on every visit, because nothing fills it here (15 Dec 2026).
@@ -98,6 +109,7 @@ export default function CustomerServiceEventCard({ event, displayMode = 'timed' 
   const workTypes = formatWorkTypes(props.workTypes)
   const place = [props.community, props.lotNumber ? `Lot ${props.lotNumber}` : null].filter(Boolean).join(' · ')
   const who = techniciansShort(props)
+  const missesWindow = props.delayMargin < 0
   const accessibleTitle = [
     props.requestNumber,
     statusText(props),
@@ -105,6 +117,7 @@ export default function CustomerServiceEventCard({ event, displayMode = 'timed' 
     formatTimeRange(event),
     place,
     props.technician,
+    missesWindow && delayMarginLabel(props.delayMargin),
   ].filter(Boolean).join(' · ')
 
   if (displayMode === 'list') {
@@ -116,10 +129,11 @@ export default function CustomerServiceEventCard({ event, displayMode = 'timed' 
             <Box component="span" className="service-list-event__heading">
               <strong>{props.requestNumber} · {workTypes}</strong>
               <span className="service-status-tag">{statusText(props)}</span>
+              {missesWindow && <DelayMargin margin={props.delayMargin} />}
             </Box>
             <span>{place}</span>
             <span>{[
-              formatTimeRange(event), props.technician, delayMarginLabel(props.delayMargin),
+              formatTimeRange(event), props.technician, !missesWindow && delayMarginLabel(props.delayMargin),
             ].filter(Boolean).join(' · ')}</span>
           </Box>
         </Box>
@@ -153,11 +167,7 @@ export default function CustomerServiceEventCard({ event, displayMode = 'timed' 
         {[who, formatWorkSlot(props.internalSlot)].filter(Boolean).join(' · ')}
       </span>
       {props.customerWindow?.exceptional && <span className="service-work-event__time">Exception window</span>}
-      {delayMarginLabel(props.delayMargin) && (
-        <span className="service-work-event__time service-work-event__margin" title={delayMarginHint}>
-          {delayMarginLabel(props.delayMargin)}
-        </span>
-      )}
+      <DelayMargin margin={props.delayMargin} />
     </Box>
   )
 }

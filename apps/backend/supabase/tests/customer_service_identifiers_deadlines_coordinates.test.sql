@@ -54,14 +54,14 @@ select col_type_is(
   'Job longitude preserves source precision'
 );
 
-select col_not_null(
+select col_is_null(
   'valtrim', 'jobs', 'community_latitude',
-  'Job latitude remains required'
+  'Job latitude is optional'
 );
 
-select col_not_null(
+select col_is_null(
   'valtrim', 'jobs', 'community_longitude',
-  'Job longitude remains required'
+  'Job longitude is optional'
 );
 
 select col_type_is(
@@ -175,7 +175,7 @@ $$;
 
 select ok(
   (
-    select request.folio ~ '^CS-[0-9]{4,}$'
+    select request.folio ~ '^CS-[0-9]{4,}$' and request.folio > 'CS-900000000'
       and request.due_on = date '2026-09-28'
     from valtrim.service_requests request
     join point_two_fixture fixture on fixture.request_id = request.id

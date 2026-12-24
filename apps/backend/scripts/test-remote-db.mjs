@@ -52,6 +52,7 @@ if (requestedTargets[0] === '--preview-migration') {
 
 // Only explicitly transaction-wrapped files can be mechanically combined for a
 // rollback-only rehearsal. Never forward their COMMIT to the linked project.
+// A savepoint is fine: it never ends the outer transaction.
 function transactionBody(sql, end) {
   const begins = sql.match(/^begin;\s*$/gimu) ?? []
   const commits = sql.match(/^commit;\s*$/gimu) ?? []
@@ -65,11 +66,17 @@ function transactionBody(sql, end) {
   const commands = body
     .replace(/\$([A-Za-z_][\w]*|)\$[\s\S]*?\$\1\$/gu, ' ')
     .replace(/'(?:''|[^'])*'|"(?:""|[^"])*"|--[^\r\n]*|\/\*[\s\S]*?\*\//gu, ' ')
-  if (/(?:^|;)\s*(?:begin|commit|rollback|end|start\s+transaction|prepare\s+transaction|savepoint|release)\b/iu.test(commands)) {
+  if (/(?:^|;)\s*(?:begin|commit|rollback(?!\s+to\b)|end|start\s+transaction|prepare\s+transaction)\b/iu.test(commands)) {
     throw new Error('Preview refuses embedded transaction-control statements')
   }
   return body
 }
+// A rollback does not give back what a sequence gave, so each run used up real request folios
+// (finding 25, 23 Dec 2026). The folio's default reads this setting (20270109103000).
+const testFolios = `create temporary sequence valtrim_test_folio_seq start 900000001;
+grant usage on sequence pg_temp.valtrim_test_folio_seq to public;
+set local valtrim.folio_sequence = 'pg_temp.valtrim_test_folio_seq';`
+
 const targets = requestedTargets.length > 0
   ? requestedTargets.map(resolveTestTarget)
   : [testsDirectory]
@@ -85,15 +92,14 @@ for (const [index, testFile] of testFiles.entries()) {
   const relativeName = testFile.slice(backendDirectory.length + 1)
   process.stdout.write(`[${index + 1}/${testFiles.length}] ${relativeName} ... `)
 
-  let queryFile = testFile
-  let previewDirectory
-  if (previewMigration !== null) {
-    const testBody = transactionBody(readFileSync(testFile, 'utf8'), 'rollback')
-    previewDirectory = mkdtempSync(join(tmpdir(), 'valtrim-db-preview-'))
-    queryFile = join(previewDirectory, 'rollback-test.sql')
-    // Generated test input, not a new migration or a rewritten repository file.
-    writeFileSync(queryFile, `begin;\nset local lock_timeout = '3s';\nset local statement_timeout = '45s';\n${previewMigration}\n${testBody}\nrollback;\n`, 'utf8')
-  }
+  const testBody = transactionBody(readFileSync(testFile, 'utf8'), 'rollback')
+  const preview = previewMigration === null
+    ? ''
+    : `set local lock_timeout = '3s';\nset local statement_timeout = '45s';\n${previewMigration}\n`
+  const queryDirectory = mkdtempSync(join(tmpdir(), 'valtrim-db-test-'))
+  const queryFile = join(queryDirectory, 'rollback-test.sql')
+  // Generated test input, not a new migration or a rewritten repository file.
+  writeFileSync(queryFile, `begin;\n${preview}${testFolios}\n${testBody}\nrollback;\n`, 'utf8')
   let result
   try { result = spawnSync(
     process.execPath,
@@ -113,10 +119,8 @@ for (const [index, testFile] of testFiles.entries()) {
       maxBuffer: 10 * 1024 * 1024,
     },
   ) } finally {
-    if (previewDirectory) {
-      unlinkSync(queryFile)
-      rmdirSync(previewDirectory)
-    }
+    unlinkSync(queryFile)
+    rmdirSync(queryDirectory)
   }
 
   if (result.status !== 0) {

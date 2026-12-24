@@ -4,6 +4,7 @@ import { useBuilders } from '../../builders/context/useBuilders.js'
 import {
   createJob as createJobRecord,
   deactivateJob as deactivateJobRecord,
+  getJob as getJobRecord,
   listJobs,
   updateJob as updateJobRecord,
 } from '../services/jobsRepository.js'
@@ -12,26 +13,34 @@ import {
   deleteJobCommunityAlias,
 } from '../services/jobCommunityAliasesRepository.js'
 import {
+  applyPlanOptionChanges as applyPlanOptionChangesRecord,
   createJobPlan as createJobPlanRecord,
   createPlanOption as createPlanOptionRecord,
+  createPlanOptions as createPlanOptionsRecord,
   deactivateJobPlan as deactivateJobPlanRecord,
   deactivatePlanOption as deactivatePlanOptionRecord,
   listJobPlans,
+  reorderJobPlans as reorderJobPlansRecord,
   saveJobPlanPrice as saveJobPlanPriceRecord,
+  saveJobPrices as saveJobPricesRecord,
   savePlanOptionPrice as savePlanOptionPriceRecord,
   updateJobPlan as updateJobPlanRecord,
   updatePlanOption as updatePlanOptionRecord,
 } from '../services/jobPlansRepository.js'
 import {
+  applyJobPriceChanges,
   mergeJobPlanRecord,
   mergePlanOptionRecord,
 } from '../services/jobPlanRecord.js'
 import {
   deactivateSequenceSheetPhase as deactivateSequenceSheetPhaseRecord,
   listSequenceSheetPhases,
+  saveLotAddress as saveLotAddressRecord,
   saveSequenceSheetPhase as saveSequenceSheetPhaseRecord,
 } from '../../sequence-sheets/services/sequenceSheetsRepository.js'
+import { sortOptionsByCode } from '../../../utils/optionOrder.js'
 import { JobsContext } from './jobsContext.js'
+import { PLANNING_ROLES, canWork, rolesOf } from '../../auth/authorization/roleAccess.js'
 
 function sortJobs(jobs) {
   return [...jobs].sort((left, right) => left.code.localeCompare(right.code))
@@ -63,9 +72,9 @@ export function JobsProvider({ children }) {
   const [jobRecords, setJobRecords] = useState([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
-  const canManageJobs = ['ADMIN', 'PROJECT_MANAGEMENT'].includes(profile?.role)
+  const canManageJobs = canWork(rolesOf(profile), PLANNING_ROLES)
   // Customer Service coordinators save the other names of a community (26 Nov 2026).
-  const canManageCommunityAliases = ['ADMIN', 'SCHEDULING', 'PROJECT_MANAGEMENT'].includes(profile?.role)
+  const canManageCommunityAliases = canWork(rolesOf(profile), ['ADMIN', 'CUSTOMER_SERVICE', 'PROJECT_MANAGEMENT'])
   const buildersById = useMemo(
     () => new Map(builders.map((builder) => [String(builder.id), builder])),
     [builders],
@@ -109,6 +118,45 @@ export function JobsProvider({ children }) {
       throw loadError
     } finally {
       setLoading(false)
+    }
+  }, [profile?.id])
+
+  // Reads one Job again (its record, Plans and Phases) and leaves the other Jobs as they are. A page
+  // that knows which Job changed uses this instead of refreshJobs, which reads the Plans and Options of
+  // every Job (tens of thousands of rows) and so is for the screens that do not know.
+  const refreshJob = useCallback(async (jobId) => {
+    if (!profile?.id) return null
+    const id = Number(jobId)
+
+    try {
+      const [record, plansByJob, phasesByJob] = await Promise.all([
+        getJobRecord(id),
+        listJobPlans([id]),
+        listSequenceSheetPhases([id]),
+      ])
+      if (!record) {
+        setJobRecords((current) => current.filter((job) => job.id !== id))
+        return null
+      }
+
+      const fresh = {
+        ...record,
+        sequenceSheet: {
+          ...record.sequenceSheet,
+          plans: plansByJob.get(id) ?? [],
+          phases: phasesByJob.get(id) ?? [],
+        },
+      }
+      setJobRecords((current) => sortJobs(
+        current.some((job) => job.id === id)
+          ? current.map((job) => (job.id === id ? fresh : job))
+          : [fresh, ...current],
+      ))
+      setError(null)
+      return fresh
+    } catch (loadError) {
+      setError(loadError.message)
+      throw loadError
     }
   }, [profile?.id])
 
@@ -189,6 +237,30 @@ export function JobsProvider({ children }) {
     return created
   }, [])
 
+  // Saves the whole grid in one go, then reads the Job's Plans again: Plans may have been created,
+  // renamed, brought back or deleted, so the list on screen is not worked out from what was sent.
+  const applyPlanOptionChanges = useCallback(async (jobId, changes) => {
+    const reloadPlans = async () => {
+      const reloaded = await listJobPlans([jobId])
+      const reloadedPlans = reloaded.get(Number(jobId)) ?? []
+      setJobRecords((current) => current.map((job) => (
+        job.id === jobId ? updateJobPlans(job, () => reloadedPlans) : job
+      )))
+    }
+
+    let result
+    try {
+      result = await applyPlanOptionChangesRecord(jobId, changes)
+    } catch (failure) {
+      // A big save goes in several requests: the ones before the failure are saved, so show them.
+      if (failure.savedBatches > 0) await reloadPlans().catch(() => {})
+      throw failure
+    }
+    await reloadPlans()
+    setError(null)
+    return result
+  }, [])
+
   const updateJobPlan = useCallback(async (jobId, planId, plan) => {
     const updated = await updateJobPlanRecord(planId, { ...plan, jobId })
     setJobRecords((current) => current.map((job) => (
@@ -217,13 +289,56 @@ export function JobsProvider({ children }) {
     setError(null)
   }, [])
 
+  // Moves the list on screen first and puts it back if saving fails.
+  const reorderJobPlans = useCallback(async (jobId, planIds) => {
+    const byId = (plans) => planIds.map((id) => plans.find((plan) => plan.id === id))
+    let previousPlans = null
+
+    setJobRecords((current) => current.map((job) => {
+      if (job.id !== jobId) return job
+      previousPlans = job.sequenceSheet?.plans ?? []
+      return updateJobPlans(job, (plans) => (
+        plans.length === planIds.length && planIds.every((id) => plans.some((plan) => plan.id === id))
+          ? byId(plans)
+          : plans
+      ))
+    }))
+
+    try {
+      await reorderJobPlansRecord(jobId, planIds)
+      setError(null)
+    } catch (reorderError) {
+      setJobRecords((current) => current.map((job) => (
+        job.id === jobId && previousPlans
+          ? updateJobPlans(job, () => previousPlans)
+          : job
+      )))
+      throw reorderError
+    }
+  }, [])
+
   const createPlanOption = useCallback(async (jobId, planId, option) => {
     const created = await createPlanOptionRecord(planId, option)
     setJobRecords((current) => current.map((job) => (
       job.id === jobId
         ? updateJobPlans(job, (plans) => plans.map((plan) => (
             plan.id === planId
-              ? { ...plan, options: [...(plan.options ?? []), created] }
+              ? { ...plan, options: sortOptionsByCode([...(plan.options ?? []), created]) }
+              : plan
+          )))
+        : job
+    )))
+    setError(null)
+    return created
+  }, [])
+
+  const createPlanOptions = useCallback(async (jobId, planId, options) => {
+    const created = await createPlanOptionsRecord(planId, options)
+    setJobRecords((current) => current.map((job) => (
+      job.id === jobId
+        ? updateJobPlans(job, (plans) => plans.map((plan) => (
+            plan.id === planId
+              ? { ...plan, options: sortOptionsByCode([...(plan.options ?? []), ...created]) }
               : plan
           )))
         : job
@@ -245,11 +360,12 @@ export function JobsProvider({ children }) {
             plan.id === planId
               ? {
                   ...plan,
-                  options: (plan.options ?? []).map((currentOption) => (
+                  // Editing the code moves the Option to its place in the list.
+                  options: sortOptionsByCode((plan.options ?? []).map((currentOption) => (
                     currentOption.id === optionId
                       ? mergePlanOptionRecord(currentOption, updated)
                       : currentOption
-                  )),
+                  ))),
                 }
               : plan
           )))
@@ -309,8 +425,9 @@ export function JobsProvider({ children }) {
     planId,
     optionId,
     price,
+    notApplicable = false,
   ) => {
-    const saved = await savePlanOptionPriceRecord(optionId, price)
+    const saved = await savePlanOptionPriceRecord(optionId, price, notApplicable)
     setJobRecords((current) => current.map((job) => (
       job.id === jobId
         ? updateJobPlans(job, (plans) => plans.map((plan) => (
@@ -327,6 +444,17 @@ export function JobsProvider({ children }) {
     )))
     setError(null)
     return saved
+  }, [])
+
+  // Every changed price of the sheet is saved in one request, and the Job changes once.
+  const saveJobPrices = useCallback(async (jobId, changes) => {
+    await saveJobPricesRecord(jobId, changes)
+    setJobRecords((current) => current.map((job) => (
+      job.id === jobId
+        ? updateJobPlans(job, (plans) => applyJobPriceChanges(plans, changes))
+        : job
+    )))
+    setError(null)
   }, [])
 
   const saveSequenceSheetPhase = useCallback(async (
@@ -351,6 +479,26 @@ export function JobsProvider({ children }) {
     return saved
   }, [])
 
+  // The address of one Lot; only that Lot changes in memory.
+  const saveLotAddress = useCallback(async (jobId, phaseId, lotId, address) => {
+    const saved = await saveLotAddressRecord(lotId, address)
+    setJobRecords((current) => current.map((job) => (
+      job.id === jobId
+        ? updateJobPhases(job, (phases) => phases.map((phase) => (
+            phase.id === phaseId
+              ? {
+                  ...phase,
+                  lots: (phase.lots ?? []).map((lot) => (
+                    lot.id === lotId ? { ...lot, address: saved } : lot
+                  )),
+                }
+              : phase
+          )))
+        : job
+    )))
+    return saved
+  }, [])
+
   const deactivateSequenceSheetPhase = useCallback(async (jobId, phaseId) => {
     await deactivateSequenceSheetPhaseRecord(phaseId)
     setJobRecords((current) => current.map((job) => (
@@ -371,27 +519,35 @@ export function JobsProvider({ children }) {
     canManageJobs,
     canManageCommunityAliases,
     refreshJobs,
+    refreshJob,
     createJob,
     addCommunityAlias,
     removeCommunityAlias,
     updateJob,
     deactivateJob,
     createJobPlan,
+    applyPlanOptionChanges,
     updateJobPlan,
     deactivateJobPlan,
+    reorderJobPlans,
     createPlanOption,
+    createPlanOptions,
     updatePlanOption,
     deactivatePlanOption,
     saveJobPlanPrice,
+    saveJobPrices,
     savePlanOptionPrice,
     saveSequenceSheetPhase,
+    saveLotAddress,
     deactivateSequenceSheetPhase,
   }), [
+    applyPlanOptionChanges,
     addCommunityAlias,
     canManageCommunityAliases,
     canManageJobs,
     createJobPlan,
     createPlanOption,
+    createPlanOptions,
     createJob,
     deactivateJobPlan,
     deactivatePlanOption,
@@ -399,11 +555,15 @@ export function JobsProvider({ children }) {
     error,
     jobs,
     loading,
+    refreshJob,
     refreshJobs,
+    reorderJobPlans,
     removeCommunityAlias,
     saveJobPlanPrice,
+    saveJobPrices,
     savePlanOptionPrice,
     saveSequenceSheetPhase,
+    saveLotAddress,
     deactivateSequenceSheetPhase,
     updateJobPlan,
     updatePlanOption,

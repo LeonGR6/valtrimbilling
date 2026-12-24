@@ -9,9 +9,9 @@ create temporary table recovery_fixture as select gen_random_uuid() tenant_id,ge
 insert into auth.users(id,email,raw_user_meta_data)
 select actor,actor::text || '@example.com','{"name":"Email recovery test"}'::jsonb
 from recovery_fixture cross join lateral (values(admin_id),(scheduler_id),(denied_id),(inactive_id)) actors(actor);
-update valtrim.app_users set role = 'ADMIN' where id = (select admin_id from recovery_fixture);
-update valtrim.app_users set role = 'SCHEDULING' where id = (select scheduler_id from recovery_fixture);
-update valtrim.app_users set role = 'READ_ONLY' where id = (select denied_id from recovery_fixture);
+update valtrim.app_users set role = 'ADMIN', is_active = true where id = (select admin_id from recovery_fixture);
+update valtrim.app_users set role = 'CUSTOMER_SERVICE', is_active = true where id = (select scheduler_id from recovery_fixture);
+update valtrim.app_users set role = 'READ_ONLY', is_active = true where id = (select denied_id from recovery_fixture);
 update valtrim.app_users set role = 'ADMIN',is_active = false where id = (select inactive_id from recovery_fixture);
 create temporary table recovery_cases(label text primary key,id uuid,original jsonb,result jsonb);
 insert into recovery_cases(label) values ('manual'),('pdf'),('invalid'),('retry'),('reserved'),('continuation');

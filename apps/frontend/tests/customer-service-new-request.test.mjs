@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import customerServiceMockDatabase from '../src/features/customer-service/data/customerServiceMockDatabase.js'
+import customerServiceMockDatabase from './fixtures/customerServiceMockDatabase.mjs'
 import {
   buildPrototypeSourceDocument,
   calculateGeneralFixDuration,
@@ -404,7 +404,7 @@ test('coordinates are required for approval even when an address is available', 
   assert.equal(
     result.error.issues.some((issue) => (
       issue.path[0] === 'coordinates'
-      && issue.message === 'Select a Job with coordinates or enter valid coordinates.'
+      && issue.message === 'Choose a Job that has coordinates. If it has none, add them in Jobs → Edit job first.'
     )),
     true,
   )
@@ -421,7 +421,7 @@ test('coordinates are required when the address is unavailable', () => {
   assert.equal(
     result.error.issues.some((issue) => (
       issue.path[0] === 'coordinates'
-      && issue.message === 'Select a Job with coordinates or enter valid coordinates.'
+      && issue.message === 'Choose a Job that has coordinates. If it has none, add them in Jobs → Edit job first.'
     )),
     true,
   )

@@ -27,7 +27,7 @@ select throws_ok(
 create temporary table time_zone_fixture as select gen_random_uuid() as admin_id;
 insert into auth.users(id, email, raw_user_meta_data)
 select admin_id, admin_id::text || '@example.com', '{"name":"Time Zone Admin Test"}'::jsonb from time_zone_fixture;
-update valtrim.app_users set role = 'ADMIN' where id = (select admin_id from time_zone_fixture);
+update valtrim.app_users set role = 'ADMIN', is_active = true where id = (select admin_id from time_zone_fixture);
 grant select on time_zone_fixture to authenticated;
 
 set local role authenticated;

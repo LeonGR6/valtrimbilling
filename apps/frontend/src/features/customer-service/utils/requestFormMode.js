@@ -72,7 +72,7 @@ export function requestFormMode({ request = null, emailImport = null, recoveryRe
         : emailImport ? recoveryUpload ? `Complete recovery PDF · ${recoveryRequest?.requestNumber ?? ''}`
           : 'Recover email import'
           : 'New request',
-    subtitle: !saved ? 'Saves the request in Supabase and privately retains its optional source PDF.'
+    subtitle: !saved ? 'Saves the request, with its source PDF if you add one.'
       : !viewOnly ? 'Saves changes to this same request and preserves its folio and original source.'
         : !canEdit ? 'View the saved request. Request information is read-only in this workspace.'
           : !planningLocked ? 'Review the saved request. Select Edit request to complete or correct its information.'

@@ -9,6 +9,7 @@ import {
   type EmailConnectionState,
 } from "./customerServiceEmailConnection.ts";
 import {
+  addSkippedAttachments,
   type createCustomerServiceMicrosoftGraph,
   type GraphAttachmentMetadata,
   type SkippedAttachment,
@@ -16,8 +17,10 @@ import {
   type GraphMessage,
   graphMessageHeader,
   graphWebLink,
+  mayBePdf,
   MicrosoftGraphSyncError,
 } from "./customerServiceMicrosoftGraph.ts";
+import { sha256Hex } from "./customerServiceSourcePdf.ts";
 import type { EmailSourceRecoveryInput } from "./customerServiceEmailSourceRecovery.ts";
 import { type GraphSourceResult, SourceStorageError } from "./customerServiceGraphSourceStorage.ts";
 
@@ -120,6 +123,26 @@ function messageFault(error: unknown) {
   }
   const code = (error as { code?: unknown })?.code;
   return code !== "55000" && code !== "40001";
+}
+
+// True when an email brings a PDF its conversation does not have yet: another order, such as
+// "also lot 15" in the conversation of lot 12. The same order forwarded again is not new. A PDF
+// that could not be read, or that is only a link, counts as new, so a person looks at it.
+async function bringsNewPdf(
+  graph: Graph,
+  target: EmailConnectionIdentity,
+  messageId: string,
+  knownPdfs: string[],
+) {
+  const { files, skipped } = await graph.attachments(target, messageId);
+  if (skipped.some((file) => /\.pdf$/i.test(file.name))) return true;
+  const candidates = files.filter(mayBePdf);
+  if (!candidates.length) return false;
+  const unread: SkippedAttachment[] = [];
+  for (const { file } of await graph.files(target, messageId, candidates, unread)) {
+    if (file.type === "application/pdf" && !knownPdfs.includes(await sha256Hex(await file.arrayBuffer()))) return true;
+  }
+  return unread.some((file) => /\.pdf$/i.test(file.name));
 }
 
 // Logs only the kind of failure, never the message, its content or a provider body.
@@ -249,18 +272,35 @@ export async function syncCustomerServiceEmailPage(options: {
       failing = message.id;
       let receipt: EmailSyncReceipt;
       try {
-        // A reply of a case still open is linked to its request: nothing is
-        // downloaded or analyzed, and no second request is created (M5).
+        // A reply of a case still open is linked to its request: nothing is analyzed, and no
+        // second request is created (M5). Unless it brings a PDF of its own: then it is
+        // imported, and a person decides whether it is another request (finding 9, decided 23
+        // Dec 2026).
         const header = graphMessageHeader(message);
         if (header.conversationId) {
-          const linked = await connections.linkReply(claimed, {
+          const reply = {
             messageId: message.id,
             conversationId: header.conversationId,
             webLink: graphWebLink(message),
             subject: header.subject,
             sender: header.sender,
             receivedAt: header.receivedAt,
-          });
+          };
+          let linked = await connections.linkReply(claimed, reply, true);
+          if (linked?.knownPdfs) {
+            let newPdf: boolean;
+            try {
+              newPdf = await bringsNewPdf(graph, target, message.id, linked.knownPdfs);
+            } catch (error) {
+              // Its files could not be read for good: the import below keeps it for a person.
+              if (
+                !(error instanceof EmailAttachmentValidationError) &&
+                !(unreadable(error) ? unreadableForLong : lastTry && messageFault(error))
+              ) throw error;
+              newPdf = true;
+            }
+            linked = newPdf ? null : await connections.linkReply(claimed, reply);
+          }
           if (linked) {
             if (linked.linked) result.linkedReplies = (result.linkedReplies ?? 0) + 1;
             else result.resolvedSkipped = (result.resolvedSkipped ?? 0) + 1;
@@ -336,7 +376,7 @@ export async function syncCustomerServiceEmailPage(options: {
           ({ files: metadata, skipped } = await graph.attachments(target, message.id));
         }
         const files = await graph.files(target, message.id, metadata, skipped);
-        if (skipped?.length) source.skippedAttachments = skipped;
+        addSkippedAttachments(source, skipped);
         retained = await sources.retain(
           receipt.importId,
           source,

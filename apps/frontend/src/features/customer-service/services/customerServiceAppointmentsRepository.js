@@ -2,6 +2,7 @@ import { requireSupabase } from '../../../services/api.js'
 import { toDistanceBands, upcomingAppointmentRequestIds } from '../utils/appointmentRecords.js'
 import { getCustomerServiceClock } from '../utils/dates.js'
 import { loadProposals } from './customerServiceProposalsRead.js'
+import { readAllRows } from './readAllRows.js'
 
 const APPOINTMENT_COLUMNS = [
   'id', 'request_id', 'technician_ids', 'window_starts_at', 'window_ends_at',
@@ -31,7 +32,8 @@ const SETTINGS_COLUMNS = [
 // Follow-ups of the proposals still waiting for the customer (block B, step B7): the
 // 24-hour reminder emails and the Builder to call at 48 hours (the Job's jobsite
 // superintendent). They only add notes on screen, so a failure to read them never
-// blocks the schedule.
+// blocks the schedule; failed says which ones are unknown, so they do not read as "not sent"
+// or "not recorded" (finding 18, 22 Dec 2026).
 async function loadProposalFollowUps(client, proposals) {
   const waiting = proposals.filter((row) => row.status === 'SENT')
   const requestIds = [...new Set(waiting.map((row) => row.request_id))]
@@ -55,15 +57,16 @@ async function loadProposalFollowUps(client, proposals) {
     reminders: reminders.error ? [] : reminders.data,
     builderContacts: contacts.error ? [] : contacts.data,
     reminderDeliveries: deliveries.error ? [] : deliveries.data,
+    failed: { emails: Boolean(reminders.error || deliveries.error), builderContacts: Boolean(contacts.error) },
   }
 }
 
 // The days Valtrim is closed (service_holidays, 24 Nov 2026), for Calendar and the business
 // day rules. The server checks them again, so a failure to read them never blocks the
-// schedule.
+// schedule: it gives null, not an empty list, which would make every holiday a business day.
 async function loadHolidays(client) {
   const { data, error } = await client.from('service_holidays').select('holiday_date, name').order('holiday_date')
-  if (error) return []
+  if (error) return null
   return data.map((row) => ({ date: row.holiday_date, name: row.name }))
 }
 
@@ -96,8 +99,10 @@ async function loadTravelChecks(client, now) {
 export async function loadCustomerServiceSchedule(now = new Date()) {
   const client = await requireSupabase()
   const [appointments, holds, proposals, settings, travelChecks, holidays, microsoftKeyExpiresOn] = await Promise.all([
-    client.from('service_appointments').select(APPOINTMENT_COLUMNS).eq('is_current', true),
-    client.from('service_proposal_holds').select(HOLD_COLUMNS),
+    readAllRows((from, to) => client.from('service_appointments').select(APPOINTMENT_COLUMNS).eq('is_current', true)
+      .order('id').range(from, to)),
+    readAllRows((from, to) => client.from('service_proposal_holds').select(HOLD_COLUMNS).order('option_id').range(from, to),
+      (row) => row.option_id),
     loadProposals(client),
     client.from('service_scheduling_settings').select(SETTINGS_COLUMNS).eq('id', 1).maybeSingle(),
     loadTravelChecks(client, now),
@@ -126,9 +131,11 @@ export async function loadCustomerServiceSchedule(now = new Date()) {
   if (!requestIds.length) return { ...loaded, travelEstimates: [] }
 
   const list = requestIds.join(',')
-  const travel = await client.from('service_travel_estimates')
+  const travel = await readAllRows((from, to) => client.from('service_travel_estimates')
     .select('from_request_id, to_request_id, minutes, source, static_minutes, departure_at, traffic_model, google_minutes, route_polyline')
     .or(`from_request_id.in.(${list}),to_request_id.in.(${list})`)
+    .order('from_request_id').order('to_request_id').range(from, to),
+  (row) => `${row.from_request_id}:${row.to_request_id}`)
   if (travel.error) {
     throw new Error(travel.error.message || 'The schedule could not be loaded.', { cause: travel.error })
   }

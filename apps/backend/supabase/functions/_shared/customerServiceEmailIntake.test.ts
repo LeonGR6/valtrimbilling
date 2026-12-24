@@ -433,6 +433,21 @@ Deno.test("a Builder name is recognized only when it is saved for that Builder",
     null,
   );
 });
+Deno.test("a Builder the catalog does not know leaves the Job pending, even when another Builder has that community (finding 19)", () => {
+  for (const named of ["builderName", "issuerName"] as const) {
+    const facts = importFacts();
+    if (named === "builderName") facts.property.builderName = "Lennar";
+    else facts.document.issuerName = "Lennar";
+    facts.property.communityName = "Arroyo";
+    const result = buildEmailImportIntake(wrap(facts), testCatalog, "2026-10-22");
+    assertEquals([result.intakePayload?.property.jobId, result.intakePayload?.property.latitude], [null, null]);
+    assertEquals(result.warnings.some((warning) => warning.includes('names the Builder "Lennar"')), true);
+  }
+  // When nobody names a Builder, a community only one Builder has is still suggested.
+  const unnamed = importFacts();
+  unnamed.property.communityName = "Arroyo";
+  assertEquals(buildEmailImportIntake(wrap(unnamed), testCatalog, "2026-10-22").intakePayload?.property.jobId, 10);
+});
 Deno.test("ambiguous or invalid catalog location is not filled with zero coordinates", () => {
   const facts = importFacts();
   facts.property.communityName = "Arroyo";

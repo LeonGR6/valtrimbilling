@@ -555,6 +555,8 @@ export function buildEmailImportIntake(
   }
 
   const builderValue = data.property.builderName;
+  // The Builder the source names: the property's, or else who issued the document.
+  const namedBuilder = (builderValue ?? data.document.issuerName ?? "").trim();
   const builderConflict = conflicts.some((conflict) =>
     conflict.path === "property.builderName"
   );
@@ -566,12 +568,14 @@ export function buildEmailImportIntake(
       ...(builder.aliases ?? []),
     ]
       .some((name) =>
-        alias(name) === alias(builderValue ?? data.document.issuerName ?? "")
+        alias(name) === alias(namedBuilder)
       )
   );
   const builder = matches.length === 1 ? matches[0] : null;
+  // Another Builder may have a community with the same name, so a Builder the catalog does not
+  // know leaves the Job for the review (finding 19, decided 23 Dec 2026).
   const jobs = !builderConflict && data.property.communityName &&
-      (!builderValue || builder)
+      (!namedBuilder || builder)
     ? catalog.jobs.filter((job) =>
       (!builder || job.builderId === builder.id) &&
       [job.community, job.code, ...(job.aliases ?? [])].some((name) =>
@@ -587,7 +591,9 @@ export function buildEmailImportIntake(
     : null;
   if (!job) {
     warnings.push(
-      "Project / Job and coordinates remain pending: there is no single active match with a valid location.",
+      namedBuilder && !builder && !builderConflict
+        ? `Project / Job and coordinates remain pending: the source names the Builder "${namedBuilder.slice(0, 120)}", which the catalog does not identify.`
+        : "Project / Job and coordinates remain pending: there is no single active match with a valid location.",
     );
   }
   if (job && !builderValue && builder) {

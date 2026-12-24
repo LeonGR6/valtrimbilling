@@ -118,7 +118,7 @@ test('the subtitle tells what the view allows', () => {
     'View the completed request. Only internal notes can be edited.')
   assert.equal(formOf('EDIT').subtitle,
     'Saves changes to this same request and preserves its folio and original source.')
-  assert.equal(formOf('NEW').subtitle, 'Saves the request in Supabase and privately retains its optional source PDF.')
+  assert.equal(formOf('NEW').subtitle, 'Saves the request, with its source PDF if you add one.')
 })
 
 test('closing with unsaved changes asks the right question', () => {

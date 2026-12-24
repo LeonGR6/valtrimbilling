@@ -1,7 +1,7 @@
 // Reads for the system status (monitoring M3, 30 Nov 2026): the last runs of the scheduled
 // tasks and the emails that failed for good in the last days. The Outlook check reads them
 // every minute next to its own status (CustomerServicePrototypeProvider). RLS shows them
-// only to ADMIN and SCHEDULING.
+// only to whoever works Customer Service.
 // Every email keeps its own record (service_reminder_deliveries; plan v2 step 1.3 and, for the
 // emails sent when someone acts, M1 on 7 Dec 2026), so a failed attempt that was retried and
 // sent is not listed, and each one can be resent.

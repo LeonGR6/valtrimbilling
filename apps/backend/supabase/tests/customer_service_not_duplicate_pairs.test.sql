@@ -25,8 +25,8 @@ select ok(not has_table_privilege('authenticated', 'valtrim.service_request_not_
 insert into auth.users(id, email, raw_user_meta_data)
 select scheduler_id, scheduler_id::text || '@example.com', '{"name":"Pair Scheduler Test"}'::jsonb from pair_fixture
 union all select field_id, field_id::text || '@example.com', '{"name":"Pair Field Test"}'::jsonb from pair_fixture;
-update valtrim.app_users set role = 'SCHEDULING' where id = (select scheduler_id from pair_fixture);
-update valtrim.app_users set role = 'FIELD' where id = (select field_id from pair_fixture);
+update valtrim.app_users set role = 'CUSTOMER_SERVICE', is_active = true where id = (select scheduler_id from pair_fixture);
+update valtrim.app_users set role = 'FIELD', is_active = true where id = (select field_id from pair_fixture);
 grant select on pair_fixture to authenticated;
 
 set local role authenticated;

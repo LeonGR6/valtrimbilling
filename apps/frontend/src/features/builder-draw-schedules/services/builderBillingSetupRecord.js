@@ -1,3 +1,6 @@
+import { submissionMethodOptions, isNamedSubmissionMethod } from '../data/builderDrawSchedules.js'
+import { normalizeLag } from '../utils/drawLag.js'
+
 const requiredDocumentDefinitions = [
   {
     field: 'requiresPo',
@@ -29,12 +32,34 @@ function toNumber(value) {
   return Number(value) || 0
 }
 
+function normalizeInvoiceLineFormat(value) {
+  return value === 'BUILDING_SCOPE' ? value : 'LOT_SCOPE'
+}
+
+function normalizeSubmissionMethod(value) {
+  return submissionMethodOptions.some((option) => option.value === value) ? value : 'PORTAL'
+}
+
+function normalizeUtilityBillingMode(value) {
+  return value === 'BY_EVENT' ? value : 'FULL'
+}
+
+function normalizeHardwareBillingMode(value) {
+  return value === 'BY_EVENT' ? value : 'FULL'
+}
+
 export function toBuilderDrawSchedule(version, draws = [], documents = []) {
+  // The documents of every version loaded together arrive in one list, so each version keeps
+  // only its own: otherwise a version would require what any other one requires.
   const documentTypes = new Set(
     documents
-      .filter((document) => document.is_required)
+      .filter((document) => document.setup_version_id === version.id && document.is_required)
       .map((document) => document.document_type),
   )
+  const submissionMethod = normalizeSubmissionMethod(version.submission_method)
+  const submissionDestination = version.submission_destination
+    ?? (submissionMethod === 'PORTAL' ? version.portal_name : null)
+    ?? ''
 
   return {
     id: version.id,
@@ -47,33 +72,55 @@ export function toBuilderDrawSchedule(version, draws = [], documents = []) {
       .map((draw) => ({
         name: draw.name ?? '',
         percentage: toNumber(draw.percentage),
+        eventType: draw.event_type,
+        lag: normalizeLag({ value: draw.lag_value, unit: draw.lag_unit }),
       })),
     separateHardwarePrice: version.separate_hardware_price,
-    hardwareBillingDrawIndex: optionalDrawIndex(
-      version.hardware_billing_draw_number,
+    hardwareBillingMode: normalizeHardwareBillingMode(
+      version.hardware_billing_mode,
     ),
+    hardwareEventPercentages: {
+      EXT: toNumber(version.hardware_ext_percentage),
+      DM: toNumber(version.hardware_dm_percentage),
+      HW: toNumber(version.hardware_hw_percentage),
+    },
+    utilityBuilding: Boolean(version.utility_building),
+    utilityBillingMode: normalizeUtilityBillingMode(version.utility_billing_mode),
+    utilityEventPercentages: {
+      EXT: toNumber(version.utility_ext_percentage),
+      DM: toNumber(version.utility_dm_percentage),
+      HW: toNumber(version.utility_hw_percentage),
+    },
     optionsBillingDrawIndex: optionalDrawIndex(
       version.options_billing_draw_number,
     ),
     frequency: version.frequency,
-    cutoffDay: version.cutoff_day ?? 1,
-    submissionDay: version.submission_day ?? 1,
+    anyDate: Boolean(version.cutoff_any_date),
+    cutoffDay: version.cutoff_day,
     cutoffDays: (version.cutoff_days ?? []).map(Number),
     cutoffWeekday: version.cutoff_weekday ?? 0,
-    submissionOffsetDays: version.submission_offset_days ?? 0,
-    workAcceptedThrough: version.work_accepted_through,
-    invoiceDateRule: version.invoice_date_rule,
     paymentTermsDays: version.payment_terms_days,
     retentionEnabled: version.retention_enabled,
     retentionPercentage: toNumber(version.retention_percentage),
+    retentionReleaseScope: version.retention_release_scope === 'BUILDING'
+      ? 'BUILDING'
+      : 'JOB',
     ocipWrapEnabled: version.wrap_enabled,
     ocipWrapPercentage: toNumber(version.wrap_percentage),
     requiresPo: documentTypes.has('PURCHASE_ORDER'),
     requiresPaymentSchedule: documentTypes.has('PAYMENT_SCHEDULE'),
     requiresRelease: documentTypes.has('RELEASE'),
+    finalReleaseScope: documentTypes.has('RELEASE')
+      && ['PHASE', 'BUILDING', 'PROJECT'].includes(version.final_release_scope)
+      ? version.final_release_scope
+      : '',
+    singleInvoiceScope: ['PHASE', 'BUILDING'].includes(version.single_invoice_scope)
+      ? version.single_invoice_scope
+      : '',
     requiresBackup: documentTypes.has('BACKUP'),
-    invoiceLineFormat: version.invoice_line_format,
-    portalName: version.portal_name ?? '',
+    invoiceLineFormat: normalizeInvoiceLineFormat(version.invoice_line_format),
+    submissionMethod,
+    submissionDestination,
     notes: version.notes ?? '',
   }
 }
@@ -81,23 +128,51 @@ export function toBuilderDrawSchedule(version, draws = [], documents = []) {
 export function toBuilderBillingSetupRpc(schedule) {
   const frequency = schedule.frequency
   const optionsDrawIndex = schedule.optionsBillingDrawIndex
-  const hardwareDrawIndex = schedule.hardwareBillingDrawIndex
+  const submissionMethod = normalizeSubmissionMethod(schedule.submissionMethod)
+  // A named method (Textura...) is the destination itself: a name typed under another method is dropped.
+  const submissionDestination = isNamedSubmissionMethod(submissionMethod)
+    ? null
+    : schedule.submissionDestination.trim() || null
 
   return {
     p_builder_id: Number(schedule.builderId),
     p_config: {
       separateHardwarePrice: Boolean(schedule.separateHardwarePrice),
-      hardwareBillingDrawNumber: schedule.separateHardwarePrice
-        && hardwareDrawIndex != null
-        ? Number(hardwareDrawIndex) + 1
-        : null,
+      hardwareBillingMode: schedule.separateHardwarePrice
+        ? 'BY_EVENT'
+        : 'FULL',
+      hardwareExtPercentage: schedule.separateHardwarePrice
+        ? Number(schedule.hardwareEventPercentages?.EXT) || 0
+        : 0,
+      hardwareDmPercentage: schedule.separateHardwarePrice
+        ? Number(schedule.hardwareEventPercentages?.DM) || 0
+        : 0,
+      hardwareHwPercentage: schedule.separateHardwarePrice
+        ? Number(schedule.hardwareEventPercentages?.HW) || 0
+        : 0,
+      utilityBuilding: Boolean(schedule.utilityBuilding),
+      utilityBillingMode: schedule.utilityBuilding
+        ? normalizeUtilityBillingMode(schedule.utilityBillingMode)
+        : 'FULL',
+      utilityExtPercentage: schedule.utilityBuilding
+        && schedule.utilityBillingMode === 'BY_EVENT'
+        ? Number(schedule.utilityEventPercentages?.EXT) || 0
+        : 0,
+      utilityDmPercentage: schedule.utilityBuilding
+        && schedule.utilityBillingMode === 'BY_EVENT'
+        ? Number(schedule.utilityEventPercentages?.DM) || 0
+        : 0,
+      utilityHwPercentage: schedule.utilityBuilding
+        && schedule.utilityBillingMode === 'BY_EVENT'
+        ? Number(schedule.utilityEventPercentages?.HW) || 0
+        : 0,
       optionsBillingDrawNumber: optionsDrawIndex == null
         ? null
         : Number(optionsDrawIndex) + 1,
       frequency,
-      cutoffDay: frequency === 'MONTHLY' ? Number(schedule.cutoffDay) : null,
-      submissionDay: frequency === 'MONTHLY'
-        ? Number(schedule.submissionDay)
+      cutoffAnyDate: frequency === 'MONTHLY' && Boolean(schedule.anyDate),
+      cutoffDay: frequency === 'MONTHLY' && !schedule.anyDate
+        ? Number(schedule.cutoffDay)
         : null,
       cutoffDays: frequency === 'SEMIMONTHLY'
         ? schedule.cutoffDays.map(Number)
@@ -105,28 +180,38 @@ export function toBuilderBillingSetupRpc(schedule) {
       cutoffWeekday: frequency === 'WEEKLY'
         ? Number(schedule.cutoffWeekday)
         : null,
-      submissionOffsetDays: frequency === 'MONTHLY'
-        ? null
-        : Number(schedule.submissionOffsetDays),
-      workAcceptedThrough: schedule.workAcceptedThrough,
-      invoiceDateRule: schedule.invoiceDateRule,
       paymentTermsDays: Number(schedule.paymentTermsDays),
       retentionEnabled: Boolean(schedule.retentionEnabled),
       retentionPercentage: schedule.retentionEnabled
         ? Number(schedule.retentionPercentage)
         : 0,
+      retentionReleaseScope: schedule.retentionReleaseScope === 'BUILDING'
+        ? 'BUILDING'
+        : 'JOB',
+      finalReleaseScope: schedule.requiresRelease
+        && ['PHASE', 'BUILDING', 'PROJECT'].includes(schedule.finalReleaseScope)
+        ? schedule.finalReleaseScope
+        : null,
+      singleInvoiceScope: ['PHASE', 'BUILDING'].includes(schedule.singleInvoiceScope)
+        ? schedule.singleInvoiceScope
+        : null,
       wrapEnabled: Boolean(schedule.ocipWrapEnabled),
       wrapPercentage: schedule.ocipWrapEnabled
         ? Number(schedule.ocipWrapPercentage)
         : 0,
       invoiceLineFormat: schedule.invoiceLineFormat,
-      portalName: schedule.portalName.trim() || null,
+      submissionMethod,
+      submissionDestination,
+      portalName: submissionMethod === 'PORTAL' ? submissionDestination : null,
       notes: schedule.notes.trim() || null,
     },
     p_draws: schedule.draws.map((draw, index) => ({
       drawNumber: index + 1,
       name: draw.name.trim() || null,
       percentage: Number(draw.percentage),
+      eventType: draw.eventType,
+      lagValue: normalizeLag(draw.lag)?.value ?? null,
+      lagUnit: normalizeLag(draw.lag)?.unit ?? null,
     })),
     p_required_documents: requiredDocumentDefinitions
       .filter(({ field }) => schedule[field])
@@ -137,4 +222,24 @@ export function toBuilderBillingSetupRpc(schedule) {
         displayOrder: index + 1,
       })),
   }
+}
+
+/**
+ * What the person is told when the database refuses to save a setup. A rule the database checks on
+ * purpose says what is wrong, so its own message is kept; a plain table constraint or an unknown
+ * error does not, and gets the general advice.
+ */
+export function setupSaveErrorMessage(error) {
+  const message = String(error?.message ?? '').trim()
+  const technical = /violates (check|foreign key|unique) constraint|duplicate key|^new row for relation/iu.test(message)
+
+  if (error?.code === '42501') return 'You do not have permission to change Builder billing setups.'
+  if (error?.code === '23503') return 'Select an active Builder that still exists.'
+  if (error?.code === '23505') return 'This Builder already has an active billing setup.'
+  if (error?.code === '23514') {
+    return message && !technical
+      ? message
+      : 'Review the billing frequency, draws, deductions and submission details.'
+  }
+  return message || 'The Builder billing setup request failed.'
 }

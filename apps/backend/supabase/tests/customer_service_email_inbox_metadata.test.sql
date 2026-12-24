@@ -8,7 +8,7 @@ create temporary table inbox_metadata_fixture as select gen_random_uuid() tenant
   gen_random_uuid() connection_id,gen_random_uuid() actor,gen_random_uuid() import_id,
   null::jsonb scan,null::uuid message_id,null::jsonb before_result,null::jsonb saved;
 insert into auth.users(id,email,raw_user_meta_data) select actor,actor::text || '@example.com','{"name":"Inbox metadata test"}' from inbox_metadata_fixture;
-update valtrim.app_users set role = 'ADMIN' where id = (select actor from inbox_metadata_fixture);
+update valtrim.app_users set role = 'ADMIN', is_active = true where id = (select actor from inbox_metadata_fixture);
 delete from private.customer_service_email_automation;
 insert into private.customer_service_email_connections(id,tenant_id,mailbox_id,folder_id,enabled,initial_sync_mode,initialized_at)
   select connection_id,tenant,mailbox,'InboxMetadataFixture',true,'BASELINE_ONLY',clock_timestamp() from inbox_metadata_fixture;

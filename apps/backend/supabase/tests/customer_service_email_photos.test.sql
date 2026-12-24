@@ -43,8 +43,8 @@ select throws_ok(
 insert into auth.users(id, email, raw_user_meta_data)
 select scheduler_id, scheduler_id::text || '@example.com', '{"name":"Photo Scheduler Test"}'::jsonb from photo_fixture
 union all select field_id, field_id::text || '@example.com', '{"name":"Photo Field Test"}'::jsonb from photo_fixture;
-update valtrim.app_users set role = 'SCHEDULING' where id = (select scheduler_id from photo_fixture);
-update valtrim.app_users set role = 'FIELD' where id = (select field_id from photo_fixture);
+update valtrim.app_users set role = 'CUSTOMER_SERVICE', is_active = true where id = (select scheduler_id from photo_fixture);
+update valtrim.app_users set role = 'FIELD', is_active = true where id = (select field_id from photo_fixture);
 grant select on photo_fixture to authenticated;
 
 set local role authenticated;

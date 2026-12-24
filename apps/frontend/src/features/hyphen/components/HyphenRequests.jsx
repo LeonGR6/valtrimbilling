@@ -84,8 +84,8 @@ function KindChip({ summary }) {
 function DetailField({ label, value }) {
   return (
     <Box sx={{ minWidth: 0 }}>
-      <Typography variant="caption" color="text.secondary">{label}</Typography>
-      <Typography variant="body2" color="text.primary" sx={{ overflowWrap: 'anywhere' }}>
+      <Typography variant="caption" color="textSecondary">{label}</Typography>
+      <Typography variant="body2" color="textPrimary" sx={{ overflowWrap: 'anywhere' }}>
         {value ?? '—'}
       </Typography>
     </Box>
@@ -96,7 +96,7 @@ function SectionTitle({ children }) {
   return (
     <Typography
       variant="overline"
-      color="text.secondary"
+      color="textSecondary"
       sx={{ display: 'block', fontWeight: 700, mt: 3, mb: 1 }}
     >
       {children}
@@ -135,10 +135,10 @@ function MessageDetailsDrawer({ row, onClose }) {
                 <KindChip summary={summary} />
                 {summary.environment && <Chip size="small" label={summary.environment} />}
               </Stack>
-              <Typography variant="h6" fontWeight={700}>
+              <Typography variant="h6" sx={{ fontWeight: 700 }}>
                 {summary.poNumber ? `PO ${summary.poNumber}` : `Order ${summary.orderId ?? '—'}`}
               </Typography>
-              <Typography variant="body2" color="text.secondary">
+              <Typography variant="body2" color="textSecondary">
                 Received {formatDateTime(summary.receivedAt)}
               </Typography>
             </Box>
@@ -202,7 +202,7 @@ function MessageDetailsDrawer({ row, onClose }) {
                 {lines.map((line) => (
                   <TableRow key={line.key} sx={{ verticalAlign: 'top' }}>
                     <TableCell>
-                      <Typography variant="body2" color="text.secondary" noWrap>
+                      <Typography variant="body2" color="textSecondary" noWrap>
                         {line.lineNumber ?? '—'}
                       </Typography>
                     </TableCell>
@@ -210,14 +210,14 @@ function MessageDetailsDrawer({ row, onClose }) {
                       <Typography variant="body2">{line.description ?? '—'}</Typography>
                       {line.options.map((option) => (
                         <Box key={option.name} sx={{ mt: 0.5 }}>
-                          <Typography variant="caption" color="text.secondary" component="div">
+                          <Typography variant="caption" color="textSecondary" component="div">
                             {joinParts([option.name, option.description])}
                           </Typography>
                           {option.locations.map((location) => (
                             <Typography
                               key={location.location}
                               variant="caption"
-                              color="text.secondary"
+                              color="textSecondary"
                               component="div"
                             >
                               {joinParts([location.location, ...location.preferences])}
@@ -239,7 +239,7 @@ function MessageDetailsDrawer({ row, onClose }) {
                 {lines.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={4}>
-                      <Typography variant="body2" color="text.secondary">This message has no lines.</Typography>
+                      <Typography variant="body2" color="textSecondary">This message has no lines.</Typography>
                     </TableCell>
                   </TableRow>
                 )}
@@ -262,7 +262,7 @@ function MessageDetailsDrawer({ row, onClose }) {
           )}
 
           <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between', mt: 3, mb: 1 }}>
-            <Typography variant="overline" color="text.secondary" sx={{ fontWeight: 700 }}>
+            <Typography variant="overline" color="textSecondary" sx={{ fontWeight: 700 }}>
               Payload as received
             </Typography>
             <Button size="small" startIcon={<ContentCopyRoundedIcon />} onClick={copyPayload}>
@@ -341,10 +341,10 @@ export default function HyphenRequests() {
         }}
       >
         <Box>
-          <Typography variant="h5" fontWeight={700} color="text.primary">
+          <Typography variant="h5" color="textPrimary" sx={{ fontWeight: 700 }}>
             Hyphen Requests
           </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+          <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }}>
             Orders and change orders that Hyphen SPConnect sent to the UAT webhook, as they arrived.
           </Typography>
         </Box>
@@ -403,7 +403,7 @@ export default function HyphenRequests() {
                 },
               }}
             />
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" color="textSecondary">
               {`${visibleMessages.length} of ${messages.length} ${messages.length === 1 ? 'request' : 'requests'}`}
             </Typography>
           </Stack>
@@ -428,7 +428,7 @@ export default function HyphenRequests() {
                   <TableRow>
                     <TableCell colSpan={8} sx={{ py: 8, textAlign: 'center' }}>
                       <CircularProgress size={32} aria-label="Loading Hyphen requests" />
-                      <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
+                      <Typography variant="body2" color="textSecondary" sx={{ mt: 1.5 }}>
                         Loading Hyphen requests…
                       </Typography>
                     </TableCell>
@@ -444,14 +444,14 @@ export default function HyphenRequests() {
                     sx={{ cursor: 'pointer', '&:last-child td': { borderBottom: 0 } }}
                   >
                     <TableCell>
-                      <Typography variant="body2" color="text.secondary" noWrap>
+                      <Typography variant="body2" color="textSecondary" noWrap>
                         {formatDateTime(summary.receivedAt)}
                       </Typography>
                     </TableCell>
                     <TableCell><KindChip summary={summary} /></TableCell>
                     <TableCell>
-                      <Typography variant="body2" fontWeight={600} noWrap>{summary.poNumber ?? '—'}</Typography>
-                      <Typography variant="caption" color="text.secondary">
+                      <Typography variant="body2" noWrap sx={{ fontWeight: 600 }}>{summary.poNumber ?? '—'}</Typography>
+                      <Typography variant="caption" color="textSecondary">
                         {`ID ${summary.orderId ?? '—'}`}
                       </Typography>
                     </TableCell>
@@ -460,7 +460,7 @@ export default function HyphenRequests() {
                     </TableCell>
                     <TableCell>
                       <Typography variant="body2">{summary.community ?? '—'}</Typography>
-                      <Typography variant="caption" color="text.secondary">
+                      <Typography variant="caption" color="textSecondary">
                         {joinParts([summary.phase, summary.lot && `Lot ${summary.lot}`])}
                       </Typography>
                     </TableCell>
@@ -476,7 +476,7 @@ export default function HyphenRequests() {
                     </TableCell>
                     <TableCell align="right">
                       <Typography variant="body2" noWrap>{formatCurrency(summary.orderTotal)}</Typography>
-                      <Typography variant="caption" color="text.secondary">
+                      <Typography variant="caption" color="textSecondary">
                         {`${summary.lineCount} ${summary.lineCount === 1 ? 'line' : 'lines'}`}
                       </Typography>
                     </TableCell>
@@ -487,10 +487,10 @@ export default function HyphenRequests() {
                   <TableRow>
                     <TableCell colSpan={8} sx={{ py: 8, textAlign: 'center' }}>
                       <MoveToInboxRoundedIcon color="action" sx={{ fontSize: 40, mb: 1 }} />
-                      <Typography fontWeight={600}>
+                      <Typography sx={{ fontWeight: 600 }}>
                         {messages.length === 0 ? 'No requests yet' : 'No requests match your search'}
                       </Typography>
-                      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                      <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }}>
                         {messages.length === 0
                           ? 'Orders appear here as soon as Hyphen sends them.'
                           : 'Try a PO, order ID, builder, community or lot.'}

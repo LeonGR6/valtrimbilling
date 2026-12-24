@@ -101,7 +101,7 @@ with foundation_checks as (
       where policy.schemaname = 'valtrim'
         and policy.policyname like 'service_%'
     ) >= 21,
-    'Customer Service has its required ADMIN/SCHEDULING policies.'
+    'Customer Service has its required ADMIN/CUSTOMER_SERVICE policies.'
 
   union all
 

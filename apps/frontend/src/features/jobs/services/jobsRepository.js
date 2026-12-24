@@ -1,4 +1,5 @@
 import { requireSupabase } from '../../../services/api.js'
+import { listAllRows } from '../../../services/pagedQuery.js'
 import { toJob, toJobMutation } from './jobRecord.js'
 
 const JOB_COLUMNS = [
@@ -10,6 +11,12 @@ const JOB_COLUMNS = [
   'community_longitude',
   'supervisor_id',
   'superintendent_id',
+  'estimator_id',
+  'job_coordinator_id',
+  'purchasing_id',
+  'scheduling_id',
+  'options_coordinator_id',
+  'project_manager_id',
   'billing_setup_version_id',
   'sequence_sheet_name',
   'status',
@@ -48,8 +55,9 @@ function throwRepositoryError(error) {
     throw new Error('Select an active Supervisor.', { cause: error })
   }
 
-  if (error.message?.includes('Superintendent debe estar activo')) {
-    throw new Error('Select an active Jobsite Superintendent for this Builder.', {
+  const inactiveContact = error.message?.match(/El (.+) debe estar activo y pertenecer al builder/)
+  if (inactiveContact) {
+    throw new Error(`Select an active ${inactiveContact[1]} for this Builder.`, {
       cause: error,
     })
   }
@@ -63,13 +71,28 @@ function throwRepositoryError(error) {
 
 export async function listJobs() {
   const client = await requireSupabase()
-  const { data, error } = await client
+  // Every page is read: the Data API returns at most 1000 rows per request, and a Job list that grew
+  // past it would lose its last Jobs without an error. Ordered by code, then id, so pages do not overlap.
+  const rows = await listAllRows(() => client
     .from('jobs')
     .select(JOB_COLUMNS)
     .order('code', { ascending: true })
+    .order('id', { ascending: true }), throwRepositoryError)
+
+  return rows.map(toJob)
+}
+
+// One Job, read again: the record of the Job, not its Plans or Phases.
+export async function getJob(jobId) {
+  const client = await requireSupabase()
+  const { data, error } = await client
+    .from('jobs')
+    .select(JOB_COLUMNS)
+    .eq('id', jobId)
+    .maybeSingle()
 
   throwRepositoryError(error)
-  return (data ?? []).map(toJob)
+  return data ? toJob(data) : null
 }
 
 export async function createJob(job) {

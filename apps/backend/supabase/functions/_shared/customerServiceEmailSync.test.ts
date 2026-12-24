@@ -16,6 +16,7 @@ import {
   syncCustomerServiceEmailPage,
 } from "./customerServiceEmailSync.ts";
 import { SourceStorageError } from "./customerServiceGraphSourceStorage.ts";
+import { sha256Hex } from "./customerServiceSourcePdf.ts";
 import {
   createCustomerServiceMicrosoftGraph,
   graphEmailSource,
@@ -100,6 +101,10 @@ function fixture(overrides: Partial<EmailConnectionState> = {}) {
   let finishFailure: unknown;
   let deferFailure: unknown;
   let files: EmailImportAttachment[] = [];
+  // What the replies of an open request bring, and the PDFs its conversation already has.
+  const replyFiles = new Map<string, EmailImportAttachment[]>();
+  const knownPdfs: string[] = [];
+  let listFailure: unknown;
   let listedSkipped: { name: string; reason: string }[] = [];
   let downloadSkipped: { name: string; reason: string }[] = [];
   const ports = {
@@ -163,13 +168,19 @@ function fixture(overrides: Partial<EmailConnectionState> = {}) {
       linkReply: (
         _claimed: EmailConnectionState,
         reply: { messageId: string; conversationId: string },
+        checkOnly = false,
       ): Promise<
-        { requestId: number; requestFolio: string; linked: boolean } | null
+        { requestId: number; requestFolio: string; linked: boolean; knownPdfs?: string[] } | null
       > => {
-        events.push(`link:${reply.messageId}`);
+        events.push(`${checkOnly ? "check" : "link"}:${reply.messageId}`);
         const requestId = openThreads.get(reply.conversationId);
         if (requestId === undefined) return Promise.resolve(null);
         const linked = linkedReplies.has(reply.messageId);
+        if (checkOnly) {
+          return Promise.resolve({
+            requestId, requestFolio: `CS-${requestId}`, linked: false, ...(linked ? {} : { knownPdfs }),
+          });
+        }
         linkedReplies.set(reply.messageId, reply);
         return Promise.resolve({ requestId, requestFolio: `CS-${requestId}`, linked: !linked });
       },
@@ -225,9 +236,16 @@ function fixture(overrides: Partial<EmailConnectionState> = {}) {
         messageFailure?.(id);
         return Promise.resolve(message(id));
       },
-      attachments: () => {
+      attachments: (_target: unknown, id: string) => {
         events.push("attachments");
-        return Promise.resolve({ files: [], skipped: [...listedSkipped] });
+        if (listFailure) throw listFailure;
+        return Promise.resolve({
+          files: (replyFiles.get(id) ?? []).map((entry) => ({
+            id: entry.id, name: entry.file.name, contentType: entry.file.type, size: entry.file.size,
+            isInline: false, "@odata.type": "#microsoft.graph.fileAttachment",
+          })),
+          skipped: [...listedSkipped],
+        });
       },
       files: (
         _target: unknown,
@@ -237,7 +255,7 @@ function fixture(overrides: Partial<EmailConnectionState> = {}) {
       ) => {
         events.push(`files:${id}:${metadata.length}`);
         skipped?.push(...downloadSkipped);
-        return Promise.resolve(files);
+        return Promise.resolve(replyFiles.get(id) ?? files);
       },
     },
     sources: {
@@ -311,6 +329,11 @@ function fixture(overrides: Partial<EmailConnectionState> = {}) {
     resolvedIds,
     openThreads,
     linkedReplies,
+    replyFiles,
+    knownPdfs,
+    failListing: (error: unknown) => {
+      listFailure = error;
+    },
     receipts,
     pages,
     passedImports,
@@ -388,7 +411,7 @@ Deno.test("a new reply of a single open request is linked to it without register
   assertEquals(result.retained, 1);
   assertEquals(f.receipts.has("Reply"), false);
   assertEquals(f.receipts.has("Other"), true);
-  assertEquals(f.events.filter((event) => event.endsWith(":Reply")), ["link:Reply"]);
+  assertEquals(f.events.filter((event) => event.endsWith(":Reply")), ["check:Reply", "link:Reply"]);
   assertEquals(f.linkedReplies.get("Reply"), {
     messageId: "Reply",
     conversationId: "open-thread",
@@ -404,12 +427,68 @@ Deno.test("a new reply of a single open request is linked to it without register
   assertEquals(f.receipts.has("Reply"), false);
 });
 
+const pdfFile = (id: string, name: string, content: string): EmailImportAttachment => ({
+  id, file: new File([`%PDF-1.7 ${content}`], name, { type: "application/pdf" }),
+});
+const openReply = (id: string): GraphMessage => ({ ...message(id), conversationId: "open-thread" });
+
+Deno.test("a reply that brings another PDF is imported for a person to decide, not linked (finding 9)", async () => {
+  const f = fixture({ initialized_at: "2026-10-27T12:00:01Z" });
+  f.openThreads.set("open-thread", 42);
+  const order = pdfFile("PDF", "lot-12.pdf", "lot 12");
+  f.knownPdfs.push(await sha256Hex(await order.file.arrayBuffer()));
+  f.replyFiles.set("Also-15", [pdfFile("PDF", "lot-15.pdf", "lot 15")]);
+  f.replyFiles.set("Same-order", [order]);
+  f.pages.push({ messages: [openReply("Also-15"), openReply("Same-order")], cursor: delta });
+  const result = await f.run();
+  assertEquals(result.status, "ROUND_COMPLETE");
+  assertEquals([result.retained, result.linkedReplies], [1, 1]);
+  assertEquals(f.receipts.has("Also-15"), true);
+  assertEquals(f.linkedReplies.has("Also-15"), false);
+  // The same order forwarded again brings nothing new: it is linked as before.
+  assertEquals(f.receipts.has("Same-order"), false);
+  assertEquals(f.linkedReplies.has("Same-order"), true);
+});
+
+Deno.test("a reply with a PDF that is only a link, or too large to read, is not linked either (finding 9)", async () => {
+  for (const [listed, downloaded] of [
+    [[{ name: "Lot 15.pdf", reason: "an Outlook item or a link, not a file" }], []],
+    [[], [{ name: "lot-15.pdf", reason: "larger than 10 MB" }]],
+  ]) {
+    const f = fixture({ initialized_at: "2026-10-27T12:00:01Z" });
+    f.openThreads.set("open-thread", 42);
+    if (downloaded.length) f.replyFiles.set("Reply", [{ id: "IMG", file: new File(["%PDF-"], "a.pdf") }]);
+    f.knownPdfs.push(await sha256Hex(await new File(["%PDF-"], "a.pdf").arrayBuffer()));
+    f.setSkipped(listed, downloaded);
+    f.pages.push({ messages: [openReply("Reply")], cursor: delta });
+    await f.run();
+    assertEquals(f.receipts.has("Reply"), true);
+    assertEquals(f.linkedReplies.size, 0);
+  }
+});
+
+Deno.test("when the files of a reply cannot be read, it waits a short failure and goes to review if it lasts (finding 9)", async () => {
+  const short = fixture({ initialized_at: "2026-10-27T12:00:01Z" });
+  short.openThreads.set("open-thread", 42);
+  short.failListing(new MicrosoftGraphSyncError("GRAPH_UNAVAILABLE", 60));
+  short.pages.push({ messages: [openReply("Reply")], cursor: delta });
+  assertEquals((await short.run()).status, "FAILED");
+  assertEquals([short.receipts.size, short.linkedReplies.size], [0, 0]);
+  const gone = fixture({ initialized_at: "2026-10-27T12:00:01Z" });
+  gone.openThreads.set("open-thread", 42);
+  gone.failListing(new EmailAttachmentValidationError("SOURCE_METADATA", "The email is unavailable."));
+  gone.pages.push({ messages: [openReply("Reply")], cursor: delta });
+  assertEquals((await gone.run()).status, "ROUND_COMPLETE");
+  assertEquals(gone.receipts.get("Reply")!.status, "NEEDS_ATTENTION");
+  assertEquals(gone.linkedReplies.size, 0);
+});
+
 Deno.test("an email without a conversation is imported without asking for a link (M5)", async () => {
   const f = fixture({ initialized_at: "2026-10-27T12:00:01Z" });
   const { conversationId: _, ...withoutThread } = message("Lonely");
   f.pages.push({ messages: [withoutThread as GraphMessage], cursor: delta });
   assertEquals((await f.run()).retained, 1);
-  assertEquals(f.events.includes("link:Lonely"), false);
+  assertEquals(f.events.some((event) => event.endsWith(":Lonely") && /^(check|link):/.test(event)), false);
 });
 
 Deno.test("a failed link check retains the cursor without registering the email (M5)", async () => {
@@ -1018,12 +1097,13 @@ for (const scenario of ["valid", "body-only", "truncated", "bad-signature"]) {
       name: string,
       contentType: string,
       isInline = false,
+      size = 1060,
     ) => ({
       id,
       name,
       contentType,
       isInline,
-      size: 1060,
+      size,
       "@odata.type": "#microsoft.graph.fileAttachment",
     });
     const client = createCustomerServiceMicrosoftGraph({
@@ -1070,7 +1150,8 @@ for (const scenario of ["valid", "body-only", "truncated", "bad-signature"]) {
           return Promise.resolve(
             url.includes("$skiptoken=second")
               ? Response.json({
-                value: [metadata("PNG", "inline.png", "image/png", true)],
+                // Large enough to be a photo, not a logo (finding 6).
+                value: [metadata("PNG", "inline.png", "image/png", true, 150_000)],
               })
               : Response.json({
                 value: [metadata("PDF", "source.pdf", "application/pdf")],

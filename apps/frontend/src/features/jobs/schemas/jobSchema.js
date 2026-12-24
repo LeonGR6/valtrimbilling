@@ -1,14 +1,17 @@
 import { z } from 'zod'
+import { jobContactRoles } from '../data/jobContactRoles.js'
 import { parseJobCoordinates } from '../utils/jobCoordinates.js'
 
 function normalize(value) {
   return value.trim().toLocaleLowerCase()
 }
 
+// Optional: a Job may have no verified coordinates yet.
 const communityCoordinatesSchema = z
   .string()
   .trim()
-  .min(1, 'Enter the community coordinates.')
+  .optional()
+  .default('')
   .superRefine((value, context) => {
     if (value && !parseJobCoordinates(value)) {
       context.addIssue({
@@ -17,7 +20,7 @@ const communityCoordinatesSchema = z
       })
     }
   })
-  .transform((value) => parseJobCoordinates(value))
+  .transform((value) => (value ? parseJobCoordinates(value) : null))
 
 export function createJobSchema(jobs, currentJobId) {
   return z
@@ -41,10 +44,14 @@ export function createJobSchema(jobs, currentJobId) {
         .number({ invalid_type_error: 'Select a supervisor.' })
         .int()
         .positive('Select a supervisor.'),
-      superintendentId: z
-        .number({ invalid_type_error: 'Select a jobsite superintendent.' })
-        .int()
-        .positive('Select a jobsite superintendent.'),
+      ...Object.fromEntries(jobContactRoles.map((role) => {
+        const contact = z
+          .number({ invalid_type_error: `Select a ${role.label.toLowerCase()}.` })
+          .int()
+          .positive(`Select a ${role.label.toLowerCase()}.`)
+        // An optional contact may be left empty.
+        return [role.field, role.optional ? contact.nullable().optional() : contact]
+      })),
     })
     .superRefine((data, context) => {
       const duplicateCode = jobs.some(
@@ -63,7 +70,7 @@ export function createJobSchema(jobs, currentJobId) {
     })
     .transform(({ coordinates, ...data }) => ({
       ...data,
-      communityLatitude: coordinates.latitude,
-      communityLongitude: coordinates.longitude,
+      communityLatitude: coordinates?.latitude ?? null,
+      communityLongitude: coordinates?.longitude ?? null,
     }))
 }

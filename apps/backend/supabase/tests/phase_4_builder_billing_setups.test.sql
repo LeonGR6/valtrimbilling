@@ -2,12 +2,44 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(35);
+select plan(43);
 
 select has_table(
   'valtrim',
   'billing_setup_versions',
   'Billing setup versions table is available'
+);
+select hasnt_column(
+  'valtrim',
+  'billing_setup_versions',
+  'submission_day',
+  'Builder setup versions no longer store a submission day'
+);
+select hasnt_column(
+  'valtrim',
+  'billing_setup_versions',
+  'submission_offset_days',
+  'Builder setup versions no longer store a submission offset'
+);
+select hasnt_column(
+  'valtrim',
+  'billing_setup_versions',
+  'work_accepted_through',
+  'Work accepted through is fixed to the cutoff date'
+);
+select hasnt_column(
+  'valtrim',
+  'billing_setup_versions',
+  'invoice_date_rule',
+  'Invoice date is fixed to the cutoff date'
+);
+select ok(
+  to_regtype('valtrim.work_accepted_through') is null,
+  'The retired work accepted through enum is removed'
+);
+select ok(
+  to_regtype('valtrim.invoice_date_rule') is null,
+  'The retired invoice date rule enum is removed'
 );
 select has_table('valtrim', 'billing_draws', 'Billing draws table is available');
 select has_table(
@@ -198,12 +230,8 @@ select valtrim.save_billing_setup_version(
     "optionsBillingDrawNumber": 2,
     "frequency": "MONTHLY",
     "cutoffDay": 20,
-    "submissionDay": 25,
     "cutoffDays": [],
     "cutoffWeekday": null,
-    "submissionOffsetDays": null,
-    "workAcceptedThrough": "CUTOFF",
-    "invoiceDateRule": "SUBMISSION",
     "paymentTermsDays": 30,
     "retentionEnabled": true,
     "retentionPercentage": 5,
@@ -214,8 +242,8 @@ select valtrim.save_billing_setup_version(
     "notes": "Initial version"
   }'::jsonb,
   '[
-    {"drawNumber": 1, "name": "Start", "percentage": 25},
-    {"drawNumber": 2, "name": "Final", "percentage": 75}
+    {"drawNumber": 1, "name": "Start", "percentage": 25, "eventType": "EXT"},
+    {"drawNumber": 2, "name": "Final", "percentage": 75, "eventType": "DM"}
   ]'::jsonb,
   '[
     {"type": "PURCHASE_ORDER", "label": "Purchase order", "required": true, "displayOrder": 1}
@@ -273,28 +301,23 @@ set second_version_id = (
     builder.id,
     '{
       "separateHardwarePrice": true,
-      "hardwareBillingDrawNumber": 2,
       "optionsBillingDrawNumber": 1,
       "frequency": "WEEKLY",
       "cutoffDay": null,
-      "submissionDay": null,
       "cutoffDays": [],
       "cutoffWeekday": 5,
-      "submissionOffsetDays": 2,
-      "workAcceptedThrough": "SUBMISSION",
-      "invoiceDateRule": "CUTOFF",
       "paymentTermsDays": 45,
       "retentionEnabled": true,
       "retentionPercentage": 5,
       "wrapEnabled": true,
-      "wrapPercentage": 2,
-      "invoiceLineFormat": "LOT",
+      "wrapPercentage": 0.125,
+      "invoiceLineFormat": "BUILDING_SCOPE",
       "portalName": "Textura",
       "notes": "Replacement version"
     }'::jsonb,
     '[
-      {"drawNumber": 1, "name": "Trim", "percentage": 85},
-      {"drawNumber": 2, "name": "Hardware", "percentage": 15}
+      {"drawNumber": 1, "name": "Trim", "percentage": 85, "eventType": "HW"},
+      {"drawNumber": 2, "name": "Hardware", "percentage": 15, "eventType": "HW"}
     ]'::jsonb,
     '[
       {"type": "RELEASE", "label": "Release", "required": true, "displayOrder": 1},
@@ -334,12 +357,12 @@ select ok(
     from valtrim.billing_setup_versions version
     join phase_4_version_ids ids on ids.second_version_id = version.id
     where version.separate_hardware_price
-      and version.hardware_billing_draw_number = 2
+      and version.hardware_billing_draw_number is null
       and version.options_billing_draw_number = 1
       and version.wrap_enabled
-      and version.wrap_percentage = 2
+      and version.wrap_percentage = 0.125
   ),
-  'Replacement version stores Hardware, Options and OCIP or WRAP configuration'
+  'Replacement version enables per-Package Hardware, Options and OCIP or WRAP configuration'
 );
 select is(
   (
@@ -350,6 +373,14 @@ select is(
   ),
   3::bigint,
   'Replacement version stores Invoice, Release and Backup requirements'
+);
+select ok(
+  not has_table_privilege('authenticated', 'valtrim.plans', 'select'),
+  'Unopened Plans remain closed after the Builder billing setup phase'
+);
+select ok(
+  not has_table_privilege('authenticated', 'valtrim.communities', 'select'),
+  'Communities remain closed after the Builder billing setup phase'
 );
 
 select * from finish();

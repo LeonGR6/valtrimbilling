@@ -21,8 +21,8 @@ insert into auth.users(id, email, raw_user_meta_data)
 select actor_id, actor_id::text || '@example.com', '{"name":"Ready Admin Test"}'::jsonb from ready_fixture
 union all select scheduling_id, scheduling_id::text || '@example.com', '{"name":"Ready Scheduling Test"}'::jsonb from ready_fixture
 union all select denied_id, denied_id::text || '@example.com', '{"name":"Ready Read Only Test"}'::jsonb from ready_fixture;
-update valtrim.app_users set role = 'ADMIN' where id = (select actor_id from ready_fixture);
-update valtrim.app_users set role = 'SCHEDULING' where id = (select scheduling_id from ready_fixture);
+update valtrim.app_users set role = 'ADMIN', is_active = true where id = (select actor_id from ready_fixture);
+update valtrim.app_users set role = 'CUSTOMER_SERVICE', is_active = true where id = (select scheduling_id from ready_fixture);
 select ok(job_id is not null, 'The linked project has a valid active Job') from ready_fixture;
 select set_config('request.jwt.claim.sub', actor_id::text, true) from ready_fixture;
 update ready_fixture set payload = jsonb_build_object(
@@ -78,7 +78,7 @@ update valtrim.app_users set is_active = false where id = (select scheduling_id 
 select set_config('request.jwt.claim.sub', scheduling_id::text, true) from ready_fixture;
 set local role authenticated;
 select throws_ok($$select pg_temp.approve_ready()$$, '42501',
-  'You do not have permission to manage Customer Service requests', 'Inactive SCHEDULING cannot approve');
+  'You do not have permission to manage Customer Service requests', 'Inactive CUSTOMER_SERVICE cannot approve');
 reset role;
 update valtrim.app_users set is_active = true where id = (select scheduling_id from ready_fixture);
 select set_config('request.jwt.claim.sub', actor_id::text, true) from ready_fixture;
@@ -166,7 +166,7 @@ select is((select count(*) from valtrim.audit_events), audit_count, 'Late failur
 select set_config('request.jwt.claim.sub', scheduling_id::text, true) from ready_fixture;
 set local role authenticated;
 update ready_fixture set record = pg_temp.approve_ready();
-select is(record #>> '{request,workflow_stage}', 'READY_TO_PROPOSE', 'SCHEDULING can approve a complete request') from ready_fixture;
+select is(record #>> '{request,workflow_stage}', 'READY_TO_PROPOSE', 'CUSTOMER_SERVICE can approve a complete request') from ready_fixture;
 select is(record #>> '{request,reviewed_by}', scheduling_id::text, 'The reviewer comes from the authenticated actor') from ready_fixture;
 select is(record ->> 'reviewerName', 'Ready Scheduling Test', 'The canonical record includes the server reviewer name') from ready_fixture;
 select ok((record #>> '{request,reviewed_at}')::timestamptz between transaction_timestamp() and clock_timestamp(), 'The server supplies review time') from ready_fixture;

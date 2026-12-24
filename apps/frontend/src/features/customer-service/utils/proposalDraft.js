@@ -46,17 +46,31 @@ export function proposalDraftFormValues(draft, now = new Date()) {
     date: draft?.date ?? getCustomerServiceClock(now).date,
     windowStart: draft?.customerWindow?.start ?? '',
     internalStart: draft?.internalSlot?.start ?? '',
-    travelMinutes: { ...(draft?.travelMinutes ?? {}) },
+    typedMinutes: { ...(draft?.typedMinutes ?? {}) },
   }
 }
 
-// Sets or clears one manual travel estimate without mutating the current values.
-export function changePrototypeTravelMinutes(values, key, input) {
-  const travelMinutes = { ...(values.travelMinutes ?? {}) }
+// Sets one travel estimate the coordinator typed, without mutating the current form. A blank one
+// is null, so the minutes already known do not come back; typing those same minutes is no change.
+// known: the leg's minutes without what was typed.
+export function changePrototypeTravelMinutes(form, key, input, known = {}) {
+  const typedMinutes = { ...(form.typedMinutes ?? {}) }
   const text = String(input ?? '').trim()
-  if (/^\d{1,3}$/u.test(text)) travelMinutes[key] = Number(text)
-  else delete travelMinutes[key]
-  return { ...values, travelMinutes }
+  const minutes = /^\d{1,3}$/u.test(text) ? Number(text) : null
+  if (minutes === (known[key] ?? null)) delete typedMinutes[key]
+  else typedMinutes[key] = minutes
+  return { ...form, typedMinutes }
+}
+
+// The legs left blank that Google Maps has just answered take its minutes; a typed one stays.
+export function fillBlankTravel(form, results = []) {
+  const answered = new Set(results.filter((result) => Number.isInteger(result.minutes))
+    .map((result) => travelLegKey(result.fromRequestId, result.toRequestId)))
+  return {
+    ...form,
+    typedMinutes: Object.fromEntries(Object.entries(form.typedMinutes ?? {})
+      .filter(([key, minutes]) => minutes !== null || !answered.has(key))),
+  }
 }
 
 export function changePrototypeProposalWindow(values, windowStart) {
@@ -64,12 +78,20 @@ export function changePrototypeProposalWindow(values, windowStart) {
   return { ...values, windowStart, internalStart: windowStart }
 }
 
-export function proposalDraftHasChanges(values, baseline) {
-  const comparable = (entry) => [
+// The day, technicians, window and start of two forms are the same.
+export function sameProposalSlot(form, other) {
+  const comparable = (entry) => JSON.stringify([
     entry.date, entry.windowStart, entry.internalStart, [...entry.technicianIds].sort(),
-    Object.entries(entry.travelMinutes ?? {}).sort(([left], [right]) => left.localeCompare(right)),
-  ]
-  return JSON.stringify(comparable(values)) !== JSON.stringify(comparable(baseline))
+  ])
+  return comparable(form) === comparable(other)
+}
+
+// Only what the coordinator chose or typed counts: travel that was saved or calculated again
+// meanwhile is not a change of theirs (finding 7, 22 Dec 2026).
+export function proposalDraftHasChanges(form, baseline) {
+  const typed = (entry) => JSON.stringify(Object.entries(entry.typedMinutes ?? {})
+    .sort(([left], [right]) => left.localeCompare(right)))
+  return !sameProposalSlot(form, baseline) || typed(form) !== typed(baseline)
 }
 
 // Occupied time per technician. Known work occupies its time plus pickup, not the whole
@@ -184,9 +206,14 @@ export function delayMarginSentence(margin) {
 export const delayMarginHint = 'How late this visit can start and still finish, with pickup, inside its customer '
   + 'window, without making a later visit of the technician late.'
 
+export const delayMarginMissedHint = 'With the travel saved for this day, this visit would finish, with pickup, after its '
+  + 'customer window closes.'
+
 // Delay margin of every scheduled visit on a date, from the saved travel legs (the
 // day-before traffic check refreshes them, block R6). Keyed by request id: the lowest
-// across its technicians, or null while a leg after it is unknown.
+// across its technicians, or null while a leg after it is unknown. Negative only on the visit that
+// would itself finish after its window (22 Dec 2026), by that many minutes, even if a leg after it
+// is unknown: the visits before it have no margin left, but their customers are not affected.
 export function scheduledDelayMargins({ requests, technicians, date, travelMinutes = {} }) {
   return scheduledDay({ requests, technicians, date, travelMinutes }).margins
 }
@@ -209,10 +236,12 @@ function scheduledDay({ requests, technicians, date, travelMinutes = {} }) {
         requestId: String(entry.requestId), start: entry.start, end: entry.end,
         windowEnd: entry.windowUncertain || entry.timingUncertain ? null : entry.customerWindow?.end,
       }))
-    for (const { requestId, margin, nextLeg } of visitDelayMargins({ visits, travelMinutes })) {
+    for (const { requestId, margin: ownMargin, nextLeg, missesBy } of visitDelayMargins({ visits, travelMinutes })) {
+      const margin = missesBy > 0 ? -missesBy : ownMargin === null ? null : Math.max(0, ownMargin)
       const current = margins[requestId]
       margins[requestId] = current === undefined ? margin
-        : current === null || margin === null ? null : Math.min(current, margin)
+        : current < 0 || margin < 0 ? Math.min(current, margin)
+          : current === null || margin === null ? null : Math.min(current, margin)
       if (nextLeg) legKeys.add(travelLegKey(requestId, nextLeg.toRequestId))
     }
   }
@@ -402,9 +431,10 @@ export function createPrototypeProposalDraft({ requestId, values, requests, tech
     timeZone: customerServiceTimeZone,
     customerWindow: { date: values.date, start: window.start, end: window.end, exceptional: window.exceptional },
     internalSlot: { start: values.internalStart, end: validation.internalEnd },
-    // Keep only the estimates for this sequence; they are revalidated with the draft.
-    travelMinutes: Object.fromEntries(validation.travelLegs
-      .filter((leg) => leg.minutes !== null).map((leg) => [leg.key, leg.minutes])),
+    // What was typed and what was calculated while planning; the saved travel is read again when
+    // the draft opens (utils/travelEstimates.js, currentTravel).
+    typedMinutes: { ...(values.typedMinutes ?? {}) },
+    calculatedTravel: values.calculatedTravel ?? null,
     estimatedDurationMinutes: Number(request.estimatedDurationMinutes), crewSize: Number(request.crewSize),
     requestSignature: proposalPlanningSignature(request), savedAt: now.toISOString(),
   }

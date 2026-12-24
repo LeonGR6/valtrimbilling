@@ -24,6 +24,7 @@ import UndoRoundedIcon from '@mui/icons-material/UndoRounded'
 import { maxRequestedWorkItems } from '../utils/newRequestPrototype.js'
 import { formatPdfSize, maxEmailTextCharacters } from '../utils/requestFormValues.js'
 import { extractionSummaryText } from '../utils/requestSourceExtraction.js'
+import Pill from './Pill.jsx'
 import { ControlledTextField, SectionHeading } from './RequestFormFields.jsx'
 
 // The Source email section of the request window: the saved source of a request, or the PDF or
@@ -41,11 +42,37 @@ export default function SourceEmailSection({
     removeSourcePdf, typedFormStatus, restoreTypedForm,
   } = source
   const [isPdfDragging, setIsPdfDragging] = useState(false)
+  const senderFields = (
+    <>
+      <ControlledTextField
+        control={control}
+        name="sourceEmailFrom"
+        label="From"
+        type="email"
+        error={visibleErrors.sourceEmailFrom}
+        helperText={visibleErrors.sourceEmailFrom?.message ?? 'Optional'}
+        fullWidth
+        readOnly={formMode.locks.sourceEmail}
+      />
+      <ControlledTextField
+        control={control}
+        name="sourceEmailSubject"
+        label="Subject"
+        error={visibleErrors.sourceEmailSubject}
+        helperText={visibleErrors.sourceEmailSubject?.message ?? 'Optional'}
+        fullWidth
+        readOnly={formMode.locks.sourceEmail}
+      />
+    </>
+  )
   return (
     <Box>
       <SectionHeading
         title="Source email"
-        description="Keep the original service email with the request, as in the current process."
+        description={formMode.showsSourceChoice
+          ? 'Start here: the PDF or the email text fills in the form below, and is kept with the request.'
+          : formMode.saved ? 'The original service email, kept with the request.'
+            : 'Start here: the PDF fills in the form below, and is kept with the request.'}
       />
       <Stack spacing={1} sx={{ mt: 2 }}>
         {formMode.showsSourceChoice && (
@@ -61,25 +88,7 @@ export default function SourceEmailSection({
             <ToggleButton value="EMAIL_TEXT">Email text</ToggleButton>
           </ToggleButtonGroup>
         )}
-        <ControlledTextField
-          control={control}
-          name="sourceEmailFrom"
-          label="From"
-          type="email"
-          error={visibleErrors.sourceEmailFrom}
-          helperText={visibleErrors.sourceEmailFrom?.message ?? 'Optional'}
-          fullWidth
-          readOnly={formMode.locks.sourceEmail}
-        />
-        <ControlledTextField
-          control={control}
-          name="sourceEmailSubject"
-          label="Subject"
-          error={visibleErrors.sourceEmailSubject}
-          helperText={visibleErrors.sourceEmailSubject?.message ?? 'Optional'}
-          fullWidth
-          readOnly={formMode.locks.sourceEmail}
-        />
+        {!formMode.showsSourceChoice && senderFields}
         {isEditMode ? (
           <Stack spacing={1}>
             {!isReadOnlyMode && onViewSource && (
@@ -224,6 +233,8 @@ export default function SourceEmailSection({
             </Button>
           </Stack>
         )}
+        {/* In a new request the PDF or the text fills these in, so they go after it. */}
+        {formMode.showsSourceChoice && <Stack spacing={1} sx={{ pt: 1.5 }}>{senderFields}</Stack>}
         {isExtractingSource && (
           <Alert
             severity="info"
@@ -420,12 +431,7 @@ export default function SourceEmailSection({
                               sx={{ flexWrap: 'wrap', mb: 0.5 }}
                             >
                               <Chip size="small" label={`Source item ${item.sourceItemNumber}`} />
-                              <Chip
-                                size="small"
-                                color="warning"
-                                variant="outlined"
-                                label={item.assignedVendor}
-                              />
+                              <Pill dense color="warning" label={item.assignedVendor} />
                             </Stack>
                             <Typography variant="body2">
                               {item.description || item.requestedAction || 'No description provided'}

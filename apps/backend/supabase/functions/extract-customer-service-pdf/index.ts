@@ -1,3 +1,5 @@
+import { canUseCustomerService } from "../_shared/customerServiceAccess.ts";
+import { customerServiceMistralKey } from "../_shared/customerServiceMistralKey.ts";
 import { handlePreflight, json } from "../_shared/cors.ts";
 import { emailWorkerFetch } from "../_shared/customerServiceEmailRuntime.ts";
 import {
@@ -10,15 +12,14 @@ import {
 import type { CustomerServicePdfExtraction } from "../_shared/customerServicePdfExtractionSchema.ts";
 import { userClient } from "../_shared/supabase.ts";
 
-const ALLOWED_ROLES = ["ADMIN", "SCHEDULING"];
 // Finding 12 (22 Dec 2026): how long the AI may take in all and per call, under the 150 seconds
 // after which Supabase cuts the request without an explanation.
 const ANALYSIS_MS = 110_000;
 const CALL_MS = 90_000;
 
-function requiredEnv(name: string) {
-  const value = Deno.env.get(name)?.trim();
-  if (!value) throw new Error(`Missing Edge Function secret: ${name}.`);
+function requiredMistralKey() {
+  const value = customerServiceMistralKey();
+  if (!value) throw new Error("Missing Edge Function secret: MISTRAL_API_KEY.");
   return value;
 }
 
@@ -62,12 +63,12 @@ Deno.serve(async (req) => {
 
     const { data: profile, error: profileError } = await caller
       .from("app_users")
-      .select("role, is_active")
+      .select("role, is_active, customer_service_access, extra_roles")
       .eq("id", user.id)
       .maybeSingle();
 
     if (profileError) throw profileError;
-    if (!profile?.is_active || !ALLOWED_ROLES.includes(profile.role)) {
+    if (!canUseCustomerService(profile)) {
       return json(
         {
           error: "You do not have permission to extract Customer Service source information.",
@@ -77,7 +78,7 @@ Deno.serve(async (req) => {
     }
 
     const contentType = req.headers.get("content-type")?.toLowerCase() ?? "";
-    const apiKey = requiredEnv("API_KEY_MISTRAL_IA");
+    const apiKey = requiredMistralKey();
     const timedFetch = emailWorkerFetch(performance.now() + ANALYSIS_MS, fetch, undefined, CALL_MS);
 
     if (contentType.includes("application/json")) {

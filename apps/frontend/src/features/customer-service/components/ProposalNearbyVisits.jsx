@@ -7,7 +7,7 @@ import {
   nearbyVisitDistance,
 } from '../utils/proposalNearbyVisits.js'
 import { requestWorkflowStages } from '../utils/requestInbox.js'
-import { formatLongDate, formatTime, formatWeekdayDate as formatVisitDate } from '../utils/dates.js'
+import { formatTime, formatWeekdayDate as formatVisitDate } from '../utils/dates.js'
 import { proposalSuggestionSearchBusinessDays } from '../utils/proposalDraft.js'
 import { useCustomerServicePrototype } from '../context/customerServicePrototypeContext.js'
 import ProposalNearbySlots from './ProposalNearbySlots.jsx'
@@ -29,7 +29,7 @@ function candidateDetail(candidate) {
   return [
     requestWorkflowStages[candidate.stage]?.label ?? candidate.stage,
     'No appointment',
-    candidate.dueOn ? `Due ${formatLongDate(candidate.dueOn)}` : '',
+    candidate.dueOn ? `Due ${formatVisitDate(candidate.dueOn)}` : '',
   ].filter(Boolean).join(' · ')
 }
 
@@ -134,10 +134,11 @@ function NearbySection({ section, drivingById, distanceBands }) {
 
 // Driving miles for the nearby candidates, asked once per request and candidate list
 // when the planner opens (decision 8). The server reuses saved distances, so opening
-// the same planner again does not call Google again.
+// the same planner again does not call Google again. retry asks once more after a failure.
 function useNearbyDriving(requestId, ids) {
   const { estimateNearby } = useCustomerServicePrototype()
-  const key = `${requestId}:${ids.join(',')}`
+  const [attempt, setAttempt] = useState(0)
+  const key = `${requestId}:${ids.join(',')}:${attempt}`
   const [result, setResult] = useState({ key: null, byId: {}, error: '' })
   useEffect(() => {
     const [planned, list] = key.split(':')
@@ -157,6 +158,7 @@ function useNearbyDriving(requestId, ids) {
     loading: ids.length > 0 && !current,
     byId: current ? result.byId : noDriving,
     error: current ? result.error : '',
+    retry: () => setAttempt((count) => count + 1),
   }
 }
 
@@ -176,6 +178,8 @@ export default function ProposalNearbyVisits({
   const near = candidates.filter((candidate) => isWithinNearbyRange(candidate, distanceBands))
   const sections = nearbySections(candidates, driving.byId, distanceBands)
   const unmeasured = near.some((candidate) => ['FAILED', 'NO_ROUTE'].includes(driving.byId[candidate.requestId]?.status))
+  // Asking again helps when Google failed, not when it answered that there is no route.
+  const canRetry = Boolean(driving.error) || near.some((candidate) => driving.byId[candidate.requestId]?.status === 'FAILED')
 
   return (
     <Stack spacing={1.5}>
@@ -206,7 +210,8 @@ export default function ProposalNearbyVisits({
           </Alert>
         )}
         {(driving.error || unmeasured) && (
-          <Alert severity="warning" variant="outlined">
+          <Alert severity="warning" variant="outlined"
+            action={canRetry ? <Button color="inherit" size="small" onClick={driving.retry}>Retry</Button> : null}>
             {driving.error
               ? `Driving miles could not be checked: ${driving.error} Nearby visits cannot be used for suggestions; straight-line miles are shown.`
               : 'Google Maps could not measure some driving miles; those show straight-line miles.'}

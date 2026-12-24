@@ -4,6 +4,33 @@
   color: var(--calendar-text);
 }
 
+/* Today's date and the muted text of the general calendar have a contrast under 4.5 here
+   (finding 35, 23 Dec 2026). */
+.customer-service-calendar.calendar-page.calendar-theme--light .calendar-canvas .fc {
+  --calendar-primary: #4f46e5;
+  --calendar-muted-text: #56657b;
+}
+
+.customer-service-calendar.calendar-page.calendar-theme--dark .calendar-canvas .fc {
+  --calendar-primary: #818cf8;
+}
+
+.customer-service-calendar.calendar-theme--dark .calendar-canvas .fc .fc-day-today .fc-daygrid-day-number {
+  color: #0f172a;
+}
+
+.customer-service-calendar.calendar-theme--light .service-calendar-note {
+  color: #56657b;
+}
+
+.service-calendar-canvas .fc .fc-day-other .fc-daygrid-day-top {
+  opacity: 1;
+}
+
+.service-calendar-canvas.calendar-canvas .fc .fc-day-other .fc-daygrid-day-number {
+  opacity: 0.92;
+}
+
 .calendar-type-filter--service {
   --activity-color: #8b5cf6;
   --activity-strong: #7c3aed;
@@ -78,7 +105,7 @@
 .service-calendar-canvas .fc .fc-daygrid-more-link {
   margin: 2px 5px;
   color: var(--calendar-primary);
-  font-size: 0.68rem;
+  font-size: 0.75rem;
   font-weight: 800;
 }
 
@@ -88,7 +115,7 @@
 
 .service-calendar-canvas .fc .fc-timegrid-slot-label {
   color: var(--calendar-muted-text);
-  font-size: 0.72rem;
+  font-size: 0.75rem;
 }
 
 .service-calendar-canvas .fc .fc-timegrid-axis,
@@ -136,16 +163,21 @@
   min-height: 54px;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
   overflow: hidden;
   border: 1px solid color-mix(in srgb, var(--service-accent) 58%, transparent);
   border-left: 4px solid var(--service-accent);
   border-radius: 7px;
-  padding: 7px 8px;
+  padding: 5px 8px;
   background: color-mix(in srgb, var(--service-accent) 22%, var(--calendar-surface));
   color: var(--calendar-text);
-  font-size: 0.7rem;
+  font-size: 0.75rem;
   line-height: 1.2;
+}
+
+/* The lines are never squeezed: with little room, the last one is cut. */
+.service-work-event > * {
+  flex-shrink: 0;
 }
 
 .service-work-event__topline {
@@ -162,18 +194,17 @@
   white-space: nowrap;
 }
 
-.service-work-event__topline span {
-  color: var(--calendar-muted-text);
-  font-size: 0.61rem;
-  text-transform: capitalize;
-}
-
-.service-work-event__property,
-.service-work-event__time {
+.service-work-event__property {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The technician and the time go to a second line rather than cut the end of the time. */
+.service-work-event__time {
+  display: block;
+  overflow-wrap: break-word;
 }
 
 .service-work-event__property {
@@ -181,18 +212,32 @@
 }
 
 .service-work-event__margin {
-  color: var(--calendar-muted-text, #64748b);
+  color: color-mix(in srgb, var(--calendar-text) 80%, transparent);
+}
+
+/* "Misses window by 10 min" (22 Dec 2026): the label sits on the plain surface, because its tint
+   was hard to read over the card color, and it wraps instead of being cut on a narrow card. */
+.service-margin-missed {
+  align-self: flex-start;
+  flex: 0 0 auto;
+  max-width: 100%;
+  border-radius: 4px;
+  background: var(--calendar-surface);
+  line-height: 1;
+}
+
+.service-margin-missed > span {
+  white-space: normal;
 }
 
 /* The status on a card, in the card color (25 Nov 2026). */
-.service-status-tag,
-.service-work-event__topline .service-status-tag {
+.service-status-tag {
   flex: 0 0 auto;
   padding: 1px 6px;
   border-radius: 4px;
   background: color-mix(in srgb, var(--service-accent) 26%, transparent);
   color: var(--calendar-text);
-  font-size: 0.6rem;
+  font-size: 0.75rem;
   font-weight: 750;
   letter-spacing: 0.02em;
   text-transform: none;
@@ -207,10 +252,18 @@
     display: none;
   }
 
-  .service-work-event__property,
-  .service-work-event__time {
+  .service-work-event__property {
     white-space: normal;
     overflow-wrap: break-word;
+  }
+
+  /* Two lines instead of three, so it does not push the community and the technician out. */
+  .service-margin-missed > span {
+    padding: 1px 4px;
+    font-size: 0.7rem;
+    line-height: 1.2;
+    letter-spacing: 0;
+    text-transform: none;
   }
 }
 
@@ -218,7 +271,7 @@
   .service-work-event {
     padding: 4px;
     border-left-width: 3px;
-    font-size: 0.62rem;
+    font-size: 0.7rem;
   }
 }
 
@@ -236,8 +289,9 @@
 
 .service-list-event__heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 4px 8px;
   min-width: 0;
 }
 
@@ -300,7 +354,7 @@
   padding: 3px 5px;
   background: color-mix(in srgb, var(--service-accent) 14%, var(--calendar-surface));
   color: var(--calendar-text);
-  font-size: 0.62rem;
+  font-size: 0.75rem;
   line-height: 1.2;
 }
 
@@ -326,8 +380,8 @@
 .service-compact-event > span:last-child:not(.service-compact-event__marker) {
   margin-left: auto;
   flex: 0 0 auto;
-  color: var(--calendar-muted-text);
-  font-size: 0.58rem;
+  color: color-mix(in srgb, var(--calendar-text) 80%, transparent);
+  font-size: 0.75rem;
 }
 
 .service-list-event {
@@ -358,9 +412,9 @@
   height: 34px;
   flex: 0 0 34px;
   border-radius: 8px;
-  background: var(--service-accent);
+  background: color-mix(in srgb, var(--service-accent) 78%, #000);
   color: #fff;
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 800;
 }
 
@@ -373,7 +427,7 @@
 
 /* The folio and the status keep the text color; where, when and who are muted. */
 .service-list-event__copy span {
-  font-size: 0.72rem;
+  font-size: 0.75rem;
 }
 
 .service-list-event__copy > span:not(.service-list-event__heading) {
@@ -413,7 +467,7 @@
   margin: 4px 6px;
   overflow: hidden;
   color: var(--calendar-muted-text, #64748b);
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 650;
   white-space: nowrap;
   text-overflow: ellipsis;

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
   Alert, Box, Button, CircularProgress, FormControl, IconButton, InputAdornment, InputLabel, MenuItem, Paper, Select,
-  Stack, Table, TableBody, TableCell, TableContainer, TableHead, TablePagination, TableRow, TextField, Tooltip, Typography,
+  Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Tooltip, Typography,
 } from '@mui/material'
 import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded'
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
@@ -13,6 +13,7 @@ import {
   emptyImportedEmailFilters, filterImportedEmails, importedEmailRows, importedEmailStageOptions,
 } from '../utils/importedEmailHistory.js'
 import { historyPageSizeOptions, paginateRequestInbox, requestWorkflowStages } from '../utils/requestInbox.js'
+import ListPagination from './ListPagination.jsx'
 import Pill from './Pill.jsx'
 
 const repository = createCustomerServiceEmailInboxRepository({ getClient: requireSupabase })
@@ -195,8 +196,7 @@ export default function ImportedEmailHistory({ inboxRepository = repository, req
           </TableBody>
         </Table>
         {filteredRows.length > 0 && (
-          <TablePagination
-            component="div"
+          <ListPagination
             count={filteredRows.length}
             page={visible.page}
             rowsPerPage={visible.rowsPerPage}

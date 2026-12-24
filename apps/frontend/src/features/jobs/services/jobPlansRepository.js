@@ -1,12 +1,17 @@
 import { requireSupabase } from '../../../services/api.js'
+import { listAllRowsByIds } from '../../../services/pagedQuery.js'
 import {
+  groupJobPlans,
   toJobPlan,
   toJobPlanMutation,
   toOptionPriceRpc,
   toPlanOption,
   toPlanOptionMutation,
+  toBulkChangeResult,
+  toJobPricesRpc,
   toPlanPriceRpc,
 } from './jobPlanRecord.js'
+import { mergeBulkResults, splitBulkChanges } from '../utils/bulkChangeBatches.js'
 
 const PLAN_COLUMNS = [
   'id',
@@ -35,13 +40,12 @@ const PLAN_PRICE_COLUMNS = [
   'effective_to',
 ].join(', ')
 
-const OPTION_PRICE_COLUMNS = [
-  'id',
-  'option_id',
-  'price',
-  'effective_from',
-  'effective_to',
-].join(', ')
+// The open price of an Option, read together with the Option (see listJobPlans).
+const OPTION_OPEN_PRICE_EMBED = 'option_prices(price, is_not_applicable)'
+
+// Plans per request when the Options of many Plans are read: the Options of 20 Plans are about one page
+// (1000 rows), so a batch is about one request.
+const OPTION_PLAN_BATCH_SIZE = 20
 
 function throwRepositoryError(error) {
   if (!error) return
@@ -72,6 +76,13 @@ function throwRepositoryError(error) {
   }
 
   if (error.code === '23514') {
+    // The functions word their own 23514 messages for the person ("Change at most 3000 Plans and
+    // Options at a time", "Option X needs a description"...). Only the database's own check-constraint
+    // message, which says nothing useful, becomes the generic price one.
+    if (error.message && !error.message.includes('violates check constraint')) {
+      throw new Error(error.message, { cause: error })
+    }
+
     throw new Error('Review the price and enter a valid amount.', { cause: error })
   }
 
@@ -80,86 +91,44 @@ function throwRepositoryError(error) {
   })
 }
 
-function optionsByPlan(options) {
-  return options.reduce((grouped, option) => {
-    const planOptions = grouped.get(option.planId) ?? []
-    planOptions.push(option)
-    grouped.set(option.planId, planOptions)
-    return grouped
-  }, new Map())
-}
-
 export async function listJobPlans(jobIds) {
   const normalizedJobIds = [...new Set(jobIds.map(Number).filter(Number.isFinite))]
   if (normalizedJobIds.length === 0) return new Map()
 
   const client = await requireSupabase()
-  const { data: planRows, error: plansError } = await client
+  // Every list is read in full: a request returns at most 1000 rows, and the Options of all the Jobs
+  // are more than that. Each is ordered by something unique so the pages do not overlap.
+  const planRows = await listAllRowsByIds(normalizedJobIds, (batch) => client
     .from('plans')
     .select(PLAN_COLUMNS)
-    .in('job_id', normalizedJobIds)
+    .in('job_id', batch)
     .eq('is_active', true)
-    .order('id', { ascending: true })
+    .order('display_order', { ascending: true })
+    .order('id', { ascending: true }), throwRepositoryError)
 
-  throwRepositoryError(plansError)
-
-  if (!planRows?.length) return new Map()
+  if (!planRows.length) return new Map()
 
   const planIds = planRows.map(({ id }) => id)
-  const [optionResult, planPriceResult] = await Promise.all([
-    client
+  const [optionRows, planPriceRows] = await Promise.all([
+    // Each Option comes with its open price, so the prices are not asked for again, 200 Options at a
+    // time (that was one request for every 200 of the Job catalog's tens of thousands of Options).
+    listAllRowsByIds(planIds, (batch) => client
       .from('plan_options')
-      .select(OPTION_COLUMNS)
-      .in('plan_id', planIds)
+      .select(`${OPTION_COLUMNS}, ${OPTION_OPEN_PRICE_EMBED}`)
+      .in('plan_id', batch)
       .eq('is_active', true)
-      .order('id', { ascending: true }),
-    client
+      .is('option_prices.effective_to', null)
+      .order('id', { ascending: true }), throwRepositoryError, undefined, undefined, OPTION_PLAN_BATCH_SIZE),
+    listAllRowsByIds(planIds, (batch) => client
       .from('plan_prices')
       .select(PLAN_PRICE_COLUMNS)
-      .in('plan_id', planIds)
-      .is('effective_to', null)
-      .order('effective_from', { ascending: false }),
-  ])
-
-  throwRepositoryError(optionResult.error)
-  throwRepositoryError(planPriceResult.error)
-
-  const optionRows = optionResult.data ?? []
-  const optionIds = optionRows.map(({ id }) => id)
-  let optionPriceRows = []
-
-  if (optionIds.length > 0) {
-    const { data, error } = await client
-      .from('option_prices')
-      .select(OPTION_PRICE_COLUMNS)
-      .in('option_id', optionIds)
+      .in('plan_id', batch)
       .is('effective_to', null)
       .order('effective_from', { ascending: false })
+      .order('id', { ascending: true }), throwRepositoryError),
+  ])
 
-    throwRepositoryError(error)
-    optionPriceRows = data ?? []
-  }
-
-  const planPrices = new Map(
-    (planPriceResult.data ?? []).map((price) => [price.plan_id, price]),
-  )
-  const optionPrices = new Map(
-    optionPriceRows.map((price) => [price.option_id, price]),
-  )
-  const groupedOptions = optionsByPlan(optionRows.map((row) => (
-    toPlanOption(row, optionPrices.get(row.id))
-  )))
-
-  return planRows.reduce((grouped, row) => {
-    const jobPlans = grouped.get(row.job_id) ?? []
-    jobPlans.push(toJobPlan(
-      row,
-      planPrices.get(row.id),
-      groupedOptions.get(row.id) ?? [],
-    ))
-    grouped.set(row.job_id, jobPlans)
-    return grouped
-  }, new Map())
+  return groupJobPlans(planRows, planPriceRows, optionRows)
 }
 
 export async function createJobPlan(jobId, plan) {
@@ -218,6 +187,16 @@ export async function updateJobPlan(planId, plan) {
   return toJobPlan(data)
 }
 
+export async function reorderJobPlans(jobId, planIds) {
+  const client = await requireSupabase()
+  const { error } = await client.rpc('reorder_job_plans', {
+    p_job_id: Number(jobId),
+    p_plan_ids: planIds.map(Number),
+  })
+
+  throwRepositoryError(error)
+}
+
 export async function deactivateJobPlan(planId) {
   const client = await requireSupabase()
   const { error } = await client.rpc('deactivate_job_plan', {
@@ -237,6 +216,57 @@ export async function createPlanOption(planId, option) {
 
   throwRepositoryError(error)
   return toPlanOption(data)
+}
+
+/** Creates several Options of a Plan at once (used when copying from another Plan). */
+export async function createPlanOptions(planId, options) {
+  if (options.length === 0) return []
+
+  const client = await requireSupabase()
+  const { data, error } = await client
+    .from('plan_options')
+    .insert(options.map((option) => toPlanOptionMutation(planId, option)))
+    .select(OPTION_COLUMNS)
+    .order('id', { ascending: true })
+
+  throwRepositoryError(error)
+  return (data ?? []).map((row) => toPlanOption(row))
+}
+
+/**
+ * Adds, edits and deletes Plans and Options of a Job in one transaction (see
+ * apply_plan_option_changes): missing Plans are created and deleted ones come back, Options a Plan
+ * already has are skipped, and a Plan or Option that a Lot uses cannot be deleted. `changes` is
+ * `{ new_plans, option_adds, plan_updates, option_updates, deleted_plans, deleted_options }`.
+ */
+export async function applyPlanOptionChanges(jobId, changes) {
+  const client = await requireSupabase()
+  // A big save goes in several requests (see splitBulkChanges), each one all-or-nothing. When one fails
+  // the earlier ones are already saved: the error says how many, so the page can reload what is there.
+  const batches = splitBulkChanges(changes)
+  const results = []
+
+  for (const [index, batch] of batches.entries()) {
+    const { data, error } = await client.rpc('apply_plan_option_changes', {
+      p_job_id: Number(jobId),
+      p_changes: batch,
+    })
+
+    if (error) {
+      try {
+        throwRepositoryError(error)
+      } catch (failure) {
+        if (index > 0) {
+          failure.message = `${failure.message} Part of the changes was already saved (${index} of ${batches.length} requests): refresh the grid to see what is there.`
+          failure.savedBatches = index
+        }
+        throw failure
+      }
+    }
+    results.push(toBulkChangeResult(data))
+  }
+
+  return mergeBulkResults(results)
 }
 
 export async function updatePlanOption(optionId, option) {
@@ -280,13 +310,32 @@ export async function saveJobPlanPrice(planId, basePrice, hardwarePrice) {
   }
 }
 
-export async function savePlanOptionPrice(optionId, price) {
+/**
+ * Saves many Plan and Option prices of a Job in one request and one transaction (see set_job_prices):
+ * either every price is saved or none is. `changes` are the changed prices of the price sheet. The
+ * server names the Plan or Option that cannot be saved, so its message is shown as it is.
+ */
+export async function saveJobPrices(jobId, changes) {
+  const client = await requireSupabase()
+  const { error } = await client.rpc('set_job_prices', toJobPricesRpc(jobId, changes))
+
+  if (error && (error.code === '23514' || error.code === '23503') && error.message) {
+    throw new Error(error.message, { cause: error })
+  }
+  throwRepositoryError(error)
+}
+
+/** Sets an Option price, or NA (`notApplicable`): then it is $0 and adds and subtracts nothing. */
+export async function savePlanOptionPrice(optionId, price, notApplicable = false) {
   const client = await requireSupabase()
   const { error } = await client.rpc(
     'set_option_price',
-    toOptionPriceRpc(optionId, price),
+    toOptionPriceRpc(optionId, price, notApplicable),
   )
 
   throwRepositoryError(error)
-  return { price: Number(price) }
+  return {
+    price: notApplicable ? 0 : Number(price),
+    priceNotApplicable: Boolean(notApplicable),
+  }
 }

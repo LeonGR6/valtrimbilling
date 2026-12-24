@@ -56,7 +56,7 @@ create temporary table review_fixture as select
   null::bigint as accepted_id, null::bigint as appointment_id;
 insert into auth.users(id, email, raw_user_meta_data)
 select admin_id, admin_id::text || '@example.com', '{"name":"Review Admin Test"}'::jsonb from review_fixture;
-update valtrim.app_users set role = 'ADMIN' where id = (select admin_id from review_fixture);
+update valtrim.app_users set role = 'ADMIN', is_active = true where id = (select admin_id from review_fixture);
 
 create function pg_temp.new_request() returns bigint language sql as $fn$
   select (valtrim.create_customer_service_request_intake(gen_random_uuid(), jsonb_build_object(

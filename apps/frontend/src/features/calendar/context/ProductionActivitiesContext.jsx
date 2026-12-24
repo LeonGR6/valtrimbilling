@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../../auth/context/useAuth.js'
+import { SCHEDULING_ROLES, canWork } from '../../auth/authorization/roleAccess.js'
 import { useJobs } from '../../jobs/context/useJobs.js'
 import { createProductionCalendarEvents } from '../data/calendarEvents.js'
 import {
@@ -22,12 +23,9 @@ export function ProductionActivitiesProvider({ children }) {
   const { jobs } = useJobs()
   const [activityRecords, setActivityRecords] = useState([])
   const [loading, setLoading] = useState(false)
+  const [loaded, setLoaded] = useState(false)
   const [error, setError] = useState(null)
-  const canManageProductionActivities = [
-    'ADMIN',
-    'PROJECT_MANAGEMENT',
-    'SCHEDULING',
-  ].includes(profile?.role)
+  const canManageProductionActivities = canWork(profile?.roles, SCHEDULING_ROLES)
 
   const events = useMemo(
     () => activityRecords.flatMap((activity) => createActivityEvents(activity, jobs)),
@@ -45,6 +43,7 @@ export function ProductionActivitiesProvider({ children }) {
     try {
       const activities = await listProductionActivities()
       setActivityRecords(activities)
+      setLoaded(true)
       setError(null)
       return activities
     } catch (loadError) {
@@ -60,6 +59,7 @@ export function ProductionActivitiesProvider({ children }) {
       // Authentication is the source of truth for clearing tenant data.
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setActivityRecords([])
+      setLoaded(false)
       setError(null)
       setLoading(false)
       return undefined
@@ -106,6 +106,7 @@ export function ProductionActivitiesProvider({ children }) {
     activities: activityRecords,
     events,
     loading,
+    loaded,
     error,
     canManageProductionActivities,
     refreshProductionActivities,
@@ -117,6 +118,7 @@ export function ProductionActivitiesProvider({ children }) {
     canManageProductionActivities,
     error,
     events,
+    loaded,
     loading,
     refreshProductionActivities,
     saveProductionActivity,

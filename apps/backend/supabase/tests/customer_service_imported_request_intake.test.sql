@@ -29,9 +29,9 @@ insert into auth.users(id,email,raw_user_meta_data)
 select actor_id,actor_id::text || '@example.com','{"name":"Imported Intake Test"}'::jsonb
 from imported_intake_fixture cross join lateral
   (values(admin_id),(scheduler_id),(denied_id),(inactive_id)) actors(actor_id);
-update valtrim.app_users set role = 'ADMIN' where id = (select admin_id from imported_intake_fixture);
-update valtrim.app_users set role = 'SCHEDULING' where id = (select scheduler_id from imported_intake_fixture);
-update valtrim.app_users set role = 'READ_ONLY' where id = (select denied_id from imported_intake_fixture);
+update valtrim.app_users set role = 'ADMIN', is_active = true where id = (select admin_id from imported_intake_fixture);
+update valtrim.app_users set role = 'CUSTOMER_SERVICE', is_active = true where id = (select scheduler_id from imported_intake_fixture);
+update valtrim.app_users set role = 'READ_ONLY', is_active = true where id = (select denied_id from imported_intake_fixture);
 update valtrim.app_users set role = 'ADMIN',is_active = false where id = (select inactive_id from imported_intake_fixture);
 update imported_intake_fixture set complete_payload = jsonb_build_object(
   'property',jsonb_build_object('jobId',job_id,'lotNumber','12','latitude',0,'longitude',0),
@@ -267,7 +267,7 @@ update imported_intake_cases set record = (select value from valtrim.read_custom
 update imported_intake_cases set record = valtrim.update_customer_service_request_intake(
   (result ->> 'requestId')::bigint,(record #>> '{request,updated_at}')::timestamptz,
   payload || '{"request":{"internalNotes":"Scheduler reviewed partial data"}}') where label = 'missing owner';
-select is(record #>> '{request,internal_notes}','Scheduler reviewed partial data','Active SCHEDULING can edit partial imports')
+select is(record #>> '{request,internal_notes}','Scheduler reviewed partial data','Active CUSTOMER_SERVICE can edit partial imports')
   from imported_intake_cases where label = 'missing owner';
 reset role;
 

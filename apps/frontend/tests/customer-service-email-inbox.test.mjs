@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { createCustomerServiceEmailInboxRepository, toEmailInboxItem, toEmailInboxCounts } from '../src/features/customer-service/services/customerServiceEmailInboxRepository.js'
 import { createCustomerServiceEmailInboxStore } from '../src/features/customer-service/context/customerServiceEmailInboxStore.js'
 import { toCustomerServiceIntakeRecord } from '../src/features/customer-service/services/customerServiceIntakeRecord.js'
-import { canRetryInboxItem, emailInboxItemState, emailInboxReason, emailInboxAttention, emailInboxLayout, emailInboxRequestLabel, emailInboxRequestStage, importedEmailLinkLabel } from '../src/features/customer-service/utils/emailInboxPresentation.js'
+import { canRetryInboxItem, emailInboxActions, emailInboxItemState, emailInboxReason, emailInboxAttention, emailInboxLayout, emailInboxRequestLabel, emailInboxRequestStage, importedEmailLinkLabel } from '../src/features/customer-service/utils/emailInboxPresentation.js'
 
 const id = '11111111-1111-4111-8111-111111111111'
 const otherId = '22222222-2222-4222-8222-222222222222'
@@ -348,4 +348,35 @@ test('the inbox shows a marked email as done, without a warning, and it leaves t
   assert.equal(snapshot.selected.state, 'DISMISSED')
   assert.equal(snapshot.items.length, 0)
   assert.equal(snapshot.busy, false)
+})
+
+// Finding 33 (23 Dec 2026): the list has the buttons, not only the details.
+test('an email in review lists what can be done with it, and the others nothing', () => {
+  const kinds = (extra, now) => emailInboxActions(toEmailInboxItem(row(extra)), now).map(({ kind, label }) => [kind, label])
+  assert.deepEqual(kinds(), [['RETRY', 'Retry analysis'], ['RECOVER', 'Complete details'], ['DISMISS', 'Not a request']])
+  assert.deepEqual(kinds({ reasonCode: 'SOURCE_STORAGE_FAILED', sourceStatus: 'UPLOADING' })[0], ['RETRY', 'Retry'])
+  // Waiting for its next attempt, there is nothing to retry yet.
+  assert.deepEqual(kinds({ nextAttemptAt: '2026-11-02T18:00:00Z' }, Date.parse(stamp)).map(([kind]) => kind), ['RECOVER', 'DISMISS'])
+  assert.deepEqual(kinds({ sourceKind: 'FOLDER_MESSAGE', reasonCode: 'NO_IMPORT', importStatus: null, sourceStatus: null }),
+    [['CONFIRM', 'Match existing request'], ['DISMISS', 'Not a request']])
+  assert.deepEqual(emailInboxActions(success()), [])
+  assert.deepEqual(emailInboxActions(null), [])
+})
+
+test('emails in review show five at a time, and the page size can be changed (24 Dec 2026)', async () => {
+  const emails = Array.from({ length: 21 }, (_, index) => toEmailInboxItem(row({ id: `${id.slice(0, -2)}${index + 10}` })))
+  const asked = []
+  const store = createCustomerServiceEmailInboxStore({ count: async () => counts(21),
+    list: async ({ limit, offset }) => { asked.push([limit, offset]); return emails.slice(offset, offset + limit) } })
+  const shown = () => store.getSnapshot().items.map((item) => emails.indexOf(item))
+  await store.refresh()
+  assert.deepEqual(shown(), [0, 1, 2, 3, 4])
+  await store.refresh('REQUIRES_ACTION', 4)
+  assert.deepEqual(shown(), [20])
+  await store.refresh('REQUIRES_ACTION', 0, 20)
+  assert.equal(shown().length, 20)
+  // The chosen size stays, also when the last page no longer exists.
+  await store.refresh('REQUIRES_ACTION', 4)
+  assert.equal(store.getSnapshot().page, 1)
+  assert.deepEqual(asked, [[5, 0], [5, 20], [20, 0], [20, 80], [20, 20]])
 })

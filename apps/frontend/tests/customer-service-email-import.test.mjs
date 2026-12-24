@@ -11,7 +11,7 @@ import {
 import { toCustomerServiceIntakeRecord } from '../src/features/customer-service/services/customerServiceIntakeRecord.js'
 import { buildRequestReviewSummary, filterAndSortRequestInbox, isRequestOverdue } from '../src/features/customer-service/utils/requestInbox.js'
 import { toCustomerServiceIntakeEditPayload } from '../src/features/customer-service/utils/customerServiceIntake.js'
-import { createCustomerServiceIntakeRepository } from '../src/features/customer-service/services/customerServiceIntakeRepository.js'
+import { createCustomerServiceIntakeRepository } from './fixtures/intakeRepository.mjs'
 import { createCustomerServiceRequestStore } from '../src/features/customer-service/context/customerServiceRequestStore.js'
 
 // The list (light since M8) and one request read in full both answer from the same fixture.

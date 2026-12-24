@@ -21,8 +21,8 @@ create temporary table email_fixture as select
 insert into auth.users(id, email, raw_user_meta_data)
 select admin_id, admin_id::text || '@example.com', '{"name":"Email Admin Test"}'::jsonb from email_fixture
 union all select field_id, field_id::text || '@example.com', '{"name":"Email Field Test"}'::jsonb from email_fixture;
-update valtrim.app_users set role = 'ADMIN' where id = (select admin_id from email_fixture);
-update valtrim.app_users set role = 'FIELD' where id = (select field_id from email_fixture);
+update valtrim.app_users set role = 'ADMIN', is_active = true where id = (select admin_id from email_fixture);
+update valtrim.app_users set role = 'FIELD', is_active = true where id = (select field_id from email_fixture);
 
 select set_config('request.jwt.claim.sub', admin_id::text, true) from email_fixture;
 update email_fixture set request_id = (valtrim.create_customer_service_request_intake(gen_random_uuid(), jsonb_build_object(
@@ -69,6 +69,18 @@ select is((select updated_by from valtrim.service_requests where id = request_id
 select is((valtrim.update_customer_service_customer_email(admin_id, request_id,
     (select updated_at from valtrim.service_requests where id = request_id), 'right@example.com') ->> 'changed')::boolean,
   false, 'The same email again changes nothing') from email_fixture;
+
+-- Finding 5 (23 Dec 2026): the audit log says who changed it, from which email to which.
+select is((select jsonb_agg(jsonb_build_object('actor', audit.actor_user_id, 'before', audit.previous_values,
+      'after', audit.new_values, 'summary', audit.summary))
+    from valtrim.audit_events audit, email_fixture fixture
+    where audit.entity_type = 'SERVICE_REQUEST' and audit.entity_id = fixture.request_id::text
+      and audit.new_values ? 'homeowner_email'),
+  (select jsonb_build_array(jsonb_build_object('actor', fixture.admin_id,
+      'before', '{"homeowner_email": "wrong@exmaple.com"}'::jsonb, 'after', '{"homeowner_email": "right@example.com"}'::jsonb,
+      'summary', format('The customer email of %s was changed.', request.folio)))
+    from email_fixture fixture join valtrim.service_requests request on request.id = fixture.request_id),
+  'One audit event keeps the previous email, the new one and who changed it; creating the request logs no email');
 
 -- A confirmed visit (10 Dec 2026): corrected from Resend in the Emails window.
 update valtrim.service_requests set workflow_stage = 'CONFIRMED' where id = (select request_id from email_fixture);

@@ -11,7 +11,7 @@ create temporary table same_conversation_fixture as select gen_random_uuid() ten
   null::uuid import_a,null::uuid import_b,null::uuid import_c,
   null::bigint request_a,null::bigint request_b,null::bigint request_c,null::jsonb scan,null::uuid manual_id;
 insert into auth.users(id,email,raw_user_meta_data) select actor,actor::text || '@example.com','{"name":"Same conversation test"}' from same_conversation_fixture;
-update valtrim.app_users set role = 'ADMIN' where id = (select actor from same_conversation_fixture);
+update valtrim.app_users set role = 'ADMIN', is_active = true where id = (select actor from same_conversation_fixture);
 delete from private.customer_service_email_automation;
 insert into private.customer_service_email_connections(id,tenant_id,mailbox_id,folder_id,enabled,initial_sync_mode,initialized_at)
   select connection_id,tenant,mailbox,'SameConversationFixture',true,'BASELINE_ONLY',clock_timestamp() from same_conversation_fixture;
@@ -45,14 +45,21 @@ update same_conversation_fixture set import_a = pg_temp.imported('IMPORTED-A','T
 update same_conversation_fixture set request_a = pg_temp.saved(import_a),request_b = pg_temp.saved(import_b),
   request_c = pg_temp.saved(import_c);
 
--- The folder scan finds four emails without an import.
+-- A whole sync has passed since the scan finds them (finding 9, 23 Dec 2026).
+reset role;
+update private.customer_service_email_connections set last_success_at = clock_timestamp() + interval '10 minutes'
+  where id = (select connection_id from same_conversation_fixture);
+set local role service_role;
+
+-- The folder scan finds four old emails without an import, and one that just arrived.
 update same_conversation_fixture set scan = valtrim.claim_customer_service_email_folder_scan(connection_id);
 insert into same_conversation_tap select throws_ok(format('select valtrim.finish_customer_service_email_folder_scan_metadata(%L,%L,ARRAY[''M''],null,''{}'',%L::jsonb)',
   connection_id,scan ->> 'token','[{"messageId":"M","subject":"Title","sender":null,"receivedAt":null,"conversationId":42}]'),
   '22023','Invalid inbox header metadata','The conversation is text or nothing') from same_conversation_fixture;
 select valtrim.finish_customer_service_email_folder_scan_metadata(connection_id,(scan ->> 'token')::uuid,
-  array['FW-A','RE-X','NO-THREAD','MANUAL-M'],null,'{}',
-  '[{"messageId":"FW-A","subject":"Fw: Work Order IMPORTED-A","sender":"Anelda","receivedAt":"2026-10-22T19:49:09Z","conversationId":"THREAD-A"},
+  array['FW-A','RE-X','NO-THREAD','MANUAL-M','NEW-A'],null,'{}',
+  '[{"messageId":"NEW-A","subject":"Re: Work Order IMPORTED-A","sender":"Builder","receivedAt":"2099-01-01T15:00:00Z","conversationId":"THREAD-A"},
+    {"messageId":"FW-A","subject":"Fw: Work Order IMPORTED-A","sender":"Anelda","receivedAt":"2026-10-22T19:49:09Z","conversationId":"THREAD-A"},
     {"messageId":"RE-X","subject":"Re: Work Order","sender":"Anelda","receivedAt":"2026-10-22T21:14:33Z","conversationId":"THREAD-X"},
     {"messageId":"NO-THREAD","subject":"Old email","sender":"Builder","receivedAt":"2026-10-01T15:00:00Z"},
     {"messageId":"MANUAL-M","subject":"Fw: Lot 12","sender":"Builder","receivedAt":"2026-10-02T15:00:00Z","conversationId":"THREAD-M"}]')
@@ -67,6 +74,8 @@ insert into same_conversation_tap select is((select conversation_id from private
     where connection_id = f.connection_id and message_id = 'FW-A'),'THREAD-A','The scan keeps the conversation') from same_conversation_fixture f;
 insert into same_conversation_tap select is((pg_temp.link('FW-A')).request_id,request_a,
   'An old forward of the email that created a request links itself to that request') from same_conversation_fixture;
+insert into same_conversation_tap select is((pg_temp.link('NEW-A')).request_id,null::bigint,
+  'An email that just arrived is left for the sync, which knows its files');
 insert into same_conversation_tap select ok((pg_temp.link('FW-A')).linked_by_conversation and (pg_temp.link('FW-A')).confirmed_by is null,
   'It is the system''s link, not a person''s');
 insert into same_conversation_tap select is((select array[actor_type::text,actor_name::text] from valtrim.audit_events
@@ -86,6 +95,18 @@ insert into same_conversation_tap select is((select reason_code from private.cus
 insert into same_conversation_tap select is((select state from private.customer_service_email_inbox_items v
     join private.customer_service_email_missing_messages m on m.id = v.id where m.message_id = 'RE-X' and m.connection_id = f.connection_id),
   'REQUIRES_ACTION','The ambiguous one is still to match') from same_conversation_fixture f;
+
+-- Before a sync has passed, not even an old email is linked.
+update private.customer_service_email_connections set last_success_at = clock_timestamp()
+  where id = (select connection_id from same_conversation_fixture);
+insert into private.customer_service_email_missing_messages(connection_id,message_id,scan_id,received_at,conversation_id)
+  select connection_id,'MOVED-A',gen_random_uuid(),timestamptz '2026-10-05 15:00:00+00','THREAD-A' from same_conversation_fixture;
+insert into same_conversation_tap select is(private.link_customer_service_email_conversations(connection_id),0,
+  'An old email just moved to the folder waits for the sync') from same_conversation_fixture;
+update private.customer_service_email_connections set last_success_at = clock_timestamp() + interval '10 minutes'
+  where id = (select connection_id from same_conversation_fixture);
+delete from private.customer_service_email_missing_messages where message_id = 'MOVED-A'
+  and connection_id = (select connection_id from same_conversation_fixture);
 
 -- A person links one email of THREAD-M by hand; the next scan links its reply on its own,
 -- and never changes the link the person made.

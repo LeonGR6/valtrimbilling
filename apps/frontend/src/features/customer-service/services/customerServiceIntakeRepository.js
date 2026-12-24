@@ -1,5 +1,6 @@
 import { toCustomerServiceEmailRecoveryPayload, toCustomerServiceIntakeEditPayload, toCustomerServiceIntakePayload } from '../utils/customerServiceIntake.js'
 import { toCustomerServiceIntakeRecord } from './customerServiceIntakeRecord.js'
+import { readAllRows } from './readAllRows.js'
 
 export function createCustomerServiceIntakeRepository({ getClient, uploadPdf }) {
   async function read(requestId = null) {
@@ -27,7 +28,9 @@ export function createCustomerServiceIntakeRepository({ getClient, uploadPdf }) 
   // The list leaves out the email body, the PDF text and the analysis (M8, 7 Dec 2026).
   async function list() {
     const client = await getClient()
-    const { data, error } = await client.rpc('list_customer_service_requests')
+    // The function lists them newest first.
+    const { data, error } = await readAllRows((from, to) => client.rpc('list_customer_service_requests').range(from, to),
+      (row) => row.request.id)
     if (error) throw new Error(error.message || 'Customer Service requests could not be loaded.', { cause: error })
     return (data ?? []).map(toCustomerServiceIntakeRecord)
   }

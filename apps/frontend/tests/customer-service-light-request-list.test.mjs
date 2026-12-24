@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createCustomerServiceRequestStore } from '../src/features/customer-service/context/customerServiceRequestStore.js'
-import { createCustomerServiceIntakeRepository } from '../src/features/customer-service/services/customerServiceIntakeRepository.js'
+import { createCustomerServiceIntakeRepository } from './fixtures/intakeRepository.mjs'
 import { toCustomerServiceIntakeRecord } from '../src/features/customer-service/services/customerServiceIntakeRecord.js'
 import { findPossibleDuplicates } from '../src/features/customer-service/utils/possibleDuplicates.js'
 

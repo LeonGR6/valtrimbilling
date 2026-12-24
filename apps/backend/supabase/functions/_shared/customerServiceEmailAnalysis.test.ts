@@ -188,6 +188,27 @@ Deno.test("one failed image blocks automatic intake even when email already supp
   assertEquals(report.sources[1].status, "FAILED");
   assertEquals(JSON.stringify(report).includes("signed-url=secret"), false);
 });
+Deno.test("an image inside the text that cannot be read does not stop the email (finding 6)", async () => {
+  const inline = async () => {
+    const fixture = await analysisFixture([importPng()]);
+    fixture.receipt.sourceManifest[0].isInline = true;
+    fixture.receipt.attachmentRefs[0].isInline = true;
+    return fixture;
+  };
+  const fixture = await inline();
+  fixture.extractor.image = () => Promise.reject(new MistralOcrError("Unreadable image", 422));
+  const report = await analyzeCustomerServiceEmail(fixture);
+  assertEquals(report.outcome, "READY_FOR_INTAKE");
+  assertEquals([report.sources[1].status, report.sources[1].error], ["ANALYZED", null]);
+  assertEquals(report.sources[1].structuredData?.serviceItems, []);
+  assertEquals(report.warnings.some((warning) => warning.includes("inside the email's text could not be read")), true);
+  // A busy provider is tried again, and a refused key is not a problem of the image.
+  for (const status of [429, 503, 401]) {
+    const other = await inline();
+    other.extractor.image = () => Promise.reject(new MistralOcrError("Provider", status));
+    assertEquals((await analyzeCustomerServiceEmail(other)).sources[1].status, "FAILED");
+  }
+});
 Deno.test("missing original file is retained as a source error, never silently omitted", async () => {
   const fixture = await analysisFixture([importPng()]);
   fixture.download = () => Promise.reject(new Error("Missing"));

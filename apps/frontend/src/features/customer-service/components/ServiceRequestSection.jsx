@@ -37,7 +37,18 @@ import {
   durationHelperText,
   workItemDescriptionCounter,
 } from '../utils/requestWorkItems.js'
+import { repeatedWorkItemsText, workItemSourceText } from '../utils/repeatedWorkItems.js'
 import { ControlledTextField, SectionHeading, SelectField } from './RequestFormFields.jsx'
+
+// Where the import read a work: the email text, a PDF or a photo.
+function WorkItemSource({ sources, sx }) {
+  if (!sources) return null
+  return (
+    <Typography variant="caption" component="p" sx={{ color: 'text.secondary', overflowWrap: 'anywhere', ...sx }}>
+      Source: {workItemSourceText(sources)}
+    </Typography>
+  )
+}
 
 // The Service request section of the request window: classification, work items, duration,
 // crew and internal notes (M9 block 5, 8 Dec 2026). Moved as it was; the window keeps the form
@@ -45,7 +56,7 @@ import { ControlledTextField, SectionHeading, SelectField } from './RequestFormF
 export default function ServiceRequestSection({
   control, setValue, formMode, visibleErrors, isFormDataReadOnly, isReadOnlyMode, planningLocked, fullScreen,
   showPlanningSuggestions, requestedWorkItems, describedWorkItemCount, suggestedGeneralFixDuration,
-  duplicateRequestedWorkItems, expandedWorkItemIndex, onExpandedWorkItemChange, selectedServiceTask,
+  duplicateRequestedWorkItems, repeatedWorkItems, workItemSources, expandedWorkItemIndex, onExpandedWorkItemChange, selectedServiceTask,
   isDurationManuallyOverridden, onDurationManuallyOverriddenChange, onUpdateWorkItem, onRemoveWorkItem,
   onAddWorkItem, workItemDescriptionRefs, workItemsSectionRef, addWorkItemButtonRef,
 }) {
@@ -120,6 +131,24 @@ export default function ServiceRequestSection({
             : 'Add each repair or replacement as a separate item.'}
         </Typography>
       </Box>
+      {repeatedWorkItems.length > 0 && (
+        <Alert severity="warning" variant="outlined" sx={{ mb: 1.5 }}>
+          <Typography variant="body2" sx={{ fontWeight: 700 }}>Some work items may be repeated</Typography>
+          <Typography variant="body2">
+            The email describes the same work in more than one place.{' '}
+            {isFormDataReadOnly
+              ? 'If they are the same, select Edit request and delete the extra ones. If not, leave them as they are.'
+              : 'If they are the same, delete the extra ones. If not, leave them as they are.'}
+          </Typography>
+          <Box component="ul" sx={{ my: 0.5, pl: 2.5 }}>
+            {repeatedWorkItems.map((group) => (
+              <Typography component="li" variant="body2" key={group[0].itemNumber} sx={{ overflowWrap: 'anywhere' }}>
+                {repeatedWorkItemsText(group)}
+              </Typography>
+            ))}
+          </Box>
+        </Alert>
+      )}
       {fullScreen ? (
         <Stack spacing={1.25} aria-label="Requested work items">
           {requestedWorkItems.map((item, itemIndex) => {
@@ -147,6 +176,8 @@ export default function ServiceRequestSection({
                   expandIcon={<ExpandMoreRoundedIcon />}
                   aria-controls={`work-item-${itemIndex}-content`}
                   id={`work-item-${itemIndex}-header`}
+                  // Without it a long description pushes the arrow off a phone's screen (finding 34).
+                  sx={{ '& .MuiAccordionSummary-content': { minWidth: 0 } }}
                 >
                   <Box sx={{ minWidth: 0, width: '100%', pr: 1 }}>
                     <Stack direction="row" spacing={0.75} sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
@@ -193,6 +224,7 @@ export default function ServiceRequestSection({
                       },
                     }}
                   />
+                  <WorkItemSource sources={workItemSources.get(item.id)} sx={{ mx: 1.75, mt: 0.5 }} />
                   <Stack
                     direction="row"
                     sx={{ mt: 0.5, flexWrap: 'wrap', columnGap: 2 }}
@@ -281,7 +313,6 @@ export default function ServiceRequestSection({
                         onChange={(event) => onUpdateWorkItem(itemIndex, {
                           description: event.target.value,
                         })}
-                        aria-label={`Work description for item ${item.itemNumber}`}
                         required
                         error={Boolean(itemDescriptionError)}
                         helperText={itemDescriptionError?.message ?? workItemDescriptionCounter(item.description)}
@@ -291,11 +322,13 @@ export default function ServiceRequestSection({
                         fullWidth
                         slotProps={{
                           htmlInput: {
+                            'aria-label': `Work description for item ${item.itemNumber}`,
                             maxLength: maxRequestedWorkItemDescriptionCharacters,
                             ...(isFormDataReadOnly ? { readOnly: true } : {}),
                           },
                         }}
                       />
+                      <WorkItemSource sources={workItemSources.get(item.id)} sx={{ mx: 1.75 }} />
                     </TableCell>
                     <TableCell align="center">
                       <Checkbox

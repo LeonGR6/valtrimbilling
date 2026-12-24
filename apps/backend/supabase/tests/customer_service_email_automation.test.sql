@@ -126,7 +126,7 @@ insert into automation_tap select is(valtrim.claim_customer_service_email_folder
 update private.customer_service_email_missing_messages set first_seen_at = clock_timestamp() - interval '3 minutes'
   where connection_id = (select connection_id from automation_fixture);
 -- Test authorized status with an existing active actor; no person is mutated.
-select set_config('request.jwt.claim.sub',(select id::text from valtrim.app_users where is_active and role in ('ADMIN','SCHEDULING') order by id limit 1),true);
+select set_config('request.jwt.claim.sub',(select id::text from valtrim.app_users where is_active and role in ('ADMIN','CUSTOMER_SERVICE') order by id limit 1),true);
 insert into automation_tap select ok(valtrim.read_customer_service_email_automation_status() ? 'requestRevision','Authorized status supplies a lightweight list revision');
 insert into automation_tap select is(valtrim.read_customer_service_email_automation_status() ->> 'missingCount','1','Missing mail is visible after the delivery grace period');
 insert into automation_tap select is(valtrim.read_customer_service_email_automation_status() #>> '{missingMessages,0,webLink}',

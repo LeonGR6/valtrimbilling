@@ -1,9 +1,9 @@
 import { emailInboxItemResolved } from '../services/customerServiceEmailInboxRepository.js'
-
-export const EMAIL_INBOX_PAGE_SIZE = 10
+import { historyPageSizeOptions } from '../utils/requestInbox.js'
 
 export function createCustomerServiceEmailInboxStore(repository) {
-  let snapshot = { counts: null, filter: 'REQUIRES_ACTION', page: 0, items: [], loading: false, error: null,
+  // Five at a time, so a long review does not push the requests off the screen (24 Dec 2026).
+  let snapshot = { counts: null, filter: 'REQUIRES_ACTION', page: 0, pageSize: historyPageSizeOptions[0], items: [], loading: false, error: null,
     selected: null, detailLoading: false, detailError: null, busy: false, actionError: null, result: null, unconfirmedAction: null }
   let loadVersion = 0, detailVersion = 0, actionVersion = 0
   const listeners = new Set()
@@ -26,20 +26,20 @@ export function createCustomerServiceEmailInboxStore(repository) {
         if (version === loadVersion) publish({ counts: null, error: error.message })
       }
     },
-    async refresh(filter = snapshot.filter, page = snapshot.page) {
+    async refresh(filter = snapshot.filter, page = snapshot.page, pageSize = snapshot.pageSize) {
       if (!Number.isSafeInteger(page) || page < 0) return
       const version = ++loadVersion
       const selected = snapshot.selected
       const unconfirmed = snapshot.unconfirmedAction
       const tracked = unconfirmed?.item ?? selected
       const selectedVersion = detailVersion
-      publish({ filter, page, loading: true, error: null })
+      publish({ filter, page, pageSize, loading: true, error: null })
       try {
         const [counts, items] = await Promise.all([repository.count(),
-          repository.list({ state: filter, limit: EMAIL_INBOX_PAGE_SIZE, offset: page * EMAIL_INBOX_PAGE_SIZE })])
+          repository.list({ state: filter, limit: pageSize, offset: page * pageSize })])
         if (version !== loadVersion) return
         const key = { REQUIRES_ACTION: 'requiresAction', PROCESSING: 'processing', REGISTERED: 'registered' }[filter] ?? 'total'
-        const lastPage = Math.max(0, Math.ceil(counts[key] / EMAIL_INBOX_PAGE_SIZE) - 1)
+        const lastPage = Math.max(0, Math.ceil(counts[key] / pageSize) - 1)
         if (page > lastPage) return store.refresh(filter, lastPage)
         let detailChanges = {}
         if (tracked && selectedVersion === detailVersion) {

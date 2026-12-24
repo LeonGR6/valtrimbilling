@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import customerServiceMockDatabase from '../src/features/customer-service/data/customerServiceMockDatabase.js'
+import customerServiceMockDatabase from './fixtures/customerServiceMockDatabase.mjs'
 import {
   applyAppointmentsToRequests, toPlanningTechnicians, toRosterTechnicians, travelEstimatesToMinutes, upcomingAppointmentRequestIds,
 } from '../src/features/customer-service/utils/appointmentRecords.js'

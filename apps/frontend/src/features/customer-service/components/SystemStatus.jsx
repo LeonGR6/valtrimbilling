@@ -10,6 +10,7 @@ import {
   failedEmailDays, failedEmailsShown, failedEmailText, lateTaskImpact, lateTaskText, microsoftKeyText, systemStatus,
 } from '../utils/automationHealth.js'
 import { formatLongDate } from '../utils/dates.js'
+import { labelColor } from '../utils/labelColor.js'
 import EmailAutomationStatus from './EmailAutomationStatus.jsx'
 import ResendReminderButton from './ResendReminderButton.jsx'
 
@@ -19,7 +20,7 @@ const icons = {
   error: <ErrorOutlineRoundedIcon />,
 }
 
-const keyColors = { OK: 'text.secondary', NOT_RECORDED: 'text.secondary', ENDS_SOON: 'warning.main', EXPIRED: 'error.main' }
+const keyColors = { OK: 'text.secondary', NOT_RECORDED: 'text.secondary', ENDS_SOON: (theme) => labelColor(theme, 'warning'), EXPIRED: 'error.main' }
 
 function Section({ title, children }) {
   return (
@@ -35,7 +36,8 @@ function Section({ title, children }) {
 // 15 Dec 2026; "2 issues") opens the detail: the Outlook connection, the Microsoft 365 key and
 // the automatic emails that failed in the last 7 days, each one opening its request; the late
 // automatic processes (monitoring M3) and
-// the holiday list only while they need attention (15 Dec 2026). SCHEDULING sees only the
+// the holiday list only while they need attention (15 Dec 2026). The rest of the Customer
+// Service team (CUSTOMER_SERVICE, or SCHEDULING with the personal access) sees only the
 // failed emails, and only while there are some.
 export default function SystemStatus({ requests, onOpenRequest }) {
   const {
@@ -44,7 +46,7 @@ export default function SystemStatus({ requests, onOpenRequest }) {
   } = useCustomerServicePrototype()
   const { profile } = useAuth()
   const [anchor, setAnchor] = useState(null)
-  // The check that reads this runs every minute, only for ADMIN and SCHEDULING.
+  // The check that reads this runs every minute, only for whoever works Customer Service.
   if (!automationHealth || !profile) return null
   const outlookMessage = emailAutomationError
     ? { severity: 'warning' }
@@ -78,6 +80,7 @@ export default function SystemStatus({ requests, onOpenRequest }) {
         onClick={(event) => setAnchor(event.currentTarget)}
         aria-haspopup="dialog"
         aria-label={`System status: ${status.label}`}
+        sx={{ '& .MuiChip-label': { color: (theme) => labelColor(theme, status.severity) } }}
       />
       <Popover
         open={Boolean(anchor)}
@@ -114,7 +117,7 @@ export default function SystemStatus({ requests, onOpenRequest }) {
               would read the same line for years. */}
           {status.admin && status.holidayList?.endsSoon && (
             <Section title="Holidays">
-              <Typography variant="body2" sx={{ color: 'warning.main' }}>
+              <Typography variant="body2" sx={{ color: (theme) => labelColor(theme, 'warning') }}>
                 The holiday list ends on {formatLongDate(status.holidayList.lastDate)}. Add the next year&apos;s
                 holidays to service_holidays: after the last one, due dates, proposals and reminders count every
                 weekday as a business day.

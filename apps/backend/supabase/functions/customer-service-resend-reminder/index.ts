@@ -1,6 +1,6 @@
 // Resend from Customer Service (plan v2 step 1.3, decided 30 Nov 2026): one more attempt
-// for an automatic reminder or coordinator notice that failed for good. A signed-in ADMIN
-// or SCHEDULING user asks for it from the system status panel or from the request, usually
+// for an automatic reminder or coordinator notice that failed for good. Someone signed
+// in with Customer Service access asks for it from the system status panel or from the request, usually
 // after fixing the cause (for example, the customer's email). It reads the current
 // proposal, visit and request, so the corrected data is used, and it is sent from the same
 // mailbox as the automatic one. The attempt is recorded in service_communications with the
@@ -9,6 +9,8 @@
 // M1 and M2 (7 Dec 2026): the emails sent when someone acts and the picked-day notices can be
 // resent too. One that no longer applies (the visit moved, the day was approved) is closed
 // without sending and leaves the failed list. Nothing is claimed while emails are off.
+// 23 Dec 2026: one that stops halfway comes back to the failed list within half an hour: the
+// scheduled follow-ups settle its claim (settleStoppedEmails).
 // 10 Dec 2026 (docs/customer-service-notificaciones-plan.md): with { kind, targetId } instead
 // of a deliveryId, an email that already went out to the customer is sent again, for example
 // when they say it never came. The same senders build it with today's data; it needs a
@@ -89,11 +91,16 @@ Deno.serve(async (req) => {
       console.error("A reminder could not be resent.", deliveryId, error);
       result = { sent: false, retryable: false, message: "The email could not be prepared. Try again in a few minutes." };
     }
-    if (result.sent) {
-      await finishReminder(admin, row.kind, targetId, { outcome: "SENT" });
-      return json({ status: "SENT", message: "The email was sent." });
+    try {
+      await finishReminder(admin, row.kind, targetId, result.sent
+        ? { outcome: "SENT" }
+        : { outcome: result.skipped ? "SKIPPED" : "FAILED", error: result.message });
+    } catch (error) {
+      // How it went is still answered: "could not be resent" after an email that did go out would
+      // get it sent twice. Its claim is settled by the scheduled follow-ups.
+      console.error("The result of a resent email was not recorded.", deliveryId, error);
     }
-    await finishReminder(admin, row.kind, targetId, { outcome: result.skipped ? "SKIPPED" : "FAILED", error: result.message });
+    if (result.sent) return json({ status: "SENT", message: "The email was sent." });
     return result.skipped
       ? json({ status: "SKIPPED", message: `It no longer applies, so it was not sent: ${result.message}` })
       : json({ status: "FAILED", message: result.message });
@@ -179,7 +186,7 @@ async function sendAgain(actor: Actor, body: NonNullable<Body>) {
     return json({ error: emailsOffMessage(delivery, "Customer emails are turned off on the server.") }, 409);
   }
   // Finding H-22c (14 Dec 2026): checked and sent under a lease, so two presses at the same
-  // moment send it once. Before migration 20261214170000 there is no lease, as before.
+  // moment send it once. Before migration 20270108135600 there is no lease, as before.
   const lease = await admin.rpc("claim_customer_service_email_resend", { p_kind: kind, p_target_id: targetId });
   if (lease.error && lease.error.code !== "PGRST202") throw lease.error;
   if (!lease.error && lease.data !== true) {

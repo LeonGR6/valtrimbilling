@@ -26,8 +26,8 @@ insert into auth.users(id, email, raw_user_meta_data)
 select actor_id, actor_id::text || '@example.com', '{"name":"Intake Admin Test"}'::jsonb from intake_update_fixture
 union all select scheduling_id, scheduling_id::text || '@example.com', '{"name":"Intake Scheduling Test"}'::jsonb from intake_update_fixture
 union all select denied_id, denied_id::text || '@example.com', '{"name":"Intake Read Only Test"}'::jsonb from intake_update_fixture;
-update valtrim.app_users set role = 'ADMIN' where id = (select actor_id from intake_update_fixture);
-update valtrim.app_users set role = 'SCHEDULING' where id = (select scheduling_id from intake_update_fixture);
+update valtrim.app_users set role = 'ADMIN', is_active = true where id = (select actor_id from intake_update_fixture);
+update valtrim.app_users set role = 'CUSTOMER_SERVICE', is_active = true where id = (select scheduling_id from intake_update_fixture);
 select ok(job_id is not null, 'The linked project has an active Job with verified coordinates') from intake_update_fixture;
 select set_config('request.jwt.claim.sub', actor_id::text, true) from intake_update_fixture;
 
@@ -137,7 +137,7 @@ update intake_update_fixture set record = records.value from
 select set_config('request.jwt.claim.sub', scheduling_id::text, true) from intake_update_fixture;
 set local role authenticated;
 update intake_update_fixture set record = pg_temp.edit_intake('{"request":{"priority":"HIGH","internalNotes":"Administrative edit"}}');
-select is(record #>> '{request,workflow_stage}', 'READY_TO_PROPOSE', 'A SCHEDULING actor can edit priority/notes without invalidating review') from intake_update_fixture;
+select is(record #>> '{request,workflow_stage}', 'READY_TO_PROPOSE', 'A CUSTOMER_SERVICE actor can edit priority/notes without invalidating review') from intake_update_fixture;
 select is(record #>> '{request,reviewed_by}', actor_id::text, 'Administrative edits retain the reviewer') from intake_update_fixture;
 select is(record #>> '{request,valtrim_items_confirmed}', 'true', 'Administrative edits retain Valtrim confirmation') from intake_update_fixture;
 update intake_update_fixture set record = pg_temp.edit_intake(jsonb_set(payload, '{contacts,0,email}', '"corrected@example.com"'));
@@ -255,7 +255,7 @@ update valtrim.app_users set is_active = false where id = (select scheduling_id 
 select set_config('request.jwt.claim.sub', scheduling_id::text, true) from intake_update_fixture;
 set local role authenticated;
 select throws_ok($$select pg_temp.edit_intake('{"request":{"internalNotes":"Denied"}}')$$, '42501',
-  'You do not have permission to manage Customer Service requests', 'An inactive SCHEDULING actor cannot edit');
+  'You do not have permission to manage Customer Service requests', 'An inactive CUSTOMER_SERVICE actor cannot edit');
 reset role;
 
 select * from finish();

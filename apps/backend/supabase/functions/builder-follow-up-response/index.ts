@@ -7,12 +7,18 @@ import {
   sendBuilderFollowUpResponseWithResend,
 } from '../_shared/builderFollowUpEmail.ts'
 import { handlePreflight, json } from '../_shared/cors.ts'
+import { microsoftSecretsFromEnv } from '../_shared/microsoftMail.ts'
+import { deliverCalendarEmail, schedulingSenderOfSchedule } from '../_shared/schedulingSender.ts'
 import { serviceClient } from '../_shared/supabase.ts'
 
 type ResponseAction = 'view' | 'submit'
 
 interface ResponseBody {
   action?: ResponseAction
+  // 'DATE_CHANGE': the email of production-date-notice-email. Without it, a Builder follow-up.
+  kind?: string
+  // DATE_CHANGE, Not ready: the new date of each event, by its id.
+  dates?: Record<string, string> | null
   token?: string
   response?: 'CONFIRMED' | 'NOT_READY'
   proposedWorkDate?: string | null
@@ -125,12 +131,22 @@ async function deliverResponseEmail(
 
   const rendered = renderBuilderFollowUpResponseEmail(data)
   try {
-    const providerMessageId = await sendBuilderFollowUpResponseWithResend({
-      apiKey,
-      from,
-      replyTo,
-      snapshot: data,
+    // It leaves from the mailbox of the Job's Scheduling contact (schedulingSender.ts).
+    const { providerMessageId } = await deliverCalendarEmail({
+      sender: await schedulingSenderOfSchedule(admin, data.scheduleId),
+      microsoft: microsoftSecretsFromEnv(),
+      to: data.recipientEmails,
       rendered,
+      reference: data.idempotencyKey,
+      resendFrom: from,
+      sendWithResend: (envelope) =>
+        sendBuilderFollowUpResponseWithResend({
+          apiKey,
+          from: envelope.from ?? from,
+          replyTo: envelope.replyTo ?? replyTo,
+          snapshot: data,
+          rendered,
+        }),
     })
     await finishResponseEmail(admin, data, rendered, true, providerMessageId, null)
     return { notificationId, sent: true, providerMessageId }
@@ -143,6 +159,35 @@ async function deliverResponseEmail(
     }
     throw deliveryError
   }
+}
+
+// The answer to an email about changed dates. The Calendar shows it; no other email leaves from here.
+async function answerDateChange(
+  admin: ReturnType<typeof serviceClient>,
+  publicId: string,
+  action: ResponseAction,
+  body: ResponseBody,
+) {
+  if (action === 'view') {
+    const { data, error } = await admin.rpc('get_production_date_notice', { p_public_id: publicId })
+    if (error) throw error
+    return json({ response: data })
+  }
+
+  const dates = Object.fromEntries(
+    Object.entries(body.dates && typeof body.dates === 'object' ? body.dates : {}).slice(0, 40),
+  )
+  if (Object.values(dates).some((date) => !/^\d{4}-\d{2}-\d{2}$/u.test(String(date)))) {
+    return json({ error: 'Select a valid date.' }, 400)
+  }
+  const { data, error } = await admin.rpc('answer_production_date_notice', {
+    p_public_id: publicId,
+    p_response: String(body.response ?? '').trim().toUpperCase(),
+    p_dates: dates,
+    p_note: body.reason ? String(body.reason).trim().slice(0, 500) : null,
+  })
+  if (error) throw error
+  return json({ response: data })
 }
 
 Deno.serve(async (req) => {
@@ -170,6 +215,8 @@ Deno.serve(async (req) => {
     }
 
     const admin = serviceClient()
+    if (body.kind === 'DATE_CHANGE') return await answerDateChange(admin, publicId, action, body)
+
     if (action === 'view') {
       const { data, error } = await admin.rpc('get_builder_follow_up_response', {
         p_public_id: publicId,

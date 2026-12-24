@@ -7,6 +7,7 @@ import {
   recordAutomationRun,
   recordEmailRun,
   runAutomation,
+  runSteps,
 } from "./customerServiceAutomationRuns.ts";
 import type { EmailSyncResult } from "./customerServiceEmailSync.ts";
 import { MicrosoftGraphSyncError } from "./customerServiceMicrosoftGraph.ts";
@@ -201,4 +202,33 @@ Deno.test("an email run answers as before and records how it ended, or why it th
   );
   assertEquals(thrown.writes[0].row.job, "EMAIL_IMPORTS");
   assertEquals(thrown.writes[0].row.last_error, "Invalid worker claim response.");
+});
+
+Deno.test("a step that fails does not keep the next ones from running, and the run says which one (23 Dec 2026)", async () => {
+  const { admin, writes } = fakeAdmin();
+  const ran: string[] = [];
+  const step = (name: string, answer: () => Promise<unknown>) => () => {
+    ran.push(name);
+    return answer();
+  };
+  const run = await quietly(() =>
+    runAutomation({
+      admin,
+      job: "PROPOSAL_REMINDERS",
+      failure: "The follow-ups could not be sent.",
+      work: async (failed) => ({
+        status: "DONE",
+        ...await runSteps({
+          reminders: step("reminders", () => Promise.reject({ message: "canceling statement due to statement timeout" })),
+          actionEmails: step("actionEmails", () => Promise.resolve({ sent: 1 })),
+        }, failed),
+      }),
+    })
+  );
+  assertEquals(ran, ["reminders", "actionEmails"]);
+  assertEquals(run, { status: 200, body: { status: "DONE", reminders: "FAILED", actionEmails: { sent: 1 } } });
+  // Recorded as an error only: the last good run stays where it was.
+  assertEquals(writes.length, 1);
+  assertEquals(writes[0].row.last_error, "reminders: canceling statement due to statement timeout");
+  assertEquals("last_success_at" in writes[0].row, false);
 });

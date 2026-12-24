@@ -5,6 +5,9 @@ select no_plan();
 -- Plan v2 step 1.5 (30 Nov 2026): only pg_cron runs the five scheduled tasks.
 
 -- A7: the tasks have their own project address, apart from the email import.
+-- A new project has no address until an operator saves it, so the test brings its own.
+insert into private.customer_service_scheduler (project_url) values ('https://aaaaaaaaaaaaaaaaaaaa.supabase.co')
+on conflict (singleton) do nothing;
 select has_table('private', 'customer_service_scheduler', 'The scheduled tasks have their own project address');
 select ok(
   (select project_url from private.customer_service_scheduler where singleton) ~ '^https://[a-z0-9]{20}[.]supabase[.]co$',

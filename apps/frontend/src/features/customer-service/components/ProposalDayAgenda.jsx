@@ -109,18 +109,18 @@ export default function ProposalDayAgenda({
               const entry = event.extendedProps
               if (entry.proposed) {
                 return (
-                  <Box sx={{ px: 0.75, py: 0.25, overflow: 'hidden', fontSize: '0.72rem', color: 'secondary.contrastText', cursor: 'pointer' }}
+                  <Box sx={{ px: 0.75, py: 0.25, overflow: 'hidden', fontSize: '0.75rem', lineHeight: 1.25, color: 'secondary.contrastText', cursor: 'pointer' }}
                     title={`${event.title} · Not reserved until the proposal is sent`}>
-                    <Typography component="div" variant="caption" sx={{ fontWeight: 800 }}>{event.title}</Typography>
+                    <Typography component="div" variant="caption" sx={{ fontWeight: 800, lineHeight: 'inherit' }}>{event.title}</Typography>
                     <div>Work: {formatTime(entry.start)}–{formatTime(entry.workEnd)} · Pickup until {formatTime(entry.end)}</div>
                     <div>Preview · not reserved{marginText(entry.margin)}</div>
                   </Box>
                 )
               }
               return (
-                <Box sx={{ px: 0.75, py: 0.25, overflow: 'hidden', fontSize: '0.72rem', color: '#fff', cursor: 'pointer' }}
+                <Box sx={{ px: 0.75, py: 0.25, overflow: 'hidden', fontSize: '0.75rem', lineHeight: 1.25, color: '#fff', cursor: 'pointer' }}
                   title={`${event.title} · ${entry.issue} · ${entry.stage === 'AWAITING_CUSTOMER' ? 'Reserved pending customer response' : entry.stage}`}>
-                  <Typography component="div" variant="caption" sx={{ fontWeight: 800 }}>{event.title}</Typography>
+                  <Typography component="div" variant="caption" sx={{ fontWeight: 800, lineHeight: 'inherit' }}>{event.title}</Typography>
                   <div>
                     {formatTime(entry.start)}–{formatTime(entry.end)} · {entry.blocksAvailability ? 'Reserved time' : 'Visit time'}
                     {marginText(margins[`${entry.requestId}-${entry.technicianId}`])}

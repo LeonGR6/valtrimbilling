@@ -1,17 +1,17 @@
 import { Alert, AlertTitle, Box } from '@mui/material'
 import { useAuth } from './useAuth.js'
-import { isRoleAllowed } from '../authorization/roleAccess.js'
+import { isRoleAllowed, rolesOf } from '../authorization/roleAccess.js'
 
 export default function RequireRole({ allowedRoles, children }) {
   const { profile } = useAuth()
 
-  if (isRoleAllowed(profile?.role, allowedRoles)) return children
+  if (isRoleAllowed(rolesOf(profile), allowedRoles)) return children
 
   return (
     <Box sx={{ p: { xs: 2.5, md: 4 } }}>
       <Alert severity="error" variant="outlined">
         <AlertTitle>Access denied</AlertTitle>
-        Your account does not have permission to access this section.
+        Your role does not use this page. Ask an administrator if you need access.
       </Alert>
     </Box>
   )

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useTheme } from '@mui/material/styles'
 import {
@@ -18,18 +18,16 @@ import {
   ListItemIcon,
   ListItemText,
   Avatar,
+  Badge,
   Typography,
   Divider,
   Chip,
-  Collapse,
   IconButton,
   Tooltip,
 } from '@mui/material'
 //Icons
 import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded'
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded'
-import KeyboardArrowDownIcon from '@mui/icons-material/KeyboardArrowDown'
-import KeyboardArrowUpIcon from '@mui/icons-material/KeyboardArrowUp'
 import HomeRoundedIcon from '@mui/icons-material/HomeRounded'
 import CalendarMonthRoundedIcon from '@mui/icons-material/CalendarMonthRounded'
 import FolderRoundedIcon from '@mui/icons-material/FolderRounded'
@@ -37,31 +35,27 @@ import TableChartRoundedIcon from '@mui/icons-material/TableChartRounded'
 import DonutSmallRoundedIcon from '@mui/icons-material/DonutSmallRounded'
 import ContactPhoneRoundedIcon from '@mui/icons-material/ContactPhoneRounded'
 import PeopleAltRoundedIcon from '@mui/icons-material/PeopleAltRounded'
-import ApartmentRoundedIcon from '@mui/icons-material/ApartmentRounded'
-import HomeWorkRoundedIcon from '@mui/icons-material/HomeWorkRounded'
-import DomainRoundedIcon from '@mui/icons-material/DomainRounded'
-import AddIcon from '@mui/icons-material/Add'
 import ManageAccountsRoundedIcon from '@mui/icons-material/ManageAccountsRounded'
-import SettingsRoundedIcon from '@mui/icons-material/SettingsRounded'
-import RequestQuoteIcon from '@mui/icons-material/RequestQuote';
 import BallotIcon from '@mui/icons-material/Ballot';
-import DescriptionIcon from '@mui/icons-material/Description';
-import SyncAltIcon from '@mui/icons-material/SyncAlt';
 import SellIcon from '@mui/icons-material/Sell';
-import CheckCircleIcon from '@mui/icons-material/CheckCircle';
-import BarChartIcon from '@mui/icons-material/BarChart'
 import SupportAgentIcon from '@mui/icons-material/SupportAgent';
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded'
+import SyncAltIcon from '@mui/icons-material/SyncAlt'
 import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded'
+import AutoAwesomeRoundedIcon from '@mui/icons-material/AutoAwesomeRounded'
 import MoveToInboxRoundedIcon from '@mui/icons-material/MoveToInboxRounded'
+import HomeWorkRoundedIcon from '@mui/icons-material/HomeWorkRounded'
+import LocalShippingRoundedIcon from '@mui/icons-material/LocalShippingRounded'
 
 import valtrimLogoDark from '../../../assets/icons/Valtrim-White-Transparent.png'
 import valtrimLogoLight from '../../../assets/icons/Valtrim-Blue-Transparent.png'
 import { navigationRoutes } from '../../../routes/navigation.jsx'
 import ColorModeToggle from '../../common/ColorModeToggle'
 import { useAuth } from '../../../features/auth/context/useAuth.js'
-import { isRoleAllowed } from '../../../features/auth/authorization/roleAccess.js'
+import { isRoleAllowed, rolesOf, startPageOf } from '../../../features/auth/authorization/roleAccess.js'
 import { MANUAL_SIGN_OUT_STORAGE_KEY } from '../../../config/appConfig.js'
+import { useSidebarBadges } from './useSidebarBadges.js'
+import { hasAvailableItem as hasAvailableSectionItem, sectionsForRole } from './sidebarSections.js'
 
 const DRAWER_WIDTH = 256
 const RAIL_WIDTH = 72
@@ -71,94 +65,83 @@ const routeAccessByPath = new Map(
   navigationRoutes.map(({ path, allowedRoles }) => [path, allowedRoles]),
 )
 
-const homeItem = { label: 'Home', path: '/', icon: HomeRoundedIcon }
+const routeLabelByPath = new Map(navigationRoutes.map(({ path, label }) => [path, label]))
 
+const homeItem = { label: routeLabelByPath.get('/'), path: '/', icon: HomeRoundedIcon }
+
+// The menu by workflow. Each item takes its label from navigationRoutes, so the
+// menu and the mobile top bar always name a page the same way. Only built pages
+// are listed: a module joins the menu when its route exists.
 const navigationSections = [
+  {
+    label: 'ASSISTANT',
+    items: [{ path: '/assistant', icon: AutoAwesomeRoundedIcon }],
+  },
   {
     label: 'OPERATION',
     items: [
-      { label: 'Calendar', path: '/calendar', icon: CalendarMonthRoundedIcon },
-      { label: 'Jobs', path: '/jobs', icon: FolderRoundedIcon },
-      { label: 'Sequence Sheets', path: '/sequence-sheets', icon: TableChartRoundedIcon },
-      { label: 'Field Completion', icon: CheckCircleIcon },
+      { path: '/jobs', icon: FolderRoundedIcon },
+      { path: '/sequence-sheets', icon: TableChartRoundedIcon },
+      { path: '/calendar', icon: CalendarMonthRoundedIcon },
+      { path: '/hyphen-orders', icon: MoveToInboxRoundedIcon },
+      { path: '/kb-orders', icon: HomeWorkRoundedIcon },
+      { path: '/purchasing', icon: LocalShippingRoundedIcon },
     ],
-  },
-  {
-    label: 'CUSTOMER SERVICE',
-    items: [
-      { label: 'Customer Service', path: '/customer-service', icon: SupportAgentIcon }
-    ]
   },
   {
     label: 'BILLING',
     items: [
-      { label: 'Ready to Invoice', icon: RequestQuoteIcon },
-      { label: 'Draw & Invoice Packages', path: '/draw-invoice', icon: BallotIcon },
-      { label: 'Invoices & A/R', icon: DescriptionIcon },
-      { label: 'Releases', icon: DescriptionIcon },
-      { label: 'Release - Builder Portal', icon: DescriptionIcon },
-      { label: 'Extra / Change Orders', icon:  SyncAltIcon },
+      { path: '/draw-invoice', icon: BallotIcon },
+      { path: '/change-orders', icon: SyncAltIcon },
     ],
   },
   {
     label: 'PRICING',
     items: [
-      { label: 'Proposals', icon: DescriptionIcon },
-      { label: 'Plan Pricing - Pricing Options', path: '/pricing', icon: SellIcon },
-      {
-        label: 'Builder Draw Schedules',
-        path: '/builder-draw-schedules',
-        icon: DonutSmallRoundedIcon,
-      },
-    ]
+      { path: '/pricing', icon: SellIcon },
+      { path: '/builder-draw-schedules', icon: DonutSmallRoundedIcon },
+    ],
   },
   {
-    label: 'REPORTING',
-    items: [
-      { label: 'Reports', icon: BarChartIcon },
-    ]
+    label: 'CUSTOMER SERVICE',
+    items: [{ path: '/customer-service', icon: SupportAgentIcon }],
   },
   {
     label: 'CATALOGS',
     items: [
-      { label: 'Crews & Foremen', path: '/people', icon: PeopleAltRoundedIcon },
-      { label: 'Builder Contacts', path: '/builder-contacts', icon: ContactPhoneRoundedIcon },
-      {
-        label: 'Builder Types',
-        icon: ApartmentRoundedIcon,
-        children: [
-          { label: 'Single Family', icon: HomeWorkRoundedIcon },
-          { label: 'Multi Family', icon: DomainRoundedIcon },
-        ],
-      },
+      { path: '/people', icon: PeopleAltRoundedIcon },
+      { path: '/builder-contacts', icon: ContactPhoneRoundedIcon },
     ],
   },
   {
     label: 'ADMINISTRATION',
     items: [
-      { label: 'Users & Roles', path: '/users', icon: ManageAccountsRoundedIcon, end: true },
-      { label: 'Activity History', path: '/history', icon: HistoryRoundedIcon, end: true },
-      { label: 'Hyphen Requests', path: '/hyphen-requests', icon: MoveToInboxRoundedIcon, end: true },
-      { label: 'Configuration', icon: SettingsRoundedIcon },
+      { path: '/users', icon: ManageAccountsRoundedIcon, end: true },
+      { path: '/history', icon: HistoryRoundedIcon, end: true },
+      // Listed only while HYPHEN_REQUESTS_ENABLED adds its route.
+      { path: '/hyphen-requests', icon: MoveToInboxRoundedIcon, end: true },
     ],
   },
-]
+].map((section) => ({
+  ...section,
+  // A route switched off (Extra / Change Orders) leaves the menu with it.
+  items: section.items
+    .filter(({ path }) => availablePaths.has(path))
+    .map((item) => ({ ...item, label: routeLabelByPath.get(item.path) })),
+}))
 
-function NavigationItem({ label, path, icon: Icon, nested = false, onNavigate, collapsed, end }) {
-  const isAvailable = Boolean(path && availablePaths.has(path))
-
-  // A grey icon with no label explains nothing, so unbuilt screens step out of
-  // the rail entirely and come back when it expands.
-  if (collapsed && !isAvailable) return null
-
+function NavigationItem({ label, path, icon: Icon, nested = false, onNavigate, collapsed, badge, end }) {
   return (
-    <Tooltip title={collapsed ? label : ''} placement="right">
+    <Tooltip
+      title={collapsed ? [label, badge?.label].filter(Boolean).join(' · ') : (badge?.label ?? '')}
+      placement="right"
+    >
       <ListItem disablePadding sx={{ mb: 0.25 }}>
       <ListItemButton
-        {...(isAvailable
-          ? { component: NavLink, to: path, end: end ?? path === '/', onClick: onNavigate }
-          : { component: 'div' })}
-        disabled={!isAvailable}
+        component={NavLink}
+        to={path}
+        end={end ?? path === '/'}
+        onClick={onNavigate}
         sx={{
           minHeight: 40,
           pl: collapsed ? 0 : nested ? 4.5 : 2,
@@ -172,13 +155,18 @@ function NavigationItem({ label, path, icon: Icon, nested = false, onNavigate, c
             '& .MuiListItemIcon-root': { color: 'primary.main' },
             '& .MuiListItemText-primary': { fontWeight: 600 },
           },
-          '&.Mui-disabled': { opacity: 0.55 },
         }}
       >
         <ListItemIcon
           sx={{ minWidth: collapsed ? 0 : nested ? 32 : 36, color: 'inherit' }}
         >
-          <Icon fontSize="small" />
+          {badge && collapsed ? (
+            <Badge badgeContent={badge.count} max={99} color="warning">
+              <Icon fontSize="small" />
+            </Badge>
+          ) : (
+            <Icon fontSize="small" />
+          )}
         </ListItemIcon>
         {!collapsed && (
           <ListItemText
@@ -186,65 +174,18 @@ function NavigationItem({ label, path, icon: Icon, nested = false, onNavigate, c
             sx={{ '& .MuiListItemText-primary': { fontSize: 14 } }}
           />
         )}
-        {!collapsed && !isAvailable && (
+        {!collapsed && badge && (
           <Chip
-            label="Soon"
+            label={badge.count > 99 ? '99+' : badge.count}
             size="small"
-            variant="outlined"
-            sx={{ height: 20, '& .MuiChip-label': { px: 0.75, fontSize: 10 } }}
+            color="warning"
+            aria-label={badge.label}
+            sx={{ height: 20, '& .MuiChip-label': { px: 0.75, fontSize: 11, fontWeight: 700 } }}
           />
         )}
         </ListItemButton>
       </ListItem>
     </Tooltip>
-  )
-}
-
-function ExpandableNavigationItem({ label, icon: Icon, children, onNavigate }) {
-  const [open, setOpen] = useState(false)
-  const submenuId = `${label.toLowerCase().replaceAll(' ', '-')}-submenu`
-
-  return (
-    <Box component="li" sx={{ listStyle: 'none', mb: 0.25 }}>
-      <ListItemButton
-        onClick={() => setOpen((current) => !current)}
-        aria-expanded={open}
-        aria-controls={submenuId}
-        sx={{
-          minHeight: 40,
-          borderRadius: 2,
-          color: 'text.secondary',
-          '&:hover': { bgcolor: 'sidebar.hover' },
-          ...(open && {
-            bgcolor: 'sidebar.hover',
-            color: 'text.primary',
-            '& .MuiListItemIcon-root': { color: 'primary.main' },
-            '& .MuiListItemText-primary': { fontWeight: 600 },
-          }),
-        }}
-      >
-        <ListItemIcon sx={{ minWidth: 36, color: 'inherit' }}>
-          <Icon fontSize="small" />
-        </ListItemIcon>
-        <ListItemText
-          primary={label}
-          sx={{ '& .MuiListItemText-primary': { fontSize: 14 } }}
-        />
-        {open ? (
-          <KeyboardArrowUpIcon fontSize="small" />
-        ) : (
-          <KeyboardArrowDownIcon fontSize="small" />
-        )}
-      </ListItemButton>
-
-      <Collapse in={open} timeout="auto" unmountOnExit>
-        <List id={submenuId} disablePadding>
-          {children.map((item) => (
-            <NavigationItem key={item.label} {...item} nested onNavigate={onNavigate} />
-          ))}
-        </List>
-      </Collapse>
-    </Box>
   )
 }
 
@@ -309,14 +250,17 @@ function BrandLogo({ height }) {
 const sectionHeadingId = (label) =>
   `sidebar-section-${label.toLowerCase().replaceAll(' ', '-')}`
 
-// A section is worth a heading only if something inside it can be opened.
-function hasAvailableItem(section) {
-  return section.items.some((item) => item.path && availablePaths.has(item.path))
-}
+const hasAvailableItem = (section) => hasAvailableSectionItem(section, availablePaths)
 
-function SidebarContent({ onNavigate, collapsed = false, onToggleCollapsed }) {
+function SidebarContent({ onNavigate, collapsed = false, onToggleCollapsed, badges = {} }) {
   const navigate = useNavigate()
   const { profile, signOut, user } = useAuth()
+  const visibleSections = useMemo(() => sectionsForRole(navigationSections, rolesOf(profile), {
+    accessByPath: routeAccessByPath,
+    availablePaths,
+  }), [profile])
+  // A role that starts on a page of its own has no Home to go back to.
+  const hasHome = startPageOf(profile?.roles) === homeItem.path
   const [signOutDialogOpen, setSignOutDialogOpen] = useState(false)
   const [signingOut, setSigningOut] = useState(false)
   const [signOutError, setSignOutError] = useState(null)
@@ -394,30 +338,7 @@ function SidebarContent({ onNavigate, collapsed = false, onToggleCollapsed }) {
         )}
       </Box>
 
-      <Box sx={{ px: 1.5, pb: 1, display: 'flex', justifyContent: 'center' }}>
-        <Tooltip title={collapsed ? 'Create' : ''} placement="right">
-          <Button
-            component={NavLink}
-            startIcon={collapsed ? null : <AddIcon />}
-            to="/jobs?create=1"
-            onClick={onNavigate}
-            variant="contained"
-            color="primary"
-            fullWidth={!collapsed}
-            aria-label="Create"
-            sx={{
-              fontSize: 14,
-              fontWeight: 600,
-              textTransform: 'none',
-              ...(collapsed && { minWidth: 40, width: 40, height: 40, p: 0 }),
-            }}
-          >
-            {collapsed ? <AddIcon /> : 'Create'}
-          </Button>
-        </Tooltip>
-      </Box>
-
-      {/* Navigation is organized by workflow; future modules stay visible but disabled. */}
+      {/* Navigation is organized by workflow; only built pages are listed. */}
       <Box
         component="nav"
         aria-label="Main navigation"
@@ -427,10 +348,12 @@ function SidebarContent({ onNavigate, collapsed = false, onToggleCollapsed }) {
         ]}
       >
         <List disablePadding>
-        <NavigationItem {...homeItem} onNavigate={onNavigate} collapsed={collapsed} />
+        {hasHome && (
+          <NavigationItem {...homeItem} onNavigate={onNavigate} collapsed={collapsed} badge={badges[homeItem.path]} />
+        )}
 
-        {navigationSections
-          .filter((section) => !collapsed || hasAvailableItem(section))
+        {visibleSections
+          .filter(hasAvailableItem)
           .map((section) => (
             <Box component="li" key={section.label} sx={{ listStyle: 'none', mt: 1.5 }}>
               {collapsed ? (
@@ -450,25 +373,14 @@ function SidebarContent({ onNavigate, collapsed = false, onToggleCollapsed }) {
                   ? { 'aria-label': section.label }
                   : { 'aria-labelledby': sectionHeadingId(section.label) })}
               >
-                {section.items
-                  .filter((item) => isRoleAllowed(
-                    profile?.role,
-                    routeAccessByPath.get(item.path),
-                  ))
-                  .map((item) => (
-                  item.children ? (
-                    // Submenus cannot open inside a 72px rail, so they wait.
-                    collapsed ? null : (
-                      <ExpandableNavigationItem key={item.label} {...item} onNavigate={onNavigate} />
-                    )
-                  ) : (
-                    <NavigationItem
-                      key={item.label}
-                      {...item}
-                      onNavigate={onNavigate}
-                      collapsed={collapsed}
-                    />
-                  )
+                {section.items.map((item) => (
+                  <NavigationItem
+                    key={item.path}
+                    {...item}
+                    onNavigate={onNavigate}
+                    collapsed={collapsed}
+                    badge={badges[item.path]}
+                  />
                 ))}
               </List>
             </Box>
@@ -579,6 +491,10 @@ export default function Sidebar({ mobileOpen = false, onMobileClose }) {
     localStorage.setItem(COLLAPSED_KEY, collapsed ? '1' : '0')
   }, [collapsed])
 
+  const { profile } = useAuth()
+  const badges = useSidebarBadges({
+    canSeePackages: isRoleAllowed(profile?.roles, routeAccessByPath.get('/draw-invoice')),
+  })
   const railWidth = collapsed ? RAIL_WIDTH : DRAWER_WIDTH
 
   return (
@@ -594,7 +510,7 @@ export default function Sidebar({ mobileOpen = false, onMobileClose }) {
           '& .MuiDrawer-paper': paperSx(DRAWER_WIDTH),
         }}
       >
-        <SidebarContent onNavigate={onMobileClose} />
+        <SidebarContent onNavigate={onMobileClose} badges={badges} />
       </Drawer>
 
       <Drawer
@@ -608,6 +524,7 @@ export default function Sidebar({ mobileOpen = false, onMobileClose }) {
         })}
       >
         <SidebarContent
+          badges={badges}
           collapsed={collapsed}
           onToggleCollapsed={() => setCollapsed((current) => !current)}
         />

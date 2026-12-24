@@ -43,6 +43,17 @@ test('a late visit after a long drive keeps a negative margin instead of hiding 
   assert.equal(margins[1].margin, -1)
 })
 
+test('missesBy says which visit would finish late, not the ones before it (22 Dec 2026)', () => {
+  const missed = (visits, travelMinutes) => visitDelayMargins({ visits, travelMinutes }).map((visit) => [visit.requestId, visit.missesBy])
+  assert.deepEqual(missed(thursday, travel), [['1496', 0], ['1022', 0], ['1497', 0]])
+  assert.deepEqual(missed(thursday, { ...travel, '1022>1497': 101 }), [['1496', 0], ['1022', 0], ['1497', 1]])
+  // A delay carries over: 80 minutes to CS-2022 (until 10:40) and 90 more to CS-2497 (12:10–13:05).
+  assert.deepEqual(missed(thursday, { '1496>1022': 80, '1022>1497': 90 }), [['1496', 0], ['1022', 40], ['1497', 65]])
+  // With the first leg unknown, CS-2022 is taken to start on time.
+  assert.deepEqual(missed(thursday, { '1022>1497': 23 }), [['1496', 0], ['1022', 0], ['1497', 0]])
+  assert.deepEqual(missed([{ requestId: '1', start: '08:00', end: '08:40', windowEnd: null }], {}), [['1', 0]])
+})
+
 test('a margin of 0 reads "No margin" (9 Dec 2026)', () => {
   // Friday 11 Dec 2026: CS-2022 8:30–9:00 has 50 minutes.
   assert.equal(delayMarginLabel(50), 'Margin 50 min')

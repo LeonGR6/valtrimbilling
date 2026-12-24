@@ -5,6 +5,7 @@ import {
   Button,
   Chip,
   IconButton,
+  Link,
   Stack,
   Tooltip,
   Typography,
@@ -18,6 +19,7 @@ import EventAvailableRoundedIcon from '@mui/icons-material/EventAvailableRounded
 import EventNoteOutlinedIcon from '@mui/icons-material/EventNoteOutlined'
 import FlagOutlinedIcon from '@mui/icons-material/FlagOutlined'
 import HomeWorkOutlinedIcon from '@mui/icons-material/HomeWorkOutlined'
+import PhoneOutlinedIcon from '@mui/icons-material/PhoneOutlined'
 import PersonOutlineRoundedIcon from '@mui/icons-material/PersonOutlineRounded'
 import BuildOutlinedIcon from '@mui/icons-material/BuildOutlined'
 import MarkEmailReadOutlinedIcon from '@mui/icons-material/MarkEmailReadOutlined'
@@ -25,20 +27,15 @@ import {
   formatWorkTypes,
   serviceAppointmentStatusLabels,
 } from '../data/serviceCalendarEvents.js'
-import { formatWeekdayDate } from '../utils/dates.js'
+import { formatCaliforniaDateTime, formatWeekdayDate, toIsoDate } from '../utils/dates.js'
+import { formatPhoneNumber } from '../../../utils/phoneNumbers.js'
 import { sentByLabel, visitDetailsEmail, visitReminderStatus } from '../utils/customerServiceEmailResend.js'
-import { formatCaliforniaDateTime } from '../utils/proposalAnswers.js'
 import { useRequestEmails } from '../hooks/useRequestEmails.js'
+import EmailsNotLoaded from './EmailsNotLoaded.jsx'
 import { useCustomerServicePrototype } from '../context/customerServicePrototypeContext.js'
 import { failedEmailsOfRequest } from '../utils/automationHealth.js'
 import RequestEmailsButton from './RequestEmailsButton.jsx'
 import SendEmailNowButton from './SendEmailNowButton.jsx'
-
-const dateFormatter = new Intl.DateTimeFormat('en-US', {
-  month: 'short',
-  day: 'numeric',
-  year: 'numeric',
-})
 
 const timeFormatter = new Intl.DateTimeFormat('en-US', {
   hour: 'numeric',
@@ -66,7 +63,7 @@ function formatEventDate(event) {
   const end = event.end
     ? event.end instanceof Date ? event.end : new Date(event.end)
     : null
-  return `${dateFormatter.format(start)} · ${timeFormatter.format(start)}${end ? `–${timeFormatter.format(end)}` : ''}`
+  return `${formatWeekdayDate(toIsoDate(start))} · ${timeFormatter.format(start)}${end ? `–${timeFormatter.format(end)}` : ''}`
 }
 
 function formatInternalSlot(event) {
@@ -128,17 +125,18 @@ function CoordinatesField({ coordinates }) {
 // confirmation again with today's details; the reminder itself is only shown. View emails opens
 // the request's Emails window on them.
 function VisitEmailsField({ request, appointment, date }) {
-  const { ready, emails, reload } = useRequestEmails(request.id)
+  const { ready, emails, error, reload } = useRequestEmails(request.id)
   const { automationHealth } = useCustomerServicePrototype()
   const [notice, setNotice] = useState(null)
   if (!ready) return null
   const details = visitDetailsEmail(emails, appointment.id)
-  const status = visitReminderStatus({
+  // Without its emails nothing says whether the reminder went out (finding 18, 22 Dec 2026).
+  const status = error ? { text: '' } : visitReminderStatus({
     appointmentId: appointment.id, date, createdAt: appointment.createdAt, emails,
     failedEmails: failedEmailsOfRequest(automationHealth?.failedEmails, request.id),
     detailsCanGoOut: Boolean(details?.resend?.applies),
   })
-  if (!details && !status.text) return null
+  if (!details && !status.text && !error) return null
   const to = request.contactEmail?.trim() ?? ''
   const name = details?.type === 'VISIT_MOVED' ? 'Visit moved' : 'Confirmation'
   const by = details ? sentByLabel(details) : ''
@@ -148,6 +146,7 @@ function VisitEmailsField({ request, appointment, date }) {
       <Box sx={{ color: 'text.secondary', display: 'flex', mt: 0.25 }}><MarkEmailReadOutlinedIcon fontSize="small" /></Box>
       <Box sx={{ minWidth: 0, flex: 1 }}>
         <Typography variant="caption" sx={{ color: 'text.secondary', display: 'block' }}>Emails to the customer</Typography>
+        {error && <EmailsNotLoaded onRetry={reload} sx={{ mt: 0.5 }} />}
         {details && (
           <Typography variant="body2" sx={lineSx}>
             {`${name} · ${details.sent ? 'sent' : 'did not go out'} ${formatCaliforniaDateTime(details.at)}${by ? ` · ${by}` : ''}`}
@@ -239,6 +238,12 @@ export default function CustomerServiceCalendarDetail({
 
         <Field icon={<PersonOutlineRoundedIcon fontSize="small" />} label="Homeowner">
           {props.homeowner}
+        </Field>
+        {/* To call the customer from the visit, without opening the request (23 Dec 2026). */}
+        <Field icon={<PhoneOutlinedIcon fontSize="small" />} label="Phone">
+          {props.customerPhone
+            ? <Link href={`tel:${props.customerPhone}`}>{formatPhoneNumber(props.customerPhone)}</Link>
+            : 'No phone'}
         </Field>
         <Field icon={<HomeWorkOutlinedIcon fontSize="small" />} label="Property">
           {props.community} · Lot {props.lotNumber}

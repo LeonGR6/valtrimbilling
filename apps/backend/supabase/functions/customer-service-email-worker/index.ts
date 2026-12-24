@@ -1,4 +1,5 @@
 import { serviceClient } from "../_shared/supabase.ts";
+import { customerServiceMistralKey } from "../_shared/customerServiceMistralKey.ts";
 import { emailWorkerFetch } from "../_shared/customerServiceEmailRuntime.ts";
 import {
   createCustomerServiceEmailWorkerHandler,
@@ -11,7 +12,7 @@ const secret = Deno.env.get("CUSTOMER_SERVICE_EMAIL_WORKER_SECRET") ?? "";
 const handler = createCustomerServiceEmailWorkerHandler({
   secret: Deno.env.get("CUSTOMER_SERVICE_EMAIL_WORKER_SECRET") ?? "",
   enabled: Deno.env.get("CUSTOMER_SERVICE_EMAIL_WORKER_ENABLED") === "true",
-  hasProviderKey: Boolean(Deno.env.get("API_KEY_MISTRAL_IA")?.trim()),
+  hasProviderKey: Boolean(customerServiceMistralKey()),
   run: (importId) => {
     const now = performance.now();
     // Independent SQL/Storage allowance leaves room to retain errors after the
@@ -28,7 +29,7 @@ const handler = createCustomerServiceEmailWorkerHandler({
     return recordEmailRun(admin, "EMAIL_IMPORTS", () =>
       processCustomerServiceEmailImport(admin, {
         importId,
-        apiKey: Deno.env.get("API_KEY_MISTRAL_IA"),
+        apiKey: customerServiceMistralKey(),
         fetcher: emailWorkerFetch(now + 90_000),
         graphCredentials: {
           tenantId: Deno.env.get("MS365_TENANT_ID") ?? "",

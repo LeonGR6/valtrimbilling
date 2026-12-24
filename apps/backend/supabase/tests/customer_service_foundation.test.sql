@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(47);
+select plan(48);
 
 select ok(
   to_regtype('valtrim.service_work_category') is not null,

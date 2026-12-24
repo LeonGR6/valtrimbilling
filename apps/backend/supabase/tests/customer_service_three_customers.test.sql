@@ -19,7 +19,7 @@ create temporary table three_customer_fixture as select gen_random_uuid() actor_
    order by j.id limit 1) job_id;
 insert into auth.users(id,email,raw_user_meta_data)
 select actor_id,actor_id::text||'@example.com','{"name":"Three Customer Test"}' from three_customer_fixture;
-update valtrim.app_users set role='ADMIN' where id=(select actor_id from three_customer_fixture);
+update valtrim.app_users set role='ADMIN', is_active = true where id=(select actor_id from three_customer_fixture);
 update three_customer_fixture set payload=jsonb_build_object(
   'property',jsonb_build_object('jobId',job_id),
   'request',jsonb_build_object('reportedOn',(now() at time zone 'America/Los_Angeles')::date,

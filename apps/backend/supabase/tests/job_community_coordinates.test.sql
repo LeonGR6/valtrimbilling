@@ -2,7 +2,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(10);
+select plan(11);
 
 select has_column(
   'valtrim', 'jobs', 'community_latitude',
@@ -24,14 +24,24 @@ select col_type_is(
   'Community longitude preserves verified coordinate precision'
 );
 
-select col_not_null(
+select col_is_null(
   'valtrim', 'jobs', 'community_latitude',
-  'Community latitude is required'
+  'Community latitude is optional'
 );
 
-select col_not_null(
+select col_is_null(
   'valtrim', 'jobs', 'community_longitude',
-  'Community longitude is required'
+  'Community longitude is optional'
+);
+
+select ok(
+  exists (
+    select 1
+    from pg_constraint constraint_record
+    where constraint_record.conrelid = 'valtrim.jobs'::regclass
+      and constraint_record.conname = 'jobs_community_coordinates_pair_check'
+  ),
+  'A Job has both coordinates or none'
 );
 
 select ok(

@@ -349,6 +349,10 @@ export function checkVisitCapacity({ visit, technicians, agenda, travelMinutes =
 // leg to the next visit absorbs wait + margin of the next visit of extra driving.
 // An unknown leg or window makes the margins before it unknown (null), never zero; the
 // own slack is still an upper bound.
+// missesBy (22 Dec 2026): how many minutes after its window (or the workday) this visit itself
+// would finish, with every visit starting at its time or when the technician can get there. The
+// margin of a visit is also negative when only a later one is late, so it does not say which
+// customer to call. After an unknown leg a visit is taken to start on time.
 // visits: [{ requestId, start, end, windowEnd }], end = work end + pickup (agenda shape).
 export function visitDelayMargins({ visits = [], travelMinutes = {} }) {
   const workdayClose = timeToMinutes(customerServiceWorkday.endsAt) + customerServicePickupMinutes
@@ -373,8 +377,19 @@ export function visitDelayMargins({ visits = [], travelMinutes = {} }) {
       nextLeg = { toRequestId: following.requestId, waitMinutes, absorbsMinutes }
       margin = ownSlack === null || absorbsMinutes === null ? null : Math.min(ownSlack, absorbsMinutes)
     }
-    results.unshift({ requestId, ownSlack, margin, nextLeg })
+    results.unshift({ requestId, ownSlack, margin, nextLeg, missesBy: 0 })
     following = { requestId, from, margin }
   }
+  let previousEnd = null
+  sorted.forEach(({ requestId, from, to, close }, index) => {
+    if (from === null || to === null) {
+      previousEnd = null
+      return
+    }
+    const travel = previousEnd === null ? null : travelMinutesFor(travelMinutes, sorted[index - 1].requestId, requestId)
+    const end = to + (travel === null ? 0 : Math.max(0, previousEnd + travel - from))
+    if (close !== null) results[index].missesBy = Math.max(0, end - Math.min(close, workdayClose))
+    previousEnd = end
+  })
   return results
 }

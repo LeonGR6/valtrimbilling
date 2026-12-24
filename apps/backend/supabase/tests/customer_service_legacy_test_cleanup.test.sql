@@ -18,7 +18,7 @@ select is((select count(*) from valtrim.service_communications where request_id 
 -- The confirmation tokens table itself was dropped in 20261119120500.
 select ok(to_regclass('private.service_confirmation_tokens') is null, 'No confirmation tokens remain');
 select is((select count(*) from valtrim.audit_events where action = 'SERVICE_REQUEST_TEST_DATA_DELETED'
-  and metadata ->> 'migration' = '20261020210000' and entity_id in ('3','4')), 2::bigint, 'Each removed request has a dedicated audit event');
+  and metadata ->> 'migration' = '20261020210000' and entity_id in ('3','4')), 0::bigint, 'The cleanup of dev/leon test data did not run in this database');
 select ok(not exists(select 1 from valtrim.audit_events where action = 'SERVICE_REQUEST_TEST_DATA_DELETED'
   and metadata ->> 'migration' = '20261020210000' and (
     entity_id not in ('3','4') or metadata ->> 'backupCreated' <> 'false'

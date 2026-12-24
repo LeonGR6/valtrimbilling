@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   Alert, Box, Button, Chip, CircularProgress, FormControl, FormHelperText, InputLabel, MenuItem, Paper, Select, Stack, TextField,
   Typography,
@@ -7,22 +7,23 @@ import DirectionsOutlinedIcon from '@mui/icons-material/DirectionsOutlined'
 import { serviceCustomerWindowOptions } from '../data/serviceCalendarEvents.js'
 import {
   buildAppointmentRegistration, buildProposalSend, changePrototypeProposalWindow, changePrototypeTravelMinutes, delayMarginHint,
-  delayMarginLabel, delayMarginSentence, fitStatus, fitStatusLabels,
+  delayMarginLabel, delayMarginSentence, fillBlankTravel, fitStatus, fitStatusLabels,
   getPrototypePlanningTechnicians, getPrototypeTechnicianAgenda, proposalDraftFormValues, proposalDraftHasChanges,
-  proposalPlanningSignature, timeOnSameDay, validatePrototypeProposalDraft,
+  proposalPlanningSignature, sameProposalSlot, timeOnSameDay, validatePrototypeProposalDraft,
 } from '../utils/proposalDraft.js'
 import { proposalLeadError, travelLegKey } from '../utils/customerServiceScheduling.js'
 import { proposalAlternatives } from '../utils/nearbySlotSuggestions.js'
-import { customerChosenSlot } from '../utils/proposalAnswers.js'
+import { customerChosenSlot, pickedDayTaken } from '../utils/proposalAnswers.js'
 import {
-  applyTravelEstimates, mergeTravelEstimateResults, outdatedTravelLegs, travelEstimateMessages, travelLegDirectionsUrl,
-  travelLegHelperText, travelLegSource, travelLegsToEstimate,
+  addCalculatedTravel, applyTravelEstimates, currentTravel, mergeTravelEstimateResults, noCalculatedTravel,
+  outdatedTravelLegs, travelEstimateMessages, travelLegDirectionsUrl, travelLegHelperText, travelLegSource, travelLegsToEstimate,
 } from '../utils/travelEstimates.js'
 import { formatTime, formatWeekdayDate, getCustomerServiceClock } from '../utils/dates.js'
 import { buildVisitMove, visitSummary } from '../utils/customerServiceVisitChanges.js'
 import { useCustomerServicePrototype } from '../context/customerServicePrototypeContext.js'
 import { useAuth } from '../../auth/context/useAuth.js'
 import MoveVisitDialog from './MoveVisitDialog.jsx'
+import Pill from './Pill.jsx'
 import ProposalDayAgenda from './ProposalDayAgenda.jsx'
 import ProposalNearbyVisits from './ProposalNearbyVisits.jsx'
 import SendToCustomerDialog from './SendToCustomerDialog.jsx'
@@ -49,23 +50,26 @@ export default function ProposalDraftPlanner({
   } = useCustomerServicePrototype()
   // Customer emails leave from the signed-in coordinator's mailbox.
   const { profile } = useAuth()
-  // Travel saved with earlier appointments fills the same legs; typed values win.
-  const withStoredTravel = (formValues) => ({
-    ...formValues, travelMinutes: { ...storedTravelMinutes, ...formValues.travelMinutes },
-  })
-  const [initialValues] = useState(() => withStoredTravel(proposalDraftFormValues(savedDraft)))
-  const [values, setValues] = useState(initialValues)
+  // form is what the coordinator chose and typed. values adds the travel: saved with earlier
+  // appointments, calculated here since, and the typed minutes, which win.
+  const [initialForm] = useState(() => proposalDraftFormValues(savedDraft))
+  const [form, setForm] = useState(initialForm)
+  const [travelEstimate, setTravelEstimate] = useState(() => ({
+    loading: false, error: '', results: [], calculated: savedDraft?.calculatedTravel ?? noCalculatedTravel,
+  }))
+  const savedTravel = { minutes: storedTravelMinutes, routes: storedRoutesMinutes, details: storedTravelDetails }
+  const travel = currentTravel({ saved: savedTravel, calculated: travelEstimate.calculated, typedMinutes: form.typedMinutes })
+  const values = { ...form, travelMinutes: travel.minutes }
   const [saveError, setSaveError] = useState('')
   const [sending, setSending] = useState(false)
   const technicians = useMemo(() => getPrototypePlanningTechnicians(roster), [roster])
   const validation = validatePrototypeProposalDraft({ requestId: request.id, requests, technicians, values })
   const errorFor = (field) => validation.errors.find((error) => error.field === field)?.message
   const savedIsStale = savedDraft && savedDraft.requestSignature !== proposalPlanningSignature(request)
-  const hasUnsavedChanges = proposalDraftHasChanges(values, savedDraft ? withStoredTravel(proposalDraftFormValues(savedDraft)) : initialValues)
+  const hasUnsavedChanges = proposalDraftHasChanges(form, savedDraft ? proposalDraftFormValues(savedDraft) : initialForm)
   // Google Routes results fill only empty legs; a leg keeps its Google label until edited.
-  const [travelEstimate, setTravelEstimate] = useState({ loading: false, error: '', results: [], routes: {}, details: {} })
-  const routesMinutes = { ...storedRoutesMinutes, ...travelEstimate.routes }
-  const travelDetails = { ...storedTravelDetails, ...travelEstimate.details }
+  const routesMinutes = travel.routes
+  const travelDetails = travel.details
   // Empty legs, plus Google legs calculated with another traffic setting or departure slot.
   const legsToEstimate = travelLegsToEstimate(validation.travelLegs, routesMinutes, travelDetails, travelTrafficMode)
   const pendingKeys = new Set(validation.travelLegs.filter((leg) => leg.minutes === null).map((leg) => leg.key))
@@ -76,9 +80,9 @@ export default function ProposalDraftPlanner({
     try {
       const results = await estimateTravel(legs)
       setSaveError('')
-      setValues((current) => applyTravelEstimates(current, results, routesMinutes))
+      setForm((current) => fillBlankTravel(current, results))
       setTravelEstimate((current) => ({
-        loading: false, error: '', results, ...mergeTravelEstimateResults(current, results),
+        loading: false, error: '', results, calculated: addCalculatedTravel(current.calculated, results, storedTravelMinutes),
       }))
     } catch (error) {
       setTravelEstimate((current) => ({ ...current, loading: false, error: error.message }))
@@ -87,26 +91,45 @@ export default function ProposalDraftPlanner({
   // A suggested slot fills technicians, day, window and start, plus the Google minutes
   // already checked for its legs; the coordinator can still change everything. Legs it
   // still lacks are calculated right away, so using a slot needs no second click.
-  const applyNearbySlot = (slot, results = []) => {
+  const applySlot = (base, slot, results = []) => {
     setSaveError('')
-    const next = applyTravelEstimates({ ...values, ...slot }, results, routesMinutes)
-    const known = mergeTravelEstimateResults(travelEstimate, results)
-    setValues(next)
-    if (results.length) setTravelEstimate((current) => ({ ...current, error: '', results: [], ...known }))
-    const nextLegs = validatePrototypeProposalDraft({ requestId: request.id, requests, technicians, values: next }).travelLegs
-    const missing = travelLegsToEstimate(
-      nextLegs, { ...storedRoutesMinutes, ...known.routes }, { ...storedTravelDetails, ...known.details }, travelTrafficMode,
-    )
+    const next = fillBlankTravel({ ...base, ...slot }, results)
+    const nextTravel = currentTravel({
+      saved: savedTravel, calculated: addCalculatedTravel(travelEstimate.calculated, results, storedTravelMinutes),
+      typedMinutes: next.typedMinutes,
+    })
+    setForm(next)
+    if (results.length) {
+      setTravelEstimate((current) => ({
+        ...current, error: '', results: [], calculated: addCalculatedTravel(current.calculated, results, storedTravelMinutes),
+      }))
+    }
+    const nextLegs = validatePrototypeProposalDraft({
+      requestId: request.id, requests, technicians, values: { ...next, travelMinutes: nextTravel.minutes },
+    }).travelLegs
+    const missing = travelLegsToEstimate(nextLegs, nextTravel.routes, nextTravel.details, travelTrafficMode)
     if (missing.length) void calculateTravel(missing)
   }
+  const applyNearbySlot = (slot, results) => applySlot(form, slot, results)
   // "Find a time this day" (decided 25 Nov 2026): the form keeps its day and technicians and
   // moves to the first time that fits, the chosen window first. Travel it still lacks is
   // asked to Google and the search runs again with those minutes, so the time it fills
   // already counts the drive. A message (tied to that day and crew) says when there is no room.
+  // What the coordinator changes while it searches is kept and the time found is dropped, and
+  // only the last search fills the form (finding 4, 22 Dec 2026).
   const [dayAdjust, setDayAdjust] = useState({ loading: false, message: '', key: '' })
   const dayKey = `${values.date}|${values.technicianIds.join()}`
+  const findingTime = dayAdjust.loading && dayAdjust.key === dayKey
+  const latestForm = useRef(form)
+  useEffect(() => { latestForm.current = form }, [form])
+  const lastSearch = useRef(0)
   const findTimeThisDay = async () => {
     const key = dayKey
+    const search = lastSearch.current + 1
+    lastSearch.current = search
+    const finish = (message = '') => {
+      if (search === lastSearch.current) setDayAdjust({ loading: false, message, key })
+    }
     setSaveError('')
     setDayAdjust({ loading: true, message: '', key })
     let travelMinutes = values.travelMinutes
@@ -118,28 +141,33 @@ export default function ProposalDraftPlanner({
         const slot = timeOnSameDay({ requestId: request.id, values: { ...values, travelMinutes }, requests, technicians })
         if (!slot) {
           const names = technicianNames(values.technicianIds)
-          setDayAdjust({
-            loading: false, key,
-            message: `${new Intl.ListFormat('en', { type: 'conjunction' }).format(names)} ${names.length === 1 ? 'has' : 'have'} no room on ${
-              formatWeekdayDate(values.date)}. Choose another technician or day.`,
-          })
+          finish(`${new Intl.ListFormat('en', { type: 'conjunction' }).format(names)} ${names.length === 1 ? 'has' : 'have'} no room on ${
+            formatWeekdayDate(values.date)}. Choose another technician or day.`)
           return
         }
         const missing = travelLegsToEstimate(slot.travelLegs, known.routes, known.details, travelTrafficMode)
           .filter((leg) => !asked.has(travelLegKey(leg.fromRequestId, leg.toRequestId)))
         if (!missing.length || attempt >= 3) {
-          applyNearbySlot({ windowStart: slot.windowStart, internalStart: slot.internalStart }, results)
-          setDayAdjust({ loading: false, message: '', key })
+          applySlot(latestForm.current, { windowStart: slot.windowStart, internalStart: slot.internalStart }, results)
+          finish()
           return
         }
         missing.forEach((leg) => asked.add(travelLegKey(leg.fromRequestId, leg.toRequestId)))
         const fresh = await estimateTravel(missing)
         results = [...results, ...fresh]
+        if (search !== lastSearch.current || !sameProposalSlot(latestForm.current, form)) {
+          // The minutes Google gave are still good for their legs.
+          setTravelEstimate((current) => ({
+            ...current, calculated: addCalculatedTravel(current.calculated, results, storedTravelMinutes),
+          }))
+          finish('The form changed while a time was being found, so it stays as you left it.')
+          return
+        }
         travelMinutes = applyTravelEstimates({ travelMinutes }, fresh, known.routes).travelMinutes
         known = mergeTravelEstimateResults(known, fresh)
       }
     } catch (error) {
-      setDayAdjust({ loading: false, message: `Travel could not be checked: ${error.message}`, key })
+      finish(`Travel could not be checked: ${error.message}`)
     }
   }
   // A Google leg marked "calculate again" cannot be registered; one Google could not
@@ -203,7 +231,7 @@ export default function ProposalDraftPlanner({
     && !validation.errors.some((error) => ['date', 'technicianIds', 'request'].includes(error.field))
   // The other day the customer picked on the proposal page (step B5): the coordinator
   // approves it by using it and registering the visit.
-  const customerChoice = moving ? null : customerChosenSlot(request)
+  const customerChoice = moving || pickedDayTaken(request) ? null : customerChosenSlot(request)
   const choiceCheck = customerChoice && validatePrototypeProposalDraft({
     requestId: request.id, requests, technicians, values: { ...customerChoice, travelMinutes: values.travelMinutes },
   })
@@ -282,10 +310,10 @@ export default function ProposalDraftPlanner({
   const savedNeedsRevalidation = savedDraft && !hasUnsavedChanges && !validation.isValid
   const change = (field, value) => {
     setSaveError('')
-    setValues((current) => ({ ...current, [field]: value }))
+    setForm((current) => ({ ...current, [field]: value }))
   }
   const save = () => {
-    try { onSave(request.id, values); onDirtyChange(false); setSaveError('') }
+    try { onSave(request.id, { ...values, calculatedTravel: travelEstimate.calculated }); onDirtyChange(false); setSaveError('') }
     catch (error) { setSaveError(error.message) }
   }
   return (
@@ -311,17 +339,17 @@ export default function ProposalDraftPlanner({
           Only registered Customer Service appointments are checked. Production work and days off are not known here, so
           confirm the technician is free.
         </Alert>
-        {technicians.length === 0 && <Alert severity="warning">No active technicians are registered. Add them in People → Technicians before planning.</Alert>}
+        {technicians.length === 0 && <Alert severity="warning">No active technicians are registered. An administrator adds them in People → Service technicians.</Alert>}
         {savedIsStale && <Alert severity="warning" variant="outlined">The request changed after this draft was saved. Review the selection and save it again using the current duration and crew.</Alert>}
         {savedNeedsRevalidation && !savedIsStale && <Alert severity="warning" variant="outlined">The saved draft is no longer valid against the current date or recorded schedule. Review the conflicts below before using it.</Alert>}
-        <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
+        <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', alignItems: 'center' }}>
           <Chip label={`${request.estimatedDurationMinutes} min · reviewed duration`} variant="outlined" />
           <Chip label={`${request.crewSize} ${Number(request.crewSize) === 1 ? 'person' : 'people'} required · ${values.technicianIds.length} selected`} variant="outlined" />
           {Number.isInteger(margin) && (
             <Chip variant="outlined" label={delayMarginLabel(Math.max(0, margin))} title={delayMarginHint} />
           )}
-          {!moving && !savedDraft && hasUnsavedChanges && <Chip label="Unsaved draft changes" color="warning" variant="outlined" />}
-          {savedDraft && <Chip label={savedIsStale || savedNeedsRevalidation ? 'Saved draft needs review' : hasUnsavedChanges ? 'Unsaved draft changes' : 'Draft saved · not sent'} color={savedIsStale || savedNeedsRevalidation ? 'warning' : hasUnsavedChanges ? 'default' : 'success'} variant="outlined" />}
+          {!moving && !savedDraft && hasUnsavedChanges && <Pill label="Unsaved draft changes" color="warning" />}
+          {savedDraft && <Pill label={savedIsStale || savedNeedsRevalidation ? 'Saved draft needs review' : hasUnsavedChanges ? 'Unsaved draft changes' : 'Draft saved · not sent'} color={savedIsStale || savedNeedsRevalidation ? 'warning' : hasUnsavedChanges ? 'warning' : 'success'} />}
         </Stack>
         {customerChoice && (
           <Alert severity={choiceCheck?.isValid ? 'info' : 'warning'} variant="outlined"
@@ -368,7 +396,7 @@ export default function ProposalDraftPlanner({
                 onChange={(event) => {
                   const windowStart = event.target.value
                   setSaveError('')
-                  setValues((current) => changePrototypeProposalWindow(current, windowStart))
+                  setForm((current) => changePrototypeProposalWindow(current, windowStart))
                 }}>
                 {serviceCustomerWindowOptions.map((window) => (
                   <MenuItem key={window.start} value={window.start}>
@@ -426,7 +454,7 @@ export default function ProposalDraftPlanner({
                         value={values.travelMinutes?.[leg.key] ?? ''}
                         onChange={(event) => {
                           setSaveError('')
-                          setValues((current) => changePrototypeTravelMinutes(current, leg.key, event.target.value))
+                          setForm((current) => changePrototypeTravelMinutes(current, leg.key, event.target.value, travel.known))
                         }}
                         slotProps={{ htmlInput: { min: 0, max: 999, step: 1, inputMode: 'numeric' } }}
                         helperText={[
@@ -471,9 +499,9 @@ export default function ProposalDraftPlanner({
                   <Box component="ul" sx={{ m: 0, pl: 2 }}>{validation.errors.map((error, index) => <li key={`${error.field}-${index}`}>{error.message}</li>)}</Box>
                 )}
                 {canFindTimeThisDay && (
-                  <Button size="small" variant="outlined" color="warning" onClick={findTimeThisDay} disabled={dayAdjust.loading}
-                    startIcon={dayAdjust.loading ? <CircularProgress size={14} color="inherit" /> : null} sx={{ mt: 1 }}>
-                    {dayAdjust.loading ? 'Finding a time…' : 'Find a time this day'}
+                  <Button size="small" variant="outlined" color="warning" onClick={findTimeThisDay} disabled={findingTime}
+                    startIcon={findingTime ? <CircularProgress size={14} color="inherit" /> : null} sx={{ mt: 1 }}>
+                    {findingTime ? 'Finding a time…' : 'Find a time this day'}
                   </Button>
                 )}
               </Alert>

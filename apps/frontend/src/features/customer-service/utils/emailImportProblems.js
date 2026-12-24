@@ -1,4 +1,4 @@
-import { customerServiceTimeZone } from './customerServiceScheduling.js'
+import { formatLongCaliforniaDateTime } from './dates.js'
 
 const reasons = {
   ATTACHMENT_FORMAT: 'Unsupported attachment format',
@@ -48,17 +48,38 @@ export function skippedEmailAttachments(source) {
     .map((file) => ({ name: file.name.trim(), reason: file.reason.trim() }))
 }
 
+// The logos and signatures inside the text (finding 6, 23 Dec 2026) are left out on purpose, so
+// they are counted apart and never warned about. Same text as skippedAttachmentReasons.small.
+const smallImageReason = 'small image inside the text, such as a logo'
+export function splitSkippedAttachments(files) {
+  const list = files ?? []
+  return {
+    files: list.filter((file) => file.reason !== smallImageReason),
+    smallImages: list.filter((file) => file.reason === smallImageReason).length,
+  }
+}
+
 // e.g. "2 files were skipped: logo.gif, banner.gif. Open the original email in Outlook to see them."
-export function skippedAttachmentsWarning(files) {
-  if (!files?.length) return ''
+export function skippedAttachmentsWarning(skipped) {
+  const { files } = splitSkippedAttachments(skipped)
+  if (!files.length) return ''
   const names = files.map((file) => file.name).join(', ')
   return `${files.length} ${files.length === 1 ? 'file was' : 'files were'} skipped: ${names}. `
     + 'Open the original email in Outlook to see them.'
 }
 
+// What the request says (finding 14) about the photos it does not show, e.g. "2 photos could not be copied.
+// Open the original email in Outlook to see them."
+export function missingPhotosMessage(missing) {
+  if (!missing) return ''
+  return `${missing} ${missing === 1 ? 'photo' : 'photos'} could not be copied. `
+    + `Open the original email in Outlook to see ${missing === 1 ? 'it' : 'them'}.`
+}
+export function waitingPhotosMessage(waiting) {
+  if (!waiting) return ''
+  return `${waiting} ${waiting === 1 ? 'photo is' : 'photos are'} still being copied from Outlook.`
+}
+
 export function formatEmailImportDate(value) {
-  if (!value || !Number.isFinite(Date.parse(value))) return 'Not available'
-  return new Intl.DateTimeFormat('en-US', {
-    timeZone: customerServiceTimeZone, dateStyle: 'short', timeStyle: 'short',
-  }).format(new Date(value))
+  return formatLongCaliforniaDateTime(value) || 'Not available'
 }

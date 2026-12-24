@@ -33,8 +33,8 @@ create temporary table runs_fixture as select gen_random_uuid() as admin_id, gen
 insert into auth.users(id, email, raw_user_meta_data)
 select admin_id, admin_id::text || '@example.com', '{"name":"Runs Admin Test"}'::jsonb from runs_fixture
 union all select field_id, field_id::text || '@example.com', '{"name":"Runs Field Test"}'::jsonb from runs_fixture;
-update valtrim.app_users set role = 'SCHEDULING' where id = (select admin_id from runs_fixture);
-update valtrim.app_users set role = 'FIELD' where id = (select field_id from runs_fixture);
+update valtrim.app_users set role = 'CUSTOMER_SERVICE', is_active = true where id = (select admin_id from runs_fixture);
+update valtrim.app_users set role = 'FIELD', is_active = true where id = (select field_id from runs_fixture);
 grant select on runs_fixture to authenticated;
 select set_config('request.jwt.claim.sub', field_id::text, true) from runs_fixture;
 set local role authenticated;
@@ -42,9 +42,9 @@ select is((select count(*) from valtrim.service_automation_runs), 0::bigint, 'Fi
 reset role;
 select set_config('request.jwt.claim.sub', admin_id::text, true) from runs_fixture;
 set local role authenticated;
-select is((select count(*) from valtrim.service_automation_runs), 8::bigint, 'Scheduling sees every task');
+select is((select count(*) from valtrim.service_automation_runs), 8::bigint, 'Customer Service sees every task');
 select throws_ok($$update valtrim.service_automation_runs set last_result = '{}' where job = 'EMAIL_PHOTOS'$$,
-  '42501', null, 'Scheduling cannot change a run');
+  '42501', null, 'Customer Service cannot change a run');
 reset role;
 
 select * from finish();

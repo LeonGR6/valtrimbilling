@@ -15,14 +15,16 @@ import MailOutlineRoundedIcon from '@mui/icons-material/MailOutlineRounded'
 import SendRoundedIcon from '@mui/icons-material/SendRounded'
 import { useCustomerServicePrototype } from '../context/customerServicePrototypeContext.js'
 import { useRequestEmails } from '../hooks/useRequestEmails.js'
+import EmailsNotLoaded from './EmailsNotLoaded.jsx'
 import {
   resendCustomerServiceEmail, resendCustomerServiceReminder,
 } from '../services/customerServiceAppointmentsRepository.js'
 import { failedEmailsOfRequest } from '../utils/automationHealth.js'
 import {
-  alternativeButtonLabel, emailPreviewText, formatEmailDate, formatEmailDateTime, formatEmailTime, groupEmailsByTopic, initialEmailChoice,
+  alternativeButtonLabel, emailPreviewText, groupEmailsByTopic, initialEmailChoice,
   resendUnavailableNote, resendWording, resolveEmailChoice, sentByLabel,
 } from '../utils/customerServiceEmailResend.js'
+import { formatCaliforniaTime, formatLongCaliforniaDate, formatLongCaliforniaDateTime } from '../utils/dates.js'
 import { normalizeCustomerEmail } from '../utils/proposalDraft.js'
 import Pill from './Pill.jsx'
 
@@ -265,7 +267,7 @@ export default function RequestEmailsDialog({ request, focus = null, onClose, on
 
   const emailRow = (email) => (
     <EmailRow key={email.id} selected={selected?.email?.id === email.id} failed={!email.sent}
-      name={email.shortLabel ?? email.label} date={formatEmailDate(email.at)} time={formatEmailTime(email.at)}
+      name={email.shortLabel ?? email.label} date={formatLongCaliforniaDate(email.at)} time={formatCaliforniaTime(email.at)}
       note={isNotice(email) ? 'To the coordinator' : sentByLabel(email)}
       onClick={() => choose({ emailId: email.id })} />
   )
@@ -312,7 +314,13 @@ export default function RequestEmailsDialog({ request, focus = null, onClose, on
       </DialogTitle>
       <DialogContent dividers sx={{ p: 0, display: 'flex', flexDirection: 'column', overflow: { md: 'hidden' } }}>
         {!ready && <LinearProgress aria-label="Loading emails" />}
-        {ready && error && <Alert severity="error" sx={{ m: 2 }}>{error}</Alert>}
+        {ready && error && (
+          <>
+            {/* How a resend ended, when only the list could not be read after it. */}
+            {notice?.text && <Alert severity={notice.severity} variant="outlined" sx={{ m: 2, mb: 0 }}>{notice.text}</Alert>}
+            <EmailsNotLoaded onRetry={reload} sx={{ m: 2 }} />
+          </>
+        )}
         {ready && !error && !emails.length && !failed.length && (
           <Typography variant="body2" sx={{ color: 'text.secondary', p: 3 }}>
             No emails have gone out for this request yet.
@@ -340,7 +348,7 @@ export default function RequestEmailsDialog({ request, focus = null, onClose, on
                   <List dense disablePadding>
                     {failed.map((item) => (
                       <EmailRow key={item.id} selected={selected?.failed?.id === item.id} failed
-                        name={item.shortLabel ?? item.label} date={formatEmailDate(item.at)} time={formatEmailTime(item.at)}
+                        name={item.shortLabel ?? item.label} date={formatLongCaliforniaDate(item.at)} time={formatCaliforniaTime(item.at)}
                         onClick={() => choose({ failedId: item.id })} />
                     ))}
                   </List>
@@ -375,7 +383,7 @@ export default function RequestEmailsDialog({ request, focus = null, onClose, on
                           <Typography variant="body2" sx={{ color: 'text.secondary' }}>{selected.failed.about}</Typography>
                         )}
                       </Box>
-                      <DeliverySummary sent={false} line={`Did not go out · ${formatEmailDateTime(selected.failed.at)}`}
+                      <DeliverySummary sent={false} line={`Did not go out · ${formatLongCaliforniaDateTime(selected.failed.at)}`}
                         message={selected.failed.message} />
                     </>
                   )}
@@ -386,17 +394,17 @@ export default function RequestEmailsDialog({ request, focus = null, onClose, on
                         {email.about && <Typography variant="body2" sx={{ color: 'text.secondary' }}>{email.about}</Typography>}
                       </Box>
                       <DeliverySummary sent={email.sent}
-                        line={!email.sent ? `Did not go out · ${formatEmailDateTime(email.at)}`
-                          : email.resentBy ? `${sentByLabel(email)} · ${formatEmailDateTime(email.at)}`
-                            : email.automatic ? `Sent automatically ${formatEmailDateTime(email.at)}`
-                              : `Sent ${formatEmailDateTime(email.at)}`}
+                        line={!email.sent ? `Did not go out · ${formatLongCaliforniaDateTime(email.at)}`
+                          : email.resentBy ? `${sentByLabel(email)} · ${formatLongCaliforniaDateTime(email.at)}`
+                            : email.automatic ? `Sent automatically ${formatLongCaliforniaDateTime(email.at)}`
+                              : `Sent ${formatLongCaliforniaDateTime(email.at)}`}
                         to={email.recipient} from={email.sender} message={email.message}
                         help={toCustomer && email.sent
                           ? "It left Valtrim's mailbox. If the customer can't find it, ask them to check spam and confirm their email address."
                           : ''} />
                       <Box>
                         <Typography variant="body2" sx={{ color: 'text.secondary', mb: 0.75 }}>
-                          Email as sent on {formatEmailDateTime(email.at)}
+                          Email as sent on {formatLongCaliforniaDateTime(email.at)}
                           {email.resend?.applies ? " · a resend uses today's details" : ''}
                         </Typography>
                         <Box sx={{ bgcolor: 'action.hover', borderRadius: 1, p: 1.5 }}>

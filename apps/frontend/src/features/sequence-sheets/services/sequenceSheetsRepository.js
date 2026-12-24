@@ -1,9 +1,14 @@
 import { requireSupabase } from '../../../services/api.js'
 import {
+  toLotAddress,
+  toLotOptionPrice,
+  toLotPlanPrice,
   toSequenceSheetLot,
   toSequenceSheetPhase,
   toSequenceSheetPhaseRpc,
 } from './sequenceSheetRecord.js'
+import { inBatches, listAllRows as listPagedRows } from '../../../services/pagedQuery.js'
+import { optionDetailsFromRows } from '../utils/optionDetails.js'
 
 const PHASE_COLUMNS = [
   'id',
@@ -19,17 +24,27 @@ const LOT_COLUMNS = [
   'phase_id',
   'plan_id',
   'lot_number',
+  'utility_name',
   'is_reverse',
+  'elevation',
+  'address',
+  'address_source',
+  'is_utility_building',
   'display_order',
+  'plan_price_id',
 ].join(', ')
 
 const LOT_OPTION_COLUMNS = [
   'lot_id',
   'option_id',
+  'option_price_id',
+  'quantity',
+  'locations',
 ].join(', ')
 
-const PAGE_SIZE = 1000
-const FILTER_BATCH_SIZE = 200
+const PLAN_PRICE_COLUMNS = ['id', 'base_price', 'hardware_price'].join(', ')
+
+const OPTION_PRICE_COLUMNS = ['id', 'price', 'is_not_applicable'].join(', ')
 
 function throwRepositoryError(error) {
   if (!error) return
@@ -41,7 +56,7 @@ function throwRepositoryError(error) {
   }
 
   if (error.code === '23505') {
-    throw new Error('That Phase or Lot number already exists in this Sequence Sheet.', {
+    throw new Error('That Phase and Building, or that Lot number, already exists in this Sequence Sheet.', {
       cause: error,
     })
   }
@@ -75,31 +90,23 @@ function appendToGroup(grouped, key, value) {
   grouped.set(key, items)
 }
 
-function inBatches(values) {
-  const batches = []
-  for (let index = 0; index < values.length; index += FILTER_BATCH_SIZE) {
-    batches.push(values.slice(index, index + FILTER_BATCH_SIZE))
-  }
-  return batches
+function distinctIds(values) {
+  return [...new Set(values.filter((value) => value != null))]
 }
 
-async function listAllRows(queryFactory) {
-  const rows = []
-  let start = 0
+async function listPriceRows(client, table, columns, ids) {
+  if (ids.length === 0) return []
 
-  while (true) {
-    const { data, error } = await queryFactory().range(
-      start,
-      start + PAGE_SIZE - 1,
-    )
-    throwRepositoryError(error)
-
-    const page = data ?? []
-    rows.push(...page)
-    if (page.length < PAGE_SIZE) return rows
-    start += PAGE_SIZE
-  }
+  return (await Promise.all(inBatches(ids).map((batch) => listAllRows(() => client
+    .from(table)
+    .select(columns)
+    .in('id', batch)
+    .order('id', { ascending: true }))
+  ))).flat()
 }
+
+// Every row of a query, page by page, throwing this repository's error.
+const listAllRows = (queryFactory) => listPagedRows(queryFactory, throwRepositoryError)
 
 export async function listSequenceSheetPhases(jobIds) {
   const normalizedJobIds = [...new Set(jobIds.map(Number).filter(Number.isFinite))]
@@ -142,9 +149,29 @@ export async function listSequenceSheetPhases(jobIds) {
         .order('option_id', { ascending: true }))
       ))).flat()
 
+  // The prices each Lot and selected Option were created with.
+  const planPriceIds = distinctIds(lotRows.map((row) => row.plan_price_id))
+  const optionPriceIds = distinctIds(selectedOptionRows.map((row) => row.option_price_id))
+  const [planPriceRows, optionPriceRows] = await Promise.all([
+    listPriceRows(client, 'plan_prices', PLAN_PRICE_COLUMNS, planPriceIds),
+    listPriceRows(client, 'option_prices', OPTION_PRICE_COLUMNS, optionPriceIds),
+  ])
+  const planPrices = new Map(planPriceRows.map((row) => [row.id, toLotPlanPrice(row)]))
+  const optionPrices = new Map(optionPriceRows.map((row) => [row.id, toLotOptionPrice(row)]))
+
   const optionIdsByLot = new Map()
+  const optionPricesByLot = new Map()
+  const optionRowsByLot = new Map()
   selectedOptionRows.forEach((row) => {
     appendToGroup(optionIdsByLot, row.lot_id, row.option_id)
+    appendToGroup(optionRowsByLot, row.lot_id, row)
+    const price = optionPrices.get(row.option_price_id)
+    if (price) {
+      optionPricesByLot.set(row.lot_id, {
+        ...(optionPricesByLot.get(row.lot_id) ?? {}),
+        [row.option_id]: price,
+      })
+    }
   })
 
   const lotsByPhase = new Map()
@@ -152,7 +179,11 @@ export async function listSequenceSheetPhases(jobIds) {
     appendToGroup(
       lotsByPhase,
       row.phase_id,
-      toSequenceSheetLot(row, optionIdsByLot.get(row.id) ?? []),
+      toSequenceSheetLot(row, optionIdsByLot.get(row.id) ?? [], {
+        planPrice: planPrices.get(row.plan_price_id),
+        optionPrices: optionPricesByLot.get(row.id),
+        optionDetails: optionDetailsFromRows(optionRowsByLot.get(row.id)),
+      }),
     )
   })
 
@@ -194,4 +225,21 @@ export async function deactivateSequenceSheetPhase(phaseId) {
   })
 
   throwRepositoryError(error)
+}
+
+// Admin / Scheduling: the address of one Lot, in one line. Empty clears it.
+export async function saveLotAddress(lotId, address) {
+  const client = await requireSupabase()
+  const { data, error } = await client.rpc('set_lot_address', {
+    p_lot_id: Number(lotId),
+    p_address: address ?? '',
+  })
+
+  if (error?.code === '42501') {
+    throw new Error('You do not have permission to change Lot addresses.', { cause: error })
+  }
+  if (error) {
+    throw new Error(error.message || 'The address could not be saved.', { cause: error })
+  }
+  return toLotAddress(data)
 }

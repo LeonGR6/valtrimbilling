@@ -3,6 +3,7 @@ import {
   toCancelProductionActivityRpc,
   toProductionActivityRpc,
 } from './productionActivityRecord.js'
+import { inBatches, listAllRows as listPagedRows } from '../../../services/pagedQuery.js'
 
 const ACTIVITY_COLUMNS = [
   'id',
@@ -28,6 +29,7 @@ const SCHEDULE_COLUMNS = [
   'scheduled_date',
   'date_owner',
   'note',
+  'is_confirmed',
   'lot_start_label',
   'lot_end_label',
   'is_active',
@@ -55,9 +57,6 @@ const FOLLOW_UP_STATE_COLUMNS = [
   'note',
   'updated_at',
 ].join(', ')
-
-const PAGE_SIZE = 1000
-const FILTER_BATCH_SIZE = 200
 
 function throwRepositoryError(error) {
   if (!error) return
@@ -91,31 +90,8 @@ function throwRepositoryError(error) {
   })
 }
 
-function inBatches(values) {
-  const batches = []
-  for (let index = 0; index < values.length; index += FILTER_BATCH_SIZE) {
-    batches.push(values.slice(index, index + FILTER_BATCH_SIZE))
-  }
-  return batches
-}
-
-async function listAllRows(queryFactory) {
-  const rows = []
-  let start = 0
-
-  while (true) {
-    const { data, error } = await queryFactory().range(
-      start,
-      start + PAGE_SIZE - 1,
-    )
-    throwRepositoryError(error)
-
-    const page = data ?? []
-    rows.push(...page)
-    if (page.length < PAGE_SIZE) return rows
-    start += PAGE_SIZE
-  }
-}
+// Every row of a query, page by page, throwing this repository's error.
+const listAllRows = (queryFactory) => listPagedRows(queryFactory, throwRepositoryError)
 
 function groupRows(rows, key) {
   return rows.reduce((grouped, row) => {
@@ -174,6 +150,7 @@ function toSchedule(row, lotIds, history, followUpState) {
     date: row.scheduled_date,
     dateOwner: row.date_owner,
     note: row.note ?? '',
+    confirmed: Boolean(row.is_confirmed),
     lotStartLabel: row.lot_start_label ?? '',
     lotEndLabel: row.lot_end_label ?? '',
     isActive: row.is_active,
@@ -309,6 +286,15 @@ export async function listProductionActivities() {
   ))
 }
 
+// The RPC went through; what failed is loading the calendar again. The error says so (`saved`),
+// so the screen does not report "not saved" and the activity is not saved a second time.
+function savedButNotReloaded(cause) {
+  return Object.assign(
+    new Error('The activity was saved, but the calendar could not reload it.', { cause }),
+    { saved: true },
+  )
+}
+
 export async function saveProductionActivity(values) {
   const client = await requireSupabase()
   const { data: savedActivityId, error } = await client.rpc(
@@ -317,13 +303,16 @@ export async function saveProductionActivity(values) {
   )
   throwRepositoryError(error)
 
-  const activities = await listProductionActivities()
+  let activities
+  try {
+    activities = await listProductionActivities()
+  } catch (reloadError) {
+    throw savedButNotReloaded(reloadError)
+  }
   const saved = activities.find(
     (activity) => String(activity.id) === String(savedActivityId),
   )
-  if (!saved) {
-    throw new Error('The saved Production activity could not be reloaded.')
-  }
+  if (!saved) throw savedButNotReloaded()
 
   return { saved, activities }
 }

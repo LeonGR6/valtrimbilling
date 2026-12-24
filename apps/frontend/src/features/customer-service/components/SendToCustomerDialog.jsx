@@ -26,7 +26,7 @@ function ChoiceCard({ value, title, description, selected, disabled }) {
     <FormControlLabel value={value} disabled={disabled} control={<Radio />} label={(
       <Box>
         <Typography variant="body2" sx={{ fontWeight: 700 }}>{title}</Typography>
-        <Typography variant="caption" sx={{ color: 'text.secondary' }} component="div">{description}</Typography>
+        <Typography variant="caption" sx={{ color: selected ? 'text.primary' : 'text.secondary' }} component="div">{description}</Typography>
       </Box>
     )} sx={{
       m: 0, py: 1.25, pr: 1.5, pl: 0.5, alignItems: 'flex-start', border: 1, borderRadius: 2,
@@ -151,7 +151,7 @@ export default function SendToCustomerDialog({
               onChange={(event) => { setPath(event.target.value); setError('') }}>
               <ChoiceCard value="PROPOSAL" selected={proposing} disabled={!customerEmail || saving || Boolean(proposalBlocked)}
                 title="Send a proposal"
-                description="Email the customer the days to choose from. They are held until you record the answer." />
+                description="Email the customer the days to choose from. They are held until the customer answers or you record the answer." />
               <ChoiceCard value="ACCEPTED" selected={!proposing} disabled={saving}
                 title="Customer accepted by phone"
                 description="Register the visit now: it moves to Confirmed, appears in Calendar and reserves the technicians' time." />

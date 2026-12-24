@@ -1,8 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../../auth/context/useAuth.js'
+import { DRAW_INVOICE_ROLES, canWork } from '../../auth/authorization/roleAccess.js'
 import {
+  addDrawPackageNote as addDrawPackageNoteRecord,
   cancelDrawInvoicePackage as cancelDrawInvoicePackageRecord,
   createDrawInvoicePackage as createDrawInvoicePackageRecord,
+  createOptionsPackage as createOptionsPackageRecord,
+  createPriceAdjustmentPackage as createPriceAdjustmentPackageRecord,
+  createRetentionReleasePackage as createRetentionReleasePackageRecord,
   editDrawInvoicePackage as editDrawInvoicePackageRecord,
   listDrawInvoicePackages,
   transferDrawPackageCells as transferDrawPackageCellsRecord,
@@ -16,10 +21,7 @@ export function DrawInvoicePackagesProvider({ children }) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
   const [saving, setSaving] = useState(false)
-  const canManageDrawInvoicePackages = [
-    'ADMIN',
-    'PROJECT_MANAGEMENT',
-  ].includes(profile?.role)
+  const canManageDrawInvoicePackages = canWork(profile?.roles, DRAW_INVOICE_ROLES)
 
   const refreshDrawInvoicePackages = useCallback(async () => {
     if (!profile?.id) {
@@ -60,6 +62,51 @@ export function DrawInvoicePackagesProvider({ children }) {
     setSaving(true)
     try {
       const { created, packages } = await createDrawInvoicePackageRecord(input)
+      setDrawInvoicePackages(packages)
+      setError(null)
+      return created
+    } catch (saveError) {
+      setError(saveError.message)
+      throw saveError
+    } finally {
+      setSaving(false)
+    }
+  }, [])
+
+  const createRetentionReleasePackage = useCallback(async (input) => {
+    setSaving(true)
+    try {
+      const { created, packages } = await createRetentionReleasePackageRecord(input)
+      setDrawInvoicePackages(packages)
+      setError(null)
+      return created
+    } catch (saveError) {
+      setError(saveError.message)
+      throw saveError
+    } finally {
+      setSaving(false)
+    }
+  }, [])
+
+  const createOptionsPackage = useCallback(async (input) => {
+    setSaving(true)
+    try {
+      const { created, packages } = await createOptionsPackageRecord(input)
+      setDrawInvoicePackages(packages)
+      setError(null)
+      return created
+    } catch (saveError) {
+      setError(saveError.message)
+      throw saveError
+    } finally {
+      setSaving(false)
+    }
+  }, [])
+
+  const createPriceAdjustmentPackage = useCallback(async (input) => {
+    setSaving(true)
+    try {
+      const { created, packages } = await createPriceAdjustmentPackageRecord(input)
       setDrawInvoicePackages(packages)
       setError(null)
       return created
@@ -122,6 +169,15 @@ export function DrawInvoicePackagesProvider({ children }) {
     [runCorrection],
   )
 
+  // A note does not block the page: the box that wrote it shows its own progress and errors, and
+  // only the notes of that Package are replaced.
+  const addDrawPackageNote = useCallback(async (packageId, body) => {
+    const noteEntries = await addDrawPackageNoteRecord(packageId, body)
+    setDrawInvoicePackages((current) => current.map((record) => (
+      String(record.id) === String(packageId) ? { ...record, noteEntries } : record
+    )))
+  }, [])
+
   const value = useMemo(
     () => ({
       drawInvoicePackages,
@@ -131,14 +187,22 @@ export function DrawInvoicePackagesProvider({ children }) {
       canManageDrawInvoicePackages,
       refreshDrawInvoicePackages,
       createDrawInvoicePackage,
+      createRetentionReleasePackage,
+      createOptionsPackage,
+      createPriceAdjustmentPackage,
       updateDrawInvoicePackageStatus,
       editDrawInvoicePackage,
       transferDrawPackageCells,
       cancelDrawInvoicePackage,
+      addDrawPackageNote,
     }),
     [
+      addDrawPackageNote,
       canManageDrawInvoicePackages,
       createDrawInvoicePackage,
+      createRetentionReleasePackage,
+      createOptionsPackage,
+      createPriceAdjustmentPackage,
       editDrawInvoicePackage,
       drawInvoicePackages,
       error,

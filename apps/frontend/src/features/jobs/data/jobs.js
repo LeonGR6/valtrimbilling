@@ -5,6 +5,12 @@ export const emptyJob = {
   coordinates: '',
   supervisorId: null,
   superintendentId: null,
+  estimatorId: null,
+  jobCoordinatorId: null,
+  purchasingId: null,
+  schedulingId: null,
+  optionsCoordinatorId: null,
+  projectManagerId: null,
 }
 
 export const emptyJobPlan = {
@@ -42,7 +48,9 @@ export function getJobPhaseCount(job) {
 
 export function getJobAssignedLotCount(job) {
   return (job.sequenceSheet?.phases ?? []).reduce(
-    (total, phase) => total + (phase.lots?.length ?? 0),
+    (total, phase) => total + (phase.lots ?? []).filter(
+      (lot) => !lot.isUtilityBuilding,
+    ).length,
     0,
   )
 }

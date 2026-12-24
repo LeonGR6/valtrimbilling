@@ -12,6 +12,7 @@ import type {
   EmailSyncSourcePort,
 } from "./customerServiceEmailSync.ts";
 import {
+  addSkippedAttachments,
   type createCustomerServiceMicrosoftGraph,
   graphEmailSource,
   MicrosoftGraphSyncError,
@@ -167,7 +168,7 @@ export async function recoverCustomerServiceEmailSource(options: {
         }))
         : listed!.files;
       const files = await graph.files(target, receipt.messageId, metadata, skipped);
-      if (skipped?.length) source.skippedAttachments = skipped;
+      addSkippedAttachments(source, skipped);
       const manifest = await validateEmailImportAttachments(files);
       const contract = pinned ? receipt.sourceContractVersion : 2;
       const prepared = await recovery.prepare(claimed, input, source, manifest, contract);

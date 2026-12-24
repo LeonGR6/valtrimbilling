@@ -6,10 +6,11 @@ import {
   automaticEmailKinds, manualReminderKinds, reminderRefusal, resendAvailableAt, resendGapMinutes, resendTargetOf,
 } from '../../../../../backend/supabase/functions/_shared/customerServiceEmailResend.mjs'
 import {
-  californiaInstant, customerServiceEmailHours, customerServiceTimeZone, previousBusinessDay, visitReminderStartsAt,
+  californiaInstant, customerServiceEmailHours, previousBusinessDay, visitReminderStartsAt,
 } from './customerServiceScheduling.js'
-import { formatCaliforniaDateTime } from './proposalAnswers.js'
-import { formatTime, formatWeekdayDate } from './dates.js'
+import {
+  formatCaliforniaDateTime, formatCaliforniaTime, formatLongCaliforniaDate, formatTime, formatWeekdayDate,
+} from './dates.js'
 
 export * from '../../../../../backend/supabase/functions/_shared/customerServiceEmailResend.mjs'
 
@@ -154,26 +155,6 @@ export function resendWording(kind) {
     }
 }
 
-const californiaDay = new Intl.DateTimeFormat('en-US', {
-  timeZone: customerServiceTimeZone, weekday: 'short', month: '2-digit', day: '2-digit', year: '2-digit',
-})
-const californiaDayTime = new Intl.DateTimeFormat('en-US', {
-  timeZone: customerServiceTimeZone, weekday: 'short', month: '2-digit', day: '2-digit', year: '2-digit',
-  hour: 'numeric', minute: '2-digit',
-})
-const californiaClock = new Intl.DateTimeFormat('en-US', { timeZone: customerServiceTimeZone, hour: 'numeric', minute: '2-digit' })
-const formatWith = (format, value) => {
-  const time = Date.parse(value ?? '')
-  return Number.isFinite(time) ? format.format(new Date(time)) : ''
-}
-
-// The Emails window's dates (10 Dec 2026), in California, with the weekday since 14 Dec 2026:
-// "Fri, 12/04/26" with its time "3:00 PM" under it in the list, and "Fri, 12/04/26, 3:00 PM"
-// for the chosen email.
-export const formatEmailDate = (value) => formatWith(californiaDay, value)
-export const formatEmailTime = (value) => formatWith(californiaClock, value)
-export const formatEmailDateTime = (value) => formatWith(californiaDayTime, value)
-
 // How a proposal stands, with its Pill colour (a theme palette key, or neutral).
 const proposalStatuses = {
   SENT: ['Waiting for the customer', 'info'],
@@ -183,15 +164,15 @@ const proposalStatuses = {
   CANCELLED: ['Withdrawn', 'neutral'],
 }
 
-// A visit: "Fri, 12/11/26, 10:00 AM–12:00 PM" and how it stands. A moved visit is stored as a
+// A visit: "Fri, Dec 11, 2026, 10:00 AM–12:00 PM" and how it stands. A moved visit is stored as a
 // cancelled one, so an old visit without its cancellation email reads "Moved or cancelled".
 function visitTopic(appointment, cancelEmailed) {
   if (!appointment) {
     return { title: 'Visit', subtitle: '', status: appointment === null ? 'Not found' : '', tone: 'neutral', live: false }
   }
-  const day = formatWith(californiaDay, appointment.windowStartsAt)
+  const day = formatLongCaliforniaDate(appointment.windowStartsAt)
   const subtitle = day
-    ? `${day}, ${formatWith(californiaClock, appointment.windowStartsAt)}–${formatWith(californiaClock, appointment.windowEndsAt)}`
+    ? `${day}, ${formatCaliforniaTime(appointment.windowStartsAt)}–${formatCaliforniaTime(appointment.windowEndsAt)}`
     : ''
   const live = appointment.isCurrent && (appointment.state === 'SCHEDULED' || appointment.state === 'OVERDUE')
   const [status, tone] = appointment.state === 'COMPLETED' ? ['Done', 'neutral']
@@ -200,12 +181,12 @@ function visitTopic(appointment, cancelEmailed) {
   return { title: 'Visit', subtitle, status, tone, live }
 }
 
-// A proposal: "Offered Wed, 12/02/26 or Thu, 12/03/26" and how it stands.
+// A proposal: "Offered Wed, Dec 2, 2026 or Thu, Dec 3, 2026" and how it stands.
 function proposalTopic(proposal) {
   if (!proposal) {
     return { title: 'Proposal', subtitle: '', status: proposal === null ? 'Not found' : '', tone: 'neutral', live: false }
   }
-  const days = [...new Set([...(proposal.optionStarts ?? [])].sort().map((start) => formatWith(californiaDay, start)).filter(Boolean))]
+  const days = [...new Set([...(proposal.optionStarts ?? [])].sort().map((start) => formatLongCaliforniaDate(start)).filter(Boolean))]
   const [status, tone] = proposalStatuses[proposal.status] ?? ['', 'neutral']
   return {
     title: 'Proposal',

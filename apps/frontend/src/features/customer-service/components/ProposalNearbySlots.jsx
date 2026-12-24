@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Box, Button, Chip, CircularProgress, Fade, Paper, Stack, Typography } from '@mui/material'
 import {
   deadlineLabel, nearbySlotSuggestions, recommendSlot, secondOptionSlot, suggestionLegsToCheck,
 } from '../utils/nearbySlotSuggestions.js'
-import { mergeTravelEstimateResults, travelLegsToEstimate } from '../utils/travelEstimates.js'
+import {
+  addCalculatedTravel, currentTravel, isLatestCalculation, noCalculatedTravel, travelLegsToEstimate,
+} from '../utils/travelEstimates.js'
 import { travelLegKey } from '../utils/customerServiceScheduling.js'
 import { formatTime, formatWeekdayDate } from '../utils/dates.js'
 import {
@@ -11,11 +13,13 @@ import {
   proposalSuggestionSearchBusinessDays, validatePrototypeProposalDraft,
 } from '../utils/proposalDraft.js'
 import { useCustomerServicePrototype } from '../context/customerServicePrototypeContext.js'
+import { labelColor } from '../utils/labelColor.js'
+import Pill from './Pill.jsx'
 
 // The travel Edge Function takes at most this many legs per call.
 const maxLegsPerCall = 8
 const attemptKey = (leg) => `${leg.fromRequestId}>${leg.toRequestId}@${leg.departureAt ?? ''}`
-const emptyTraffic = { minutes: {}, routes: {}, details: {}, results: {}, attempted: [], error: '' }
+const emptyTraffic = { ...noCalculatedTravel, results: {}, attempted: [], error: '' }
 // Opening a request shows "Finding the best slot" this long before the recommended slot
 // (decided 25 Nov 2026): the slot is worked out at once, the pause lets the coordinator
 // see it was checked.
@@ -43,11 +47,11 @@ const slotWarning = (slot) => [
   slot.shortNotice && `Short notice: the due date is sooner than ${proposalSuggestionLeadBusinessDays} business days, so call the customer to confirm.`,
 ].filter(Boolean).join(' ') || null
 
-const statusColors = { FITS: 'success', TRAVEL_PENDING: 'warning', DOESNT_FIT: 'default' }
+const statusColors = { FITS: 'success', TRAVEL_PENDING: 'warning', DOESNT_FIT: 'neutral' }
 
 // The same three states as the planner's check: Fits, Fits once travel is calculated, Doesn't fit.
-function StatusChip({ status }) {
-  return <Chip size="small" variant="outlined" color={statusColors[status]} label={fitStatusLabels[status]} />
+function StatusPill({ status }) {
+  return <Pill dense color={statusColors[status]} label={fitStatusLabels[status]} />
 }
 
 function SlotRow({ title, detail, deadline, chips, warning, onUse }) {
@@ -58,7 +62,7 @@ function SlotRow({ title, detail, deadline, chips, warning, onUse }) {
         <Typography variant="body2" sx={{ fontWeight: 700 }}>{title}</Typography>
         <Typography variant="caption" sx={{ color: 'text.secondary' }} component="div">{detail}</Typography>
         {deadline && <Typography variant="caption" sx={{ color: 'text.secondary' }} component="div">{deadline}</Typography>}
-        {warning && <Typography variant="caption" sx={{ color: 'warning.main' }} component="div">{warning}</Typography>}
+        {warning && <Typography variant="caption" sx={{ color: (theme) => labelColor(theme, 'warning') }} component="div">{warning}</Typography>}
       </Box>
       <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
         {chips}
@@ -107,7 +111,13 @@ export default function ProposalNearbySlots({
     return () => clearTimeout(timer)
   }, [request.id])
   const findingSlot = drivingLoading || checkedRequestId !== request.id
-  const travelMinutes = useMemo(() => ({ ...storedTravelMinutes, ...traffic.minutes }), [storedTravelMinutes, traffic.minutes])
+  const travel = useMemo(() => currentTravel({
+    saved: { minutes: storedTravelMinutes, routes: storedRoutesMinutes, details: storedTravelDetails }, calculated: traffic,
+  }), [storedTravelMinutes, storedRoutesMinutes, storedTravelDetails, traffic])
+  const travelMinutes = travel.minutes
+  // What is saved when Google answers, without asking again each time the schedule reloads.
+  const savedMinutes = useRef(storedTravelMinutes)
+  useEffect(() => { savedMinutes.current = storedTravelMinutes }, [storedTravelMinutes])
   const plan = useMemo(
     () => nearbySlotSuggestions({ request, requests, technicians, candidates, drivingById, travelMinutes, now }),
     [request, requests, technicians, candidates, drivingById, travelMinutes, now],
@@ -128,8 +138,7 @@ export default function ProposalNearbySlots({
   // second day, still without minutes or saved without the current traffic setting or
   // departure slot; each is asked once.
   const unchecked = travelLegsToEstimate(
-    suggestionLegsToCheck({ ...plan, second: second?.slot }), { ...storedRoutesMinutes, ...traffic.routes }, { ...storedTravelDetails, ...traffic.details },
-    travelTrafficMode,
+    suggestionLegsToCheck({ ...plan, second: second?.slot }), travel.routes, travel.details, travelTrafficMode,
   ).filter((leg) => !traffic.attempted.includes(attemptKey(leg)))
   const toFetch = unchecked.slice(0, maxLegsPerCall)
   // A row whose legs are still being checked with traffic is not "Fits" yet.
@@ -145,19 +154,12 @@ export default function ProposalNearbySlots({
       .then((results) => {
         if (!active) return
         setTraffic((current) => ({
-          ...current,
-          ...mergeTravelEstimateResults(current, results),
-          minutes: {
-            ...current.minutes,
-            ...Object.fromEntries(results.filter((result) => Number.isInteger(result.minutes))
-              .map((result) => [travelLegKey(result.fromRequestId, result.toRequestId), result.minutes])),
-          },
+          ...addCalculatedTravel(current, results, savedMinutes.current),
           results: {
             ...current.results,
             ...Object.fromEntries(results.map((result) => [travelLegKey(result.fromRequestId, result.toRequestId), result])),
           },
           attempted: attempted(current),
-          error: '',
         }))
       })
       .catch((error) => {
@@ -211,7 +213,9 @@ export default function ProposalNearbySlots({
       return
     }
     setExpired(false)
-    onUseSlot(values, (slot.travelLegs ?? []).map((leg) => traffic.results[leg.key]).filter(Boolean))
+    // Minutes saved after Google answered here are newer than its answer, so that one stays out.
+    onUseSlot(values, (slot.travelLegs ?? []).filter((leg) => isLatestCalculation(traffic, leg.key, storedTravelMinutes))
+      .map((leg) => traffic.results[leg.key]).filter(Boolean))
   }
   const anchorTitle = (anchor) => `Next to ${[
     anchor.requestNumber, anchor.community,
@@ -227,7 +231,7 @@ export default function ProposalNearbySlots({
       || legs.some((leg) => uncheckedKeys.has(leg.key))
     return (
       <>
-        <StatusChip status={fitStatus({ fits: true, travelPending: pending })} />
+        <StatusPill status={fitStatus({ fits: true, travelPending: pending })} />
         {sharesDay && Number.isInteger(slot.extraMinutes) && (
           <Chip size="small" variant="outlined" label={`+${slot.extraMinutes} min driving`} />
         )}
@@ -286,7 +290,7 @@ export default function ProposalNearbySlots({
                 )}
               </Box>
               <Typography variant="body2" sx={{ color: 'text.secondary' }}>{recommended.reason}</Typography>
-              {slotWarning(recommended.slot) && <Typography variant="caption" sx={{ color: 'warning.main' }}>{slotWarning(recommended.slot)}</Typography>}
+              {slotWarning(recommended.slot) && <Typography variant="caption" sx={{ color: (theme) => labelColor(theme, 'warning') }}>{slotWarning(recommended.slot)}</Typography>}
               <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
                 {fitChips(recommended.slot, recommended.sharesDay)}
               </Stack>
@@ -327,7 +331,11 @@ export default function ProposalNearbySlots({
       )}
       {fetchKey && !findingSlot && <Typography variant="caption" sx={{ color: 'text.secondary' }}>Checking traffic for the suggested slots…</Typography>}
       {traffic.error && (
-        <Typography variant="caption" sx={{ color: 'warning.main' }}>Traffic could not be checked: {traffic.error}</Typography>
+        <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
+          <Typography variant="caption" sx={{ color: (theme) => labelColor(theme, 'warning') }}>Traffic could not be checked: {traffic.error}</Typography>
+          {/* Each leg is asked once, so the ones that failed are asked again only from here. */}
+          <Button size="small" onClick={() => setTraffic((current) => ({ ...current, attempted: [], error: '' }))}>Retry</Button>
+        </Stack>
       )}
       {!findingSlot && hasOthers && (
         <Stack spacing={1}>
@@ -339,7 +347,7 @@ export default function ProposalNearbySlots({
             <SlotRow key={anchorKey(slot.anchor)} title={anchorTitle(slot.anchor)}
               detail={[formatWeekdayDate(slot.anchor.date), slot.anchor.technicianNames?.join(', ')].filter(Boolean).join(' · ')}
               warning="No time fits next to it with the same technician."
-              chips={<StatusChip status="DOESNT_FIT" />} />
+              chips={<StatusPill status="DOESNT_FIT" />} />
           )))}
           {otherFinalDays && (
             <SlotRow title="Final days" detail={slotDetail(otherFinalDays)} deadline={deadline(otherFinalDays.date)}

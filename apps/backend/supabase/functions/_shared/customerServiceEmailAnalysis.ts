@@ -7,6 +7,7 @@ import {
 } from "./customerServicePdfExtractionSchema.ts";
 import {
   buildEmailImportIntake,
+  emptyEmailImportFacts,
   type ImportedIntakePayload,
   type IntakeCatalog,
   type SourceFacts,
@@ -165,6 +166,23 @@ function failed(
   };
 }
 
+// An image pasted in the text (finding 6, 23 Dec 2026) that cannot be read for good does not
+// stop the email: it counts as an image without data, with a warning for the review. An attached
+// photo still does, and so does a problem that is not of this image: the connection to Outlook,
+// or the analysis service refusing the app.
+function leaveInlineImageOut(entry: AnalyzedImportSource, file: { isInline: boolean }, error: unknown) {
+  if (
+    !file.isInline || isTransientEmailImportError(error) || error instanceof MicrosoftGraphSyncError ||
+    error instanceof MistralOcrError && [401, 402, 403].includes(error.providerStatus ?? 0)
+  ) return false;
+  entry.status = "ANALYZED";
+  entry.structuredData = {
+    ...emptyEmailImportFacts(),
+    warnings: ["This image inside the email's text could not be read. See it in the original email."],
+  };
+  return true;
+}
+
 export async function analyzeCustomerServiceEmail(
   {
     receipt,
@@ -319,12 +337,14 @@ export async function analyzeCustomerServiceEmail(
         error instanceof EmailImportContinuation ||
         (error as { code?: string })?.code === "55000"
       ) throw error;
-      failed(
-        entry,
-        "SOURCE_UNAVAILABLE",
-        "The original attachment is unavailable or does not match the validated file.",
-        error,
-      );
+      if (!(kind === "IMAGE" && leaveInlineImageOut(entry, file, error))) {
+        failed(
+          entry,
+          "SOURCE_UNAVAILABLE",
+          "The original attachment is unavailable or does not match the validated file.",
+          error,
+        );
+      }
       await onSource?.(entry);
       continue;
     }
@@ -340,12 +360,14 @@ export async function analyzeCustomerServiceEmail(
         adopt(entry, result);
         entry.text = text;
       } catch (error) {
-        failed(
-          entry,
-          "ANALYSIS_FAILED",
-          "The image could not be analyzed; it was not omitted to create a partial request.",
-          error,
-        );
+        if (!leaveInlineImageOut(entry, file, error)) {
+          failed(
+            entry,
+            "ANALYSIS_FAILED",
+            "The image could not be analyzed; it was not omitted to create a partial request.",
+            error,
+          );
+        }
       }
       await onSource?.(entry);
       continue;

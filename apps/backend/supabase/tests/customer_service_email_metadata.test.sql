@@ -12,8 +12,8 @@ select ok(job_id is not null, 'An active Job with verified coordinates is availa
 insert into auth.users(id, email, raw_user_meta_data)
 select actor_id, actor_id::text || '@example.com', '{"name":"Email Metadata Test"}'::jsonb from email_metadata_fixture
 union all select denied_id, denied_id::text || '@example.com', '{"name":"Email Metadata Read Only"}'::jsonb from email_metadata_fixture;
-update valtrim.app_users set role = 'ADMIN' where id = (select actor_id from email_metadata_fixture);
-update valtrim.app_users set role = 'READ_ONLY' where id = (select denied_id from email_metadata_fixture);
+update valtrim.app_users set role = 'ADMIN', is_active = true where id = (select actor_id from email_metadata_fixture);
+update valtrim.app_users set role = 'READ_ONLY', is_active = true where id = (select denied_id from email_metadata_fixture);
 select set_config('request.jwt.claim.sub', actor_id::text, true) from email_metadata_fixture;
 update email_metadata_fixture set payload = jsonb_build_object(
   'property', jsonb_build_object('jobId',job_id),

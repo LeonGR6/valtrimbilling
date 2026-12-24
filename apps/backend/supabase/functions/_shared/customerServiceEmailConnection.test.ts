@@ -76,8 +76,14 @@ Deno.test("a new reply is linked under the sync lease, and only a confirmed answ
       p_subject: "Re: Work Order",
       p_sender: "Anelda · anelda@example.com",
       p_received_at: "2026-12-07T18:00:00Z",
+      p_check_only: false,
     },
   });
+  // Only asking also answers the PDFs that conversation already has (finding 9).
+  const check = fixture({ ...linked, linked: false, knownPdfs: ["a".repeat(64)] });
+  assertEquals(await check.repository.linkReply(claimed(), reply, true),
+    { ...linked, linked: false, knownPdfs: ["a".repeat(64)] });
+  assertEquals(check.calls[0].args.p_check_only, true);
   assertEquals(await fixture(null).repository.linkReply(claimed(), reply), null);
   for (
     const invalid of [
@@ -85,6 +91,7 @@ Deno.test("a new reply is linked under the sync lease, and only a confirmed answ
       { requestId: 0, requestFolio: "CS-4390", linked: true },
       { requestId: 42, requestFolio: null, linked: true },
       { requestId: 42, requestFolio: "CS-4390" },
+      { requestId: 42, requestFolio: "CS-4390", linked: false, knownPdfs: "none" },
       [],
     ]
   ) {

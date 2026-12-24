@@ -25,7 +25,7 @@ type RunsClient = Pick<AdminClient, "from">;
 // valtrim.service_automation_runs.last_error is varchar(500).
 const ERROR_LIMIT = 500;
 
-// The last error ADMIN and SCHEDULING read in the notice: the database's message, or the
+// The last error the Customer Service team reads in the notice: the database's message, or the
 // code Microsoft answered (its errors never keep the raw answer or a token).
 export function automationErrorMessage(error: unknown): string {
   if (error instanceof MicrosoftGraphSyncError || error instanceof MicrosoftGraphSendError) {
@@ -125,6 +125,27 @@ export function emailImportRunOutcome(result: unknown): AutomationOutcome | null
     return { error: `An email import failed (${code})${cause}` };
   }
   return { result: { status, ...(code ? { errorCode: code } : {}) } };
+}
+
+// Runs the steps of one task in order (23 Dec 2026). One that fails does not keep the next ones
+// from running: before, a reminder that could not be read left the confirmations of that run
+// waiting. The summary says "FAILED" for it, and failed (from runAutomation) records the run as an
+// error that names it.
+export async function runSteps(
+  steps: Record<string, () => Promise<unknown>>,
+  failed: (error: unknown) => void,
+): Promise<AutomationResult> {
+  const summary: AutomationResult = {};
+  for (const [name, step] of Object.entries(steps)) {
+    try {
+      summary[name] = await step();
+    } catch (error) {
+      console.error("A step of a scheduled task failed.", name, error);
+      summary[name] = "FAILED";
+      failed(`${name}: ${automationErrorMessage(error)}`);
+    }
+  }
+  return summary;
 }
 
 // Runs one scheduled task, records how it ended and gives the function its answer.

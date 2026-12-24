@@ -3,8 +3,7 @@
 // and their last error in service_automation_runs (part M2). This decides which tasks are
 // late and describes the automatic emails that failed, for the notice above the four tabs
 // (P2) and the request view (P3).
-import { formatLongDate, getCustomerServiceClock } from './dates.js'
-import { formatCaliforniaDateTime } from './proposalAnswers.js'
+import { formatCaliforniaDateTime, formatLongDate, getCustomerServiceClock } from './dates.js'
 
 // P1 (27 Nov 2026): a bit more than two missed runs, so one stray error does not warn.
 // impact: what stops happening, in words the coordinator reads (30 Nov 2026).
@@ -144,9 +143,9 @@ export function microsoftKeyText(key) {
 
 // The status chip in the header (decided 30 Nov 2026, replacing the notices above the
 // tabs). ADMIN sees the automatic processes, the Outlook connection, the holiday list, the
-// Microsoft 365 key and the automatic emails that failed; SCHEDULING only those emails, the
-// part a coordinator acts on by calling the customer. SCHEDULING sees no chip while nothing
-// failed.
+// Microsoft 365 key and the automatic emails that failed; the rest of the Customer Service team
+// only those emails, the part a coordinator acts on by calling the customer, and no chip while
+// nothing failed.
 // failedEmailsMore: more emails failed than the ones listed (H-18).
 export function systemStatus({
   role, runs, outlookIssue = false, failedEmails = [], failedEmailsMore = false, holidays = [], microsoftKeyExpiresOn = null,

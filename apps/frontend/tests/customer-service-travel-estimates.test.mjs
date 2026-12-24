@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  applyTravelEstimates, mergeTravelEstimateResults, outdatedTravelLegs, routesMinutesByLeg, travelEstimateMessages,
+  addCalculatedTravel, applyTravelEstimates, currentTravel, isLatestCalculation, mergeTravelEstimateResults, noCalculatedTravel, outdatedTravelLegs, routesMinutesByLeg, travelEstimateMessages,
   travelLegDirectionsUrl, travelLegHelperText, travelLegSource, travelLegsToEstimate,
 } from '../src/features/customer-service/utils/travelEstimates.js'
 
@@ -223,4 +223,39 @@ test('the route button opens Google Maps directions from the earlier visit to th
   assert.equal(travelLegDirectionsUrl({ fromRequestId: 3049, toRequestId: 2022 }, requests), null, 'no coordinates, no route')
   assert.equal(travelLegDirectionsUrl({ fromRequestId: 3049, toRequestId: 9999 }, requests), null, 'unknown visit, no route')
   assert.equal(travelLegDirectionsUrl({ fromRequestId: 2497, toRequestId: 2498 }, requests), null, 'same point (same Job), no route')
+})
+
+test('a Google value saved again meanwhile replaces the old one and never reads as typed (finding 7, 22 Dec 2026)', () => {
+  const details = (trafficDepartureAt) => ({ staticMinutes: 20, trafficModel: 'PESSIMISTIC', trafficDepartureAt })
+  const saved = (minutes, at = '2026-11-12T17:25:00.000Z') => ({
+    minutes: { '10>20': minutes }, routes: { '10>20': minutes }, details: { '10>20': details(at) },
+  })
+  const source = (travel) => travelLegSource('10>20', travel.minutes, travel.routes)
+  // The day-before traffic check turns 23 into 31 while the planner is open.
+  assert.equal(currentTravel({ saved: saved(23) }).minutes['10>20'], 23)
+  const checked = currentTravel({ saved: saved(31) })
+  assert.deepEqual([checked.minutes['10>20'], source(checked)], [31, 'ROUTES_API'])
+  // Calculated here: it counts before the schedule is read again, and after.
+  const calculated = addCalculatedTravel(noCalculatedTravel, [{
+    fromRequestId: 10, toRequestId: 20, minutes: 27, source: 'ROUTES_API', ...details('2026-11-12T18:10:00.000Z'),
+  }], { '10>20': 23 })
+  const here = currentTravel({ saved: saved(23), calculated })
+  assert.deepEqual([here.minutes['10>20'], source(here), here.details['10>20'].trafficDepartureAt],
+    [27, 'ROUTES_API', '2026-11-12T18:10:00.000Z'])
+  assert.equal(currentTravel({ saved: saved(27), calculated }).minutes['10>20'], 27)
+  // Other minutes saved after that calculation are newer.
+  const newer = currentTravel({ saved: saved(35), calculated })
+  assert.deepEqual([newer.minutes['10>20'], source(newer), newer.details['10>20'].trafficDepartureAt],
+    [35, 'ROUTES_API', '2026-11-12T17:25:00.000Z'])
+  assert.equal(isLatestCalculation(calculated, '10>20', { '10>20': 35 }), false)
+  // A leg with nothing saved yet.
+  assert.equal(currentTravel({ saved: { minutes: {}, routes: {}, details: {} }, calculated }).minutes['10>20'], 27)
+})
+
+test('typed travel wins over everything, and a leg left blank stays blank', () => {
+  const saved = { minutes: { '10>20': 23, '20>30': 9 }, routes: { '10>20': 23, '20>30': 9 }, details: {} }
+  const travel = currentTravel({ saved, typedMinutes: { '10>20': 40, '20>30': null, '30>40': 0 } })
+  assert.deepEqual(travel.minutes, { '10>20': 40, '30>40': 0 })
+  assert.deepEqual(travel.known, { '10>20': 23, '20>30': 9 })
+  assert.equal(travelLegSource('10>20', travel.minutes, travel.routes), 'MANUAL')
 })

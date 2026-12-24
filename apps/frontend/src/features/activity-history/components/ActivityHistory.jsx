@@ -66,6 +66,7 @@ const actionIcons = {
   USER_UPDATED: ManageAccountsRoundedIcon,
   ROLE_CHANGED: AdminPanelSettingsRoundedIcon,
   PROJECT_ACCESS_CHANGED: ManageAccountsRoundedIcon,
+  CUSTOMER_SERVICE_ACCESS_CHANGED: ManageAccountsRoundedIcon,
   USER_DEACTIVATED: PersonOffOutlinedIcon,
   USER_REACTIVATED: CheckCircleOutlineRoundedIcon,
   BUILDER_CONTACT_CREATED: ContactPhoneRoundedIcon,
@@ -138,10 +139,10 @@ function StatTile({ label, value, icon: Icon, color }) {
           <Icon />
         </Box>
         <Box sx={{ minWidth: 0 }}>
-          <Typography variant="body2" color="text.secondary" noWrap>
+          <Typography variant="body2" color="textSecondary" noWrap>
             {label}
           </Typography>
-          <Typography variant="h4" fontWeight={700} color="text.primary">
+          <Typography variant="h4" color="textPrimary" sx={{ fontWeight: 700 }}>
             {value}
           </Typography>
         </Box>
@@ -170,7 +171,7 @@ function ActionCell({ action }) {
       >
         <Icon fontSize="small" />
       </Box>
-      <Typography variant="body2" fontWeight={600} noWrap>
+      <Typography variant="body2" noWrap sx={{ fontWeight: 600 }}>
         {details.label}
       </Typography>
     </Stack>
@@ -193,10 +194,10 @@ function PersonCell({ person }) {
         {getInitials(person.name)}
       </Avatar>
       <Box sx={{ minWidth: 0 }}>
-        <Typography variant="body2" fontWeight={600} noWrap>
+        <Typography variant="body2" noWrap sx={{ fontWeight: 600 }}>
           {person.name}
         </Typography>
-        <Typography variant="caption" color="text.secondary" component="div" noWrap>
+        <Typography variant="caption" color="textSecondary" component="div" noWrap>
           {person.email}
         </Typography>
       </Box>
@@ -236,19 +237,19 @@ function ValueList({ title, values, color = 'text.primary' }) {
         bgcolor: 'background.default',
       }}
     >
-      <Typography variant="caption" color="text.secondary" fontWeight={700}>
+      <Typography variant="caption" color="textSecondary" sx={{ fontWeight: 700 }}>
         {title}
       </Typography>
       <Stack spacing={1.25} sx={{ mt: 1.25 }}>
         {entries.length === 0 && (
-          <Typography variant="body2" color="text.secondary">No values</Typography>
+          <Typography variant="body2" color="textSecondary">No values</Typography>
         )}
         {entries.map(([label, value]) => (
           <Box key={label}>
-            <Typography variant="caption" color="text.secondary" component="div">
+            <Typography variant="caption" color="textSecondary" component="div">
               {formatFieldLabel(label)}
             </Typography>
-            <Typography variant="body2" fontWeight={600} color={color}>
+            <Typography variant="body2" color={color} sx={{ fontWeight: 600 }}>
               {value === null || value === undefined
                 ? 'None'
                 : Array.isArray(value)
@@ -292,8 +293,8 @@ function EventDetailsDrawer({ event, onClose }) {
           sx={{ alignItems: 'center', justifyContent: 'space-between', p: 2.5 }}
         >
           <Box>
-            <Typography variant="h6" fontWeight={700}>Event details</Typography>
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="h6" sx={{ fontWeight: 700 }}>Event details</Typography>
+            <Typography variant="body2" color="textSecondary">
               Audit record {event.id}
             </Typography>
           </Box>
@@ -319,8 +320,8 @@ function EventDetailsDrawer({ event, onClose }) {
               <Icon />
             </Box>
             <Box sx={{ flexGrow: 1 }}>
-              <Typography fontWeight={700}>{details.label}</Typography>
-              <Typography variant="body2" color="text.secondary">
+              <Typography sx={{ fontWeight: 700 }}>{details.label}</Typography>
+              <Typography variant="body2" color="textSecondary">
                 {event.summary}
               </Typography>
             </Box>
@@ -329,24 +330,24 @@ function EventDetailsDrawer({ event, onClose }) {
 
           <Stack spacing={2.25}>
             <Box>
-              <Typography variant="caption" color="text.secondary">Performed by</Typography>
+              <Typography variant="caption" color="textSecondary">Performed by</Typography>
               <PersonCell person={event.actor} />
             </Box>
             <Box>
-              <Typography variant="caption" color="text.secondary">Affected record</Typography>
+              <Typography variant="caption" color="textSecondary">Affected record</Typography>
               <PersonCell person={event.target} />
             </Box>
             {event.entityType === 'BUILDER_CONTACT' && (
               <Stack direction="row" spacing={4}>
                 <Box>
-                  <Typography variant="caption" color="text.secondary">Builder</Typography>
-                  <Typography variant="body2" fontWeight={600}>
+                  <Typography variant="caption" color="textSecondary">Builder</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 600 }}>
                     {event.metadata.builderName ?? 'Unknown builder'}
                   </Typography>
                 </Box>
                 <Box>
-                  <Typography variant="caption" color="text.secondary">Contact type</Typography>
-                  <Typography variant="body2" fontWeight={600}>
+                  <Typography variant="caption" color="textSecondary">Contact type</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 600 }}>
                     {event.metadata.contactType
                       ? formatFieldLabel(event.metadata.contactType)
                       : 'Unknown type'}
@@ -357,14 +358,14 @@ function EventDetailsDrawer({ event, onClose }) {
             {event.entityType === 'BUILDER' && (
               <Stack direction="row" spacing={4}>
                 <Box>
-                  <Typography variant="caption" color="text.secondary">Builder code</Typography>
-                  <Typography variant="body2" fontWeight={600}>
+                  <Typography variant="caption" color="textSecondary">Builder code</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 600 }}>
                     {event.metadata.builderCode ?? 'Unknown code'}
                   </Typography>
                 </Box>
                 <Box>
-                  <Typography variant="caption" color="text.secondary">Status</Typography>
-                  <Typography variant="body2" fontWeight={600}>
+                  <Typography variant="caption" color="textSecondary">Status</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 600 }}>
                     {event.metadata.isActive === undefined
                       ? 'Unknown'
                       : event.metadata.isActive ? 'Active' : 'Inactive'}
@@ -375,20 +376,20 @@ function EventDetailsDrawer({ event, onClose }) {
             {event.entityType === 'SUPERVISOR' && (
               <Stack direction="row" spacing={4}>
                 <Box sx={{ minWidth: 0 }}>
-                  <Typography variant="caption" color="text.secondary">Email</Typography>
-                  <Typography variant="body2" fontWeight={600} sx={{ overflowWrap: 'anywhere' }}>
+                  <Typography variant="caption" color="textSecondary">Email</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 600, overflowWrap: 'anywhere' }}>
                     {event.metadata.supervisorEmail ?? 'No email'}
                   </Typography>
                 </Box>
                 <Box>
-                  <Typography variant="caption" color="text.secondary">Territory</Typography>
-                  <Typography variant="body2" fontWeight={600}>
+                  <Typography variant="caption" color="textSecondary">Territory</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 600 }}>
                     {event.metadata.territory ?? 'Not assigned'}
                   </Typography>
                 </Box>
                 <Box>
-                  <Typography variant="caption" color="text.secondary">Status</Typography>
-                  <Typography variant="body2" fontWeight={600}>
+                  <Typography variant="caption" color="textSecondary">Status</Typography>
+                  <Typography variant="body2" sx={{ fontWeight: 600 }}>
                     {event.metadata.isActive === undefined
                       ? 'Unknown'
                       : event.metadata.isActive ? 'Active' : 'Inactive'}
@@ -398,14 +399,14 @@ function EventDetailsDrawer({ event, onClose }) {
             )}
             <Stack direction="row" spacing={4}>
               <Box>
-                <Typography variant="caption" color="text.secondary">Date and time</Typography>
-                <Typography variant="body2" fontWeight={600}>
+                <Typography variant="caption" color="textSecondary">Date and time</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 600 }}>
                   {formatDateTime(event.occurredAt)}
                 </Typography>
               </Box>
               <Box>
-                <Typography variant="caption" color="text.secondary">Source</Typography>
-                <Typography variant="body2" fontWeight={600}>
+                <Typography variant="caption" color="textSecondary">Source</Typography>
+                <Typography variant="body2" sx={{ fontWeight: 600 }}>
                   {getAuditModuleLabel(event.source)}
                 </Typography>
               </Box>
@@ -413,10 +414,10 @@ function EventDetailsDrawer({ event, onClose }) {
           </Stack>
 
           <Divider sx={{ my: 3 }} />
-          <Typography fontWeight={700} sx={{ mb: 1.5 }}>Changes</Typography>
+          <Typography sx={{ fontWeight: 700, mb: 1.5 }}>Changes</Typography>
           {Array.isArray(event.metadata.changedFields)
             && event.metadata.changedFields.length > 0 && (
-              <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mb: 1.5 }}>
+              <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', mb: 1.5 }}>
                 {event.metadata.changedFields.map((field) => (
                   <Chip key={field} size="small" label={formatFieldLabel(field)} />
                 ))}
@@ -431,7 +432,7 @@ function EventDetailsDrawer({ event, onClose }) {
             />
           </Stack>
           {event.metadata.notesChanged && (
-            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1.5 }}>
+            <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 1.5 }}>
               Notes changed. Their content is not copied into the audit history.
             </Typography>
           )}
@@ -582,10 +583,10 @@ export default function ActivityHistory() {
         }}
       >
         <Box>
-          <Typography variant="h5" fontWeight={700} color="text.primary">
+          <Typography variant="h5" color="textPrimary" sx={{ fontWeight: 700 }}>
             Activity History
           </Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+          <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }}>
             Review important actions performed across ValtrimBilling.
           </Typography>
         </Box>
@@ -770,7 +771,7 @@ export default function ActivityHistory() {
                   <TableRow>
                     <TableCell colSpan={7} sx={{ py: 8, textAlign: 'center' }}>
                       <CircularProgress size={32} aria-label="Loading activity history" />
-                      <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
+                      <Typography variant="body2" color="textSecondary" sx={{ mt: 1.5 }}>
                         Loading activity history…
                       </Typography>
                     </TableCell>
@@ -786,7 +787,7 @@ export default function ActivityHistory() {
                     sx={{ cursor: 'pointer', '&:last-child td': { borderBottom: 0 } }}
                   >
                     <TableCell>
-                      <Typography variant="body2" color="text.secondary" noWrap>
+                      <Typography variant="body2" color="textSecondary" noWrap>
                         {formatDateTime(event.occurredAt)}
                       </Typography>
                     </TableCell>
@@ -794,7 +795,7 @@ export default function ActivityHistory() {
                     <TableCell><PersonCell person={event.actor} /></TableCell>
                     <TableCell><PersonCell person={event.target} /></TableCell>
                     <TableCell sx={{ maxWidth: 300 }}>
-                      <Typography variant="body2" color="text.secondary">
+                      <Typography variant="body2" color="textSecondary">
                         {event.summary}
                       </Typography>
                     </TableCell>
@@ -816,8 +817,8 @@ export default function ActivityHistory() {
                   <TableRow>
                     <TableCell colSpan={7} sx={{ py: 8, textAlign: 'center' }}>
                       <SearchRoundedIcon color="action" sx={{ fontSize: 40, mb: 1 }} />
-                      <Typography fontWeight={600}>No events found</Typography>
-                      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                      <Typography sx={{ fontWeight: 600 }}>No events found</Typography>
+                      <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }}>
                         Try changing the search, module, action, result or period filters.
                       </Typography>
                     </TableCell>

@@ -9,6 +9,7 @@
 //   when the traffic mode is on).
 // - { nearby: { requestId, candidateIds } }: driving miles for the nearby-visit
 //   colors (computeRouteMatrix without traffic).
+import { canUseCustomerService } from "../_shared/customerServiceAccess.ts";
 import { handlePreflight, json } from "../_shared/cors.ts";
 import {
   parseTravelInput,
@@ -23,7 +24,6 @@ import { serviceClient, userClient } from "../_shared/supabase.ts";
 const ESTIMATE_COLUMNS =
   "from_request_id, to_request_id, minutes, source, static_minutes, distance_miles, departure_at, traffic_model";
 
-const ALLOWED_ROLES = ["ADMIN", "SCHEDULING"];
 
 class RequestError extends Error {
   constructor(message: string, readonly status: number) {
@@ -39,11 +39,11 @@ async function authorize(req: Request): Promise<string> {
 
   const { data: profile, error } = await caller
     .from("app_users")
-    .select("role, is_active")
+    .select("role, is_active, customer_service_access, extra_roles")
     .eq("id", user.id)
     .maybeSingle();
   if (error) throw error;
-  if (!profile?.is_active || !ALLOWED_ROLES.includes(profile.role)) {
+  if (!canUseCustomerService(profile)) {
     throw new RequestError("You do not have permission to plan Customer Service appointments.", 403);
   }
   return user.id;

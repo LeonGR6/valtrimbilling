@@ -55,12 +55,39 @@ create function pg_temp.reply(p_message text,p_conversation text) returns jsonb 
     '2026-12-07T18:00:00Z') from live_reply_fixture;
 $fn$;
 
+-- Only asking (finding 9, 23 Dec 2026) answers the request and the PDFs its conversation has.
+create function pg_temp.check_reply(p_message text,p_conversation text) returns jsonb language sql as $fn$
+  select valtrim.link_customer_service_email_reply(connection_id,(claim ->> 'sync_token')::uuid,
+    (claim ->> 'revision')::bigint,p_message,p_conversation,p_check_only => true) from live_reply_fixture;
+$fn$;
+-- Another email of the same conversation that is still being saved, with an order and a photo.
+select valtrim.prepare_customer_service_import_source((valtrim.register_customer_service_email_import(tenant,mailbox::text,'WITH-ORDER',
+    '{"subject":"Work Order","bodyText":"Order","conversationId":"THREAD-OPEN"}') ->> 'importId')::uuid,
+  '{"subject":"Work Order","bodyText":"Order","conversationId":"THREAD-OPEN"}',
+  jsonb_build_array(
+    jsonb_build_object('attachmentId','A','originalFilename','order.pdf','mimeType','application/pdf','sizeBytes',10,
+      'sha256',repeat('a',64),'isInline',false,'contentId',null),
+    jsonb_build_object('attachmentId','B','originalFilename','photo.png','mimeType','image/png','sizeBytes',10,
+      'sha256',repeat('b',64),'isInline',false,'contentId',null)))
+  from live_reply_fixture;
+insert into live_reply_tap select is(pg_temp.check_reply('RE-OPEN','THREAD-OPEN'),
+  jsonb_build_object('requestId',request_open,'requestFolio',(select folio from valtrim.service_requests where id = request_open),
+    'linked',false,'knownPdfs',jsonb_build_array(repeat('a',64))),
+  'Asking answers the request and the PDFs it already has') from live_reply_fixture;
+insert into live_reply_tap select is(pg_temp.check_reply('RE-X','THREAD-X'),null::jsonb,'Asking about a conversation with two requests answers none');
+reset role;
+insert into live_reply_tap select is((select count(*) from private.customer_service_email_message_resolutions
+    where connection_id = f.connection_id),0::bigint,'Asking links nothing') from live_reply_fixture f;
+set local role service_role;
+
 -- The reply of the open request links itself and is not imported.
 insert into live_reply_tap select is(pg_temp.reply('RE-OPEN','THREAD-OPEN'),
   jsonb_build_object('requestId',request_open,'requestFolio',(select folio from valtrim.service_requests where id = request_open),'linked',true),
   'A new reply of the single open request of its conversation is linked to it') from live_reply_fixture;
 insert into live_reply_tap select is(pg_temp.reply('RE-OPEN','THREAD-OPEN') ->> 'linked','false',
   'Asking again finds the same link without linking twice');
+insert into live_reply_tap select ok(not (pg_temp.check_reply('RE-OPEN','THREAD-OPEN') ? 'knownPdfs'),
+  'Asking about a linked reply says it is already linked');
 insert into live_reply_tap select is(valtrim.read_customer_service_email_resolved_matches(connection_id,
     (claim ->> 'sync_token')::uuid,(claim ->> 'revision')::bigint,array['RE-OPEN','RE-DONE']),'["RE-OPEN"]'::jsonb,
   'The next sync skips it as linked') from live_reply_fixture;
@@ -123,9 +150,9 @@ insert into live_reply_tap select throws_ok(format('select valtrim.link_customer
 insert into live_reply_tap select throws_ok(format('select valtrim.link_customer_service_email_reply(%L,%L,%L,''RE-9'',''THREAD-OPEN'',''https://evil.example.com/x'')',
   connection_id,claim ->> 'sync_token',claim ->> 'revision'),'22023','Invalid original email link','Only an Outlook link is kept') from live_reply_fixture;
 reset role;
-insert into live_reply_tap select ok(not has_function_privilege('authenticated','valtrim.link_customer_service_email_reply(uuid,uuid,bigint,text,text,text,text,text,timestamptz)','EXECUTE')
-  and not has_function_privilege('anon','valtrim.link_customer_service_email_reply(uuid,uuid,bigint,text,text,text,text,text,timestamptz)','EXECUTE')
-  and has_function_privilege('service_role','valtrim.link_customer_service_email_reply(uuid,uuid,bigint,text,text,text,text,text,timestamptz)','EXECUTE'),
+insert into live_reply_tap select ok(not has_function_privilege('authenticated','valtrim.link_customer_service_email_reply(uuid,uuid,bigint,text,text,text,text,text,timestamptz,boolean)','EXECUTE')
+  and not has_function_privilege('anon','valtrim.link_customer_service_email_reply(uuid,uuid,bigint,text,text,text,text,text,timestamptz,boolean)','EXECUTE')
+  and has_function_privilege('service_role','valtrim.link_customer_service_email_reply(uuid,uuid,bigint,text,text,text,text,text,timestamptz,boolean)','EXECUTE'),
   'Only the sync can link a new email');
 
 select * from live_reply_tap;

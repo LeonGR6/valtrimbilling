@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { getLotsLabel } from '../data/calendarEvents.js'
+import { findSplitCoverageIssue } from '../utils/splitLotGroups.js'
 
 const requiredText = (message, max = 100) => z
   .string()
@@ -7,7 +9,15 @@ const requiredText = (message, max = 100) => z
   .max(max, `Use ${max} characters or fewer.`)
 
 const dateField = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Select a valid date.')
-const lotField = z.coerce.number().int('Use a whole lot number.').min(1, 'Lots must start at 1.')
+// A Lot can carry a decimal (12 and 12.1 are different, related Lots), so the From and To of a
+// division are numbers, not whole numbers.
+// An empty box is not Lot 0: it reads as "no number", so the message says to enter one.
+const lotField = z.preprocess(
+  (value) => (typeof value === 'string' && value.trim() === '' ? Number.NaN : value),
+  z
+    .coerce.number({ invalid_type_error: 'Enter a lot number.' })
+    .min(1, 'Lots must start at 1.'),
+)
 const dateOwnerValues = ['SUPERVISOR', 'JOBSITE_SUPERINTENDENT', 'TENTATIVE']
 const isDateOwner = (value) => dateOwnerValues.includes(value)
 const dateOwnerField = z.preprocess(
@@ -34,9 +44,11 @@ const splitPartSchema = z.object({
   scheduleId: persistedIdField.optional().default(null),
   lotStart: lotField,
   lotEnd: lotField,
-  date: dateField,
+  // A division starts without a date: it has to be entered by hand.
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter the date of every division.'),
   dateOwner: dateOwnerField,
   note: dateNoteField,
+  confirmed: z.boolean().default(false),
   history: dateHistoryField,
 })
 
@@ -53,21 +65,24 @@ function validateSplitParts(value, context, enabledField, partsField) {
     return
   }
 
-  const sortedParts = [...parts].sort((a, b) => a.lotStart - b.lotStart)
-  const allRangesValid = sortedParts.every((part) => part.lotEnd >= part.lotStart)
-  const coversFullRange = sortedParts[0]?.lotStart === value.lotStart
-    && sortedParts.at(-1)?.lotEnd === value.lotEnd
-  const hasNoGaps = sortedParts.every((part, index) => (
-    index === 0 || part.lotStart === sortedParts[index - 1].lotEnd + 1
-  ))
+  // The Phase can hold separate groups of Lots (11–14 and 21–23), so the
+  // divisions are checked against its real Lots and not against first–last.
+  const found = findSplitCoverageIssue(parts, value.lotNumbers)
+  if (!found) return
 
-  if (!allRangesValid || !coversFullRange || !hasNoGaps) {
-    context.addIssue({
-      code: z.ZodIssueCode.custom,
-      path: [partsField],
-      message: `Split groups must cover lots ${value.lotStart}–${value.lotEnd} once, without gaps.`,
-    })
+  const phaseLots = getLotsLabel(value.lotStart, value.lotEnd, value.lotNumbers)
+  const messages = {
+    'invalid-range': 'Every division needs its From lot to be lower than or equal to its To lot.',
+    'empty-division': `Every division needs at least one Lot of the phase (${phaseLots}).`,
+    'uneven-coverage': `Split groups must cover ${phaseLots} once, with no Lot left out or repeated.`,
   }
+  // A problem of one division is reported on that division, so the form can point at it; a Lot
+  // left out or repeated belongs to the divisions as a whole and is reported on the split.
+  context.addIssue({
+    code: z.ZodIssueCode.custom,
+    path: found.index === null ? [partsField] : [partsField, found.index, 'lotStart'],
+    message: messages[found.problem],
+  })
 }
 
 export const productionActivitySchema = z.object({
@@ -79,7 +94,8 @@ export const productionActivitySchema = z.object({
   builder: requiredText('The selected job needs a builder.'),
   community: requiredText('The selected job needs a community.'),
   phase: requiredText('Select a phase.', 40),
-  building: requiredText('The selected phase needs a building.', 40),
+  // A Phase can have no Building.
+  building: z.string().trim().max(40, 'Use 40 characters or fewer.').optional().default(''),
   lotStart: lotField,
   lotEnd: lotField,
   lotNumbers: z.array(requiredText('Every lot needs a number.', 40)).min(1, 'The selected phase has no lots.'),
@@ -92,6 +108,7 @@ export const productionActivitySchema = z.object({
   extDateNote: dateNoteField,
   extDateHistory: dateHistoryField,
   extScheduleId: persistedIdField.optional().default(null),
+  extConfirmed: z.boolean().default(false),
   extOrderMaterial: z.boolean().default(false),
   extInstallOnly: z.boolean().default(false),
   extInstallDate: z.string().default(''),
@@ -99,23 +116,34 @@ export const productionActivitySchema = z.object({
   extInstallDateNote: dateNoteField,
   extInstallDateHistory: dateHistoryField,
   extInstallScheduleId: persistedIdField.optional().default(null),
+  extInstallConfirmed: z.boolean().default(false),
   dmShutters: z.boolean().default(false),
   shutterDate: z.string().default(''),
   shutterDateOwner: dateOwnerField,
   shutterDateNote: dateNoteField,
   shutterDateHistory: dateHistoryField,
   shutterScheduleId: persistedIdField.optional().default(null),
+  shutterConfirmed: z.boolean().default(false),
   dmDate: dateField,
   dmDateOwner: dateOwnerField,
   dmDateNote: dateNoteField,
   dmDateHistory: dateHistoryField,
   dmScheduleId: persistedIdField.optional().default(null),
+  dmConfirmed: z.boolean().default(false),
   dmInstallOnly: z.boolean().default(false),
   dmInstallDate: z.string().default(''),
   dmInstallDateOwner: dateOwnerField,
   dmInstallDateNote: dateNoteField,
   dmInstallDateHistory: dateHistoryField,
   dmInstallScheduleId: persistedIdField.optional().default(null),
+  dmInstallConfirmed: z.boolean().default(false),
+  dmBaseboardInstall: z.boolean().default(false),
+  dmBaseboardInstallDate: z.string().default(''),
+  dmBaseboardInstallDateOwner: dateOwnerField,
+  dmBaseboardInstallDateNote: dateNoteField,
+  dmBaseboardInstallDateHistory: dateHistoryField,
+  dmBaseboardInstallScheduleId: persistedIdField.optional().default(null),
+  dmBaseboardInstallConfirmed: z.boolean().default(false),
   dmSplitPhase: z.boolean().default(false),
   dmSplitParts: z.array(splitPartSchema).default([]),
   hwDate: dateField,
@@ -123,6 +151,7 @@ export const productionActivitySchema = z.object({
   hwDateNote: dateNoteField,
   hwDateHistory: dateHistoryField,
   hwScheduleId: persistedIdField.optional().default(null),
+  hwConfirmed: z.boolean().default(false),
   hwSplitPhase: z.boolean().default(false),
   hwSplitParts: z.array(splitPartSchema).default([]),
   hwLockUp: z.boolean().default(false),
@@ -131,6 +160,14 @@ export const productionActivitySchema = z.object({
   hwLockUpDateNote: dateNoteField,
   hwLockUpDateHistory: dateHistoryField,
   hwLockUpScheduleId: persistedIdField.optional().default(null),
+  hwLockUpConfirmed: z.boolean().default(false),
+  hwWeatherstripping: z.boolean().default(false),
+  hwWeatherstrippingDate: z.string().default(''),
+  hwWeatherstrippingDateOwner: dateOwnerField,
+  hwWeatherstrippingDateNote: dateNoteField,
+  hwWeatherstrippingDateHistory: dateHistoryField,
+  hwWeatherstrippingScheduleId: persistedIdField.optional().default(null),
+  hwWeatherstrippingConfirmed: z.boolean().default(false),
 }).superRefine((value, context) => {
   if (value.lotEnd < value.lotStart) {
     context.addIssue({
@@ -189,6 +226,22 @@ export const productionActivitySchema = z.object({
     })
   }
 
+  if (value.dmBaseboardInstall && !/^\d{4}-\d{2}-\d{2}$/.test(value.dmBaseboardInstallDate)) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['dmBaseboardInstallDate'],
+      message: 'Select the DM baseboard install date.',
+    })
+  }
+
+  if (value.dmBaseboardInstall && !isDateOwner(value.dmBaseboardInstallDateOwner)) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['dmBaseboardInstallDateOwner'],
+      message: 'Select who owns the DM baseboard install date.',
+    })
+  }
+
   if (value.hwLockUp && !/^\d{4}-\d{2}-\d{2}$/.test(value.hwLockUpDate)) {
     context.addIssue({
       code: z.ZodIssueCode.custom,
@@ -202,6 +255,22 @@ export const productionActivitySchema = z.object({
       code: z.ZodIssueCode.custom,
       path: ['hwLockUpDateOwner'],
       message: 'Select who owns the Hardware lock-up date.',
+    })
+  }
+
+  if (value.hwWeatherstripping && !/^\d{4}-\d{2}-\d{2}$/.test(value.hwWeatherstrippingDate)) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['hwWeatherstrippingDate'],
+      message: 'Select the Hardware weatherstripping date.',
+    })
+  }
+
+  if (value.hwWeatherstripping && !isDateOwner(value.hwWeatherstrippingDateOwner)) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['hwWeatherstrippingDateOwner'],
+      message: 'Select who owns the Hardware weatherstripping date.',
     })
   }
 

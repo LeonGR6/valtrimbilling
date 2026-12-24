@@ -10,7 +10,7 @@ create temporary table not_a_request_fixture as select gen_random_uuid() tenant,
   null::uuid message_a,null::uuid message_b;
 insert into auth.users(id,email,raw_user_meta_data)
   select actor,actor::text || '@example.com','{"name":"Not a request fixture"}' from not_a_request_fixture;
-update valtrim.app_users set role = 'SCHEDULING' where id = (select actor from not_a_request_fixture);
+update valtrim.app_users set role = 'CUSTOMER_SERVICE', is_active = true where id = (select actor from not_a_request_fixture);
 delete from private.customer_service_email_automation;
 insert into private.customer_service_email_connections(id,tenant_id,mailbox_id,folder_id,enabled,initial_sync_mode,initialized_at)
   select connection_id,tenant,mailbox,'NotARequestFixture',true,'BASELINE_ONLY',clock_timestamp() from not_a_request_fixture;
@@ -41,7 +41,7 @@ set local role authenticated;
 insert into not_a_request_tap select is(valtrim.count_customer_service_email_inbox() ->> 'requiresAction','3',
   'Two emails to match and one import issue start in review');
 
--- A SCHEDULING user marks an email to match as not a request.
+-- A Customer Service user marks an email to match as not a request.
 insert into not_a_request_tap select is(
   (select array[r ->> 'state',r ->> 'dismissedBy',(r ->> 'dismissedAt' is not null)::text,r ->> 'idempotentReplay']
     from (select valtrim.dismiss_customer_service_email('FOLDER_MESSAGE',message_a) r from not_a_request_fixture) x),
@@ -87,7 +87,16 @@ insert into not_a_request_tap select is(
   '2', 'Each mark is in the audit history, the repeated click is not');
 insert into not_a_request_tap select ok(not has_function_privilege(role_name,'valtrim.dismiss_customer_service_email(text,uuid)','EXECUTE'),
   role_name || ' cannot mark emails') from unnest(array['anon','service_role']) role_name;
-update valtrim.app_users set role = 'READ_ONLY' where id = (select actor from not_a_request_fixture);
+-- Marked before the sync reached it: the sync skips it instead of importing it (23 Dec 2026).
+select set_config('request.jwt.claim.sub','',true);
+set local role service_role;
+insert into not_a_request_tap select is(valtrim.read_customer_service_email_resolved_matches(connection_id,
+    (claim ->> 'sync_token')::uuid,(claim ->> 'revision')::bigint,array['Thanks reply','Out of office','Another']),
+  '["Thanks reply"]'::jsonb,'The sync skips only the email marked "Not a request"')
+  from (select connection_id,valtrim.claim_customer_service_email_sync(connection_id) claim from not_a_request_fixture) f;
+reset role;
+select set_config('request.jwt.claim.sub',actor::text,true) from not_a_request_fixture;
+update valtrim.app_users set role = 'READ_ONLY', is_active = true where id = (select actor from not_a_request_fixture);
 set local role authenticated;
 insert into not_a_request_tap select throws_ok(
   format('select valtrim.dismiss_customer_service_email(%L,%L)','FOLDER_MESSAGE',message_b),'42501',null::text,

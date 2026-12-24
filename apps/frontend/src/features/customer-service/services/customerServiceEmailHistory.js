@@ -53,8 +53,8 @@ async function loadResendTargets(client, requestId, emails) {
 }
 
 // The emails of one request, newest first (plan v2 step 1.3), for the Emails window (10 Dec
-// 2026): each email to the customer with its resend option on its latest attempt. RLS shows them only to ADMIN and
-// SCHEDULING.
+// 2026): each email to the customer with its resend option on its latest attempt. RLS shows them only to
+// whoever works Customer Service.
 export async function listRequestEmails(requestId) {
   const client = await requireSupabase()
   const { data, error } = await client.from('service_communications')

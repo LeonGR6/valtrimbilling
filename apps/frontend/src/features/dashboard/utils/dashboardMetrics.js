@@ -1,4 +1,9 @@
-const OPEN_INVOICE_STATUSES = new Set(['ISSUED', 'SUBMITTED', 'PARTIALLY_PAID'])
+import { totalReceivables } from '../../draw-invoice/utils/receivablesAging.js'
+import { addDaysToKey, daysBetween, isWeekendKey } from './dashboardDates.js'
+
+/** An invoice due within this many days (today included) counts as due soon. */
+export const DUE_SOON_DAYS = 7
+export const PRODUCTION_TYPES = ['EXT', 'SHUTTER', 'DM', 'HW']
 
 function dateKey(value) {
   return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}(?:$|T)/.test(value)
@@ -19,11 +24,85 @@ function windowEndKey(now, days) {
   return localDateKey(end)
 }
 
-function balanceCents(invoice) {
-  const net = Math.round(Number(invoice.netAmount) * 100)
-  const paid = Math.round(Number(invoice.paidAmount) * 100)
-  if (!Number.isFinite(net) || !Number.isFinite(paid)) return 0
-  return Math.max(0, net - paid)
+/** Whether an open A/R invoice is due today or in the next days, but is not late. */
+export function isDueSoon({ daysPastDue }) {
+  return daysPastDue != null && daysPastDue <= 0 && daysPastDue > -DUE_SOON_DAYS
+}
+
+function collectionBucket(invoice) {
+  if (invoice.daysPastDue == null) return 'noDueDate'
+  if (invoice.daysPastDue > 0) return 'overdue'
+  return isDueSoon(invoice) ? 'dueSoon' : 'notDue'
+}
+
+/**
+ * What is still to collect. `invoices` are the open invoices of the A/R screen
+ * (see buildReceivableInvoices), so the total, the count and what is overdue are
+ * the same there. A/R counts an invoice with no due date as Current; here it has
+ * a group of its own, because nothing says when it falls due.
+ */
+export function buildCollectionMetrics(invoices) {
+  const cents = { overdue: 0, dueSoon: 0, notDue: 0, noDueDate: 0 }
+  const counts = { overdue: 0, dueSoon: 0, notDue: 0, noDueDate: 0 }
+
+  for (const invoice of invoices) {
+    const bucket = collectionBucket(invoice)
+    cents[bucket] += invoice.balanceCents
+    counts[bucket] += 1
+  }
+
+  const { totalCents, invoiceCount } = totalReceivables(invoices)
+  return {
+    pendingBalance: totalCents / 100,
+    invoiceCount,
+    aging: Object.fromEntries(Object.keys(cents).map((bucket) => [
+      bucket,
+      { count: counts[bucket], balance: cents[bucket] / 100 },
+    ])),
+  }
+}
+
+/**
+ * The upcoming Production events laid out for a chart: one bucket per day for a
+ * week, one per week (counted by type) for longer periods.
+ */
+export function buildProductionTimeline(upcomingEvents, startKey, endKey, days) {
+  const typeCounts = Object.fromEntries(PRODUCTION_TYPES.map((type) => [type, 0]))
+  for (const event of upcomingEvents) {
+    const type = event.extendedProps?.activityType
+    if (type in typeCounts) typeCounts[type] += 1
+  }
+
+  if (days <= 7) {
+    const buckets = Array.from({ length: days }, (_, index) => {
+      const key = addDaysToKey(startKey, index)
+      return {
+        key,
+        isToday: index === 0,
+        isWeekend: isWeekendKey(key),
+        events: upcomingEvents.filter((event) => dateKey(event.start) === key),
+      }
+    })
+    return { mode: 'days', buckets, typeCounts }
+  }
+
+  const weekCount = Math.ceil((daysBetween(startKey, endKey) + 1) / 7)
+  const buckets = Array.from({ length: weekCount }, (_, index) => {
+    const weekStart = addDaysToKey(startKey, index * 7)
+    const weekEnd = addDaysToKey(weekStart, 6)
+    const counts = Object.fromEntries(PRODUCTION_TYPES.map((type) => [type, 0]))
+    let total = 0
+    for (const event of upcomingEvents) {
+      const key = dateKey(event.start)
+      const type = event.extendedProps?.activityType
+      if (key >= weekStart && key <= weekEnd && type in counts) {
+        counts[type] += 1
+        total += 1
+      }
+    }
+    return { key: weekStart, isToday: index === 0, counts, total }
+  })
+  return { mode: 'weeks', buckets, typeCounts }
 }
 
 export function buildDashboardMetrics(events, packages, now = new Date(), days = 7) {
@@ -53,30 +132,6 @@ export function buildDashboardMetrics(events, packages, now = new Date(), days =
     return counts
   }, {})
 
-  const openInvoices = packages.flatMap((record) => {
-    const invoice = record.persistedInvoice
-    const dueDate = dateKey(record.dueDate)
-    const balance = invoice ? balanceCents(invoice) : 0
-    if (!OPEN_INVOICE_STATUSES.has(invoice?.status) || !dueDate || balance === 0) {
-      return []
-    }
-    return [{ ...record, dueDate, balance: balance / 100, balanceCents: balance }]
-  })
-  const pendingBalanceCents = openInvoices.reduce((total, record) => (
-    total + record.balanceCents
-  ), 0)
-  const dueInvoices = openInvoices
-    .filter((record) => record.dueDate <= endKey)
-    .sort((left, right) => (
-      left.dueDate.localeCompare(right.dueDate)
-      || String(left.invoiceNumber ?? left.packageNumber)
-        .localeCompare(String(right.invoiceNumber ?? right.packageNumber))
-    ))
-    .map((record) => ({
-      ...record,
-      overdue: record.dueDate < startKey,
-    }))
-
   return {
     startKey,
     endKey,
@@ -84,8 +139,7 @@ export function buildDashboardMetrics(events, packages, now = new Date(), days =
     eventTypeCounts,
     tentativeCount,
     packageStatusCounts,
-    readyPackageCount: packageStatusCounts.READY_TO_SUBMIT ?? 0,
-    pendingBalance: pendingBalanceCents / 100,
-    dueInvoices,
+    awaitingPaymentCount: packageStatusCounts.AWAITING_PAYMENT ?? 0,
+    timeline: buildProductionTimeline(upcomingEvents, startKey, endKey, days),
   }
 }

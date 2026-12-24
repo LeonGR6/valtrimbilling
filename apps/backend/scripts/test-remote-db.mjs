@@ -52,6 +52,7 @@ if (requestedTargets[0] === '--preview-migration') {
 
 // Only explicitly transaction-wrapped files can be mechanically combined for a
 // rollback-only rehearsal. Never forward their COMMIT to the linked project.
+// A savepoint is fine: it never ends the outer transaction.
 function transactionBody(sql, end) {
   const begins = sql.match(/^begin;\s*$/gimu) ?? []
   const commits = sql.match(/^commit;\s*$/gimu) ?? []
@@ -65,7 +66,7 @@ function transactionBody(sql, end) {
   const commands = body
     .replace(/\$([A-Za-z_][\w]*|)\$[\s\S]*?\$\1\$/gu, ' ')
     .replace(/'(?:''|[^'])*'|"(?:""|[^"])*"|--[^\r\n]*|\/\*[\s\S]*?\*\//gu, ' ')
-  if (/(?:^|;)\s*(?:begin|commit|rollback|end|start\s+transaction|prepare\s+transaction|savepoint|release)\b/iu.test(commands)) {
+  if (/(?:^|;)\s*(?:begin|commit|rollback(?!\s+to\b)|end|start\s+transaction|prepare\s+transaction)\b/iu.test(commands)) {
     throw new Error('Preview refuses embedded transaction-control statements')
   }
   return body

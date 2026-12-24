@@ -234,8 +234,10 @@ export function readKbOrder(pages: PageContent[]): KbPdfOrder | null {
         continue
       }
       titleOpen = false
-      // An Option at no cost has a word there: STD (standard), N/C (no charge) or N/A, with a unit price of 0.00.
-      const amountCents = toCents(amountText) ?? (/^(STD|N\/C|N\/A)$/i.test(amountText) && toCents(cells.get('Unit price') ?? '') === 0 ? 0 : null)
+      // An Option at no cost has a word there: STD (standard), N/C (no charge), N/A, TBD... with a unit price and a
+      // supplement of 0.00. The total of the order still has to add up.
+      const free = /^[A-Z][A-Z/. ]{0,14}$/i.test(amountText) && ['Unit price', 'Supplement'].every((name) => toCents(cells.get(name as Column) ?? '') === 0)
+      const amountCents = toCents(amountText) ?? (free ? 0 : null)
       if (amountCents === null || !grouped) {
         problems.push('A line of the order could not be read.')
         continue

@@ -11,7 +11,7 @@ import { useKbFiles } from '../hooks/useKbFiles.js'
 import {
   canFill, fillable, filterHouses, HOUSE_VIEWS, houseKey,
 } from '../services/kbHouse.js'
-import { fillKbHouses, getKbHouses, setKbFilesSchedule } from '../services/kbOrdersRepository.js'
+import { fillKbHouses, getKbHouses, rereadKbFiles, setKbFilesSchedule } from '../services/kbOrdersRepository.js'
 import { KbFilter, OpenLot } from './KbBits.jsx'
 import KbPdfButton from './KbPdfButton.jsx'
 import KbSearch from './KbSearch.jsx'
@@ -54,6 +54,7 @@ export default function KbHouses({ version, onOpenLot, onOpenPdf, onChanged }) {
   const [search, setSearch] = useState('')
   const [left, setLeft] = useState([])
   const [filling, setFilling] = useState(false)
+  const [rereading, setRereading] = useState(false)
   const [message, setMessage] = useState(null)
   const [error, setError] = useState(null)
   const [own, setOwn] = useState(0)
@@ -100,6 +101,21 @@ export default function KbHouses({ version, onOpenLot, onOpenPdf, onChanged }) {
   }
 
   const taken = () => { reload(); onChanged() }
+
+  const reread = async () => {
+    setRereading(true)
+    setMessage(null)
+    setError(null)
+    try {
+      const read = await rereadKbFiles()
+      setMessage(read ? `${read} ${read === 1 ? 'PDF' : 'PDFs'} read well now.` : 'They still cannot be read well. Their numbers are not used.')
+      taken()
+    } catch (rereadError) {
+      setError(rereadError.message)
+    } finally {
+      setRereading(false)
+    }
+  }
 
   const changeSchedule = async (event) => {
     try {
@@ -155,6 +171,11 @@ export default function KbHouses({ version, onOpenLot, onOpenPdf, onChanged }) {
             Fill {chosen.length} {chosen.length === 1 ? 'Lot' : 'Lots'}
           </Button>
         )}
+        {view === 'waiting' && data?.toReread > 0 && (
+          <Button variant="outlined" disabled={rereading || files.downloading} onClick={reread} sx={{ flexShrink: 0 }}>
+            {rereading ? 'Reading…' : `Read ${data.toReread} saved ${data.toReread === 1 ? 'PDF' : 'PDFs'} again`}
+          </Button>
+        )}
       </Stack>
 
       <TableContainer sx={{ border: 1, borderColor: 'divider', borderRadius: 1, bgcolor: 'background.paper' }}>
@@ -184,7 +205,7 @@ export default function KbHouses({ version, onOpenLot, onOpenPdf, onChanged }) {
                 <TableCell colSpan={view === 'fill' ? 6 : 5}>
                   <CatalogEmptyState
                     title={search ? 'Nothing matches' : lots.length ? EMPTY[view].title : 'No houses yet'}
-                    description={search ? 'Try another search.' : lots.length ? (missing > 0 ? 'Open the PDF of a house in “Not compared” to see more.' : EMPTY[view].text) : 'They appear once KB Home sends the order with their Options.'}
+                    description={search ? 'Try another search.' : lots.length ? (missing > 0 ? 'Download the PDFs that are missing to see more.' : EMPTY[view].text) : 'They appear once KB Home sends the order with their Options.'}
                   />
                 </TableCell>
               </TableRow>

@@ -48,7 +48,7 @@ export class WrongFile extends Error {
 const lotKey = (lot: string) => lot.trim().toUpperCase().replace(/^0+(?=.)/, '')
 
 /** Checks and reads the PDF the portal gave for `listed`, the order as its list shows it. */
-export async function readOrderFile(listed: KbOrder, pdf: Uint8Array, readPdf: ReadPdf): Promise<OrderFile> {
+export async function readOrderFile(listed: Pick<KbOrder, 'orderNumber' | 'lot' | 'type' | 'amountCents'>, pdf: Uint8Array, readPdf: ReadPdf): Promise<OrderFile> {
   let content
   try {
     content = await readPdf(pdf)
@@ -70,6 +70,33 @@ export async function readOrderFile(listed: KbOrder, pdf: Uint8Array, readPdf: R
     order.problems.push('The total of the PDF is not the amount KB Home lists for the order.')
   }
   return { ...file, status: order.problems.length ? 'REVIEW' : 'READ', order, problems: order.problems }
+}
+
+export interface SavedFile {
+  fileId: number
+  path: string
+  order: Pick<KbOrder, 'orderNumber' | 'lot' | 'type' | 'amountCents'>
+}
+
+/** Reads again PDFs that are already saved. Answers how many can be used now; the others stay as they were. */
+export async function rereadFiles(
+  files: SavedFile[],
+  load: (path: string) => Promise<Uint8Array>,
+  save: (fileId: number, file: OrderFile) => Promise<void>,
+  readPdf: ReadPdf,
+) {
+  let read = 0
+  for (const { fileId, path, order } of files) {
+    try {
+      const file = await readOrderFile(order, await load(path), readPdf)
+      if (file.status === 'REVIEW') continue
+      await save(fileId, file)
+      read += 1
+    } catch (error) {
+      if (!(error instanceof WrongFile)) throw error
+    }
+  }
+  return read
 }
 
 const ofOneOrder = (error: unknown) =>

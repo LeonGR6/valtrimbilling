@@ -4,6 +4,8 @@
 //
 // POST body, with a signed-in Admin (it answers when the PDFs are saved):
 //   { orderNumber }   the PDF of that order
+//   { reread: true, after? }  reads again the saved PDFs that could not be read well. KB Home is not contacted. Answers
+//                     { read, last, more }: call it again with `after: last` while `more` is true.
 //   { division }      the next PDFs of the orders with the Options of each Lot. Call it again while `more` is true.
 // With the x-cron-secret header: { division }, the same in the background (it answers 202 at once).
 //
@@ -16,7 +18,7 @@
 import { handlePreflight, json } from '../_shared/cors.ts'
 import { cronSecretMatches } from '../_shared/cronSecret.ts'
 import { type KbLayout, KbPortal, KbPortalError } from '../_shared/kbPortal.ts'
-import { downloadFiles, type FilesStore, type WantedOrder } from '../_shared/kbPortalFiles.ts'
+import { downloadFiles, type FilesStore, rereadFiles, type SavedFile, type WantedOrder } from '../_shared/kbPortalFiles.ts'
 import { readReleasePdf } from '../_shared/releasePdf.ts'
 import { serviceClient, userClient } from '../_shared/supabase.ts'
 
@@ -85,7 +87,7 @@ async function download(run: Run, count: { saved: number; failed: number }): Pro
     await downloadFiles(
       new KbPortal({ layouts: run.layouts ?? [] }),
       databaseStore(client, run, count),
-      (pdf) => readReleasePdf(pdf.slice(), { maxContentPages: MAX_PDF_PAGES }),
+      readPdf,
       { division: run.division, vendorId, password },
       run.orders,
     )
@@ -97,6 +99,41 @@ async function download(run: Run, count: { saved: number; failed: number }): Pro
     }
     console.error('kb-portal-file failed:', run.division, error instanceof Error ? error.name : 'unknown')
     return await finish('INTERNAL', 'The download stopped by an unexpected error. The PDFs before it are saved.')
+  }
+}
+
+const readPdf = (pdf: Uint8Array) => readReleasePdf(pdf.slice(), { maxContentPages: MAX_PDF_PAGES })
+
+async function reread(caller: Client, after: number) {
+  // With the caller's own JWT: the database answers only an active Admin.
+  const { data, error } = await caller.rpc('kb_portal_files_to_reread', { p_after: after })
+  if (error) {
+    if (error.code === '42501') return json({ error: 'Only an active administrator can read the PDFs again.' }, 403)
+    console.error('kb-portal-file reread list failed:', error.code ?? 'unknown')
+    return json({ error: 'The PDFs could not be read again. Try again.' }, 500)
+  }
+  const files = data as SavedFile[]
+  const service = serviceClient()
+  try {
+    const read = await rereadFiles(
+      files,
+      async (path) => {
+        const { data: blob, error: missing } = await service.storage.from(BUCKET).download(path)
+        if (missing || !blob) throw new Error('The saved PDF could not be loaded.')
+        return new Uint8Array(await blob.arrayBuffer())
+      },
+      async (fileId, file) => {
+        const { error: refused } = await service.rpc('reread_kb_portal_file', {
+          p_file_id: fileId, p_status: file.status, p_content: file.order, p_problems: file.problems,
+        })
+        if (refused) throw new Error('The PDF could not be registered.')
+      },
+      readPdf,
+    )
+    return json({ read, last: files.at(-1)?.fileId ?? after, more: files.length === 25 })
+  } catch (failure) {
+    console.error('kb-portal-file reread failed:', failure instanceof Error ? failure.name : 'unknown')
+    return json({ error: 'The PDFs could not be read again. Try again.' }, 500)
   }
 }
 
@@ -114,6 +151,10 @@ Deno.serve(async (req) => {
   }
 
   const body = await req.json().catch(() => null)
+  if (body?.reread === true && !scheduled) {
+    const after = Number(body.after ?? 0)
+    return await reread(userClient(req) as unknown as Client, Number.isSafeInteger(after) && after > 0 ? after : 0)
+  }
   const orderNumber = body?.orderNumber == null || scheduled ? null : String(body.orderNumber)
   const division = String(body?.division ?? '')
   if (orderNumber === null ? !DIVISIONS.includes(division) : !/^\d{1,20}$/.test(orderNumber)) {

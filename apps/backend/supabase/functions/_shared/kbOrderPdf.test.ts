@@ -26,10 +26,10 @@ Deno.test('reads the house, the base and every Option of a Work Order', async ()
 })
 
 Deno.test('Options at no cost say a word instead of an amount, and a revised order has one more column', async () => {
-  const free = ['STD', 'N/C', 'N/A'].map((word, at) => ({ code: `300000${at}`, name: `Sample ${at}`, amount: 0, word }))
+  const free = ['STD', 'N/C', 'N/A', 'TBD'].map((word, at) => ({ code: `300000${at}`, name: `Sample ${at}`, amount: 0, word }))
   const order = readKbOrder(await read({ options: [...OPTIONS, ...free], change: true, revision: '2' }))!
   assertEquals([order.revision, order.totalCents, order.problems], ['2', 204000, []])
-  assertEquals(order.options.map(({ quantity, amountCents }) => [quantity, amountCents]), [[1, 60000], [2, 4000], [1, 0], [1, 0], [1, 0], [1, 0]])
+  assertEquals(order.options.map(({ quantity, amountCents }) => [quantity, amountCents]), [[1, 60000], [2, 4000], [1, 0], [1, 0], [1, 0], [1, 0], [1, 0]])
   // A word where there was a price is not zero.
   const odd = readKbOrder(await read({ options: [{ code: '3000000', name: 'Sample', amount: 25, word: 'STD' }] }))!
   assertEquals(odd.problems.length, 2)

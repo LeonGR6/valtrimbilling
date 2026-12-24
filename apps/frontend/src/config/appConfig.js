@@ -23,6 +23,6 @@ export const HYPHEN_REQUESTS_ENABLED = false
 // (KB_PORTAL_CRON_SECRET, and its two values in Vault): without it they would do nothing. Reading by hand works.
 export const KB_AUTOMATIC_READS_ENABLED = false
 
-// The button that downloads every missing PDF of KB Orders at once. Hidden until it is known whether opening an order
-// makes KB Home show it as viewed. One PDF at a time still works, and warns when nobody opened the order.
-export const KB_BULK_PDFS_ENABLED = false
+// The button that downloads every missing PDF of KB Orders at once (the ones of the orders with the Options). Tried with an
+// order nobody had opened (2026-12-24): KB Home did not show it as viewed. Set to false to hide it again.
+export const KB_BULK_PDFS_ENABLED = true

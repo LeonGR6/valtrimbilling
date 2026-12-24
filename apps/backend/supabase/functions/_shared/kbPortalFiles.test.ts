@@ -1,7 +1,7 @@
 import { assertEquals, assertRejects } from '@std/assert'
 import { type SampleOrder, sampleKbOrderPdf } from './kbOrderPdfSample.ts'
 import { type KbOrder, KbPortalError } from './kbPortal.ts'
-import { downloadFiles, type FilesPortal, type OrderFile, readOrderFile, WrongFile } from './kbPortalFiles.ts'
+import { downloadFiles, type FilesPortal, type OrderFile, readOrderFile, rereadFiles, WrongFile } from './kbPortalFiles.ts'
 import { readReleasePdf } from './releasePdf.ts'
 
 const listed = (more: Partial<KbOrder> = {}): KbOrder => ({
@@ -27,6 +27,19 @@ Deno.test('a PDF that does not add up, or not to the amount of the list, is kept
   assertEquals([other.status, other.problems.length], ['REVIEW', 1])
   const field = await readOrderFile(listed({ type: 'Field PO', amountCents: 5 }), await pdfOf(), readPdf)
   assertEquals([field.status, field.order], ['VIEW', null])
+})
+
+Deno.test('saved PDFs are read again, and only the ones that can be used now are changed', async () => {
+  const order = (orderNumber: string, amountCents = 140000) => ({ orderNumber, lot: '043', type: 'Work Order' as const, amountCents })
+  const pdfs: Record<string, Uint8Array> = { a: await pdfOf(), b: await pdfOf({ orderNumber: '102', total: 1390 }), c: await pdfOf() }
+  const saved: [number, string][] = []
+  const read = await rereadFiles(
+    [{ fileId: 1, path: 'a', order: order('101') }, { fileId: 2, path: 'b', order: order('102') }, { fileId: 3, path: 'c', order: order('103') }],
+    (path) => Promise.resolve(pdfs[path]),
+    (fileId, file) => { saved.push([fileId, file.status]); return Promise.resolve() },
+    readPdf,
+  )
+  assertEquals([read, saved], [1, [[1, 'READ']]])
 })
 
 function setUp(answers: Record<string, () => Promise<Uint8Array>>, division = '3020') {

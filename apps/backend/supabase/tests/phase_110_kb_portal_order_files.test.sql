@@ -5,7 +5,7 @@ begin;
 
 create extension if not exists pgtap with schema extensions;
 
-select plan(72);
+select plan(81);
 
 create temp table who as
 select
@@ -270,6 +270,28 @@ select is(valtrim.kb_portal_lot_details() #>> '{lots,0,saved,0}', '900000003', '
 select is(jsonb_typeof(valtrim.kb_portal_lot('3022', '999001', (select lot_key from picked)) -> 'pdf'), 'object', 'The Lot page has the PDF');
 select is(jsonb_typeof(valtrim.kb_portal_lot_facts('3022', '999001', (select lot_key from picked)) -> 'pdf'), 'object', 'So does the AI');
 select is(jsonb_array_length(jsonb_path_query_array(valtrim.kb_portal_order_list('ALL'), '$.orders[*].file.id ? (@ != null)')), 1, 'The list says which orders have a PDF');
+
+-- ---------------------------------------------------------------- Reading a saved PDF again
+
+select ok(not has_function_privilege('authenticated', 'valtrim.reread_kb_portal_file(bigint,text,jsonb,text[])', 'execute')
+  and not has_function_privilege('anon', 'valtrim.kb_portal_files_to_reread(bigint)', 'execute'), 'Only the function changes what a PDF says');
+select pg_temp.open();
+select pg_temp.save(pg_temp.pdf('{"baseCents": 1}'), '7', 'REVIEW');
+select pg_temp.be((select admin_id from who));
+select is(valtrim.kb_portal_files_to_reread() #>> '{0,order,orderNumber}', '900000003', 'A PDF to review can be read again');
+select is(valtrim.kb_portal_lot_details() ->> 'toReread', '1', 'and the page says how many');
+create temp table again as select (valtrim.kb_portal_files_to_reread() #>> '{0,fileId}')::bigint as id;
+select is(valtrim.kb_portal_files_to_reread((select id from again)), '[]', 'A second call goes on after the first');
+select pg_temp.service();
+select throws_ok($$ select valtrim.reread_kb_portal_file((select id from again), 'READ', pg_temp.pdf('{"orderNumber": "900000001"}'), '{}') $$,
+  '22023', null, 'Never with what another order says');
+select valtrim.reread_kb_portal_file((select id from again), 'READ', pg_temp.pdf(), '{}');
+select is(pg_temp.lot() ->> 'state', 'READY', 'Read well, the Lot is compared');
+select throws_ok($$ select valtrim.reread_kb_portal_file((select id from again), 'REVIEW', null, '{}') $$, '22023', null, 'What was read well stays');
+select pg_temp.save(pg_temp.pdf('{"baseCents": 1}'), '8', 'REVIEW');
+select ok(pg_temp.save(pg_temp.pdf(), '8'), 'The same file read better is another version');
+select pg_temp.be((select other_id from who));
+select throws_ok($$ select valtrim.kb_portal_files_to_reread() $$, '42501', null, 'Only an Admin');
 
 select * from finish();
 rollback;

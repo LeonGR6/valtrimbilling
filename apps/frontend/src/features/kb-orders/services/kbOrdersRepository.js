@@ -165,6 +165,19 @@ export async function downloadKbFiles(body) {
   return data
 }
 
+/** Reads again the saved PDFs that could not be read well, without asking KB Home. Answers how many can be used now. */
+export async function rereadKbFiles() {
+  let read = 0
+  let after = 0
+  for (let more = true; more;) {
+    const part = await downloadKbFiles({ reread: true, after })
+    read += part.read
+    after = part.last
+    more = part.more
+  }
+  return read
+}
+
 /** The PDF itself, to show it inside the page. */
 export async function loadKbPdf(path) {
   const client = await requireSupabase()

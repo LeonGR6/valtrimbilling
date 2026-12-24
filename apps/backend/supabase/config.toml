@@ -678,12 +678,6 @@ verify_jwt = false
 [functions.purchasing-report-email]
 verify_jwt = true
 
-# Connection test with the KB Home trade partner portal (read only, saves nothing): signs in to a division with
-# KB_PORTAL_<division>_VENDOR_ID / _PASSWORD and reads the Work Orders of one community. verify_jwt is off:
-# nothing runs before the x-check-secret header matches KB_PORTAL_CHECK_SECRET.
-[functions.kb-portal-check]
-verify_jwt = false
-
 # KB Orders: reads the KB Home portal (read only) and saves its orders. verify_jwt is off because the database
 # calls it on a schedule with x-cron-secret (KB_PORTAL_CRON_SECRET); without it, the caller's JWT opens the run
 # and the database lets only an active Admin through.

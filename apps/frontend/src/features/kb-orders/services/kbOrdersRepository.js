@@ -105,18 +105,13 @@ export const setKbNotices = (enabled, recipients) => call(
   'The emails could not be changed.',
 )
 
-async function callNotice(action, fallback) {
+/** Answers { subject, html } with everything open now. Sends nothing. */
+export async function previewKbNotice() {
   const client = await requireSupabase()
-  const { data, error } = await client.functions.invoke('kb-portal-notice', { body: { action } })
-  if (error || (data?.error && !data.status)) throw new Error(await functionErrorMessage(error, data, fallback))
+  const { data, error } = await client.functions.invoke('kb-portal-notice', { body: { action: 'preview' } })
+  if (error || data?.error) throw new Error(await functionErrorMessage(error, data, 'The email could not be prepared. Try again.'))
   return data
 }
-
-/** Answers { subject, html } with everything open now. Sends nothing. */
-export const previewKbNotice = () => callNotice('preview', 'The email could not be prepared. Try again.')
-
-/** Sends a copy to the signed-in Admin only. Answers { status: SENT | UNCERTAIN, recipients, error }. */
-export const sendKbNoticeTest = () => callNotice('test', 'The test copy could not be sent. Try again.')
 
 /** Starts one part of a read by hand. Answers { runId, since } while it goes on in the background. */
 export async function startKbRead({ division, community = null, since = null }) {

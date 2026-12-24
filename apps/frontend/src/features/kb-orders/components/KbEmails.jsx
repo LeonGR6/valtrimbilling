@@ -10,7 +10,7 @@ import { formatMoment } from '../../../utils/format.js'
 import { KB_AUTOMATIC_READS_ENABLED } from '../../../config/appConfig.js'
 import { EmailStatusChip } from '../../purchasing/components/PurchasingEmails.jsx'
 import { invalidRecipients, parseRecipients } from '../../purchasing/services/purchasingRecord.js'
-import { getKbNoticeSettings, previewKbNotice, sendKbNoticeTest, setKbNotices } from '../services/kbOrdersRepository.js'
+import { getKbNoticeSettings, previewKbNotice, setKbNotices } from '../services/kbOrdersRepository.js'
 
 const MOST = 10
 
@@ -55,10 +55,6 @@ export default function KbEmails({ scheduledReads }) {
     setDraft(null)
     setVersion((value) => value + 1)
   })
-  const test = () => act('test', async () => {
-    const { status, recipients: to, error } = await sendKbNoticeTest()
-    setMessage(status === 'SENT' ? { severity: 'success', text: `Test copy sent to ${to.join(', ')}.` } : { severity: 'warning', text: error })
-  }).finally(() => setVersion((value) => value + 1))
 
   return (
     <Box sx={{ display: 'grid', gap: 4, alignItems: 'start', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(320px, 420px) minmax(0, 1fr)' } }}>
@@ -82,7 +78,7 @@ export default function KbEmails({ scheduledReads }) {
         {settings?.enabled && !scheduledReads && (
           <Alert severity="warning">{KB_AUTOMATIC_READS_ENABLED
             ? 'Automatic reads are off, so no email goes out. Turn them on at the top of the page.'
-            : 'Automatic reads are not set up yet, so no email goes out. Preview and the test copy work.'}</Alert>
+            : 'Automatic reads are not set up yet, so no email goes out. Preview works.'}</Alert>
         )}
 
         <Box>
@@ -102,14 +98,12 @@ export default function KbEmails({ scheduledReads }) {
           )}
         </Box>
 
-        <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap' }}>
-          <Button variant="outlined" disabled={busy !== null} onClick={() => act('preview', async () => setPreview(await previewKbNotice()))}>
-            {busy === 'preview' ? <CircularProgress size={18} /> : 'Preview'}
-          </Button>
-          <Button variant="outlined" disabled={busy !== null} onClick={test}>
-            {busy === 'test' ? <CircularProgress size={18} /> : 'Send test to me'}
-          </Button>
-        </Stack>
+        <Button
+          variant="outlined" disabled={busy !== null} onClick={() => act('preview', async () => setPreview(await previewKbNotice()))}
+          sx={{ alignSelf: 'flex-start' }}
+        >
+          {busy === 'preview' ? <CircularProgress size={18} /> : 'Preview'}
+        </Button>
         {message && <Alert severity={message.severity} onClose={() => setMessage(null)}>{message.text}</Alert>}
 
       </Stack>
@@ -129,7 +123,7 @@ export default function KbEmails({ scheduledReads }) {
               {settings === null && !message && <CatalogSkeletonRows columns={4} />}
               {settings?.emails.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={4}><CatalogEmptyState title="No emails yet" description="The ones sent, and test copies, appear here." /></TableCell>
+                  <TableCell colSpan={4}><CatalogEmptyState title="No emails yet" description="The ones sent appear here." /></TableCell>
                 </TableRow>
               )}
               {settings?.emails.map((email) => (

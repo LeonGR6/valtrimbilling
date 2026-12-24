@@ -113,7 +113,7 @@ function problemText({ code, error, stopped }: NoticeProblem) {
   return [said, 'Automatic reads of this division are stopped.', what, 'Then press Read KB Home.'].filter(Boolean).join(' ')
 }
 
-export function noticeSubject(content: NoticeContent, test = false): string {
+export function noticeSubject(content: NoticeContent): string {
   const { counts, problems } = content
   const stopped = problems.filter((problem) => problem.stopped).map((problem) => problem.division)
   const waiting = problems.filter((problem) => problem.division && !problem.stopped).map((problem) => problem.division)
@@ -128,69 +128,112 @@ export function noticeSubject(content: NoticeContent, test = false): string {
   const main = stopped.length
     ? [`${stopped.join(' and ')} ${stopped.length > 1 ? 'are' : 'is'} not being read`, ...parts].join(', ')
     : parts.join(', ') || 'nothing to review'
-  return `${test ? '[TEST] ' : ''}KB Home: ${main}`
+  return `KB Home: ${main}`
 }
 
-const CELL = 'padding:6px 10px;border:1px solid #d0d7de;text-align:left;vertical-align:top'
-const table = (heads: string[], rows: string[][]) =>
-  `<table style="border-collapse:collapse;font-size:13px"><tr>${
-    heads.map((head) => `<th style="${CELL};background:#f3f4f6">${head}</th>`).join('')
+// The look of the app's other emails (Sequence Sheet). Tables and inline styles: Outlook knows little else.
+const INK = '#1e293b'
+const MUTED = '#64748b'
+const LINE = '#e2e8f0'
+const BLUE = '#2563eb'
+const WHAT_COLOR = { NEW: BLUE, CHANGED: '#b45309', GONE: '#b42318' }
+const CELL = `padding:10px 12px;border-bottom:1px solid ${LINE};color:${INK};font-size:14px;line-height:1.45;text-align:left;vertical-align:top`
+
+const table = (heads: [name: string, width: string][], rows: string[][]) =>
+  `<table width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;border-collapse:collapse;border-top:1px solid ${LINE}"><tr bgcolor="#f8fafc">${
+    heads.map(([name, width]) => `<th width="${width}" style="${CELL};width:${width};color:${MUTED};font-size:12px;font-weight:700">${name}</th>`).join('')
   }</tr>${rows.map((row) => `<tr>${row.map((cell) => `<td style="${CELL}">${cell}</td>`).join('')}</tr>`).join('')}</table>`
-const small = (text: string) => `<br><span style="color:#5f6b7a">${text}</span>`
+const small = (text: string) => `<div style="color:${MUTED};font-size:13px">${text}</div>`
+const section = (title: string, body: string) =>
+  `<tr><td style="padding:22px 24px 0"><h2 style="margin:0 0 10px;color:${INK};font-size:17px;line-height:1.3">${title}</h2>${body}</td></tr>`
+
+/** The items of each group, in the order the groups first appear. */
+function groupBy<T>(items: T[], key: (item: T) => string): T[][] {
+  const groups = new Map<string, T[]>()
+  for (const item of items) groups.set(key(item), [...(groups.get(key(item)) ?? []), item])
+  return [...groups.values()]
+}
+
+function lotAmount({ status, difference }: NoticeLot, each: boolean) {
+  if (status !== 'DIFFERENT' || difference === null) return escapeHtml(LOT_PROBLEM[status] ?? 'It cannot be compared')
+  if (difference === 0) return 'The Draws differ, the total does not'
+  return `<strong style="color:${difference < 0 ? '#b42318' : '#15803d'};white-space:nowrap">${signed(difference)}</strong>${each ? ' each' : ''}${small(difference < 0 ? 'KB Home pays less' : 'KB Home pays more')}`
+}
+
+const lotReasons = ({ moneyDifferences = [], status }: NoticeLot) =>
+  moneyDifferences.map((item) =>
+    `<div style="margin:0 0 4px">${escapeHtml(moneyDifference(item))}${item.name ? small(escapeHtml(item.name)) : ''}</div>`
+  ).join('') || (status === 'DIFFERENT' ? 'The amounts of its Draws' : '—')
 
 /** `appUrl`: the address of the app, or null to leave the links out. */
-export function buildKbNotice(content: NoticeContent, { appUrl = null, test = false }: { appUrl?: string | null; test?: boolean } = {}) {
+export function buildKbNotice(content: NoticeContent, { appUrl = null }: { appUrl?: string | null } = {}) {
   const base = inboxUrlFrom(appUrl ?? undefined)?.replace(/\/hyphen-orders$/u, '/kb-orders') ?? null
-  const link = (text: string, query = '') => (base ? `<a href="${escapeHtml(base + query)}" style="color:#1a56db">${text}</a>` : text)
-  const place = (item: NoticeOrder | NoticeLot) =>
-    `${
-      link(
-        `${escapeHtml(item.community)} · ${item.lotKey ? `Lot ${escapeHtml(item.lotKey)}` : 'no Lot'}`,
-        item.lotKey ? `?view=lots&lot=${[item.division, item.communityId, item.lotKey].map(encodeURIComponent).join('_')}` : '',
-      )
-    }${item.jobCode ? small(`Job ${escapeHtml(item.jobCode)}`) : ''}`
-  const rest = (total: number, shown: number) => (total > shown ? `<p>And ${total - shown} more in KB Orders.</p>` : '')
+  const link = (text: string, query = '') => (base ? `<a href="${escapeHtml(base + query)}" style="color:${BLUE}">${text}</a>` : text)
+  const lotLink = (item: NoticeOrder | NoticeLot, text: string) =>
+    link(text, `?view=lots&lot=${[item.division, item.communityId, item.lotKey].map(encodeURIComponent).join('_')}`)
+  const community = (item: NoticeOrder | NoticeLot) =>
+    `<strong>${escapeHtml(item.community)}</strong>${item.jobCode ? ` <span style="color:${MUTED}">Job ${escapeHtml(item.jobCode)}</span>` : ''}`
+  const rest = (total: number, shown: number, query = '') =>
+    total > shown ? `<p style="margin:12px 0 0;font-size:14px">${link(`And ${total - shown} more in KB Orders.`, query)}</p>` : ''
+  // One table per community, so its name is not repeated in every row.
+  const perCommunity = <T extends NoticeOrder | NoticeLot>(items: T[], body: (group: T[]) => string) =>
+    groupBy(items, (item) => `${item.division}/${item.communityId}`)
+      .map((group) => `<p style="margin:14px 0 8px;color:${INK};font-size:14px">${community(group[0])}</p>${body(group)}`).join('')
   const { counts, problems, orders, lots } = content
 
   const sections = [
-    problems.length && `<h3>Not being read</h3><ul>${
+    problems.length && section(
+      'Not being read',
       problems.map((problem) =>
-        `<li><strong>${escapeHtml(problem.division ?? problem.community)}</strong>: ${escapeHtml(problemText(problem))}</li>`
-      ).join('')
-    }</ul>${rest(counts.problems, problems.length)}`,
-    orders.length && `<h3>Orders to review (${counts.orders})</h3>${
-      table(
-        ['What happened', 'Community · Lot', 'Order', 'Amount', 'Sent'],
-        orders.map((order) => [
-          `<strong>${WHAT[order.attention]}</strong>${[...orderChanges(order), ...order.notes.map((note) => `Note: ${note}`)].map((text) => small(escapeHtml(text))).join('')}`,
-          place(order),
-          `${escapeHtml(order.description)}${small(`${escapeHtml(order.type)} ${escapeHtml(order.orderNumber)}`)}`,
-          money(order.amount),
-          day(order.dateSent),
-        ]),
-      )
-    }${rest(counts.orders, orders.length)}`,
-    lots.length && `<h3>Lots different from Valtrim (${counts.lots})</h3>${
-      table(
-        ['Community · Lot', 'Difference'],
-        lots.map((lot) => [
-          place(lot),
-          (lot.status === 'DIFFERENT' && lot.difference !== null
-            ? `${signed(lot.difference)}${small(lot.difference < 0 ? 'KB Home pays less than Valtrim expects' : lot.difference > 0 ? 'KB Home pays more than Valtrim expects' : 'The Draws differ, the total does not')}`
-            : escapeHtml(LOT_PROBLEM[lot.status] ?? 'It cannot be compared')) +
-          (lot.moneyDifferences ?? []).map((item) => small(escapeHtml(moneyDifference(item)))).join(''),
-        ]),
-      )
-    }${rest(counts.lots, lots.length)}`,
+        `<table width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;margin:0 0 8px"><tr><td bgcolor="#fff7ed" style="padding:12px 14px;border:1px solid #fed7aa;color:${INK};font-size:14px;line-height:1.5"><strong>${
+          escapeHtml(problem.division ?? problem.community)
+        }</strong><br>${escapeHtml(problemText(problem))}</td></tr></table>`
+      ).join('') + rest(counts.problems, problems.length, '?view=communities'),
+    ),
+    orders.length && section(
+      `${many(counts.orders, 'order')} to review`,
+      perCommunity(orders, (group) =>
+        table(
+          [['Lot', '14%'], ['What happened', '34%'], ['Order', '34%'], ['Amount', '18%']],
+          group.map((order) => [
+            order.lotKey ? lotLink(order, escapeHtml(order.lotKey)) : 'No Lot',
+            `<strong style="color:${WHAT_COLOR[order.attention]}">${WHAT[order.attention]}</strong>${
+              [...orderChanges(order), ...order.notes.map((note) => `Note: ${note}`)].map((text) => small(escapeHtml(text))).join('')
+            }`,
+            `${escapeHtml(order.description)}${small(`${escapeHtml(order.type)} ${escapeHtml(order.orderNumber)}`)}`,
+            `<strong>${money(order.amount)}</strong>${order.dateSent ? small(`Sent ${day(order.dateSent)}`) : ''}`,
+          ]),
+        )) + rest(counts.orders, orders.length),
+    ),
+    lots.length && section(
+      `${many(counts.lots, 'Lot')} different from Valtrim`,
+      `<p style="margin:0;color:${MUTED};font-size:13px;line-height:1.5">The difference adds all the Draws of the Lot. “Base house” is the Plan price inside the Draw with the Options.</p>${
+        perCommunity(lots, (group) =>
+          table(
+            [['Lot', '22%'], ['Difference', '32%'], ['What is not the same', '46%']],
+            // Lots with the very same difference share a row.
+            groupBy(group, (lot) => JSON.stringify([lot.status, lot.difference, lotReasons(lot)])).map((same) => [
+              same.map((lot) => lotLink(lot, escapeHtml(lot.lotKey))).join(', '), lotAmount(same[0], same.length > 1), lotReasons(same[0]),
+            ]),
+          ))
+      }${rest(counts.lots, lots.length, '?view=lots')}`,
+    ),
   ].filter(Boolean)
 
-  const html = `<div style="font-family:Arial,sans-serif;font-size:14px;color:#1f2933">
-${test ? '<p><strong>Test copy.</strong> It shows everything open now. The real email only brings what is new since the last one.</p>' : ''}
-${sections.join('\n') || '<p>There is nothing to review right now.</p>'}
-<p>${base ? link('Open KB Orders') : 'Open KB Orders in Valtrim Billing'}</p>
-<p style="color:#5f6b7a;font-size:12px">Sent by Valtrim Billing after reading the KB Home portal. Nothing was changed at KB Home or billed.</p>
+  const subject = noticeSubject(content)
+  const html = `<div style="margin:0;padding:24px 12px;background-color:#f1f5f9;font-family:Arial,Helvetica,sans-serif;color:${INK}">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;max-width:760px;margin:0 auto;border:1px solid ${LINE}">
+<tr><td bgcolor="${BLUE}" style="padding:20px 24px"><div style="color:#dbeafe;font-size:13px">ValtrimBilling</div><h1 style="margin:4px 0 0;color:#ffffff;font-size:21px;line-height:1.35">${escapeHtml(subject)}</h1></td></tr>
+${sections.join('\n') || section('Nothing to review', `<p style="margin:0;font-size:14px">There is nothing to review right now.</p>`)}
+<tr><td style="padding:22px 24px">${
+    base
+      ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="${BLUE}" style="border-radius:6px"><a href="${escapeHtml(base)}" style="display:inline-block;padding:11px 20px;color:#ffffff;font-size:14px;font-weight:700;text-decoration:none">Open KB Orders</a></td></tr></table>`
+      : '<p style="margin:0;font-size:14px">Open KB Orders in Valtrim Billing</p>'
+  }</td></tr>
+<tr><td style="padding:14px 24px;border-top:1px solid ${LINE};color:${MUTED};font-size:12px;line-height:1.5">Sent by Valtrim Billing after reading the KB Home portal. Nothing was changed at KB Home or billed.</td></tr>
+</table>
 </div>`
-  return { subject: noticeSubject(content, test), html }
+  return { subject, html }
 }
 
 export interface BegunNotice {
@@ -216,8 +259,8 @@ const fromCompany: NonNullable<NoticeDeps['send']> = (email) =>
 export const noticeAppUrl = () => Deno.env.get('KB_PORTAL_APP_URL') ?? Deno.env.get('FOLLOW_UP_PUBLIC_APP_URL') ?? null
 
 /** Sends an email the database already opened, and records how it ended. */
-export async function sendKbNotice(begun: BegunNotice, deps: NoticeDeps, test = false) {
-  const { subject, html } = buildKbNotice(begun.content, { appUrl: deps.appUrl, test })
+export async function sendKbNotice(begun: BegunNotice, deps: NoticeDeps) {
+  const { subject, html } = buildKbNotice(begun.content, { appUrl: deps.appUrl })
   let status: 'SENT' | 'FAILED' | 'UNCERTAIN' = 'SENT'
   let message: string | null = null
   let providerId: string | null = null

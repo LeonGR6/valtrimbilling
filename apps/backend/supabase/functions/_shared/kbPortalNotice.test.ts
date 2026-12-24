@@ -20,7 +20,7 @@ const STOPPED = { division: 'Inland Empire', code: 'LOGIN_FAILED', error: 'KB Ho
 
 Deno.test('the subject says what there is to do', () => {
   assertEquals(noticeSubject(content({ counts: { problems: 0, orders: 1, lots: 2 } })), 'KB Home: 1 order to review, 2 Lots different from Valtrim')
-  assertEquals(noticeSubject(content(), true), '[TEST] KB Home: nothing to review')
+  assertEquals(noticeSubject(content()), 'KB Home: nothing to review')
   assertEquals(
     noticeSubject(content({ counts: { problems: 2, orders: 3, lots: 0 }, problems: [STOPPED, { community: 'Sample', code: 'NOT_SAVED', error: 'x', stopped: false }] })),
     'KB Home: Inland Empire is not being read, 3 orders to review, 1 community not read',
@@ -54,7 +54,19 @@ Deno.test('the email has the orders, the Lots and links to each one', () => {
     assertStringIncludes(html, text)
   }
   assertStringIncludes(html, 'href="https://app.example.com/kb-orders?view=lots&amp;lot=3022_999001_24"')
-  assert(!html.includes('Test copy'))
+})
+
+Deno.test('Lots of a community with the same difference share a row, each with its link', () => {
+  const lot = (lotKey: string, difference: number, communityId = '999001', kb = 110): NoticeContent['lots'][number] => ({
+    division: '3022', communityId, community: `Sample ${communityId}`, jobCode: '9001', lotKey, status: 'DIFFERENT', difference,
+    moneyDifferences: [{ code: 'Base house', kb, valtrim: 100, state: 'DIFFERENT' }],
+  })
+  const lots = [lot('1', 50), lot('2', 50), lot('3', 75), lot('4', 50, '999002'), lot('5', 50, '999001', 120)]
+  const { html } = buildKbNotice(content({ counts: { problems: 0, orders: 0, lots: 5 }, lots }), { appUrl: 'https://app.example.com' })
+  assertEquals(html.match(/Sample 99900\d/gu), ['Sample 999001', 'Sample 999002'])
+  assertEquals([...html.matchAll(/<td style="[^"]*">((?:<a [^>]*>\w+<\/a>(?:, )?)+)<\/td>/gu)].map((m) => m[1].replace(/<[^>]+>/gu, '')), ['1, 2', '3', '5', '4'])
+  assertEquals(html.match(/lot=3022_99900\d_\d/gu)!.length, 5)
+  assertEquals(html.match(/ each</gu)!.length, 1)
 })
 
 Deno.test('a Lot whose total matches says which Options do not', () => {

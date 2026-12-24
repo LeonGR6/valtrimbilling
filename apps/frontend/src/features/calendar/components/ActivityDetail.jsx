@@ -543,12 +543,12 @@ export default function ActivityDetail({
               Builder follow-up: {followUp.label}
             </Typography>
             {props.followUp?.confirmedForDate && (
-              <Typography variant="caption" display="block">
+              <Typography variant="caption" sx={{ display: 'block' }}>
                 Confirmed date: {formatDate(props.followUp.confirmedForDate)}
               </Typography>
             )}
             {props.followUp?.note && (
-              <Typography variant="caption" display="block">
+              <Typography variant="caption" sx={{ display: 'block' }}>
                 {props.followUp.note}
               </Typography>
             )}

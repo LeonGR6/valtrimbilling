@@ -28,6 +28,31 @@ const ignoredTypographyProps = [
   },
 ]
 
+// Stack, Box and Typography read no layout system props either: they reach the DOM as attributes with no effect.
+// `direction`, `spacing`, `divider` and `useFlexGap` are real props of Stack. `noWrap`, `align` and `gutterBottom`
+// are real props of Typography.
+const LAYOUT_PROPS = [
+  'display|position|top|right|bottom|left|zIndex|overflow|overflow[XY]|visibility|whiteSpace|textOverflow|boxSizing',
+  'flex|flex(Direction|Wrap|Grow|Shrink|Basis)|order|alignItems|alignContent|alignSelf|justify(Content|Items|Self)',
+  'gap|rowGap|columnGap|grid(Area|Row|Column|Gap|RowGap|ColumnGap|Auto(Flow|Columns|Rows)|Template(Columns|Rows|Areas))',
+  'width|height|(min|max)(Width|Height)|textAlign|textTransform|lineHeight|font(Family|Size|Style)|typography',
+  '[mp][trblxy]?|(margin|padding)(Top|Right|Bottom|Left|X|Y|Inline|InlineStart|InlineEnd|Block|BlockStart|BlockEnd)?',
+  'border|border(Top|Right|Bottom|Left|Color|Radius)|outline|bgcolor|backgroundColor|boxShadow',
+].join('|')
+
+const ignoredLayoutProps = [
+  {
+    selector: `JSXOpeningElement[name.name=/^(Stack|Box|Typography|DialogContentText)$/] > JSXAttribute[name.name=/^(${LAYOUT_PROPS})$/]`,
+    message: "MUI ignores this layout prop. Put it in sx, e.g. sx={{ alignItems: 'center' }}.",
+  },
+  {
+    // `color` is a real prop of Typography only; weight and spacing are covered for it above.
+    selector:
+      'JSXOpeningElement[name.name=/^(Stack|Box)$/] > JSXAttribute[name.name=/^(color|fontWeight|letterSpacing)$/]',
+    message: 'Stack and Box ignore text style props. Put them in sx.',
+  },
+]
+
 export default defineConfig([
   globalIgnores(['dist']),
   {
@@ -42,7 +67,7 @@ export default defineConfig([
       parserOptions: { ecmaFeatures: { jsx: true } },
     },
     rules: {
-      'no-restricted-syntax': ['error', ...ignoredTypographyProps],
+      'no-restricted-syntax': ['error', ...ignoredTypographyProps, ...ignoredLayoutProps],
     },
   },
   {

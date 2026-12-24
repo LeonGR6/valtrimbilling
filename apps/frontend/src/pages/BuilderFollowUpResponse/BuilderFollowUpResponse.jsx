@@ -136,7 +136,7 @@ function FollowUpResponse() {
     <Box sx={{ minHeight: '100%', bgcolor: 'background.default', py: { xs: 3, md: 7 } }}>
       <Container maxWidth="sm">
         <Stack spacing={2.5}>
-          <Box textAlign="center">
+          <Box sx={{ textAlign: 'center' }}>
             <Typography variant="overline" color="primary" sx={{ fontWeight: 800, letterSpacing: 1.5 }}>
               ValTrim Scheduling
             </Typography>
@@ -145,14 +145,14 @@ function FollowUpResponse() {
 
           <Paper variant="outlined" sx={{ p: { xs: 2.25, sm: 3.5 }, borderRadius: 3 }}>
             {loading ? (
-              <Stack alignItems="center" spacing={2} py={5}>
+              <Stack spacing={2} sx={{ alignItems: 'center', py: 5 }}>
                 <CircularProgress />
                 <Typography color="textSecondary">Loading the schedule details…</Typography>
               </Stack>
             ) : error && !response ? (
               <Alert severity="error">{error}</Alert>
             ) : response?.alreadySubmitted ? (
-              <Stack spacing={2.5} alignItems="center" textAlign="center" py={2}>
+              <Stack spacing={2.5} sx={{ alignItems: 'center', textAlign: 'center', py: 2 }}>
                 <CheckCircleRoundedIcon color="success" sx={{ fontSize: 58 }} />
                 <Box>
                   <Typography variant="h5" sx={{ fontWeight: 780 }}>Response received</Typography>
@@ -275,7 +275,7 @@ function FollowUpResponse() {
             )}
           </Paper>
 
-          <Typography variant="caption" color="textSecondary" textAlign="center">
+          <Typography variant="caption" color="textSecondary" sx={{ textAlign: 'center' }}>
             ValtrimBilling is the source of truth for the Production schedule.
           </Typography>
         </Stack>

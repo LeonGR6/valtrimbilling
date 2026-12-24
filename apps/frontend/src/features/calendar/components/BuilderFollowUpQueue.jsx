@@ -387,7 +387,12 @@ export default function BuilderFollowUpQueue({ canManage = false, canConfigure =
             need{attentionItems.length + rescheduleItems.length === 1 ? 's' : ''} attention.
           </Typography>
         </Box>
-        <Stack direction="row" spacing={1} flexWrap="wrap" justifyContent="flex-end">
+        <Stack
+          direction="row"
+          spacing={1}
+          useFlexGap
+          sx={{ flexWrap: 'wrap', justifyContent: { xs: 'flex-start', md: 'flex-end' } }}
+        >
           {canConfigure && (
             <Button
               variant="outlined"
@@ -446,8 +451,7 @@ export default function BuilderFollowUpQueue({ canManage = false, canConfigure =
               className="builder-follow-up-responses__summary"
               direction="row"
               spacing={0.75}
-              alignItems="center"
-              flexWrap="wrap"
+              sx={{ alignItems: 'center', flexWrap: 'wrap' }}
               useFlexGap
             >
               {confirmedResponseCount > 0 && (
@@ -494,8 +498,8 @@ export default function BuilderFollowUpQueue({ canManage = false, canConfigure =
                     variant="outlined"
                     className="builder-follow-up-responses__card"
                   >
-                    <Stack spacing={0.35} minWidth={0}>
-                      <Stack direction="row" spacing={0.75} alignItems="center" flexWrap="wrap" useFlexGap>
+                    <Stack spacing={0.35} sx={{ minWidth: 0 }}>
+                      <Stack direction="row" spacing={0.75} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
                         <Typography sx={{ fontWeight: 760 }}>{item.stageType} · {item.jobCode}</Typography>
                         <Chip
                           size="small"
@@ -520,12 +524,12 @@ export default function BuilderFollowUpQueue({ canManage = false, canConfigure =
                       >
                         {item.superintendentName} · {item.superintendentEmail}
                       </Typography>
-                      <Typography variant="caption" color="textSecondary" display="block">
+                      <Typography variant="caption" color="textSecondary" sx={{ display: 'block' }}>
                         {formatTimestamp(item.respondedAt)}
                         {item.reason ? ` · ${item.reason}` : ''}
                       </Typography>
                       {currentChangedAgain && (
-                        <Typography variant="caption" sx={{ color: 'warning.dark' }} display="block">
+                        <Typography variant="caption" sx={{ display: 'block', color: 'warning.dark' }}>
                           Changed again later; current date: {formatDate(item.currentWorkDate)}.
                         </Typography>
                       )}
@@ -541,7 +545,7 @@ export default function BuilderFollowUpQueue({ canManage = false, canConfigure =
       {!loading && rescheduleItems.length > 0 && (
         <Paper variant="outlined" sx={{ p: 2, mb: 2, borderColor: 'warning.light' }}>
           <Stack spacing={1.5}>
-            <Stack direction="row" spacing={1} alignItems="center">
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
               <EventRepeatRoundedIcon color="warning" />
               <Box>
                 <Typography sx={{ fontWeight: 780, color: 'warning.dark' }}>
@@ -559,11 +563,10 @@ export default function BuilderFollowUpQueue({ canManage = false, canConfigure =
                   <Stack
                     direction={{ xs: 'column', md: 'row' }}
                     spacing={1.5}
-                    justifyContent="space-between"
-                    alignItems={{ xs: 'stretch', md: 'center' }}
+                    sx={{ justifyContent: 'space-between', alignItems: { xs: 'stretch', md: 'center' } }}
                   >
                     <Box>
-                      <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+                      <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
                         <Typography sx={{ fontWeight: 760 }}>{item.stageType} · {item.jobCode}</Typography>
                         <Chip size="small" color="warning" label="Date requested" />
                       </Stack>
@@ -574,11 +577,16 @@ export default function BuilderFollowUpQueue({ canManage = false, canConfigure =
                       <Typography variant="body2" color="textSecondary">
                         {item.superintendentName} · {item.superintendentEmail}
                       </Typography>
-                      <Typography variant="caption" color="textSecondary" display="block">
+                      <Typography variant="caption" color="textSecondary" sx={{ display: 'block' }}>
                         {followUpLotsLabel(item)}{item.reason ? ` · ${item.reason}` : ''}
                       </Typography>
                     </Box>
-                    <Stack direction="row" spacing={0.75} flexWrap="wrap">
+                    <Stack
+                      direction="row"
+                      spacing={0.75}
+                      useFlexGap
+                      sx={{ flexWrap: 'wrap', justifyContent: { md: 'flex-end' } }}
+                    >
                       <Button
                         size="small"
                         color="success"
@@ -609,7 +617,7 @@ export default function BuilderFollowUpQueue({ canManage = false, canConfigure =
       {!loading && attentionItems.length > 0 && (
         <Paper variant="outlined" sx={{ p: 2, mb: 2, borderColor: 'error.light' }}>
           <Stack spacing={1.5}>
-            <Stack direction="row" spacing={1} alignItems="center">
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
               <ReportProblemRoundedIcon color="error" />
               <Box>
                 <Typography sx={{ fontWeight: 780 }} color="error">
@@ -631,11 +639,10 @@ export default function BuilderFollowUpQueue({ canManage = false, canConfigure =
                   <Stack
                     direction={{ xs: 'column', md: 'row' }}
                     spacing={1.5}
-                    justifyContent="space-between"
-                    alignItems={{ xs: 'stretch', md: 'center' }}
+                    sx={{ justifyContent: 'space-between', alignItems: { xs: 'stretch', md: 'center' } }}
                   >
                     <Box>
-                      <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+                      <Stack direction="row" spacing={1} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
                         <Typography sx={{ fontWeight: 760 }}>{item.stageType} · {item.jobCode}</Typography>
                         <Chip
                           size="small"
@@ -651,7 +658,12 @@ export default function BuilderFollowUpQueue({ canManage = false, canConfigure =
                         {item.recipientEmails.join(', ')}
                       </Typography>
                     </Box>
-                    <Stack direction="row" spacing={0.75} flexWrap="wrap">
+                    <Stack
+                      direction="row"
+                      spacing={0.75}
+                      useFlexGap
+                      sx={{ flexWrap: 'wrap', justifyContent: { md: 'flex-end' } }}
+                    >
                       <Button
                         size="small"
                         startIcon={<VisibilityRoundedIcon />}
@@ -712,7 +724,7 @@ export default function BuilderFollowUpQueue({ canManage = false, canConfigure =
                 return (
                   <TableRow key={item.checkpointId} hover>
                     <TableCell>
-                      <Stack spacing={0.5} alignItems="flex-start">
+                      <Stack spacing={0.5} sx={{ alignItems: 'flex-start' }}>
                         <Typography sx={{ fontWeight: 760 }}>
                           {item.daysBefore} days before
                         </Typography>
@@ -732,7 +744,7 @@ export default function BuilderFollowUpQueue({ canManage = false, canConfigure =
                       </Typography>
                     </TableCell>
                     <TableCell className="builder-follow-up-queue__status-cell">
-                      <Stack spacing={0.5} alignItems="flex-start">
+                      <Stack spacing={0.5} sx={{ alignItems: 'flex-start' }}>
                         <Chip
                           size="small"
                           color={statusColor(item.deliveryStatus)}
@@ -755,7 +767,7 @@ export default function BuilderFollowUpQueue({ canManage = false, canConfigure =
                       </Stack>
                     </TableCell>
                     <TableCell className="builder-follow-up-queue__status-cell">
-                      <Stack spacing={0.5} alignItems="flex-start">
+                      <Stack spacing={0.5} sx={{ alignItems: 'flex-start' }}>
                         <Chip
                           size="small"
                           color={responseColor(item.followUpStatus)}
@@ -776,7 +788,12 @@ export default function BuilderFollowUpQueue({ canManage = false, canConfigure =
                       </Typography>
                     </TableCell>
                     <TableCell align="right">
-                      <Stack direction="row" spacing={0.75} justifyContent="flex-end" flexWrap="wrap">
+                      <Stack
+                        direction="row"
+                        spacing={0.75}
+                        useFlexGap
+                        sx={{ justifyContent: 'flex-end', flexWrap: 'wrap', minWidth: 280 }}
+                      >
                         <Button
                           size="small"
                           startIcon={<VisibilityRoundedIcon />}
@@ -838,8 +855,7 @@ export default function BuilderFollowUpQueue({ canManage = false, canConfigure =
           <Stack
             direction={{ xs: 'column', sm: 'row' }}
             spacing={1}
-            alignItems={{ xs: 'flex-start', sm: 'center' }}
-            justifyContent="space-between"
+            sx={{ alignItems: { xs: 'flex-start', sm: 'center' }, justifyContent: 'space-between' }}
           >
             <Box>
               <Typography variant="h5" component="h2">Email preview</Typography>

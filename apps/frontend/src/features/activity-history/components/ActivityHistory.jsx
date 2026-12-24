@@ -417,7 +417,7 @@ function EventDetailsDrawer({ event, onClose }) {
           <Typography sx={{ fontWeight: 700, mb: 1.5 }}>Changes</Typography>
           {Array.isArray(event.metadata.changedFields)
             && event.metadata.changedFields.length > 0 && (
-              <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap" sx={{ mb: 1.5 }}>
+              <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', mb: 1.5 }}>
                 {event.metadata.changedFields.map((field) => (
                   <Chip key={field} size="small" label={formatFieldLabel(field)} />
                 ))}

@@ -483,7 +483,8 @@ export default function DrawPackageDetail() {
           spacing={2}
           sx={{ alignItems: { md: 'flex-start' }, justifyContent: 'space-between' }}
         >
-          <Box sx={{ minWidth: 0 }}>
+          {/* The Package number and its status keep their line; the actions wrap when there is no room. */}
+          <Box sx={{ flex: { md: '1 0 380px' }, minWidth: 0 }}>
             <Typography variant="body2" color="textSecondary">
               {isPriceAdjustment
                 ? `Price Adjustment · ${focusedJob.builder} / ${focusedJob.community}`
@@ -501,7 +502,7 @@ export default function DrawPackageDetail() {
               direction="row"
               spacing={1.25}
               useFlexGap
-              sx={{ alignItems: 'flex-start', flexWrap: 'wrap', mt: 0.25 }}
+              sx={{ alignItems: 'flex-start', flexWrap: 'wrap', mt: 1 }}
             >
               <Typography
                 variant="h5"
@@ -548,7 +549,7 @@ export default function DrawPackageDetail() {
               </Typography>
             )}
           </Box>
-          <Stack spacing={1} sx={{ alignItems: { xs: 'flex-start', md: 'flex-end' }, flexShrink: 0 }}>
+          <Stack spacing={1} sx={{ alignItems: { xs: 'flex-start', md: 'flex-end' }, minWidth: 0 }}>
             <PackageHeaderActions
               leading={(
                 <>

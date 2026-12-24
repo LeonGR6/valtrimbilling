@@ -2,20 +2,21 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import {
   Alert, Autocomplete, Box, Button, Checkbox, CircularProgress, Collapse, Dialog,
   DialogActions, DialogContent, DialogContentText, DialogTitle, FormControlLabel, List, ListItem,
-  Paper, Stack, Tab, TablePagination, Tabs, TextField, Typography,
+  Paper, Stack, Tab, Tabs, TextField, Typography,
 } from '@mui/material'
 import MailOutlineRoundedIcon from '@mui/icons-material/MailOutlineRounded'
 import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded'
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded'
 import { requireSupabase } from '../../../services/api.js'
 import { createCustomerServiceEmailInboxRepository, emailInboxImportReceipt } from '../services/customerServiceEmailInboxRepository.js'
-import { createCustomerServiceEmailInboxStore, EMAIL_INBOX_PAGE_SIZE } from '../context/customerServiceEmailInboxStore.js'
+import { createCustomerServiceEmailInboxStore } from '../context/customerServiceEmailInboxStore.js'
 import {
   emailInboxActions, emailInboxAttention, emailInboxItemState, emailInboxLayout, emailInboxReason, emailInboxRequestLabel,
   emailInboxRequestStage, isSameInboxEmail,
 } from '../utils/emailInboxPresentation.js'
 import { filesNotSaved, formatEmailImportDate } from '../utils/emailImportProblems.js'
-import { proposalQueueOf, requestLocationLabel, requestWorkflowStages } from '../utils/requestInbox.js'
+import { historyPageSizeOptions, proposalQueueOf, requestLocationLabel, requestWorkflowStages } from '../utils/requestInbox.js'
+import ListPagination from './ListPagination.jsx'
 import Pill from './Pill.jsx'
 
 const repository = createCustomerServiceEmailInboxRepository({ getClient: requireSupabase })
@@ -253,8 +254,10 @@ export default function EmailInboxPanel({ inboxRepository = repository, requests
                 </ListItem>
               })}
             </List>}
-          {state.counts && count > EMAIL_INBOX_PAGE_SIZE && <TablePagination component="div" count={count} page={state.page}
-            rowsPerPage={EMAIL_INBOX_PAGE_SIZE} rowsPerPageOptions={[]} onPageChange={(_, page) => { store.clearSelection(); void store.refresh(state.filter, page) }}
+          {state.counts && count > historyPageSizeOptions[0] && <ListPagination count={count} page={state.page}
+            rowsPerPage={state.pageSize} rowsPerPageOptions={historyPageSizeOptions} labelRowsPerPage="Emails per page"
+            onPageChange={(_, page) => { store.clearSelection(); void store.refresh(state.filter, page) }}
+            onRowsPerPageChange={(event) => { store.clearSelection(); void store.refresh(state.filter, 0, Number(event.target.value)) }}
             disabled={busy} labelDisplayedRows={({ from, to, count: total }) => `${from}–${to} of ${total}`}
             getItemAriaLabel={(type) => type === 'next' ? 'Next page' : 'Previous page'} />}
           {!inList && details}

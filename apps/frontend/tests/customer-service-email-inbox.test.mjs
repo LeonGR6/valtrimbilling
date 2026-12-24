@@ -362,3 +362,21 @@ test('an email in review lists what can be done with it, and the others nothing'
   assert.deepEqual(emailInboxActions(success()), [])
   assert.deepEqual(emailInboxActions(null), [])
 })
+
+test('emails in review show five at a time, and the page size can be changed (24 Dec 2026)', async () => {
+  const emails = Array.from({ length: 21 }, (_, index) => toEmailInboxItem(row({ id: `${id.slice(0, -2)}${index + 10}` })))
+  const asked = []
+  const store = createCustomerServiceEmailInboxStore({ count: async () => counts(21),
+    list: async ({ limit, offset }) => { asked.push([limit, offset]); return emails.slice(offset, offset + limit) } })
+  const shown = () => store.getSnapshot().items.map((item) => emails.indexOf(item))
+  await store.refresh()
+  assert.deepEqual(shown(), [0, 1, 2, 3, 4])
+  await store.refresh('REQUIRES_ACTION', 4)
+  assert.deepEqual(shown(), [20])
+  await store.refresh('REQUIRES_ACTION', 0, 20)
+  assert.equal(shown().length, 20)
+  // The chosen size stays, also when the last page no longer exists.
+  await store.refresh('REQUIRES_ACTION', 4)
+  assert.equal(store.getSnapshot().page, 1)
+  assert.deepEqual(asked, [[5, 0], [5, 20], [20, 0], [20, 80], [20, 20]])
+})

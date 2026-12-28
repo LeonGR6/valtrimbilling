@@ -30,21 +30,21 @@ import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded'
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded'
 import HomeRoundedIcon from '@mui/icons-material/HomeRounded'
 import CalendarMonthRoundedIcon from '@mui/icons-material/CalendarMonthRounded'
-import FolderRoundedIcon from '@mui/icons-material/FolderRounded'
+import HolidayVillageRoundedIcon from '@mui/icons-material/HolidayVillageRounded'
 import TableChartRoundedIcon from '@mui/icons-material/TableChartRounded'
-import DonutSmallRoundedIcon from '@mui/icons-material/DonutSmallRounded'
+import DomainRoundedIcon from '@mui/icons-material/DomainRounded'
 import ContactPhoneRoundedIcon from '@mui/icons-material/ContactPhoneRounded'
-import PeopleAltRoundedIcon from '@mui/icons-material/PeopleAltRounded'
-import ManageAccountsRoundedIcon from '@mui/icons-material/ManageAccountsRounded'
-import BallotIcon from '@mui/icons-material/Ballot';
-import SellIcon from '@mui/icons-material/Sell';
-import SupportAgentIcon from '@mui/icons-material/SupportAgent';
+import BadgeRoundedIcon from '@mui/icons-material/BadgeRounded'
+import AdminPanelSettingsRoundedIcon from '@mui/icons-material/AdminPanelSettingsRounded'
+import ReceiptLongRoundedIcon from '@mui/icons-material/ReceiptLongRounded'
+import SellRoundedIcon from '@mui/icons-material/SellRounded'
+import SupportAgentRoundedIcon from '@mui/icons-material/SupportAgentRounded'
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded'
-import SyncAltIcon from '@mui/icons-material/SyncAlt'
+import PostAddRoundedIcon from '@mui/icons-material/PostAddRounded'
 import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded'
 import AutoAwesomeRoundedIcon from '@mui/icons-material/AutoAwesomeRounded'
 import MoveToInboxRoundedIcon from '@mui/icons-material/MoveToInboxRounded'
-import LocalShippingRoundedIcon from '@mui/icons-material/LocalShippingRounded'
+import FactCheckRoundedIcon from '@mui/icons-material/FactCheckRounded'
 
 import valtrimLogoDark from '../../../assets/icons/Valtrim-White-Transparent.png'
 import valtrimLogoLight from '../../../assets/icons/Valtrim-Blue-Transparent.png'
@@ -80,43 +80,43 @@ const navigationSections = [
   {
     label: 'OPERATION',
     items: [
-      { path: '/jobs', icon: FolderRoundedIcon },
+      { path: '/jobs', icon: HolidayVillageRoundedIcon },
       { path: '/sequence-sheets', icon: TableChartRoundedIcon },
       { path: '/calendar', icon: CalendarMonthRoundedIcon },
       { path: '/hyphen-orders', icon: HyphenIcon },
       { path: '/kb-orders', icon: KbIcon },
-      { path: '/purchasing', icon: LocalShippingRoundedIcon },
+      { path: '/purchasing', icon: FactCheckRoundedIcon },
     ],
   },
   {
     label: 'BILLING',
     items: [
-      { path: '/draw-invoice', icon: BallotIcon },
-      { path: '/change-orders', icon: SyncAltIcon },
+      { path: '/draw-invoice', icon: ReceiptLongRoundedIcon },
+      { path: '/change-orders', icon: PostAddRoundedIcon },
     ],
   },
   {
     label: 'PRICING',
     items: [
-      { path: '/pricing', icon: SellIcon },
-      { path: '/builder-draw-schedules', icon: DonutSmallRoundedIcon },
+      { path: '/pricing', icon: SellRoundedIcon },
+      { path: '/builder-draw-schedules', icon: DomainRoundedIcon },
     ],
   },
   {
     label: 'CUSTOMER SERVICE',
-    items: [{ path: '/customer-service', icon: SupportAgentIcon }],
+    items: [{ path: '/customer-service', icon: SupportAgentRoundedIcon }],
   },
   {
     label: 'CATALOGS',
     items: [
-      { path: '/people', icon: PeopleAltRoundedIcon },
+      { path: '/people', icon: BadgeRoundedIcon },
       { path: '/builder-contacts', icon: ContactPhoneRoundedIcon },
     ],
   },
   {
     label: 'ADMINISTRATION',
     items: [
-      { path: '/users', icon: ManageAccountsRoundedIcon, end: true },
+      { path: '/users', icon: AdminPanelSettingsRoundedIcon, end: true },
       { path: '/history', icon: HistoryRoundedIcon, end: true },
       // Listed only while HYPHEN_REQUESTS_ENABLED adds its route.
       { path: '/hyphen-requests', icon: MoveToInboxRoundedIcon, end: true },

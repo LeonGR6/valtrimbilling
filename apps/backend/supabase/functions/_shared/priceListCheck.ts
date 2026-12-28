@@ -11,6 +11,7 @@ import {
   type RemovedRow,
   type RowKind,
 } from "./priceListTypes.ts";
+import { catalogKey, expandPlan, isWildcard, type JobCatalog, knownPlans, splitPlans } from "./priceListPlans.ts";
 
 // The code checks of a price list. Nothing a reader returns is trusted: the AI's rows go through the
 // same checks as the rows the code read, before anyone sees them. A check never changes a price; it
@@ -18,7 +19,8 @@ import {
 //
 //   coercePriceList   the reader's JSON, made into the expected shape; prices made into text with
 //                     2 decimals, or null with an error when they are not a number.
-//   applySettings     the Job's decisions: Plan renames, $0 Options left out unless kept.
+//   applySettings     the Job's decisions (Plan renames, $0 Options left out unless kept), and each
+//                     Option written for several Plans given to every one of them.
 //   orderRows         each Plan line followed by its Options sorted by OPT #, Utilities last.
 //   checkPriceList    everything above, then the checks.
 
@@ -27,6 +29,7 @@ const MAX_OPTION = 40;
 const MAX_DESCRIPTION = 240;
 const MAX_PLAN_NAME = 100;
 const MAX_ROWS = 5000;
+const MAX_GONE = 40;
 const MONEY = /^-?\d{1,12}(\.\d{1,2})?$/;
 
 // --- Money ------------------------------------------------------------------------------------
@@ -130,7 +133,7 @@ export function coercePriceList(raw: unknown): PriceList {
     if (hardware.problem) flags.push({ level: "error", message: `Hardware price: ${hardware.problem}` });
     return {
       kind: kind ?? "option",
-      plan: str(row.plan),
+      plan: Array.isArray(row.plan) ? row.plan.map(str).filter(Boolean).join(", ") : str(row.plan),
       option,
       description: str(row.description),
       plan_name: str(row.plan_name),
@@ -166,30 +169,79 @@ export function coercePriceList(raw: unknown): PriceList {
 
 // --- The Job's decisions -------------------------------------------------------------------------
 
-/** Plan renames and $0 Options, as the Job's settings say. Returns a new list. */
-export function applySettings(list: PriceList, settings: PriceListSettings): PriceList {
+/** Each row under the Plans of this Job it is for: lists split, Plans renamed, "1*" and "*" expanded. */
+function placeRows(rows: PriceRow[], rename: (plan: string) => string, known: string[]): PriceRow[] {
+  return rows.flatMap((row) => {
+    if (row.kind !== "option") {
+      const plan = rename(row.plan);
+      if (plan === row.plan) return [row];
+      return [{
+        ...row,
+        plan,
+        flags: [...row.flags, { level: "info" as const, message: `Plan ${row.plan} is ${plan} for this Job (Job settings)` }],
+      }];
+    }
+    const plans = [...new Set(splitPlans(row.plan).flatMap((code) => expandPlan(rename(code), known)))];
+    return plans.map((plan) => ({ ...row, plan, flags: [...row.flags] }));
+  });
+}
+
+/**
+ * The rows with the Job's decisions. `exact` are rows the code read from a builder's own list: where
+ * the AI has the same Option on the same Plan, the code's row stays and says what the AI had.
+ */
+export function applySettings(
+  list: PriceList,
+  settings: PriceListSettings,
+  catalog: JobCatalog | null = null,
+  exact: PriceRow[] = [],
+): PriceList {
   const renames = new Map(
     settings.plan_renames
       .filter((rename) => rename.from.trim() && rename.to.trim())
       .map((rename) => [rename.from.trim().toUpperCase(), rename.to.trim()]),
   );
-  const rename = (plan: string) => renames.get(plan.toUpperCase()) ?? plan;
+  const rename = (plan: string) => {
+    const every = isWildcard(plan) ? plan.slice(-1) : "";
+    return every && renames.has(plan.slice(0, -1).toUpperCase())
+      ? `${renames.get(plan.slice(0, -1).toUpperCase())}${every}`
+      : renames.get(plan.toUpperCase()) ?? plan;
+  };
+  const known = knownPlans(list.rows.map((row) => ({ kind: row.kind, plan: rename(row.plan) })), catalog);
+
+  const read = placeRows(exact, rename, known);
+  const readByKey = new Map(read.map((row) => [catalogKey(row.plan, row.option), row]));
+  const placed = placeRows(list.rows, rename, known).filter((row) => {
+    const own = row.kind === "option" ? readByKey.get(catalogKey(row.plan, row.option)) : undefined;
+    if (!own) return true;
+    if (row.price !== own.price) {
+      own.flags.push({ level: "warning", message: `The AI read ${row.price ?? "no price"} in ${row.source || "another document"}; the addendum says ${own.price}` });
+    }
+    return false;
+  });
 
   const rows: PriceRow[] = [];
   const removed: RemovedRow[] = list.removed.map((row) => ({ ...row, plan: rename(row.plan) }));
-  for (const row of list.rows) {
-    const plan = rename(row.plan);
-    const renamed = plan !== row.plan
-      ? [{ level: "info" as const, message: `Plan ${row.plan} is ${plan} for this Job (Job settings)` }]
-      : [];
-    const next = { ...row, plan, flags: [...row.flags, ...(row.kind === "option" ? [] : renamed)] };
+  const reason = "$0 Option (left out; the Job settings can keep them)";
+  const zeros = new Map<string, RemovedRow>();
+  for (const next of [...placed, ...read]) {
     if (next.kind === "option" && !settings.keep_zero_options && moneyToCents(next.price) === 0) {
-      const reason = "$0 Option (left out; the Job settings can keep them)";
-      const same = removed.find((item) =>
-        item.reason === reason && item.option === next.option && item.description === next.description
-      );
-      if (same) same.plan = `${same.plan}, ${next.plan}`;
-      else removed.push({ plan: next.plan, option: next.option, description: next.description, reason });
+      // Leaving it out would keep billing the old price.
+      const current = catalog?.options.get(catalogKey(next.plan, next.option)) ?? 0;
+      if (current !== 0) {
+        next.flags.push({ level: "info", message: `$0 in the documents; the Job charges ${centsToText(current)} now` });
+        rows.push(next);
+        continue;
+      }
+      const key = `${next.option}\u0000${next.description}`;
+      const same = zeros.get(key);
+      if (same) {
+        same.plan = `${same.plan}, ${next.plan}`;
+      } else {
+        const zero = { plan: next.plan, option: next.option, description: next.description, reason };
+        zeros.set(key, zero);
+        removed.push(zero);
+      }
       continue;
     }
     rows.push(next);
@@ -267,11 +319,21 @@ export interface CheckedPriceList {
 export interface JobFacts {
   /** The Job's Billing Setup bills hardware apart from the Plan price; null when unknown. */
   separateHardware?: boolean | null;
+  /** The Plans and Option prices the Job has now; null for a Job that does not exist yet. */
+  catalog?: JobCatalog | null;
+  /** What the code read exactly from a builder's options list (mergeAddenda). */
+  exact?: PriceList | null;
 }
 
 /** The reader's answer, shaped, with the Job's decisions applied, ordered and checked. */
 export function checkPriceList(raw: unknown, settings: PriceListSettings, job: JobFacts = {}): CheckedPriceList {
-  const shaped = applySettings(coercePriceList(raw), settings);
+  const answer = coercePriceList(raw);
+  const { exact, catalog } = job;
+  if (exact) {
+    answer.files = [...exact.files, ...answer.files.filter((file) => !exact.files.some((own) => own.name === file.name))];
+    answer.findings = [...exact.findings, ...answer.findings];
+  }
+  const shaped = applySettings(answer, settings, catalog, exact?.rows);
   const rows = orderRows(shaped.rows).map((row) => ({ ...row, flags: [...row.flags] }));
   const checks: Finding[] = [];
   const flag = (row: PriceRow, level: FindingLevel, message: string, list = true) => {
@@ -297,7 +359,7 @@ export function checkPriceList(raw: unknown, settings: PriceListSettings, job: J
         flag(row, "warning", "A hardware price on an Option is not saved: the Option price must include it");
         row.hardware_price = null;
       }
-      if (moneyToCents(row.price) === 0) flag(row, "info", "$0 Option kept (Job settings)", false);
+      if (moneyToCents(row.price) === 0 && settings.keep_zero_options) flag(row, "info", "$0 Option kept (Job settings)", false);
     } else {
       // "1" as the name of Plan "1A" is the Plan number, not a name (KB, Trumark and Toll have real ones).
       const base = basePlan(row.plan);
@@ -338,9 +400,19 @@ export function checkPriceList(raw: unknown, settings: PriceListSettings, job: J
   const options = rows.filter((row) => row.kind === "option");
   const seen = new Map<string, PriceRow>();
   const codes = new Map<string, Set<string>>();
+  const jobPlans = new Set((catalog?.plans ?? []).map((plan) => plan.toUpperCase()));
+  const onlyInJob = new Set<string>();
+  const nowhere = new Map<string, number>();
   for (const row of options) {
     const planKey = row.plan.toUpperCase();
-    if (!linesByPlan.has(planKey)) flag(row, "error", `Plan ${row.plan} has no Plan line`);
+    if (!linesByPlan.has(planKey)) {
+      if (jobPlans.has(planKey)) {
+        onlyInJob.add(row.plan);
+      } else {
+        flag(row, "error", `Plan ${row.plan} has no Plan line`, false);
+        nowhere.set(row.plan, (nowhere.get(row.plan) ?? 0) + 1);
+      }
+    }
     const key = `${planKey}\u0000${row.option.toUpperCase()}\u0000${row.description.toLowerCase()}`;
     const first = seen.get(key);
     if (first) {
@@ -357,6 +429,20 @@ export function checkPriceList(raw: unknown, settings: PriceListSettings, job: J
     if (planLine && cents !== null && cents !== 0 && cents === moneyToCents(planLine.price)) {
       flag(row, "warning", "The Option has the same price as its Plan: a shifted row?");
     }
+  }
+  if (onlyInJob.size > 0) {
+    checks.push({
+      level: "info",
+      where: "Plans",
+      message: `The documents have no base price for ${[...onlyInJob].sort(byCode).join(", ")}: only their Options are compared, and the Plan prices stay as they are`,
+    });
+  }
+  for (const [plan, count] of nowhere) {
+    checks.push({
+      level: "error",
+      where: `Plan ${plan}`,
+      message: `${count} ${count === 1 ? "Option is" : "Options are"} for Plan ${plan}, which has no Plan line in the documents and is not in the Job. Read them together with the document that has the base prices, or create its elevations first`,
+    });
   }
   for (const [key, descriptions] of codes) {
     if (descriptions.size > 1) {
@@ -432,6 +518,49 @@ export function checkPriceList(raw: unknown, settings: PriceListSettings, job: J
         where: `OPT ${code}`,
         message: `On ${with_.size} of ${basePlans.length} Plans; not on Plan ${missing.join(", ")}. If it is for all Plans, it goes under every elevation`,
       });
+    }
+  }
+
+  // What the reader left out as standard or not offered, when the Job charges for it.
+  const listed = new Set(options.map((row) => catalogKey(row.plan, row.option)));
+  const known = knownPlans(planLines, catalog ?? null);
+  for (const row of shaped.removed) {
+    if (!row.option || !catalog) continue;
+    const charged = splitPlans(row.plan).flatMap((plan) => expandPlan(plan, known)).filter((plan) => {
+      const key = catalogKey(plan, row.option);
+      return (catalog.options.get(key) ?? 0) !== 0 && !listed.has(key);
+    });
+    if (charged.length === 0) continue;
+    checks.push({
+      level: "warning",
+      where: `OPT ${row.option}`,
+      message: `Left out by the reader (${row.reason || "no reason given"}), but the Job charges for it on ${charged.join(", ")}: check whether that price should stay`,
+    });
+  }
+
+  // Options the Job charges for that a document without base prices no longer brings. With a Plan line
+  // in the documents, the comparison with the Job lists them (apply_price_list_import).
+  if (catalog && onlyInJob.size > 0) {
+    const mentioned = new Set(shaped.removed.flatMap((row) =>
+      splitPlans(row.plan).flatMap((plan) => expandPlan(plan, known)).map((plan) => catalogKey(plan, row.option))
+    ));
+    const gone = new Map<string, string[]>();
+    for (const plan of catalog.plans.filter((code) => onlyInJob.has(code))) {
+      for (const [key, cents] of catalog.options) {
+        const [own, option] = key.split("\u0000");
+        if (own !== plan.toUpperCase() || !cents || listed.has(key) || mentioned.has(key)) continue;
+        gone.set(option, [...(gone.get(option) ?? []), `${plan} ${centsToText(cents)}`]);
+      }
+    }
+    for (const [option, prices] of [...gone].sort((a, b) => byCode(a[0], b[0])).slice(0, MAX_GONE)) {
+      checks.push({
+        level: "warning",
+        where: `OPT ${option}`,
+        message: `The Job charges for it (${prices.join(", ")}) and these documents do not mention it. Its price stays as it is`,
+      });
+    }
+    if (gone.size > MAX_GONE) {
+      checks.push({ level: "warning", where: "Options", message: `${gone.size - MAX_GONE} more Options the Job charges for are not in these documents` });
     }
   }
 

@@ -7,6 +7,8 @@
 //       Excel files a code reader recognizes are read exactly, without AI. When every file is one of
 //       those, the AI is not called. Otherwise every file goes to the AI (it needs all of them to
 //       decide which price wins), and what the code read is compared with the AI's rows.
+//       An Options Addendum (PDF) is always read by code and never sent: it is the builder's own
+//       list, too long for an answer of the AI.
 //   { action: "paste", job_id, import_id, answer, files?: [...] }
 //       A price list JSON pasted by the person (the AI run by hand). Uploaded files, if any, are
 //       still used to look for each price.
@@ -31,9 +33,11 @@ import { saveAiUsage, usageCollector } from '../_shared/aiUsage.ts'
 import { type AiFile, PriceListAiError, readPriceListWithAi } from '../_shared/priceListAi.ts'
 import { checkPriceList, moneyToCents, parseMoney } from '../_shared/priceListCheck.ts'
 import { drawsFromSheets, factsFromAnswer, factsFromSheets, mergeFacts } from '../_shared/priceListJobFacts.ts'
+import { type Addendum, ADDENDUM_READER, mergeAddenda, readAddendum } from '../_shared/priceListAddendumReader.ts'
 import { type CodeRead, mergeCodeLists, readWithCode } from '../_shared/priceListCodeReader.ts'
 import { readCsv, readXlsx, type Workbook, workbookText } from '../_shared/priceListExcel.ts'
-import { groundPrices, pdfPageTexts, type SourceFile } from '../_shared/priceListSources.ts'
+import { catalogKey, type JobCatalog } from '../_shared/priceListPlans.ts'
+import { groundPrices, pdfPages, type SourceFile } from '../_shared/priceListSources.ts'
 import {
   EMPTY_SETTINGS,
   type Finding,
@@ -70,6 +74,7 @@ interface LoadedFile {
   pages?: string[]
   reader?: string
   codeRead?: CodeRead
+  addendum?: Addendum
 }
 
 async function authorizeUser(req: Request) {
@@ -143,7 +148,14 @@ async function loadFile(db: AdminClient, file: RequestFile): Promise<LoadedFile>
   const base = { name: file.name, path: file.path, mimeType, bytes }
   if (extension === 'pdf') {
     if (new TextDecoder().decode(bytes.slice(0, 5)) !== '%PDF-') throw new PriceListError(`${file.name} is not a valid PDF.`)
-    return { ...base, kind: 'pdf', pages: await pdfPageTexts(bytes) }
+    const pages = await pdfPages(bytes)
+    const addendum = readAddendum(pages, file.name)
+    return {
+      ...base,
+      kind: 'pdf',
+      pages: pages.map((page) => page.text),
+      ...(addendum ? { addendum, reader: ADDENDUM_READER } : {}),
+    }
   }
   if (extension === 'csv') {
     return { ...base, kind: 'excel', workbook: readCsv(new TextDecoder().decode(bytes), file.name) }
@@ -177,6 +189,43 @@ async function loadSettings(db: AdminClient, jobId: number): Promise<PriceListSe
     keep_zero_options: Boolean(data.keep_zero_options),
     notes: data.notes ?? null,
   }
+}
+
+const CATALOG_PAGE = 1000
+
+/** The Job's active Plans and the price each of their Options has now. */
+async function loadCatalog(db: AdminClient, jobId: number): Promise<JobCatalog> {
+  const { data: plans, error: plansError } = await db
+    .from('plans')
+    .select('id, code')
+    .eq('job_id', jobId)
+    .eq('is_active', true)
+    .order('display_order')
+    .order('id')
+  if (plansError) throw plansError
+  const codes = new Map((plans ?? []).map((plan) => [Number(plan.id), String(plan.code)]))
+  const options: JobCatalog['options'] = new Map()
+  if (codes.size === 0) return { plans: [], options }
+  for (let from = 0; ; from += CATALOG_PAGE) {
+    const { data, error } = await db
+      .from('plan_options')
+      .select('id, plan_id, code, option_prices(price, is_not_applicable, effective_from)')
+      .in('plan_id', [...codes.keys()])
+      .eq('is_active', true)
+      .is('option_prices.effective_to', null)
+      .order('id')
+      .range(from, from + CATALOG_PAGE - 1)
+    if (error) throw error
+    for (const option of data ?? []) {
+      const [price] = [...(option.option_prices ?? [])].sort((a, b) => String(b.effective_from).localeCompare(String(a.effective_from)))
+      const cents = price && !price.is_not_applicable && price.price !== null ? Math.round(Number(price.price) * 100) : null
+      const key = catalogKey(codes.get(Number(option.plan_id)) ?? '', String(option.code ?? ''))
+      // An OPT # can be under a Plan twice, with two descriptions: one that charges is enough.
+      if (!options.get(key)) options.set(key, cents)
+    }
+    if ((data ?? []).length < CATALOG_PAGE) break
+  }
+  return { plans: [...codes.values()], options }
 }
 
 /** Whether the Job's Billing Setup bills hardware apart; null when it has none or it cannot be read. */
@@ -237,6 +286,7 @@ interface ReadWork {
 /** Reads, checks and saves the draft. The caller records a failure in the import row. */
 async function readDocuments({ db, caller, importId, jobId, job, action, files, pasted }: ReadWork) {
   const settings = jobId === null ? EMPTY_SETTINGS : await loadSettings(db, jobId)
+  const catalog = jobId === null ? null : await loadCatalog(db, jobId)
   const loaded: LoadedFile[] = []
   let totalBytes = 0
   for (const file of files) {
@@ -258,12 +308,14 @@ async function readDocuments({ db, caller, importId, jobId, job, action, files, 
   let model: string | null = null
   const extra: Finding[] = []
   const codeFiles = loaded.flatMap((file) => file.codeRead ?? [])
+  const addenda = loaded.flatMap((file) => file.addendum ?? [])
+  const exact = action === 'paste' ? null : mergeAddenda(addenda)
 
   if (action === 'paste') {
     raw = pasted
     method = 'pasted'
-  } else if (codeFiles.length === loaded.length) {
-    raw = mergeCodeLists(codeFiles)
+  } else if (codeFiles.length + addenda.length === loaded.length) {
+    raw = codeFiles.length > 0 ? mergeCodeLists(codeFiles) : { rows: [], billing_terms: exact?.billing_terms }
     method = 'code'
   } else {
     const apiKey = Deno.env.get('GEMINI_API_KEY')?.trim() ?? ''
@@ -272,7 +324,7 @@ async function readDocuments({ db, caller, importId, jobId, job, action, files, 
         'These documents need the AI, and it is not set up here (GEMINI_API_KEY). Run the instructions by hand and use Paste JSON.',
       )
     }
-    const aiFiles: AiFile[] = loaded.map((file) =>
+    const aiFiles: AiFile[] = loaded.filter((file) => !file.addendum).map((file) =>
       file.workbook
         ? { name: file.name, kind: 'sheet', text: workbookText(file.workbook) }
         : { name: file.name, kind: 'document', mimeType: file.mimeType, bytes: file.bytes }
@@ -284,6 +336,7 @@ async function readDocuments({ db, caller, importId, jobId, job, action, files, 
           code: job.code,
           name: job.community ?? '',
           builder: (job.builders as { name?: string } | null)?.name ?? '',
+          plans: catalog?.plans ?? [],
         },
         aiFiles,
         settings,
@@ -292,6 +345,7 @@ async function readDocuments({ db, caller, importId, jobId, job, action, files, 
           model: Deno.env.get('PRICE_LIST_GEMINI_MODEL') ?? undefined,
           onUsage: usage.sink,
         },
+        addenda.map((addendum) => addendum.file),
       )
       raw = read.answer
       model = read.model
@@ -299,11 +353,15 @@ async function readDocuments({ db, caller, importId, jobId, job, action, files, 
       // Saved as the person who asked: record_ai_usage keeps who spent it.
       await saveAiUsage(caller, 'price_list', usage.events)
     }
-    method = codeFiles.length > 0 ? 'code_and_ai' : 'ai'
+    method = codeFiles.length + addenda.length > 0 ? 'code_and_ai' : 'ai'
   }
 
-  const checked = checkPriceList(raw, settings, { separateHardware: await loadSeparateHardware(db, job?.billing_setup_version_id ?? null) })
-  if (method === 'code_and_ai') extra.push(...compareWithCode(checked.list, mergeCodeLists(codeFiles)))
+  const checked = checkPriceList(raw, settings, {
+    separateHardware: await loadSeparateHardware(db, job?.billing_setup_version_id ?? null),
+    catalog,
+    exact,
+  })
+  if (method === 'code_and_ai' && codeFiles.length > 0) extra.push(...compareWithCode(checked.list, mergeCodeLists(codeFiles)))
   const sources: SourceFile[] = loaded.map((file) => ({
     name: file.name,
     kind: file.kind,
@@ -320,7 +378,11 @@ async function readDocuments({ db, caller, importId, jobId, job, action, files, 
     }
     checked.list.billing_terms.draws = draws.text
   }
-  if (job === null) checked.list.job_facts = mergeFacts(factsFromSheets(sources), factsFromAnswer(raw), sources)
+  if (job === null) checked.list.job_facts = mergeFacts(
+      [...factsFromSheets(sources), ...addenda.flatMap((addendum) => addendum.facts)],
+      factsFromAnswer(raw),
+      sources,
+    )
   for (const file of loaded) {
     if (file.workbook?.truncated) {
       extra.push({ level: 'warning', where: file.name, message: 'The sheet is very large: only its first cells were read' })

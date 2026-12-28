@@ -367,7 +367,7 @@ Deno.test("fileOfSource prefers the longest name", () => {
 Deno.test("settingsText tells the model the Job's decisions", () => {
   const text = settingsText({ plan_renames: [{ from: "1", to: "1X" }], keep_zero_options: true, notes: "Split $407 deadbolt" });
   assert(text.includes("1 is now 1X"));
-  assert(text.includes("keep them"));
+  assert(text.includes("rows with price \"0.00\""));
   assert(text.includes("Split $407 deadbolt"));
 });
 

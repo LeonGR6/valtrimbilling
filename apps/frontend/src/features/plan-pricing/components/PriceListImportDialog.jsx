@@ -51,6 +51,7 @@ import {
   describeImportCounts,
   importChangesSomething,
   methodLabel,
+  notInDocuments,
   planRenamesProblem,
   priceListFileProblem,
   reviewRows,
@@ -58,6 +59,7 @@ import {
   statusLabel,
   worstFlag,
 } from '../utils/priceListImport.js'
+import PriceListDownloadButton from './PriceListDownloadButton.jsx'
 import PriceListFilePicker from './PriceListFilePicker.jsx'
 
 // Import prices from documents: upload a Job's pricing documents (or paste a price list JSON), review
@@ -164,6 +166,7 @@ function StartStep({
   settings,
   setSettings,
   imports,
+  jobCode,
   onOpenImport,
   busy,
 }) {
@@ -217,6 +220,7 @@ function StartStep({
                 <Typography variant="caption" color="textSecondary" sx={{ flex: 1, minWidth: 0 }} noWrap>
                   {item.status === 'failed' ? item.error : `${methodLabel(item.method)} · ${item.rows.length} ${item.rows.length === 1 ? 'row' : 'rows'} · ${item.files.length} ${item.files.length === 1 ? 'file' : 'files'}`}
                 </Typography>
+                {item.rows.length > 0 && <PriceListDownloadButton item={item} jobCode={jobCode} label="Excel" disabled={busy} />}
                 {item.status === 'needs_review' && (
                   <Button size="small" disabled={busy} onClick={() => onOpenImport(item)} sx={{ textTransform: 'none' }}>
                     Review
@@ -452,14 +456,14 @@ function SimpleList({ rows, empty, columns }) {
   )
 }
 
-function ReviewStep({ item, preview, previewLoading, previewError, excluded, setExcluded }) {
+function ReviewStep({ item, jobCode, preview, previewLoading, previewError, excluded, setExcluded }) {
   const [tab, setTab] = useState('rows')
   const [filter, setFilter] = useState('all')
   const rows = useMemo(() => reviewRows(item.rows, preview), [item.rows, preview])
   const blockedCount = rows.filter((row) => row.blocked).length
   const reviewCount = rows.filter(rowNeedsReview).length
   const findingCount = item.checks.length + item.findings.length
-  const missing = preview?.not_in_documents ?? []
+  const { missing, onlyOptions } = notInDocuments(rows, preview)
 
   const toggle = (index) => setExcluded((current) => {
     const next = new Set(current)
@@ -480,6 +484,16 @@ function ReviewStep({ item, preview, previewLoading, previewError, excluded, set
         ) : preview ? (
           <Typography variant="body2" sx={{ fontWeight: 600 }}>{describeImportCounts(preview.counts)}</Typography>
         ) : null}
+        <Box sx={{ ml: 'auto' }}>
+          <PriceListDownloadButton
+            item={item}
+            jobCode={jobCode}
+            preview={preview}
+            excluded={excluded}
+            disabled={previewLoading}
+            variant="outlined"
+          />
+        </Box>
       </Stack>
       {previewError && <Alert severity="error">{previewError}</Alert>}
       {blockedCount > 0 && (
@@ -530,9 +544,14 @@ function ReviewStep({ item, preview, previewLoading, previewError, excluded, set
           <Typography variant="body2" color="textSecondary">
             Plans the documents do not mention, and Options of the Plans they do mention that no row matches. Applying never deletes them.
           </Typography>
+          {onlyOptions && (
+            <Typography variant="body2" color="textSecondary">
+              The documents have no base price for some Plans: the Options the Job charges for there and the documents do not mention are under Findings.
+            </Typography>
+          )}
           <SimpleList
             rows={missing.map((entry) => ({ ...entry, kind: entry.kind === 'plan' ? 'Plan' : 'Option' }))}
-            empty="Everything the Job has is in the documents."
+            empty={onlyOptions ? 'Nothing else to list.' : 'Everything the Job has is in the documents.'}
             columns={[
               { key: 'kind', label: '' },
               { key: 'plan', label: 'Plan' },
@@ -695,6 +714,7 @@ export default function PriceListImportDialog({ job, initialImport = null, onClo
           {current ? (
             <ReviewStep
               item={current}
+              jobCode={job?.code}
               preview={preview}
               previewLoading={previewLoading}
               previewError={previewError}
@@ -712,6 +732,7 @@ export default function PriceListImportDialog({ job, initialImport = null, onClo
               settings={settings}
               setSettings={setSettings}
               imports={imports}
+              jobCode={job?.code}
               onOpenImport={openImport}
               busy={Boolean(busy)}
             />

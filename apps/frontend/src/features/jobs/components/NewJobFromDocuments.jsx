@@ -15,6 +15,7 @@ import { formatMoment } from '../../../utils/format.js'
 import { useBuilderContacts } from '../../builder-contacts/context/useBuilderContacts.js'
 import { useBuilders } from '../../builders/context/useBuilders.js'
 import { usePeople } from '../../people/context/usePeople.js'
+import PriceListDownloadButton from '../../plan-pricing/components/PriceListDownloadButton.jsx'
 import PriceListFilePicker from '../../plan-pricing/components/PriceListFilePicker.jsx'
 import PriceListImportDialog from '../../plan-pricing/components/PriceListImportDialog.jsx'
 import {
@@ -211,6 +212,7 @@ export default function NewJobFromDocuments({ pageBuilder = null, onClose }) {
                     </Typography>
                     <Typography variant="caption" color="textSecondary">{formatMoment(entry.createdAt)}</Typography>
                   </Stack>
+                  <PriceListDownloadButton item={entry} label="Excel" disabled={Boolean(busy)} />
                   <Button size="small" color="inherit" disabled={Boolean(busy)} onClick={() => setAside(entry)}>Set aside</Button>
                   <Button size="small" disabled={Boolean(busy)} onClick={() => openRead(entry)}>Continue</Button>
                 </Stack>

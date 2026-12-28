@@ -60,6 +60,9 @@ import SequenceSheetEmailDialog from './SequenceSheetEmailDialog.jsx'
 import OptionsChangeEmailDialog from '../../purchase-orders/components/OptionsChangeEmailDialog.jsx'
 import { describeSequenceSheetEmailsSent } from '../services/sequenceSheetEmailRecord.js'
 import { addedOptionChanges, removedOptionChanges } from '../services/sequenceSheetRecord.js'
+import { useRefreshOnReturn } from '../../../utils/useRefreshOnReturn.js'
+import { calendarChangeMessage } from '../utils/lotsOnCalendar.js'
+import { phaseKeptMessage } from '../utils/mergePhaseForm.js'
 import PhaseDetails from './PhaseDetails.jsx'
 import PhaseDialog from './PhaseDialog.jsx'
 import PhaseDeleteDialog from './PhaseDeleteDialog.jsx'
@@ -74,6 +77,8 @@ export default function SequenceSheets() {
     loading,
     error,
     refreshJobs,
+    refreshJobPhases,
+    refreshPhasesOlderThan,
     saveSequenceSheetPhase,
     saveLotAddress,
     deactivateSequenceSheetPhase,
@@ -91,6 +96,8 @@ export default function SequenceSheets() {
   const [expandedJobId, setExpandedJobId] = useState(null)
   const [dialogJobId, setDialogJobId] = useState(null)
   const [dialogPhaseId, setDialogPhaseId] = useState(null)
+  // Goes up when the form opens again with the latest version of its Phase.
+  const [dialogOpening, setDialogOpening] = useState(0)
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [deleting, setDeleting] = useState(false)
   const [emailTarget, setEmailTarget] = useState(null)
@@ -209,13 +216,25 @@ export default function SequenceSheets() {
     setEmailTarget({ job, phase })
   }
 
-  // `options.removeFromCalendar`: the person agreed to take the removed Lots out of their events.
+  useRefreshOnReturn(refreshPhasesOlderThan)
+
+  const reloadDialogPhase = async () => {
+    try {
+      await refreshJobPhases(dialogJobId)
+      setDialogOpening((current) => current + 1)
+    } catch (reloadError) {
+      setNotice({ severity: 'error', message: reloadError.message })
+    }
+  }
+
+  // `options`: the Phase as the form opened it, and whether the person agreed to change the Calendar.
+  // What the person has to look at first goes back to the form.
   const savePhase = async (form, options) => {
     const isEditing = Boolean(dialogPhase)
     const savedJob = dialogJob
 
     try {
-      const savedPhase = await saveSequenceSheetPhase(
+      const { phase: savedPhase, before, form: sent, kept, calendar } = await saveSequenceSheetPhase(
         dialogJobId,
         dialogPhase?.id ?? null,
         form,
@@ -229,7 +248,7 @@ export default function SequenceSheets() {
       }, { lots: 0, utility: 0 })
       setNotice({
         severity: 'success',
-        message: `${formatPhaseBuilding(form.phaseName, form.building)} ${isEditing ? 'updated' : 'created'} with ${rowCounts.lots} lot${rowCounts.lots === 1 ? '' : 's'}${rowCounts.utility > 0 ? ` and ${rowCounts.utility} Utility ${rowCounts.utility === 1 ? 'row' : 'rows'}` : ''}. Total Lots updated.${options?.removeFromCalendar ? ' Calendar updated.' : ''}`,
+        message: `${formatPhaseBuilding(form.phaseName, form.building)} ${isEditing ? 'updated' : 'created'} with ${rowCounts.lots} lot${rowCounts.lots === 1 ? '' : 's'}${rowCounts.utility > 0 ? ` and ${rowCounts.utility} Utility ${rowCounts.utility === 1 ? 'row' : 'rows'}` : ''}. Total Lots updated.${calendarChangeMessage(calendar)}${phaseKeptMessage(kept)}`,
       })
       if (!isEditing && savedJob) {
         setEmailTarget({ job: savedJob, phase: savedPhase })
@@ -237,16 +256,15 @@ export default function SequenceSheets() {
       // The people who order and coordinate the options should know when one is put in
       // or taken out of a Lot.
       if (isEditing && savedJob) {
-        const added = addedOptionChanges(dialogPhase, savedPhase)
-        const removed = removedOptionChanges(dialogPhase, form)
+        const added = addedOptionChanges(before, savedPhase)
+        const removed = removedOptionChanges(before, sent)
         setOptionEmails([
           ...(added.length > 0 ? [{ kind: 'added_manually', job: savedJob, changes: added }] : []),
           ...(removed.length > 0 ? [{ kind: 'removed', job: savedJob, changes: removed }] : []),
         ])
       }
     } catch (saveError) {
-      // The form asks, and saves again with the answer.
-      if (saveError.onCalendar) return saveError.onCalendar
+      if (saveError.onCalendar || saveError.changedMeanwhile) return saveError
       setNotice({ severity: 'error', message: saveError.message })
     }
     return null
@@ -309,7 +327,7 @@ export default function SequenceSheets() {
         />
         {dialogJob && (
           <PhaseDialog
-            key={dialogPhase?.id ?? `new-phase-${dialogJob.id}`}
+            key={`${dialogPhase?.id ?? `new-phase-${dialogJob.id}`}-${dialogOpening}`}
             job={dialogJob}
             phase={dialogPhase}
             utilityBuildingEnabled={Boolean(
@@ -319,6 +337,7 @@ export default function SequenceSheets() {
             utilityBuildingRequired={Boolean(dialogSetup?.utilityBuilding)}
             onClose={closePhaseDialog}
             onSave={savePhase}
+            onReload={reloadDialogPhase}
           />
         )}
         <PhaseDeleteDialog
@@ -784,7 +803,7 @@ export default function SequenceSheets() {
 
       {dialogJob && (
         <PhaseDialog
-          key={dialogPhase?.id ?? `new-phase-${dialogJob.id}`}
+          key={`${dialogPhase?.id ?? `new-phase-${dialogJob.id}`}-${dialogOpening}`}
           job={dialogJob}
           phase={dialogPhase}
           utilityBuildingEnabled={Boolean(
@@ -794,6 +813,7 @@ export default function SequenceSheets() {
           utilityBuildingRequired={Boolean(dialogSetup?.utilityBuilding)}
           onClose={closePhaseDialog}
           onSave={savePhase}
+            onReload={reloadDialogPhase}
         />
       )}
 

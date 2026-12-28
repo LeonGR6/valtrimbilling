@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAuth } from '../../auth/context/useAuth.js'
 import { useBuilders } from '../../builders/context/useBuilders.js'
 import {
@@ -72,6 +72,10 @@ export function JobsProvider({ children }) {
   const [jobRecords, setJobRecords] = useState([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState(null)
+  // When the Phases on screen were read, and how many were saved since (see refreshPhasesOlderThan).
+  const phasesReadAt = useRef(0)
+  const phaseWrites = useRef(0)
+  const jobIdsRef = useRef([])
   const canManageJobs = canWork(rolesOf(profile), PLANNING_ROLES)
   // Customer Service coordinators save the other names of a community (26 Nov 2026).
   const canManageCommunityAliases = canWork(rolesOf(profile), ['ADMIN', 'CUSTOMER_SERVICE', 'PROJECT_MANAGEMENT'])
@@ -86,6 +90,10 @@ export function JobsProvider({ children }) {
     })),
     [buildersById, jobRecords],
   )
+
+  useEffect(() => {
+    jobIdsRef.current = jobRecords.map(({ id }) => id)
+  }, [jobRecords])
 
   const refreshJobs = useCallback(async () => {
     if (!profile?.id) {
@@ -111,6 +119,7 @@ export function JobsProvider({ children }) {
         },
       }))
       setJobRecords(recordsWithPlans)
+      phasesReadAt.current = Date.now()
       setError(null)
       return recordsWithPlans
     } catch (loadError) {
@@ -463,7 +472,9 @@ export function JobsProvider({ children }) {
     phase,
     options,
   ) => {
-    const saved = await saveSequenceSheetPhaseRecord(jobId, phaseId, phase, options)
+    const result = await saveSequenceSheetPhaseRecord(jobId, phaseId, phase, options)
+    const { phase: saved } = result
+    phaseWrites.current += 1
     setJobRecords((current) => current.map((job) => (
       job.id === jobId
         ? updateJobPhases(job, (phases) => {
@@ -477,12 +488,40 @@ export function JobsProvider({ children }) {
         : job
     )))
     setError(null)
-    return saved
+    return result
+  }, [])
+
+  // The Phases of one Job, read again.
+  const refreshJobPhases = useCallback(async (jobId) => {
+    const phases = (await listSequenceSheetPhases([jobId])).get(Number(jobId)) ?? []
+    setJobRecords((current) => current.map((job) => (
+      job.id === jobId ? updateJobPhases(job, () => phases) : job
+    )))
+    return phases
+  }, [])
+
+  // The Phases of every Job when the ones on screen are older than that, without a loading state.
+  // Something saved while they were being read is newer than them, so then they are not used.
+  const refreshPhasesOlderThan = useCallback(async (maxAge) => {
+    if (!phasesReadAt.current || Date.now() - phasesReadAt.current < maxAge) return
+    const readBefore = phasesReadAt.current
+    const writes = phaseWrites.current
+    phasesReadAt.current = Date.now()
+    try {
+      const phasesByJob = await listSequenceSheetPhases(jobIdsRef.current)
+      if (writes !== phaseWrites.current) return
+      setJobRecords((current) => current.map((job) => (
+        jobIdsRef.current.includes(job.id) ? updateJobPhases(job, () => phasesByJob.get(job.id) ?? []) : job
+      )))
+    } catch {
+      phasesReadAt.current = readBefore
+    }
   }, [])
 
   // The address of one Lot; only that Lot changes in memory.
   const saveLotAddress = useCallback(async (jobId, phaseId, lotId, address) => {
     const saved = await saveLotAddressRecord(lotId, address)
+    phaseWrites.current += 1
     setJobRecords((current) => current.map((job) => (
       job.id === jobId
         ? updateJobPhases(job, (phases) => phases.map((phase) => (
@@ -521,6 +560,8 @@ export function JobsProvider({ children }) {
     canManageCommunityAliases,
     refreshJobs,
     refreshJob,
+    refreshJobPhases,
+    refreshPhasesOlderThan,
     createJob,
     addCommunityAlias,
     removeCommunityAlias,
@@ -557,7 +598,9 @@ export function JobsProvider({ children }) {
     jobs,
     loading,
     refreshJob,
+    refreshJobPhases,
     refreshJobs,
+    refreshPhasesOlderThan,
     reorderJobPlans,
     removeCommunityAlias,
     saveJobPlanPrice,

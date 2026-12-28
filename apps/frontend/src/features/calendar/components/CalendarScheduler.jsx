@@ -99,6 +99,8 @@ import {
   getPhasePatch,
   formatPhaseBuilding,
 } from './calendarSchedulerUtils.js'
+import { useRefreshOnReturn } from '../../../utils/useRefreshOnReturn.js'
+import { activityKeptMessage } from '../utils/mergeProductionActivity.js'
 import './CalendarScheduler.css'
 
 // Production is the only mode shown; a CHANGE_ORDERS value saved earlier is ignored.
@@ -159,9 +161,11 @@ export default function CalendarScheduler() {
     error: productionError,
     canManageProductionActivities,
     refreshProductionActivities,
+    refreshActivitiesOlderThan,
     saveProductionActivity,
     cancelProductionActivity,
   } = useProductionActivities()
+  useRefreshOnReturn(refreshActivitiesOlderThan)
   const phaseCoverage = usePhaseCalendarCoverage()
   const {
     events: changeOrderEvents,
@@ -590,7 +594,7 @@ export default function CalendarScheduler() {
     const previousProps = selectedEvent?.extendedProps
     setSaving(true)
     try {
-      const { events: savedEvents } = await saveProductionActivity(result.data)
+      const { events: savedEvents, kept } = await saveProductionActivity(result.data)
       const nextSelectedEvent = savedEvents.find((item) => (
         item.extendedProps.activityType === savedActivityType
         && item.extendedProps.variant === previousProps?.variant
@@ -602,7 +606,7 @@ export default function CalendarScheduler() {
       )) ?? savedEvents[0]
 
       const savedMessage = isEditing
-        ? 'Production activity updated.'
+        ? `Production activity updated.${activityKeptMessage(kept)}`
         : 'Production activity created with EXT, DM and HW.'
       setSelectedId(nextSelectedEvent?.id ?? null)
       setDateMove(null)

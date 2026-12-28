@@ -87,6 +87,7 @@ function validateSplitParts(value, context, enabledField, partsField) {
 
 export const productionActivitySchema = z.object({
   activityId: persistedIdField.optional().default(null),
+  openedFrom: z.any().optional().default(null),
   calendarType: z.literal('PRODUCTION').default('PRODUCTION'),
   jobId: z.coerce.number().int().positive('Select a job.'),
   phaseId: z.coerce.number().int().positive('Select a phase.'),

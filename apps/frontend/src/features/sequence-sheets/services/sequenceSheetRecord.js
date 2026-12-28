@@ -69,7 +69,7 @@ export function toSequenceSheetPhase(row, lots = []) {
   }
 }
 
-export function toSequenceSheetPhaseRpc(jobId, phaseId, phase, { removeFromCalendar = false } = {}) {
+export function toSequenceSheetPhaseRpc(jobId, phaseId, phase) {
   return {
     p_job_id: requiredId(jobId),
     p_phase_id: phaseId == null ? null : requiredId(phaseId),
@@ -92,9 +92,6 @@ export function toSequenceSheetPhaseRpc(jobId, phaseId, phase, { removeFromCalen
       option_details: lot.isUtilityBuilding ? [] : optionDetailsPayload(lot),
       is_utility_building: Boolean(lot.isUtilityBuilding),
     })),
-    p_is_utility_building: false,
-    // Only once the person was told which events the removed Lots leave.
-    ...(removeFromCalendar ? { p_remove_from_calendar: true } : {}),
   }
 }
 

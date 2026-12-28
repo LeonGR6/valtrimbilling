@@ -1,3 +1,4 @@
+import { activityConflictMessage, mergeProductionActivity, toActivityPayload } from '../utils/mergeProductionActivity.js'
 import { requireSupabase } from '../../../services/api.js'
 import {
   toCancelProductionActivityRpc,
@@ -295,13 +296,47 @@ function savedButNotReloaded(cause) {
   )
 }
 
+const SAVE_ATTEMPTS = 3
+
+// An existing activity: its current state is read, joined with what this person changed, and saved
+// only if it is still the current one; if someone saved in between, it is read and joined again.
+async function saveOpenedActivity(client, values) {
+  const mine = toProductionActivityRpc(values)
+  for (let attempt = 1; ; attempt += 1) {
+    const { data: state, error: stateError } = await client.rpc('production_activity_state', {
+      p_activity_id: mine.p_activity_id,
+    })
+    throwRepositoryError(stateError)
+    const { payload, conflicts, kept } = mergeProductionActivity(
+      values.openedFrom,
+      mine,
+      toActivityPayload({ notes: state.notes, lotIds: state.lot_ids, stages: state.stages }),
+    )
+    if (conflicts.length > 0) {
+      throw Object.assign(new Error(activityConflictMessage(conflicts)), { changedMeanwhile: conflicts })
+    }
+
+    const { data, error } = await client.rpc('save_production_activity_checked', {
+      ...payload,
+      p_version: state.version,
+    })
+    if (error?.hint === 'ACTIVITY_CHANGED' && attempt < SAVE_ATTEMPTS) continue
+    throwRepositoryError(error)
+    return { savedActivityId: data, kept }
+  }
+}
+
+async function saveNewActivity(client, values) {
+  const { data, error } = await client.rpc('save_production_activity', toProductionActivityRpc(values))
+  throwRepositoryError(error)
+  return { savedActivityId: data, kept: [] }
+}
+
 export async function saveProductionActivity(values) {
   const client = await requireSupabase()
-  const { data: savedActivityId, error } = await client.rpc(
-    'save_production_activity',
-    toProductionActivityRpc(values),
-  )
-  throwRepositoryError(error)
+  const { savedActivityId, kept } = values.activityId && values.openedFrom
+    ? await saveOpenedActivity(client, values)
+    : await saveNewActivity(client, values)
 
   let activities
   try {
@@ -314,7 +349,7 @@ export async function saveProductionActivity(values) {
   )
   if (!saved) throw savedButNotReloaded()
 
-  return { saved, activities }
+  return { saved, activities, kept }
 }
 
 export async function cancelProductionActivity(activityId) {

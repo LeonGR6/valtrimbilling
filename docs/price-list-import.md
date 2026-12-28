@@ -40,6 +40,8 @@ exhibits, option lists and scans. Nothing reaches the catalog until a person rev
 4. **Review**: rows next to the Job's current prices (New / Changes / Same), findings and questions,
    billing terms, what the reader left out, and what the Job has that the documents do not mention.
    Rows with errors are left out and cannot be included.
+   The list opens on the changes and has one entry per Option, with a line for each price and the
+   Plans that have it (`priceListReviewLines.ts`); pressing a Plan leaves its price out.
    **Download Excel** (here, in Earlier reads and in New job from documents) saves the read to compare
    it with the documents: *Price list* (every row, next to the Job's price), *By Plan* (one line per
    Option, one column per Plan) and *Left out*. The first columns of *Price list* are the Valtrim

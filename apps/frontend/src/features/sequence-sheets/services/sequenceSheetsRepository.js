@@ -8,6 +8,7 @@ import {
   toSequenceSheetPhaseRpc,
 } from './sequenceSheetRecord.js'
 import { inBatches, listAllRows as listPagedRows } from '../../../services/pagedQuery.js'
+import { lotsOnCalendar } from '../utils/lotsOnCalendar.js'
 import { optionDetailsFromRows } from '../utils/optionDetails.js'
 
 const PHASE_COLUMNS = [
@@ -72,6 +73,9 @@ function throwRepositoryError(error) {
       cause: error,
     })
   }
+
+  const onCalendar = lotsOnCalendar(error)
+  if (onCalendar) throw Object.assign(new Error(`${error.message}.`, { cause: error }), { onCalendar })
 
   if (error.code === '23514' || error.code === '22023' || error.code === '22P02') {
     throw new Error(error.message || 'Review the Phase and Lot assignments.', {
@@ -197,11 +201,11 @@ export async function listSequenceSheetPhases(jobIds) {
   }, new Map())
 }
 
-export async function saveSequenceSheetPhase(jobId, phaseId, phase) {
+export async function saveSequenceSheetPhase(jobId, phaseId, phase, options) {
   const client = await requireSupabase()
   const { data: savedPhaseId, error } = await client.rpc(
     'save_sequence_sheet_phase',
-    toSequenceSheetPhaseRpc(jobId, phaseId, phase),
+    toSequenceSheetPhaseRpc(jobId, phaseId, phase, options),
   )
 
   throwRepositoryError(error)

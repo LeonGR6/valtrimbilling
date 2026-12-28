@@ -461,8 +461,9 @@ export function JobsProvider({ children }) {
     jobId,
     phaseId,
     phase,
+    options,
   ) => {
-    const saved = await saveSequenceSheetPhaseRecord(jobId, phaseId, phase)
+    const saved = await saveSequenceSheetPhaseRecord(jobId, phaseId, phase, options)
     setJobRecords((current) => current.map((job) => (
       job.id === jobId
         ? updateJobPhases(job, (phases) => {

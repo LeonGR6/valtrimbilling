@@ -209,7 +209,8 @@ export default function SequenceSheets() {
     setEmailTarget({ job, phase })
   }
 
-  const savePhase = async (form) => {
+  // `options.removeFromCalendar`: the person agreed to take the removed Lots out of their events.
+  const savePhase = async (form, options) => {
     const isEditing = Boolean(dialogPhase)
     const savedJob = dialogJob
 
@@ -218,6 +219,7 @@ export default function SequenceSheets() {
         dialogJobId,
         dialogPhase?.id ?? null,
         form,
+        options,
       )
       closePhaseDialog()
       const rowCounts = form.lots.reduce((counts, row) => {
@@ -227,7 +229,7 @@ export default function SequenceSheets() {
       }, { lots: 0, utility: 0 })
       setNotice({
         severity: 'success',
-        message: `${formatPhaseBuilding(form.phaseName, form.building)} ${isEditing ? 'updated' : 'created'} with ${rowCounts.lots} lot${rowCounts.lots === 1 ? '' : 's'}${rowCounts.utility > 0 ? ` and ${rowCounts.utility} Utility ${rowCounts.utility === 1 ? 'row' : 'rows'}` : ''}. Total Lots updated.`,
+        message: `${formatPhaseBuilding(form.phaseName, form.building)} ${isEditing ? 'updated' : 'created'} with ${rowCounts.lots} lot${rowCounts.lots === 1 ? '' : 's'}${rowCounts.utility > 0 ? ` and ${rowCounts.utility} Utility ${rowCounts.utility === 1 ? 'row' : 'rows'}` : ''}. Total Lots updated.${options?.removeFromCalendar ? ' Calendar updated.' : ''}`,
       })
       if (!isEditing && savedJob) {
         setEmailTarget({ job: savedJob, phase: savedPhase })
@@ -243,8 +245,11 @@ export default function SequenceSheets() {
         ])
       }
     } catch (saveError) {
+      // The form asks, and saves again with the answer.
+      if (saveError.onCalendar) return saveError.onCalendar
       setNotice({ severity: 'error', message: saveError.message })
     }
+    return null
   }
 
   const deletePhase = async () => {

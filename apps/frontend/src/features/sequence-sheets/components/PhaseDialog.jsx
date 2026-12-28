@@ -27,6 +27,7 @@ import PriorChangeOrderNotice from '../../change-orders/components/PriorChangeOr
 import LotRangeField from './LotRangeField.jsx'
 import UtilityRowEditor from './UtilityRowEditor.jsx'
 import LotEditor from './LotEditor.jsx'
+import LotsOnCalendarDialog from './LotsOnCalendarDialog.jsx'
 
 const emptyLot = {
   lotNumber: '',
@@ -56,6 +57,8 @@ export default function PhaseDialog({
   const [lotRanges, setLotRanges] = useState([])
   const [lotRangeInput, setLotRangeInput] = useState('')
   const [lotRangeError, setLotRangeError] = useState('')
+  // The removed Lots that are on the Calendar, and the form waiting for the answer.
+  const [calendarQuestion, setCalendarQuestion] = useState(null)
   const schema = useMemo(
     () => createPhaseByLotSchema(job, phase?.id, utilityBuildingRequired),
     [job, phase?.id, utilityBuildingRequired],
@@ -174,6 +177,11 @@ export default function PhaseDialog({
     setLotRangeError('')
   }
 
+  const submit = async (form) => {
+    const onCalendar = await onSave(form)
+    if (onCalendar) setCalendarQuestion({ form, onCalendar })
+  }
+
   return (
     <Dialog
       open
@@ -181,7 +189,7 @@ export default function PhaseDialog({
       fullWidth
       maxWidth="lg"
       component="form"
-      onSubmit={handleSubmit(onSave)}
+      onSubmit={handleSubmit(submit)}
       noValidate
       slotProps={{
         paper: {
@@ -406,6 +414,17 @@ export default function PhaseDialog({
           {isSubmitting ? 'Saving…' : phase ? 'Save changes' : 'Create phase'}
         </Button>
       </DialogActions>
+
+      {calendarQuestion && (
+        <LotsOnCalendarDialog
+          onCalendar={calendarQuestion.onCalendar}
+          onClose={() => setCalendarQuestion(null)}
+          onConfirm={async () => {
+            await onSave(calendarQuestion.form, { removeFromCalendar: true })
+            setCalendarQuestion(null)
+          }}
+        />
+      )}
     </Dialog>
   )
 }

@@ -27,6 +27,7 @@ import PriorChangeOrderNotice from '../../change-orders/components/PriorChangeOr
 import LotRangeField from './LotRangeField.jsx'
 import UtilityRowEditor from './UtilityRowEditor.jsx'
 import LotEditor from './LotEditor.jsx'
+import LotsOnCalendarDialog from './LotsOnCalendarDialog.jsx'
 
 const emptyLot = {
   lotNumber: '',
@@ -51,11 +52,18 @@ export default function PhaseDialog({
   utilityBuildingRequired,
   onClose,
   onSave,
+  onReload,
 }) {
   // The chips of the Lots to add, what is being typed after them, and what is wrong with it.
   const [lotRanges, setLotRanges] = useState([])
   const [lotRangeInput, setLotRangeInput] = useState('')
   const [lotRangeError, setLotRangeError] = useState('')
+  // The Phase as it was when the form opened: the page can read a newer one while it is open.
+  const [openedPhase] = useState(phase)
+  // How the save changes the Calendar, and the form waiting for the answer.
+  const [calendarQuestion, setCalendarQuestion] = useState(null)
+  // What someone else changed that this person changed too.
+  const [conflicts, setConflicts] = useState([])
   const schema = useMemo(
     () => createPhaseByLotSchema(job, phase?.id, utilityBuildingRequired),
     [job, phase?.id, utilityBuildingRequired],
@@ -174,6 +182,13 @@ export default function PhaseDialog({
     setLotRangeError('')
   }
 
+  const submit = async (form, calendarConfirmed = false) => {
+    setConflicts([])
+    const answer = await onSave(form, { openedPhase, calendarConfirmed })
+    setCalendarQuestion(answer?.onCalendar ? { form, onCalendar: answer.onCalendar } : null)
+    setConflicts(answer?.changedMeanwhile ?? [])
+  }
+
   return (
     <Dialog
       open
@@ -181,7 +196,7 @@ export default function PhaseDialog({
       fullWidth
       maxWidth="lg"
       component="form"
-      onSubmit={handleSubmit(onSave)}
+      onSubmit={handleSubmit((form) => submit(form))}
       noValidate
       slotProps={{
         paper: {
@@ -384,6 +399,21 @@ export default function PhaseDialog({
         </Stack>
       </DialogContent>
 
+      {conflicts.length > 0 && (
+        <Alert
+          severity="warning"
+          sx={{ borderRadius: 0, flexShrink: 0 }}
+          action={(
+            <Button color="inherit" size="small" onClick={onReload} sx={{ whiteSpace: 'nowrap' }}>
+              Open the latest version
+            </Button>
+          )}
+        >
+          Someone else changed the same thing while you had this open, so nothing was saved: {conflicts.join('; ')}.
+          The latest version does not have your changes.
+        </Alert>
+      )}
+
       <DialogActions
         sx={{
           px: 3,
@@ -406,6 +436,14 @@ export default function PhaseDialog({
           {isSubmitting ? 'Saving…' : phase ? 'Save changes' : 'Create phase'}
         </Button>
       </DialogActions>
+
+      {calendarQuestion && (
+        <LotsOnCalendarDialog
+          onCalendar={calendarQuestion.onCalendar}
+          onClose={() => setCalendarQuestion(null)}
+          onConfirm={() => submit(calendarQuestion.form, true)}
+        />
+      )}
     </Dialog>
   )
 }

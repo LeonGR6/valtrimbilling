@@ -32,17 +32,21 @@ Columns: plan, option, description, plan_name, price, hardware_price, check, sou
    - Trumark square feet + elevation: "3307 A".
    - Toll plan code: "AD9", "6WA".
    - Otherwise blank.
-3. Each elevation gets a plan line (option and description blank, price = base plan price),
-   followed by ALL of its options. Options marked all plans / all elevations ("+", "*",
-   "ALL PLANS") go under every elevation.
+3. Each elevation gets its own plan line (option and description blank, price = base plan price).
+   Never invent a plan line: when the documents have no base price, return only the options.
+   Write an option ONCE for all the plans that have the same description and price, and list them in
+   "plan": "1A, 1B, 3C". Use "1*" for every elevation of plan 1 and "*" for every plan ("+", "*",
+   "ALL PLANS"). A different price is another row. The code puts it under each elevation. Never
+   repeat an option elevation by elevation: long lists do not fit in one answer.
 4. hardware_price only on plan lines, only when hardware (incl. weatherstripping) is priced
    separately; then price excludes hardware.
 5. Option price = trim + hardware amounts for that option combined. hardware_price blank on options.
-6. Leave out $0 options (standard, included, N/A, N/C, reverse plan) and list them under
-   "removed", unless job settings say to keep them.
+6. $0 options (standard, included, N/C, reverse plan) are rows with price "0.00": the code decides
+   what to do with them. Under "removed" go only options that are not offered (N/A) or not Valtrim's
+   trade, written once like in rule 3.
 7. Utility buildings / closets / building types: their own lines after all plans
    (plan = the label used, e.g. "UTILITY", "UTIL-100", "C200"), never folded into a plan price.
-8. Sort options under each plan line alphabetically by option code.
+8. Plan lines first, then the options sorted by option code.
 9. Option codes stay text. Credits are negative. Prices have 2 decimals, no $ or commas.
 10. Toll option files: description = Reference + " - " + Reference 2; use the lowest non-zero
     price when a code appears in more than one column or file.
@@ -83,4 +87,6 @@ RETURN ONLY THIS JSON
   "findings": [{"level": "error|warning|info", "where": "", "message": ""}],
   "questions": ["decisions only Valtrim can make, e.g. which proposal is current"]
 }
+Leave out of a row every key that would be empty, and write the JSON without indentation.
+Put in "check" only what a person must look at, in a few words.
 Every price must have a source. If you could not read a file or part of one, say so in findings.`;

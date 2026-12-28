@@ -71,8 +71,8 @@ export function PeopleProvider({ children }) {
     return updated
   }, [])
 
-  const deactivateContact = useCallback(async (contactId) => {
-    const updated = await deactivateCompanyContactRecord(contactId)
+  const deactivateContact = useCallback(async (contactId, replacements) => {
+    const updated = await deactivateCompanyContactRecord(contactId, replacements)
     setPeople((current) => current.map((person) => (
       person.id === contactId ? updated : person
     )))

@@ -36,6 +36,8 @@ export interface AiJob {
   code: string;
   name: string;
   builder: string;
+  /** The codes of the Plans the Job already has. */
+  plans?: string[];
 }
 
 export interface ReadOptions {
@@ -62,11 +64,7 @@ export function settingsText(settings: PriceListSettings): string {
   if (settings.plan_renames.length > 0) {
     lines.push(`Plan renames: ${settings.plan_renames.map((rename) => `${rename.from} is now ${rename.to}`).join("; ")}.`);
   }
-  lines.push(
-    settings.keep_zero_options
-      ? "$0 options: keep them as rows with price 0.00 (do not move them to removed)."
-      : "$0 options: leave them out and list them under removed.",
-  );
+  lines.push('$0 options: rows with price "0.00". The code keeps them or leaves them out.');
   if (settings.notes) lines.push(`Notes from Valtrim:\n${settings.notes}`);
   if (lines.length === 2 && !settings.notes && settings.plan_renames.length === 0) lines.push("(No other settings.)");
   return lines.join("\n");
@@ -160,6 +158,7 @@ export function buildParts(
   files: AiFile[],
   settings: PriceListSettings,
   uploaded: Map<number, UploadedFile>,
+  readByCode: string[] = [],
 ): unknown[] {
   const parts: unknown[] = [{
     text: `${
@@ -168,7 +167,12 @@ export function buildParts(
       'In "source", write the file name exactly as given below, then the sheet name and cell or row ' +
       '("<file name>, <sheet>!H21") or the page ("<file name>, page 3"). The code looks for every price there. ' +
       'When a price adds amounts from several places, list each place separated by " + ".\n' +
-      'A Plan code is the plan number and its elevation letter ("1A"), never the builder\'s model code ("01ABC A").',
+      'A Plan code is the plan number and its elevation letter ("1A"), never the builder\'s model code ("01ABC A").' +
+      (job?.plans?.length ? `\nPlans the Job has today: ${job.plans.join(", ")}.` : "") +
+      (readByCode.length > 0
+        ? `\nThe code already read every option of ${readByCode.map((name) => `"${name}"`).join(", ")}, which is not attached. ` +
+          "Do not list those options, do not report them as missing."
+        : ""),
   }];
   files.forEach((file, index) => {
     const label = `File ${index + 1} of ${files.length}: "${file.name}"`;
@@ -210,7 +214,10 @@ export function answerText(payload: unknown): string {
     throw new PriceListAiError(blocked ? `The AI refused the documents (${blocked}).` : "The AI gave no answer.");
   }
   if (candidate.finishReason === "MAX_TOKENS") {
-    throw new PriceListAiError("The price list is too long for one answer. Read the documents in smaller groups.");
+    throw new PriceListAiError(
+      "These documents have more prices than the AI can return in one read. Read them one at a time, or, if it is only one, " +
+        "split it or save its list as Excel with the columns Plan, OPT #, Description and Price: the code reads those of any length.",
+    );
   }
   if (candidate.finishReason && !["STOP", "FINISH_REASON_UNSPECIFIED"].includes(candidate.finishReason)) {
     throw new PriceListAiError(`The AI stopped before finishing (${candidate.finishReason}).`);
@@ -226,6 +233,7 @@ export async function readPriceListWithAi(
   files: AiFile[],
   settings: PriceListSettings,
   options: ReadOptions,
+  readByCode: string[] = [],
 ): Promise<{ answer: string; model: string }> {
   const apiKey = options.apiKey.trim();
   if (!apiKey) throw new PriceListAiError("Reading documents with AI is not set up (GEMINI_API_KEY is missing).");
@@ -254,7 +262,7 @@ export async function readPriceListWithAi(
 
     const body = JSON.stringify({
       system_instruction: { parts: [{ text: PRICE_LIST_PROMPT }] },
-      contents: [{ role: "user", parts: buildParts(job, files, settings, uploaded) }],
+      contents: [{ role: "user", parts: buildParts(job, files, settings, uploaded, readByCode) }],
       generationConfig: {
         responseMimeType: "application/json",
         temperature: 0,

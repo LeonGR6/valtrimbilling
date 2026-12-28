@@ -1,3 +1,4 @@
+import { databaseMessage } from '../../../services/databaseMessage.js'
 import { requireSupabase } from '../../../services/api.js'
 import {
   buildPackageDocumentStoragePath,
@@ -39,7 +40,7 @@ function toSaveError(error) {
       // The database writes these messages for the reviewer.
       return fail(error, error.message)
     case '23503':
-      return fail(error, 'The Package or the uploaded PDF is no longer available.')
+      return fail(error, databaseMessage(error, 'The Package or the uploaded PDF is no longer available.'))
     default:
       return fail(error, error.message || 'The Release could not be saved.')
   }

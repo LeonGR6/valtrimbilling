@@ -116,7 +116,6 @@ test('builds the atomic Sequence Sheet RPC payload with normalized values', () =
           is_utility_building: false,
         },
       ],
-      p_is_utility_building: false,
     },
   )
 })
@@ -170,7 +169,6 @@ test('maps and saves a Utility Building row with Reverse but without Options', (
       option_details: [],
       is_utility_building: true,
     }],
-    p_is_utility_building: false,
   })
 })
 

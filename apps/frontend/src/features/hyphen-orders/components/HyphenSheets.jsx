@@ -31,6 +31,7 @@ import { useJobs } from '../../jobs/context/useJobs.js'
 import { jobSequenceSheetPath } from '../../jobs/utils/jobRoutes.js'
 import { createPhaseByLotSchema } from '../../sequence-sheets/schemas/phaseByLotSchema.js'
 import { describeOptionDetail } from '../../sequence-sheets/utils/optionDetails.js'
+import { calendarChangeMessage } from '../../sequence-sheets/utils/lotsOnCalendar.js'
 import { formatPhaseBuilding } from '../../sequence-sheets/utils/phaseBuildingCodes.js'
 import {
   FIELD_STATE,
@@ -252,18 +253,22 @@ function CommunityReview({ community, onSaved }) {
       const checked = forms.map(({ phase: current, form }) => {
         const result = createPhaseByLotSchema(job, current?.id, utilityRequired).safeParse(form)
         if (!result.success) throw new Error(result.error.issues[0].message)
-        return { phaseId: current?.id ?? null, form: result.data }
+        return { phaseId: current?.id ?? null, openedPhase: current ?? null, form: result.data }
       })
-      for (const { phaseId, form } of checked) {
-        await saveSequenceSheetPhase(job.id, phaseId, form)
+      let calendarText = ''
+      for (const { phaseId, openedPhase, form } of checked) {
+        // New Lots of a scheduled Phase go to its events, and the message says so.
+        const { calendar } = await saveSequenceSheetPhase(job.id, phaseId, form, { openedPhase, calendarConfirmed: true })
+        calendarText += calendarChangeMessage(calendar)
         savedPhases += 1
       }
       // Ties the orders to the new Lots, which also fills their addresses.
       await relinkSheetOrders(job.id)
       await refreshJob(job.id)
-      onSaved({ job, text: `Saved in Job ${job.code}: ${describeSheetWork(chosen, planIds)}.` })
+      onSaved({ job, text: `Saved in Job ${job.code}: ${describeSheetWork(chosen, planIds)}.${calendarText}` })
     } catch (saveError) {
       setSaving(false)
+      if (saveError.changedMeanwhile) refreshJob(job.id).catch(() => {})
       setError(savedPhases > 0 && savedPhases < forms.length
         ? `${saveError.message} ${savedPhases} of ${forms.length} Phases were saved.`
         : saveError.message)

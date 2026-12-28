@@ -145,6 +145,20 @@ export function reviewRows(rows, preview) {
   })
 }
 
+/**
+ * What the Job has and the documents do not mention. The comparison counts a Plan as mentioned only
+ * by its Plan line; in a list that only brings Options, its Options mention it too.
+ */
+export function notInDocuments(rows, preview) {
+  const lines = new Set(rows.filter((row) => row.kind !== 'option').map((row) => row.plan.toUpperCase()))
+  const withOptions = new Set(rows.filter((row) => row.kind === 'option').map((row) => row.plan.toUpperCase()))
+  return {
+    missing: (preview?.not_in_documents ?? []).filter((entry) =>
+      entry.kind !== 'plan' || !withOptions.has(String(entry.plan ?? '').toUpperCase())),
+    onlyOptions: [...withOptions].some((plan) => !lines.has(plan)),
+  }
+}
+
 /** The worst level among a row's flags: error, warning, info or null. */
 export function worstFlag(flags) {
   if (flags.some((flag) => flag.level === 'error')) return 'error'

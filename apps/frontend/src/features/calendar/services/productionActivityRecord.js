@@ -1,4 +1,5 @@
 import { createEmptyProductionDraft } from '../data/calendarEvents.js'
+import { toActivityPayload } from '../utils/mergeProductionActivity.js'
 
 function optionalId(value) {
   const id = Number(value)
@@ -281,6 +282,8 @@ export function toProductionActivityDraft(activity, jobs) {
   return {
     ...createEmptyProductionDraft(ext.date),
     activityId: activity.id,
+    // The activity as it was opened, to tell on saving what this person changed from what others did.
+    openedFrom: toActivityPayload(activity),
     followUpStates,
     jobId: activity.jobId,
     phaseId: activity.phaseId,

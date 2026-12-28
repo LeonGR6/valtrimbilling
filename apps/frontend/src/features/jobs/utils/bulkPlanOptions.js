@@ -1,3 +1,5 @@
+import { formatMoney } from '../../../utils/format.js'
+
 // The bulk mode of Plans & Options: the Job's Plans and Options as a grid to edit and delete from,
 // with rows below to add more (typed or pasted), read for what saving would do. Pure: nothing here
 // touches the network or React.
@@ -108,7 +110,8 @@ export function evaluateBulkChanges({ existing = [], added = [], deleted = new S
   const planRows = existing.filter((row) => row.kind === 'plan')
   const deletedPlanRows = planRows.filter((row) => deleted.has(row.id))
   const deletedPlanIds = new Set(deletedPlanRows.map((row) => row.planId))
-  // A deleted Plan keeps its code (it can be brought back), so no other Plan can take it.
+  // Adding a Plan with a deleted code brings that Plan back, so not in the save that deletes it. A
+  // renamed Plan can take the code: the deletions are saved first, and the deleted one gives it up.
   const deletedPlanCodes = new Set(deletedPlanRows.map((row) => normalizedCode(row.original.plan)))
 
   // Plans --------------------------------------------------------------------------------------
@@ -132,8 +135,6 @@ export function evaluateBulkChanges({ existing = [], added = [], deleted = new S
       fail(row.id, `The Plan name is over ${MAX_PLAN_NAME} characters.`)
     } else if (planCodeToId.has(code)) {
       fail(row.id, 'Another Plan already has this code.')
-    } else if (deletedPlanCodes.has(code)) {
-      fail(row.id, 'This code belongs to a Plan you are deleting.')
     } else {
       planCodeToId.set(code, row.planId)
       const wasCode = normalizedCode(row.original.plan)
@@ -354,6 +355,28 @@ export function describeBulkSummary(summary) {
   const deleted = (summary.plansDeleted ?? 0) + (summary.optionsDeleted ?? 0)
   if (deleted > 0) parts.push(`${deleted} to delete`)
   return parts.length > 0 ? parts.join(' · ') : 'No changes yet'
+}
+
+/** The Plans a bulk save brought back: they were not in the Job (`before`) and were not created. */
+export function restoredPlans(result, before, after) {
+  const known = new Set(before.map((plan) => String(plan.id)))
+  const saved = new Map(after.map((plan) => [String(plan.id), plan]))
+  return result.plans
+    .filter((plan) => !plan.created && !known.has(String(plan.id)) && saved.has(String(plan.id)))
+    .map((plan) => saved.get(String(plan.id)))
+}
+
+/**
+ * A deleted Plan that is added again comes back with the price it had, which nobody typed now; its
+ * Options stay deleted. '' when none did.
+ */
+export function describeRestoredPlans(plans) {
+  if (plans.length === 0) return ''
+  const price = (plan) => formatMoney(plan.price == null || plan.price === '' ? null : Number(plan.price), { empty: 'no price' })
+  if (plans.length === 1) {
+    return ` Plan ${plans[0].code} had been deleted: it is back with the price it had (${price(plans[0])}). Check it.`
+  }
+  return ` These Plans had been deleted and are back with the price they had: ${plans.map((plan) => `${plan.code} (${price(plan)})`).join(', ')}. Check them.`
 }
 
 /** What to tell the person once it is saved (`result` is what the database returned). */

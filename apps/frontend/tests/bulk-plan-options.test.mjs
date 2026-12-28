@@ -6,10 +6,12 @@ import {
   createExistingRows,
   describeBulkResult,
   describeBulkSummary,
+  describeRestoredPlans,
   evaluateBulkChanges,
   isBlankRow,
   looksLikeHeader,
   parseSpreadsheetText,
+  restoredPlans,
   revertedRow,
   withTrailingBlankRow,
 } from '../src/features/jobs/utils/bulkPlanOptions.js'
@@ -112,7 +114,7 @@ test('what has to be fixed in what already exists', () => {
   assert.equal(result.canSave, false)
 })
 
-test('two Plans cannot end with the same code, and a deleted Plan keeps its code', () => {
+test('two Plans cannot end with the same code, and a deleted Plan gives its code to a renamed one', () => {
   const duplicate = evaluate({ edit: (rows) => setRow(rows, 'plan-2', { plan: '2-ada' }) })
   assert.equal(duplicate.existing.get('plan-2').status, 'error')
   assert.match(duplicate.existing.get('plan-2').message, /Another Plan/)
@@ -122,7 +124,18 @@ test('two Plans cannot end with the same code, and a deleted Plan keeps its code
   assert.deepEqual(swapped.payload.plan_updates.map(({ id, code }) => [id, code]), [[2, '4-C'], [3, '3-B']])
 
   const taken = evaluate({ edit: (rows) => setRow(rows, 'plan-2', { plan: '4-C' }), deleted: ['plan-3'] })
-  assert.match(taken.existing.get('plan-2').message, /deleting/)
+  assert.equal(taken.existing.get('plan-2').status, 'edited')
+  assert.deepEqual([taken.payload.deleted_plans, taken.payload.plan_updates.map(({ code }) => code)], [[3], ['4-C']])
+})
+
+test('a deleted Plan that comes back says so, with the price it had', () => {
+  const result = { plans: [{ id: 1, created: false }, { id: 8, created: false }, { id: 9, created: true }] }
+  const back = restoredPlans(result, [{ id: 1, code: '1A' }], [{ id: 1, code: '1A', price: 5 }, { id: 8, code: '1C', price: 6971 }, { id: 9, code: '1D', price: null }])
+  assert.deepEqual(back.map((plan) => plan.code), ['1C'])
+  assert.equal(describeRestoredPlans(back), ' Plan 1C had been deleted: it is back with the price it had ($6,971.00). Check it.')
+  assert.equal(describeRestoredPlans([{ code: '1C', price: 6971 }, { code: '2', price: null }]),
+    ' These Plans had been deleted and are back with the price they had: 1C ($6,971.00), 2 (no price). Check them.')
+  assert.equal(describeRestoredPlans([]), '')
 })
 
 test('added rows: a blank Plan takes the Plan above, so it is typed once', () => {

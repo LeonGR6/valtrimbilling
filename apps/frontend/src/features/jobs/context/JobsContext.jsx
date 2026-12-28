@@ -236,14 +236,14 @@ export function JobsProvider({ children }) {
   }, [])
 
   const createJobPlan = useCallback(async (jobId, plan) => {
-    const created = await createJobPlanRecord(jobId, plan)
+    const { restored = false, ...created } = await createJobPlanRecord(jobId, plan)
     setJobRecords((current) => current.map((job) => (
       job.id === jobId
         ? updateJobPlans(job, (plans) => [...plans, created])
         : job
     )))
     setError(null)
-    return created
+    return { ...created, restored }
   }, [])
 
   // Saves the whole grid in one go, then reads the Job's Plans again: Plans may have been created,
@@ -255,6 +255,7 @@ export function JobsProvider({ children }) {
       setJobRecords((current) => current.map((job) => (
         job.id === jobId ? updateJobPlans(job, () => reloadedPlans) : job
       )))
+      return reloadedPlans
     }
 
     let result
@@ -265,9 +266,9 @@ export function JobsProvider({ children }) {
       if (failure.savedBatches > 0) await reloadPlans().catch(() => {})
       throw failure
     }
-    await reloadPlans()
+    const savedPlans = await reloadPlans()
     setError(null)
-    return result
+    return { ...result, savedPlans }
   }, [])
 
   const updateJobPlan = useCallback(async (jobId, planId, plan) => {

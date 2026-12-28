@@ -44,7 +44,6 @@ import SyncAltIcon from '@mui/icons-material/SyncAlt'
 import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded'
 import AutoAwesomeRoundedIcon from '@mui/icons-material/AutoAwesomeRounded'
 import MoveToInboxRoundedIcon from '@mui/icons-material/MoveToInboxRounded'
-import HomeWorkRoundedIcon from '@mui/icons-material/HomeWorkRounded'
 import LocalShippingRoundedIcon from '@mui/icons-material/LocalShippingRounded'
 
 import valtrimLogoDark from '../../../assets/icons/Valtrim-White-Transparent.png'
@@ -54,6 +53,7 @@ import ColorModeToggle from '../../common/ColorModeToggle'
 import { useAuth } from '../../../features/auth/context/useAuth.js'
 import { isRoleAllowed, rolesOf, startPageOf } from '../../../features/auth/authorization/roleAccess.js'
 import { MANUAL_SIGN_OUT_STORAGE_KEY } from '../../../config/appConfig.js'
+import { HyphenIcon, KbIcon } from './brandIcons.jsx'
 import { useSidebarBadges } from './useSidebarBadges.js'
 import { hasAvailableItem as hasAvailableSectionItem, sectionsForRole } from './sidebarSections.js'
 
@@ -83,8 +83,8 @@ const navigationSections = [
       { path: '/jobs', icon: FolderRoundedIcon },
       { path: '/sequence-sheets', icon: TableChartRoundedIcon },
       { path: '/calendar', icon: CalendarMonthRoundedIcon },
-      { path: '/hyphen-orders', icon: MoveToInboxRoundedIcon },
-      { path: '/kb-orders', icon: HomeWorkRoundedIcon },
+      { path: '/hyphen-orders', icon: HyphenIcon },
+      { path: '/kb-orders', icon: KbIcon },
       { path: '/purchasing', icon: LocalShippingRoundedIcon },
     ],
   },

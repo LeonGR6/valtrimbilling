@@ -645,6 +645,13 @@ verify_jwt = true
 # CHANGE_ORDER_EVENT_MAILBOX, or PACKAGE_SUBMISSION_MAILBOX when that one is not set).
 [functions.change-order-event-email]
 verify_jwt = true
+
+# The weekly email with the approved Extras / COs nobody invoiced yet. verify_jwt is off because pg_cron calls it with a
+# single-use pass; the preview and the test copy need the JWT of an Admin, checked inside. It leaves from the company
+# mailbox (CHANGE_ORDER_INVOICE_MAILBOX, or PACKAGE_SUBMISSION_MAILBOX); FOLLOW_UP_PUBLIC_APP_URL gives the links.
+[functions.change-order-invoice-email]
+verify_jwt = false
+
 # Scheduled metadata inventory; authenticates with the existing sync secret.
 [functions.customer-service-email-reconcile]
 verify_jwt = false

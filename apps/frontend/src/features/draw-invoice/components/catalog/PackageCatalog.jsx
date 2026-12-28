@@ -34,6 +34,7 @@ import { useAuth } from '../../../auth/context/useAuth.js'
 import { getJobBuilderId } from '../../../jobs/utils/jobRoutes.js'
 import { useJobDocuments } from '../../hooks/useJobDocuments.js'
 import { useKbReadyToBill } from '../../hooks/useKbReadyToBill.js'
+import { usePackagesByPo } from '../../hooks/usePackagesByPo.js'
 import { useQuickbooksConnection } from '../../hooks/useQuickbooksConnection.js'
 import { countPackagesMissingRequiredDocuments } from '../../services/jobDocumentRecord.js'
 import {
@@ -345,11 +346,13 @@ export default function PackageCatalog({
     || communityOptions.includes(storedCommunityFilter)
     ? storedCommunityFilter
     : 'ALL'
+  // The Builder's PO number finds the Packages that bill it, too.
+  const poSearch = usePackagesByPo(search)
   const scopedContexts = useMemo(
     () => filterPackageCatalogContexts(activeContexts, {
-      search, builderId: builderFilter, community: communityFilter,
+      search, poMatches: poSearch.matches, builderId: builderFilter, community: communityFilter,
     }),
-    [activeContexts, search, builderFilter, communityFilter],
+    [activeContexts, search, poSearch.matches, builderFilter, communityFilter],
   )
   const partiallyPaidCount = useMemo(
     () => countPartiallyPaidPackages(scopedContexts),
@@ -768,7 +771,9 @@ export default function PackageCatalog({
                   <TextField
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
-                    placeholder="Search Package, Invoice, Job or Phase"
+                    placeholder="PO, Package, Invoice, Job or Phase"
+                    error={Boolean(poSearch.error)}
+                    helperText={poSearch.error}
                     size="small"
                     aria-label="Search Packages"
                     sx={{ flex: 2, minWidth: { md: 200 } }}
@@ -779,6 +784,11 @@ export default function PackageCatalog({
                             <SearchRoundedIcon color="action" />
                           </InputAdornment>
                         ),
+                        endAdornment: poSearch.loading ? (
+                          <InputAdornment position="end">
+                            <CircularProgress size={16} aria-label="Searching the Purchase Orders" />
+                          </InputAdornment>
+                        ) : null,
                       },
                     }}
                   />
@@ -836,6 +846,7 @@ export default function PackageCatalog({
               embedded
               filteredContexts={filteredContexts}
               activeContexts={activeContexts}
+              poMatches={poSearch.matches}
               documentState={jobDocuments}
               canManage={canManage}
               sort={packageSort}

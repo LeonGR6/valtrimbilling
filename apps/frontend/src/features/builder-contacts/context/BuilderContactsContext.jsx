@@ -102,8 +102,8 @@ export function BuilderContactsProvider({ children }) {
     return updated
   }, [])
 
-  const deactivateContact = useCallback(async (contactId) => {
-    const updated = await deactivateBuilderContactRecord(contactId)
+  const deactivateContact = useCallback(async (contactId, replacementId) => {
+    const updated = await deactivateBuilderContactRecord(contactId, replacementId)
     return replaceContact(contactId, updated)
   }, [replaceContact])
 

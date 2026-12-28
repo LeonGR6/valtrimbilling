@@ -1,3 +1,4 @@
+import { databaseMessage } from '../../../services/databaseMessage.js'
 import { requireSupabase } from '../../../services/api.js'
 import { resolveContactType } from '../data/builderContacts.js'
 import {
@@ -37,7 +38,7 @@ function throwRepositoryError(error) {
     throw new Error('You do not have permission to change builder contacts.', { cause: error })
   }
 
-  throw new Error(error.message || 'The Builder Contacts request failed.', { cause: error })
+  throw new Error(databaseMessage(error, 'The Builder Contacts request failed.'), { cause: error })
 }
 
 export async function listBuilderContactTypes() {
@@ -130,23 +131,36 @@ export async function updateBuilderContact(contactId, contact) {
   return toBuilderContact(data)
 }
 
-async function setBuilderContactActive(contactId, isActive) {
-  const client = await requireSupabase()
+async function getBuilderContact(client, contactId) {
   const { data, error } = await client
     .from('builder_contacts')
-    .update({ is_active: isActive })
-    .eq('id', contactId)
     .select(BUILDER_CONTACT_COLUMNS)
+    .eq('id', contactId)
     .single()
 
   throwRepositoryError(error)
   return toBuilderContact(data)
 }
 
-export function deactivateBuilderContact(contactId) {
-  return setBuilderContactActive(contactId, false)
+/** The active Jobs of a Jobsite Superintendent move to `replacementId` in the same step. */
+export async function deactivateBuilderContact(contactId, replacementId = null) {
+  const client = await requireSupabase()
+  const { error } = await client.rpc('deactivate_builder_contact', {
+    p_contact_id: Number(contactId),
+    p_replacement_id: replacementId == null ? null : Number(replacementId),
+  })
+
+  throwRepositoryError(error)
+  return getBuilderContact(client, contactId)
 }
 
-export function reactivateBuilderContact(contactId) {
-  return setBuilderContactActive(contactId, true)
+export async function reactivateBuilderContact(contactId) {
+  const client = await requireSupabase()
+  const { error } = await client
+    .from('builder_contacts')
+    .update({ is_active: true })
+    .eq('id', contactId)
+
+  throwRepositoryError(error)
+  return getBuilderContact(client, contactId)
 }

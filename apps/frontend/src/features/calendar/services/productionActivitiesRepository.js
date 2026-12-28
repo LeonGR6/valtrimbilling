@@ -1,3 +1,4 @@
+import { databaseMessage } from '../../../services/databaseMessage.js'
 import { activityConflictMessage, mergeProductionActivity, toActivityPayload } from '../utils/mergeProductionActivity.js'
 import { requireSupabase } from '../../../services/api.js'
 import {
@@ -69,13 +70,20 @@ function throwRepositoryError(error) {
   }
 
   if (error.code === '23505') {
-    throw new Error('A Production stage or schedule was submitted more than once.', {
+    throw new Error(databaseMessage(error, 'A Production stage or schedule was submitted more than once.'), {
       cause: error,
     })
   }
 
+  if (error.code === '23503' && error.message?.includes('Production team')) {
+    throw new Error(
+      'The Phase was deleted, or the Supervisor or Jobsite Superintendent of this Job is inactive. Check them in the Job.',
+      { cause: error },
+    )
+  }
+
   if (error.code === '23503' || error.code === 'P0002') {
-    throw new Error('The selected Production activity, Phase, team or Lot is no longer available.', {
+    throw new Error(databaseMessage(error, 'The selected Production activity, Phase, team or Lot is no longer available.'), {
       cause: error,
     })
   }

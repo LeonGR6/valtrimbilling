@@ -5,10 +5,6 @@ import {
   Box,
   Button,
   Chip,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
   FormControl,
   IconButton,
   InputAdornment,
@@ -37,6 +33,10 @@ import { formatPhoneNumber } from '../../../utils/phoneNumbers.js'
 import { personTypeLabels } from '../data/people.js'
 import { usePeople } from '../context/usePeople.js'
 import { getInitials } from '../../../utils/initials.js'
+import { useProductionActivities } from '../../calendar/context/useProductionActivities.js'
+import DeactivateContactDialog from '../../jobs/components/DeactivateContactDialog.jsx'
+import { useJobs } from '../../jobs/context/useJobs.js'
+import { companyContactParts } from '../../jobs/utils/contactJobs.js'
 import PersonDialog from './PersonDialog.jsx'
 
 export default function PeopleCatalog() {
@@ -50,6 +50,8 @@ export default function PeopleCatalog() {
     updateContact,
     deactivateContact,
   } = usePeople()
+  const { jobs, replaceJobContact } = useJobs()
+  const { refreshActivitiesOlderThan } = useProductionActivities()
   const [search, setSearch] = useState('')
   const [status, setStatus] = useState('all')
   const [menuAnchor, setMenuAnchor] = useState(null)
@@ -123,10 +125,15 @@ export default function PeopleCatalog() {
     }
   }
 
-  const handleDeactivate = async () => {
+  const handleDeactivate = async (replacements) => {
     setSubmitting(true)
     try {
-      await deactivateContact(deactivateTarget.id)
+      const parts = companyContactParts(deactivateTarget, jobs, people)
+      await deactivateContact(deactivateTarget.id, replacements)
+      if (parts.length > 0) {
+        replaceJobContact(deactivateTarget.id, Object.fromEntries(parts.map((part) => [part.field, replacements[part.type]])))
+        refreshActivitiesOlderThan(0)
+      }
       setDeactivateTarget(null)
       setNotice({ severity: 'success', message: 'Contact deactivated.' })
     } catch (deactivateError) {
@@ -423,39 +430,17 @@ export default function PeopleCatalog() {
         />
       )}
 
-      <Dialog
-        open={Boolean(deactivateTarget)}
-        onClose={submitting ? undefined : () => setDeactivateTarget(null)}
-        fullWidth
-        maxWidth="xs"
-      >
-        <DialogTitle>Deactivate contact?</DialogTitle>
-        <DialogContent>
-          <Typography variant="body2" color="textSecondary">
-            {deactivateTarget
-              ? `${deactivateTarget.name} will remain in the list as inactive.`
-              : ''}
-          </Typography>
-        </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 2.5 }}>
-          <Button
-            color="inherit"
-            onClick={() => setDeactivateTarget(null)}
-            disabled={submitting}
-          >
-            Cancel
-          </Button>
-          <Button
-            color="error"
-            variant="contained"
-            onClick={handleDeactivate}
-            disabled={submitting}
-            disableElevation
-          >
-            {submitting ? 'Deactivating...' : 'Deactivate contact'}
-          </Button>
-        </DialogActions>
-      </Dialog>
+      {deactivateTarget && (
+        <DeactivateContactDialog
+          name={deactivateTarget.name}
+          parts={companyContactParts(deactivateTarget, jobs, people)}
+          note={`${deactivateTarget.name} will remain in the list as inactive.`}
+          addHint="There is no other active contact of this type. Add one, or give the type to someone, and come back."
+          submitting={submitting}
+          onClose={() => setDeactivateTarget(null)}
+          onConfirm={handleDeactivate}
+        />
+      )}
 
       <Snackbar
         open={Boolean(notice)}

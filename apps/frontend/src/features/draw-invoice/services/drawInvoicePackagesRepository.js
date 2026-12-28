@@ -1,3 +1,4 @@
+import { databaseMessage } from '../../../services/databaseMessage.js'
 import { requireSupabase } from '../../../services/api.js'
 import {
   toCancelDrawPackageRpc,
@@ -316,13 +317,13 @@ function throwRepositoryError(error, operation = 'write') {
     if (error.message?.includes('Option') || error.message?.includes('Hardware')) {
       throw new Error(error.message, { cause: error })
     }
-    throw new Error(error.message || 'One or more Lot / Draw cells belong to another Package.', {
+    throw new Error(databaseMessage(error, 'One or more Lot / Draw cells belong to another Package.'), {
       cause: error,
     })
   }
 
   if (error.code === '23503' || error.code === 'P0002') {
-    throw new Error('A selected Package, Phase, Lot, Draw or Billing Setup is no longer available.', {
+    throw new Error(databaseMessage(error, 'A selected Package, Phase, Lot, Draw or Billing Setup is no longer available.'), {
       cause: error,
     })
   }

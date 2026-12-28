@@ -40,6 +40,10 @@ import { contactTypeNames } from '../data/builderContacts.js'
 import { useBuilders } from '../../builders/context/useBuilders.js'
 import { useBuilderContacts } from '../context/useBuilderContacts.js'
 import { getInitials } from '../../../utils/initials.js'
+import { useProductionActivities } from '../../calendar/context/useProductionActivities.js'
+import DeactivateContactDialog from '../../jobs/components/DeactivateContactDialog.jsx'
+import { useJobs } from '../../jobs/context/useJobs.js'
+import { superintendentParts } from '../../jobs/utils/contactJobs.js'
 import ContactDialog from './ContactDialog.jsx'
 
 export default function BuilderContactsCatalog() {
@@ -61,6 +65,8 @@ export default function BuilderContactsCatalog() {
     error: buildersError,
     refreshBuilders,
   } = useBuilders()
+  const { jobs, replaceJobContact } = useJobs()
+  const { refreshActivitiesOlderThan } = useProductionActivities()
   const [search, setSearch] = useState('')
   const [typeFilter, setTypeFilter] = useState('all')
   const [builderFilter, setBuilderFilter] = useState('all')
@@ -139,6 +145,11 @@ export default function BuilderContactsCatalog() {
     setSubmitting(true)
     try {
       if (dialogState?.mode === 'edit') {
+        const { contact } = dialogState
+        const [part] = contact.isActive && !form.isActive ? superintendentParts(contact, jobs, contacts) : []
+        if (part) {
+          throw new Error(`${contact.name} has ${part.jobs.length} active ${part.jobs.length === 1 ? 'Job' : 'Jobs'}. Use Deactivate in the menu of the list to choose who takes them.`)
+        }
         await updateContact(dialogState.contact.id, form)
         setNotice({ severity: 'success', message: 'Contact updated.' })
       } else {
@@ -154,13 +165,19 @@ export default function BuilderContactsCatalog() {
     }
   }
 
-  const handleStatusChange = async () => {
+  const handleStatusChange = async (replacements) => {
     if (!statusTarget) return
 
     setSubmitting(true)
     try {
       if (statusTarget.isActive) {
-        await deactivateContact(statusTarget.id)
+        const [part] = superintendentParts(statusTarget, jobs, contacts)
+        const replacementId = part ? replacements[part.type] : null
+        await deactivateContact(statusTarget.id, replacementId)
+        if (part) {
+          replaceJobContact(statusTarget.id, { [part.field]: replacementId })
+          refreshActivitiesOlderThan(0)
+        }
         setNotice({ severity: 'success', message: 'Contact deactivated.' })
       } else {
         await reactivateContact(statusTarget.id)
@@ -499,20 +516,28 @@ export default function BuilderContactsCatalog() {
         />
       )}
 
+      {statusTarget?.isActive && (
+        <DeactivateContactDialog
+          name={statusTarget.name}
+          parts={superintendentParts(statusTarget, jobs, contacts)}
+          note={`${statusTarget.name} will remain in the history but will no longer be available for new assignments.`}
+          addHint="This Builder has no other active Jobsite Superintendent. Add one and come back."
+          submitting={submitting}
+          onClose={() => setStatusTarget(null)}
+          onConfirm={handleStatusChange}
+        />
+      )}
+
       <Dialog
-        open={Boolean(statusTarget)}
+        open={Boolean(statusTarget) && !statusTarget.isActive}
         onClose={submitting ? undefined : () => setStatusTarget(null)}
         fullWidth
         maxWidth="xs"
       >
-        <DialogTitle>
-          {statusTarget?.isActive ? 'Deactivate contact?' : 'Reactivate contact?'}
-        </DialogTitle>
+        <DialogTitle>Reactivate contact?</DialogTitle>
         <DialogContent>
           <Typography variant="body2" color="textSecondary">
-            {statusTarget?.isActive
-              ? `${statusTarget.name} will remain in the history but will no longer be available for new assignments.`
-              : `${statusTarget?.name ?? 'This contact'} will be available for assignments again.`}
+            {`${statusTarget?.name ?? 'This contact'} will be available for assignments again.`}
           </Typography>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2.5 }}>
@@ -520,15 +545,15 @@ export default function BuilderContactsCatalog() {
             Cancel
           </Button>
           <Button
-            color={statusTarget?.isActive ? 'error' : 'success'}
+            color="success"
             variant="contained"
             disabled={submitting}
-            onClick={handleStatusChange}
+            onClick={() => handleStatusChange()}
             disableElevation
           >
             {submitting
               ? 'Saving...'
-              : statusTarget?.isActive ? 'Deactivate contact' : 'Reactivate contact'}
+              : 'Reactivate contact'}
           </Button>
         </DialogActions>
       </Dialog>

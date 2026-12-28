@@ -491,6 +491,14 @@ export function JobsProvider({ children }) {
     return result
   }, [])
 
+  // A contact was deactivated and its active Jobs went to others: { superintendentId: 12, estimatorId: null }.
+  const replaceJobContact = useCallback((contactId, idsByField) => {
+    setJobRecords((current) => current.map((job) => {
+      const moved = Object.entries(idsByField).filter(([field]) => String(job[field]) === String(contactId))
+      return job.isActive && moved.length > 0 ? { ...job, ...Object.fromEntries(moved) } : job
+    }))
+  }, [])
+
   // The Phases of one Job, read again.
   const refreshJobPhases = useCallback(async (jobId) => {
     const phases = (await listSequenceSheetPhases([jobId])).get(Number(jobId)) ?? []
@@ -562,6 +570,7 @@ export function JobsProvider({ children }) {
     refreshJob,
     refreshJobPhases,
     refreshPhasesOlderThan,
+    replaceJobContact,
     createJob,
     addCommunityAlias,
     removeCommunityAlias,
@@ -602,6 +611,7 @@ export function JobsProvider({ children }) {
     refreshJobs,
     refreshPhasesOlderThan,
     reorderJobPlans,
+    replaceJobContact,
     removeCommunityAlias,
     saveJobPlanPrice,
     saveJobPrices,

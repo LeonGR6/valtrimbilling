@@ -1,3 +1,4 @@
+import { databaseMessage } from '../../../services/databaseMessage.js'
 import { requireSupabase } from '../../../services/api.js'
 import {
   toLotAddress,
@@ -58,19 +59,13 @@ function throwRepositoryError(error) {
   }
 
   if (error.code === '23505') {
-    throw new Error('That Phase and Building, or that Lot number, already exists in this Sequence Sheet.', {
+    throw new Error(databaseMessage(error, 'That Phase and Building, or that Lot number, already exists in this Sequence Sheet.'), {
       cause: error,
     })
   }
 
   if (error.code === '23503') {
-    if (error.message?.includes('Production') || error.details?.includes('production')) {
-      throw new Error('This Phase cannot be deleted because its Lots are already in use.', {
-        cause: error,
-      })
-    }
-
-    throw new Error('A selected Job, Phase, Plan or Option is no longer available.', {
+    throw new Error(databaseMessage(error, 'A selected Job, Phase, Plan or Option is no longer available.'), {
       cause: error,
     })
   }

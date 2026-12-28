@@ -19,6 +19,7 @@ import {
 } from './quickbooksApi.ts'
 import {
   buildQuickbooksInvoicePayload,
+  printsPoNumbers,
   QuickbooksInvoiceError,
   type QuickbooksInvoicePayload,
 } from './quickbooksInvoice.ts'
@@ -479,6 +480,8 @@ export async function updatePackageInvoice(
         : (context.payload?.TxnDate ?? new Date().toISOString().slice(0, 10)),
       ...mapped,
       difference,
+      // An invoice sent with the Purchase Orders on its lines keeps naming them.
+      printPoNumbers: printsPoNumbers(context.payload),
     })
   } catch (error) {
     await deps.fail(packageId, describeFailure(error), true).catch(() => {})

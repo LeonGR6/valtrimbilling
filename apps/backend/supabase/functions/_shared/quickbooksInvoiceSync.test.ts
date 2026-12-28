@@ -124,6 +124,7 @@ const run = (
     environment?: 'sandbox' | 'production'
     invoiceNumber?: string | null
     difference?: { description: string; amount: number } | null
+    printPoNumbers?: boolean
   } = {},
 ) =>
   createPackageInvoice(deps, {
@@ -758,4 +759,41 @@ Deno.test('an adjustment whose lines do not match its invoice never reaches Quic
 
   assertEquals(error.code, 'INVALID_INPUT')
   assertEquals(calls, [])
+})
+
+const withOption = (poNumber: string | null) => {
+  const pkg = loaded()
+  pkg.source.draws[0] = { ...pkg.source.draws[0], options_amount: 100 }
+  pkg.source.optionLines = [{
+    lot_number: '1', phase_code: '1', building: '1', option_price: 100, option_code: '1STR1000', po_number: poNumber,
+  }]
+  pkg.source.invoice = { net_amount: 860 }
+  return pkg
+}
+
+Deno.test('a preview tells the lines with the POs, and they are sent only when asked for', async () => {
+  const { deps, sent } = harness({}, withOption('WO-1'))
+
+  const preview = await run(deps, true)
+  if (!preview.dryRun) throw new Error('unreachable')
+  assertEquals(preview.invoice.Line[1].Description, 'PHASE 1 LOT #1\nOPTIONS')
+  assertEquals(preview.poLines?.[1].Description, 'PHASE 1 LOT #1\nOPTIONS\nPO #WO-1')
+  assertEquals(preview.optionsWithoutPo, [])
+
+  await run(deps)
+  await run(deps, false, { printPoNumbers: true })
+  const lines = sent.map(({ payload }) => (payload as QuickbooksInvoicePayload).Line[1].Description)
+  assertEquals(lines, ['PHASE 1 LOT #1\nOPTIONS', 'PHASE 1 LOT #1\nOPTIONS\nPO #WO-1'])
+})
+
+Deno.test('without an uploaded PO there is nothing to offer, and asking for it is said', async () => {
+  const { deps } = harness({}, withOption(null))
+
+  const preview = await run(deps, true)
+  if (!preview.dryRun) throw new Error('unreachable')
+  assertEquals(preview.poLines, null)
+  assertEquals(preview.optionsWithoutPo, ['Phase 1 Lot 1 · 1STR1000'])
+
+  const created = await run(deps, false, { printPoNumbers: true })
+  assertEquals(created.warnings, ['No uploaded Purchase Order is behind the Options of this Package, so the invoice names none.'])
 })

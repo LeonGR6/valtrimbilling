@@ -47,6 +47,9 @@ export interface PackageOptionRow {
   /** What an Options Package withholds of the Option; a Draw Package keeps it on its Draw lines. */
   retention_amount?: Numeric
   wrap_amount?: Numeric
+  option_code?: string
+  /** The number (Work Order) of the Builder's Purchase Order that prints the Option for its Lot, if uploaded. */
+  po_number?: string | null
 }
 
 export interface PackageHardwareLineRow {
@@ -185,7 +188,7 @@ function priceChangeCharge(row: PackageAdjustmentLineRow): PackageCharge {
  * rows add up to exactly what the lines bill, so the invoice total can never change because of it.
  */
 function optionChargesByLot(optionLines: PackageOptionRow[]): PackageCharge[] {
-  const byLot = new Map<string, PackageCharge & { cents: number }>()
+  const byLot = new Map<string, PackageCharge & { cents: number; poNumbers: string[] }>()
   for (const row of optionLines) {
     const key = [row.phase_code, row.building ?? '', row.lot_number].join('|')
     const charge = byLot.get(key) ?? {
@@ -195,12 +198,16 @@ function optionChargesByLot(optionLines: PackageOptionRow[]): PackageCharge[] {
       kind: 'OPTIONS' as const,
       amount: 0,
       cents: 0,
+      poNumbers: [],
     }
+    if (row.po_number && !charge.poNumbers.includes(row.po_number)) charge.poNumbers.push(row.po_number)
     charge.cents += cents(row.option_price, 'option_price')
     charge.amount = charge.cents / 100
     byLot.set(key, charge)
   }
-  return [...byLot.values()].map(({ cents: _cents, ...charge }) => charge)
+  return [...byLot.values()].map(({ cents: _cents, poNumbers, ...charge }) =>
+    poNumbers.length > 0 ? { ...charge, poNumbers } : charge
+  )
 }
 
 function optionCharges(

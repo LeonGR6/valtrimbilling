@@ -208,6 +208,7 @@ Deno.serve(async (req) => {
         environment,
         invoiceNumber: typeof body?.invoiceNumber === 'string' ? body.invoiceNumber : null,
         difference,
+        printPoNumbers: body?.printPoNumbers === true,
       },
     )
 

@@ -38,9 +38,11 @@ import {
   dueDateFor,
   parseInvoiceNumber,
   QuickbooksInvoiceError,
+  printsPoNumbers,
   type QuickbooksInvoicePayload,
 } from './quickbooksInvoice.ts'
 import { differenceLimit, type InvoiceDifference } from './quickbooksInvoiceDifference.ts'
+import { optionsWithoutPo } from './quickbooksOptionPos.ts'
 import { mapPackageToCharges } from './quickbooksPackageCharges.ts'
 import type { LoadedPackage } from './quickbooksPackageSource.ts'
 import type { QuickbooksSession } from './quickbooksSession.ts'
@@ -158,6 +160,10 @@ export type CreatePackageInvoiceResult =
     /** The Package net before any difference, and the most a difference may be for it. */
     packageNet: number
     differenceLimit: number
+    /** The same lines naming the uploaded Purchase Orders, or null when none is behind them. */
+    poLines: QuickbooksInvoicePayload['Line'] | null
+    /** The Options no uploaded Purchase Order prints, e.g. "Phase 4 Lot 29 · 1STR1000". */
+    optionsWithoutPo: string[]
     /** Things that were left out or changed, e.g. a custom field QuickBooks does not have. */
     warnings: string[]
   }
@@ -221,7 +227,7 @@ async function lastNumberInUse(
 
 export async function createPackageInvoice(
   deps: InvoiceSyncDeps,
-  { packageId, txnDate, dryRun, environment, invoiceNumber, difference = null }: {
+  { packageId, txnDate, dryRun, environment, invoiceNumber, difference = null, printPoNumbers = false }: {
     packageId: number
     txnDate: string
     dryRun: boolean
@@ -230,6 +236,8 @@ export async function createPackageInvoice(
     invoiceNumber?: string | null
     /** One manual line for a gap with what the Builder requires; checked against its limit. */
     difference?: InvoiceDifference | null
+    /** Names the uploaded Purchase Orders on the lines of Options. A preview always tells both ways. */
+    printPoNumbers?: boolean
   },
 ): Promise<CreatePackageInvoiceResult> {
   const label = ENVIRONMENT_LABELS[environment]
@@ -319,9 +327,10 @@ export async function createPackageInvoice(
     current,
   }
 
-  const payload = buildQuickbooksInvoicePayload({
+  const itemId = session.itemId
+  const build = (withPos: boolean) => buildQuickbooksInvoicePayload({
     customerId: customer.customerId,
-    itemId: session.itemId,
+    itemId,
     txnDate,
     dueDate: dueDateFor(txnDate, loaded.paymentTermsDays),
     docNumber: typedNumber ?? undefined,
@@ -330,9 +339,15 @@ export async function createPackageInvoice(
     customFields,
     ...mapped,
     difference,
+    printPoNumbers: withPos,
   })
+  const payload = build(printPoNumbers)
+  if (printPoNumbers && !printsPoNumbers(payload)) {
+    warnings.push('No uploaded Purchase Order is behind the Options of this Package, so the invoice names none.')
+  }
 
   if (dryRun) {
+    const withPos = build(true)
     return {
       dryRun: true,
       environment,
@@ -341,6 +356,8 @@ export async function createPackageInvoice(
       numberCheck,
       packageNet: mapped.expectedNetAmount,
       differenceLimit: differenceLimit(mapped.expectedNetAmount),
+      poLines: printsPoNumbers(withPos) ? withPos.Line : null,
+      optionsWithoutPo: optionsWithoutPo(loaded.source.optionLines ?? []),
       warnings,
     }
   }

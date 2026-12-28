@@ -250,6 +250,21 @@ test('the preview says the Package net and the most a difference may be, from th
   assert.equal(older.differenceLimit, null)
 })
 
+test('the preview tells the lines with the Purchase Orders, and an older answer offers none', () => {
+  const invoice = { Line: [{ Description: 'PHASE 1 LOT #1\nOPTIONS', Amount: 100 }] }
+  const preview = toQuickbooksInvoicePreview({
+    invoice,
+    poLines: [{ Description: 'PHASE 1 LOT #1\nOPTIONS\nPO #WO-1', Amount: 100 }],
+    optionsWithoutPo: ['Phase 1 Lot 2 · A'],
+  })
+  assert.deepEqual(preview.poLines, [{ description: 'PHASE 1 LOT #1\nOPTIONS\nPO #WO-1', amount: 100 }])
+  assert.deepEqual(preview.optionsWithoutPo, ['Phase 1 Lot 2 · A'])
+
+  const older = toQuickbooksInvoicePreview({ invoice })
+  assert.equal(older.poLines, null)
+  assert.deepEqual(older.optionsWithoutPo, [])
+})
+
 test('the created invoice says the difference line it carries, or none', () => {
   assert.deepEqual(
     toQuickbooksInvoiceResult({ invoiceId: '1', difference: { description: 'DIFFERENCE', amount: 8 } }).difference,

@@ -92,7 +92,6 @@ export function toSequenceSheetPhaseRpc(jobId, phaseId, phase) {
       option_details: lot.isUtilityBuilding ? [] : optionDetailsPayload(lot),
       is_utility_building: Boolean(lot.isUtilityBuilding),
     })),
-    p_is_utility_building: false,
   }
 }
 

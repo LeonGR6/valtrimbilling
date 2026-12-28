@@ -55,6 +55,14 @@ function throwRepositoryError(error) {
     throw new Error('Select an active Supervisor.', { cause: error })
   }
 
+  // A Company Contact of the Job that was deactivated or lost its type since it was chosen.
+  const inactiveCompanyContact = error.message?.match(/El (.+) debe estar activo y tener ese tipo de contacto/)
+  if (inactiveCompanyContact) {
+    throw new Error(`The ${inactiveCompanyContact[1]} of this Job is no longer active or no longer has that type. Choose another one.`, {
+      cause: error,
+    })
+  }
+
   const inactiveContact = error.message?.match(/El (.+) debe estar activo y pertenecer al builder/)
   if (inactiveContact) {
     throw new Error(`Select an active ${inactiveContact[1]} for this Builder.`, {

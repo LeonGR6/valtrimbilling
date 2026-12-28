@@ -140,6 +140,7 @@ export function getLotsLabel(lotStart, lotEnd, lotNumbers = []) {
 export function createEmptyProductionDraft(date = new Date().toISOString().split('T')[0]) {
   return {
     activityId: null,
+    openedFrom: null,
     followUpStates: {},
     calendarType: 'PRODUCTION',
     jobId: '',
@@ -524,6 +525,7 @@ export function createProductionCalendarEvents(values, groupId, stamp = Date.now
   const commonProps = {
     calendarType: 'PRODUCTION',
     activityId: values.activityId ?? null,
+    openedFrom: values.openedFrom ?? null,
     groupId,
     jobId: values.jobId,
     phaseId: values.phaseId,
@@ -747,6 +749,7 @@ export function createDraftFromProductionEvent(event) {
   return {
     ...createEmptyProductionDraft(schedule.EXT.date),
     activityId: props.activityId ?? null,
+    openedFrom: props.openedFrom ?? null,
     followUpStates: props.followUpStates ?? {},
     jobId: props.jobId,
     phaseId: props.phaseId,

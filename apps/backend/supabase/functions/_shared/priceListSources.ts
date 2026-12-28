@@ -1,5 +1,6 @@
 import { getDocumentProxy } from "npm:unpdf@^1.8.1";
 import { moneyToCents, parseMoney } from "./priceListCheck.ts";
+import type { PdfItem, PdfPage } from "./priceListAddendumReader.ts";
 import type { Workbook } from "./priceListExcel.ts";
 import type { Finding, PriceRow } from "./priceListTypes.ts";
 
@@ -25,17 +26,23 @@ export interface SourceFile {
 
 const MAX_PAIR_AMOUNTS = 400;
 
-/** The text of each page of a PDF, for finding amounts. A PDF that cannot be opened has none. */
-export async function pdfPageTexts(bytes: Uint8Array, maxPages = 200): Promise<string[]> {
+/** The text of each page of a PDF and where it is. A PDF that cannot be opened has none. */
+export async function pdfPages(bytes: Uint8Array, maxPages = 200): Promise<PdfPage[]> {
   try {
     const pdf = await getDocumentProxy(new Uint8Array(bytes));
-    const pages: string[] = [];
+    const pages: PdfPage[] = [];
     for (let number = 1; number <= Math.min(pdf.numPages, maxPages); number++) {
       const page = await pdf.getPage(number);
       const content = await page.getTextContent();
-      pages.push(
-        content.items.map((item) => ("str" in item ? item.str : "")).join(" ").replace(/\s+/g, " ").trim(),
-      );
+      // The viewport turns a page stored sideways the way it is seen.
+      const [a, b, c, d, e, f] = page.getViewport({ scale: 1 }).transform;
+      const items: PdfItem[] = content.items.flatMap((item) => {
+        if (!("str" in item) || !item.str.trim()) return [];
+        const [x, y] = [item.transform[4], item.transform[5]];
+        return [{ text: item.str.replace(/\s+/g, " ").trim(), x: a * x + c * y + e, y: b * x + d * y + f, width: item.width }];
+      });
+      const text = content.items.map((item) => ("str" in item ? item.str : "")).join(" ").replace(/\s+/g, " ").trim();
+      pages.push({ text, items });
     }
     return pages;
   } catch {

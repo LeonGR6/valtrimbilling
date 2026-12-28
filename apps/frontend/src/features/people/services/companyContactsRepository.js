@@ -1,3 +1,4 @@
+import { databaseMessage } from '../../../services/databaseMessage.js'
 import { requireSupabase } from '../../../services/api.js'
 import {
   sameContactTypes,
@@ -27,7 +28,7 @@ function throwRepositoryError(error) {
     throw new Error('You do not have permission to change Company Contacts.', { cause: error })
   }
 
-  throw new Error(error.message || 'The Company Contacts request failed.', { cause: error })
+  throw new Error(databaseMessage(error, 'The Company Contacts request failed.'), { cause: error })
 }
 
 async function getCompanyContact(client, contactId) {
@@ -103,12 +104,13 @@ export async function updateCompanyContact(contactId, contact) {
   return getCompanyContact(client, contactId)
 }
 
-export async function deactivateCompanyContact(contactId) {
+/** `replacements`: who takes each part the contact has in active Jobs, { SUPERVISOR: 12, ESTIMATOR: null }. */
+export async function deactivateCompanyContact(contactId, replacements = {}) {
   const client = await requireSupabase()
-  const { error } = await client
-    .from('people')
-    .update({ is_active: false })
-    .eq('id', contactId)
+  const { error } = await client.rpc('deactivate_company_contact', {
+    p_person_id: Number(contactId),
+    p_replacements: replacements,
+  })
 
   throwRepositoryError(error)
   return getCompanyContact(client, contactId)

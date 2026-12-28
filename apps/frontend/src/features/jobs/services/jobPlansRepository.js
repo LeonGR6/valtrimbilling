@@ -1,3 +1,4 @@
+import { databaseMessage } from '../../../services/databaseMessage.js'
 import { requireSupabase } from '../../../services/api.js'
 import { listAllRowsByIds } from '../../../services/pagedQuery.js'
 import {
@@ -51,7 +52,7 @@ function throwRepositoryError(error) {
   if (!error) return
 
   if (error.code === '23505') {
-    throw new Error('A Plan with that code already exists in this Job.', {
+    throw new Error(databaseMessage(error, 'A Plan with that code already exists in this Job.'), {
       cause: error,
     })
   }
@@ -63,14 +64,7 @@ function throwRepositoryError(error) {
   }
 
   if (error.code === '23503') {
-    if (
-      error.message?.includes('Reassign or remove')
-      || error.message?.includes('assigned Lots')
-    ) {
-      throw new Error(error.message, { cause: error })
-    }
-
-    throw new Error('The selected Job, Plan or Option is no longer active.', {
+    throw new Error(databaseMessage(error, 'The selected Job, Plan or Option is no longer active.'), {
       cause: error,
     })
   }

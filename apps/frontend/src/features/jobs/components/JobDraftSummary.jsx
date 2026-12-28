@@ -1,5 +1,6 @@
 import { Alert, Box, Button, Chip, Stack, Tooltip, Typography } from '@mui/material'
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded'
+import PriceListDownloadButton from '../../plan-pricing/components/PriceListDownloadButton.jsx'
 import { billingTermEntries } from '../../plan-pricing/utils/priceListImport.js'
 import { missingJobFields, setupDifferences, similarJobs, statedBillingTerms } from '../utils/jobFromDocuments.js'
 
@@ -57,7 +58,8 @@ export default function JobDraftSummary({ item, draft, values, builderId, setup,
       <Box sx={{ border: 1, borderColor: 'divider', borderRadius: 2, px: 2, py: 1.5 }}>
         <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 1 }}>
           <CheckCircleRoundedIcon fontSize="small" color="success" />
-          <Typography variant="subtitle2">Found in {item.files.length === 1 ? 'the document' : `${item.files.length} documents`}</Typography>
+          <Typography variant="subtitle2" sx={{ flex: 1 }}>Found in {item.files.length === 1 ? 'the document' : `${item.files.length} documents`}</Typography>
+          <PriceListDownloadButton item={item} disabled={busy} />
         </Stack>
         <Typography variant="body2" sx={{ fontWeight: 600 }}>{text}</Typography>
         <Stack direction="row" spacing={0.5} useFlexGap sx={{ flexWrap: 'wrap', mt: 0.75 }}>

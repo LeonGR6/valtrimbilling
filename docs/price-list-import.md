@@ -14,10 +14,18 @@ exhibits, option lists and scans. Nothing reaches the catalog until a person rev
      called. The "Model SubContract Download" builders export (one file per trade) is read by code too:
      the hardware file's amounts go to the Plan's hardware price and are added to the same Option of
      the trim file. Other layouts get a reader in `priceListCodeReader.ts` as samples come in.
+   - An **Options Addendum** PDF (Tri Pointe: one line per Option and Plan, dozens of pages) is read
+     by code from the position of its text (`priceListAddendumReader.ts`), whole or not at all: if a
+     line does not fit its columns, the file goes to the AI. It is never sent with the other files;
+     the AI is told it was read, and its prices win over the AI's. Two prints of a cost code: the
+     newest counts. Two cost codes: their amounts are added, with a warning.
    - Otherwise every file goes to Gemini (`GEMINI_API_KEY`, model `PRICE_LIST_GEMINI_MODEL`,
      default `gemini-pro-latest`), with the instructions in `priceListPrompt.ts`. PDFs and scans go
      as documents and images; Excel goes sheet by sheet with values and formulas. Rows the code
      could read are compared with the AI's.
+   - One answer of the AI has a limit (65,536 tokens, thinking included), so an Option is written
+     once for all its Plans ("1A, 1B", "1*" every elevation of Plan 1, "*" every Plan) and
+     `priceListPlans.ts` gives it to each elevation, from the Plan lines read and the Job's own Plans.
    - **Paste JSON** runs the same checks on a JSON from running the instructions by hand.
    The function answers 202 at once and reads in the background (a request is cut at 150 seconds and
    the AI can take longer); the page follows the status of the import row.
@@ -26,9 +34,18 @@ exhibits, option lists and scans. Nothing reaches the catalog until a person rev
    price or swapped digits, Options missing on some elevations or on most Plans, hardware against
    the Job's Billing Setup, and each price looked for in the file, sheet!row or page the row names
    (a sum of two amounts of the row counts). Scans say "check by eye". Draw percentages in "Draws" columns are read by code too.
+   A list that only brings Options is fine when the Job already has the Plans: their prices stay as
+   they are. A $0 Option is left out unless the Job charges for it now (leaving it out would keep
+   the old price), and an Option the Job charges for that the documents do not mention is a finding.
 4. **Review**: rows next to the Job's current prices (New / Changes / Same), findings and questions,
    billing terms, what the reader left out, and what the Job has that the documents do not mention.
    Rows with errors are left out and cannot be included.
+   The list opens on the changes and has one entry per Option, with a line for each price and the
+   Plans that have it (`priceListReviewLines.ts`); pressing a Plan leaves its price out.
+   **Download Excel** (here, in Earlier reads and in New job from documents) saves the read to compare
+   it with the documents: *Price list* (every row, next to the Job's price), *By Plan* (one line per
+   Option, one column per Plan) and *Left out*. The first columns of *Price list* are the Valtrim
+   layout, so a corrected file can be uploaded and is read by code.
 5. **Apply**: `valtrim.apply_price_list_import(import_id, excluded, dry_run)` saves the stored read
    (never rows sent by the browser) in one transaction through `apply_plan_option_changes` and
    `set_job_prices`. Plans are matched by code, Options by OPT # (by description when the Plan has

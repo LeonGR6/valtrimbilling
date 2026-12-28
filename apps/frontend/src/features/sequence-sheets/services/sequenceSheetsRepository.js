@@ -1,3 +1,4 @@
+import { databaseMessage } from '../../../services/databaseMessage.js'
 import { requireSupabase } from '../../../services/api.js'
 import {
   toLotAddress,
@@ -8,6 +9,8 @@ import {
   toSequenceSheetPhaseRpc,
 } from './sequenceSheetRecord.js'
 import { inBatches, listAllRows as listPagedRows } from '../../../services/pagedQuery.js'
+import { lotsOnCalendar, toCalendarChange } from '../utils/lotsOnCalendar.js'
+import { mergePhaseForm, openedPhaseForm, toPhaseForm } from '../utils/mergePhaseForm.js'
 import { optionDetailsFromRows } from '../utils/optionDetails.js'
 
 const PHASE_COLUMNS = [
@@ -56,22 +59,19 @@ function throwRepositoryError(error) {
   }
 
   if (error.code === '23505') {
-    throw new Error('That Phase and Building, or that Lot number, already exists in this Sequence Sheet.', {
+    throw new Error(databaseMessage(error, 'That Phase and Building, or that Lot number, already exists in this Sequence Sheet.'), {
       cause: error,
     })
   }
 
   if (error.code === '23503') {
-    if (error.message?.includes('Production') || error.details?.includes('production')) {
-      throw new Error('This Phase cannot be deleted because its Lots are already in use.', {
-        cause: error,
-      })
-    }
-
-    throw new Error('A selected Job, Phase, Plan or Option is no longer available.', {
+    throw new Error(databaseMessage(error, 'A selected Job, Phase, Plan or Option is no longer available.'), {
       cause: error,
     })
   }
+
+  const onCalendar = lotsOnCalendar(error)
+  if (onCalendar) throw Object.assign(new Error(`${error.message}.`, { cause: error }), { onCalendar })
 
   if (error.code === '23514' || error.code === '22023' || error.code === '22P02') {
     throw new Error(error.message || 'Review the Phase and Lot assignments.', {
@@ -197,25 +197,61 @@ export async function listSequenceSheetPhases(jobIds) {
   }, new Map())
 }
 
-export async function saveSequenceSheetPhase(jobId, phaseId, phase) {
-  const client = await requireSupabase()
-  const { data: savedPhaseId, error } = await client.rpc(
-    'save_sequence_sheet_phase',
-    toSequenceSheetPhaseRpc(jobId, phaseId, phase),
-  )
+const SAVE_ATTEMPTS = 3
 
-  throwRepositoryError(error)
+/**
+ * Saves a Phase. An existing one is read right before, joined with what this person changed since it
+ * was opened (`openedPhase`), and saved only if it is still the current one; if someone saved in
+ * between, it is read and joined again. Returns:
+ *   phase     the Phase as it was saved
+ *   before    what it was, and `form` what was sent: what this save changed is between the two
+ *   kept      what others changed meanwhile, that stays
+ *   calendar  the Lots that left or joined its Calendar events, or null
+ * It throws `onCalendar` when the person has to agree to that first (`calendarConfirmed`), and
+ * `changedMeanwhile` when both changed the same thing.
+ */
+export async function saveSequenceSheetPhase(jobId, phaseId, phase, { openedPhase = null, calendarConfirmed = false } = {}) {
+  const client = await requireSupabase()
+  let result
+  for (let attempt = 1; ; attempt += 1) {
+    let form = phase
+    let before = null
+    let version = null
+    let kept = []
+    if (phaseId != null) {
+      const { data: state, error: stateError } = await client.rpc('sequence_sheet_phase_state', { p_phase_id: Number(phaseId) })
+      throwRepositoryError(stateError)
+      before = toPhaseForm(state)
+      version = state.version
+      const merged = mergePhaseForm(openedPhase ? openedPhaseForm(openedPhase) : before, phase, before)
+      if (merged.conflicts.length > 0) {
+        throw Object.assign(new Error('Someone else changed this Phase meanwhile.'), { changedMeanwhile: merged.conflicts })
+      }
+      form = merged.form
+      kept = merged.kept
+    }
+
+    const { data, error } = await client.rpc('save_sequence_sheet_phase_checked', {
+      ...toSequenceSheetPhaseRpc(jobId, phaseId, form),
+      p_version: version,
+      p_calendar_confirmed: calendarConfirmed,
+    })
+    if (error?.hint === 'PHASE_CHANGED' && attempt < SAVE_ATTEMPTS) continue
+    throwRepositoryError(error)
+    result = { savedPhaseId: Number(data.phase_id), before, form, kept, calendar: toCalendarChange(data.calendar) }
+    break
+  }
 
   const phasesByJob = await listSequenceSheetPhases([jobId])
   const savedPhase = (phasesByJob.get(Number(jobId)) ?? []).find(
-    (candidate) => candidate.id === savedPhaseId,
+    (candidate) => candidate.id === result.savedPhaseId,
   )
 
   if (!savedPhase) {
     throw new Error('The saved Phase could not be reloaded.')
   }
 
-  return savedPhase
+  return { phase: savedPhase, before: result.before, form: result.form, kept: result.kept, calendar: result.calendar }
 }
 
 export async function deactivateSequenceSheetPhase(phaseId) {

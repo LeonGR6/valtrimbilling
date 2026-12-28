@@ -333,7 +333,7 @@ export function lotRows(cells) {
   for (const cell of cells) {
     const id = `${cell.phase ?? ''}|${cell.lot}`
     if (!rows.has(id)) {
-      rows.set(id, { id, phase: cell.phase, lot: cell.lot, byDraw: {} })
+      rows.set(id, { id, phase: cell.phase, lot: cell.lot, printedLot: cell.printedLot ?? null, byDraw: {} })
     }
     rows.get(id).byDraw[cell.draw] = cell
   }

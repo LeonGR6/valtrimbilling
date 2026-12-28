@@ -25,6 +25,8 @@ import {
   lotPhaseIndex,
   unmatchedPhases,
 } from '../services/paymentScheduleRecord.js'
+import { applyLotNames, currentIssues, suggestLotNames } from '../services/paymentScheduleLotNames.js'
+import LotNamesQuestion from './LotNamesQuestion.jsx'
 import PaymentSchedulePdfPages from './PaymentSchedulePdfPages.jsx'
 import PaymentScheduleSummaryPanel from './PaymentScheduleSummaryPanel.jsx'
 
@@ -45,7 +47,12 @@ export default function PaymentScheduleEditor({
   onForgetLayout,
   onClose,
 }) {
-  const [cells] = useState(() => initialCells(template))
+  const [printedCells] = useState(() => initialCells(template))
+  // Lots the PDF names in its own way ("001 ADU" for Lot 1.1), and what the reviewer answered: null, 'yes' or 'no'.
+  const lotNames = useMemo(() => suggestLotNames(printedCells, jobLots), [jobLots, printedCells])
+  const [lotNamesAnswer, setLotNamesAnswer] = useState(null)
+  const acceptedNames = lotNamesAnswer === 'yes' ? lotNames?.names : null
+  const cells = useMemo(() => applyLotNames(printedCells, acceptedNames), [acceptedNames, printedCells])
   const [removedKeys, setRemovedKeys] = useState(NO_REMOVED)
   const [selectedKey, setSelectedKey] = useState(null)
   const [selectedLotId, setSelectedLotId] = useState(null)
@@ -60,7 +67,11 @@ export default function PaymentScheduleEditor({
   const summaryRows = useMemo(() => initialSummaryRows(template), [template])
   const [fillSummary, setFillSummary] = useState(true)
   // Utility amounts printed per Lot, and whether the schedule keeps them.
-  const [utilityCells] = useState(() => initialUtilityCells(template))
+  const [printedUtilityCells] = useState(() => initialUtilityCells(template))
+  const utilityCells = useMemo(
+    () => applyLotNames(printedUtilityCells, acceptedNames),
+    [acceptedNames, printedUtilityCells],
+  )
   const [keepUtility, setKeepUtility] = useState(true)
   // A layout read with AI can be remembered for the builder when it is confirmed.
   const aiReading = describeAiReading(template)
@@ -77,6 +88,12 @@ export default function PaymentScheduleEditor({
     () => applyPhaseMap(cells.filter((cell) => !removedKeys.has(cell.key)), phaseMap, lotPhases),
     [cells, lotPhases, phaseMap, removedKeys],
   )
+  // While the question about the Lots is open it says what these problems would: they come back with a no.
+  const issues = useMemo(() => currentIssues(
+    template.issues,
+    lotNamesAnswer === 'no' ? cells : applyLotNames(cells, lotNames?.names),
+    jobLots,
+  ), [cells, jobLots, lotNames, lotNamesAnswer, template.issues])
   // Only worth saying when the Job's Phases are known.
   const unmatched = useMemo(
     () => (jobPhaseCodes.length > 0 ? unmatchedPhases(cells, phaseMap, jobPhaseCodes) : []),
@@ -104,9 +121,12 @@ export default function PaymentScheduleEditor({
   // read is always ticked, issues or not.
   const needsAcknowledgement = (template.issues.length > 0 || Boolean(template.ai))
     && template.status !== 'confirmed'
+  // Saved without an answer, a Package would not find those amounts.
+  const lotNamesPending = lotNames !== null && lotNamesAnswer === null
   const canConfirm = !readOnly
     && !busy
     && validation.success
+    && !lotNamesPending
     && (!needsAcknowledgement || acknowledged)
 
   const selectCell = (key) => {
@@ -227,8 +247,20 @@ export default function PaymentScheduleEditor({
                 The yellow boxes are the amounts a Package will highlight. Check that
                 each one sits on the right amount. Click a box or a Lot to inspect it.
               </Typography>
+              {lotNames && (
+                <LotNamesQuestion
+                  suggestion={lotNames}
+                  answer={lotNamesAnswer}
+                  readOnly={readOnly || busy}
+                  onAnswer={(answer) => {
+                    setLotNamesAnswer(answer)
+                    setSelectedLotId(null)
+                  }}
+                />
+              )}
               <PaymentScheduleSummaryPanel
                 template={template}
+                issues={issues}
                 cells={cells}
                 removedKeys={removedKeys}
                 activeCells={activeCells}
@@ -315,6 +347,9 @@ export default function PaymentScheduleEditor({
             </Button>
           )}
         </Box>
+        {!readOnly && lotNamesPending && (
+          <Typography variant="body2" color="textSecondary">Answer the question about the Lots first.</Typography>
+        )}
         <Button onClick={onClose} disabled={saving}>
           {readOnly ? 'Close' : 'Cancel'}
         </Button>

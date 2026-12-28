@@ -86,6 +86,7 @@ function SelectedCell({ cell, template, removed, readOnly, onToggleRemoved }) {
       </Typography>
       <Typography variant="body2" color="textSecondary">
         {drawLabel(cell.draw, template)} · page {cell.page}
+        {cell.printedLot && ` · printed as “${cell.printedLot}”`}
       </Typography>
       <Typography variant="h6" sx={{ fontWeight: 850, mt: 0.5 }}>
         {formatMoney(cell.amount)}
@@ -107,6 +108,7 @@ function SelectedCell({ cell, template, removed, readOnly, onToggleRemoved }) {
 
 export default function PaymentScheduleSummaryPanel({
   template,
+  issues,
   cells,
   removedKeys,
   activeCells,
@@ -143,7 +145,7 @@ export default function PaymentScheduleSummaryPanel({
     tolerance: template.totalTolerance,
   })
   const [showAllIssues, setShowAllIssues] = useState(false)
-  const { shown, hidden } = visibleIssues(template.issues, { all: showAllIssues })
+  const { shown, hidden } = visibleIssues(issues, { all: showAllIssues })
   const aiReading = describeAiReading(template)
   const rows = lotRows(cells)
   const drawNumbers = [...new Set(cells.map((cell) => cell.draw))].sort((a, b) => a - b)
@@ -192,7 +194,7 @@ export default function PaymentScheduleSummaryPanel({
         <Alert severity={totals.color} sx={{ py: 0 }}>{totals.text}</Alert>
       </Section>
 
-      {template.issues.length > 0 && (
+      {issues.length > 0 && (
         <Section title="Check these">
           <Stack spacing={0.75}>
             {shown.map((issue, index) => (
@@ -397,6 +399,9 @@ export default function PaymentScheduleSummaryPanel({
                 >
                   <TableCell sx={{ fontWeight: 750, whiteSpace: 'nowrap' }}>
                     {row.lot}{row.phase ? ` · ${row.phase}` : ''}
+                    {row.printedLot && (
+                      <Typography variant="caption" color="textSecondary" component="div">{row.printedLot}</Typography>
+                    )}
                   </TableCell>
                   {drawNumbers.map((draw) => {
                     const cell = row.byDraw[draw]

@@ -72,7 +72,7 @@ export default function BillableChangeOrdersCatalog({ onOpenDocuments = null }) 
   const { jobs } = useJobs()
   const navigate = useNavigate()
   const canInvoice = canWork(profile?.roles, DRAW_INVOICE_ROLES)
-  // Who receives the weekly email with what is left to invoice is decided by an Admin.
+  // Who receives the email with what is left to invoice is decided by an Admin.
   const canManageEmail = canWork(profile?.roles, ADMIN_ROLES)
   const [emailOpen, setEmailOpen] = useState(false)
   const [search, setSearch] = useState('')
@@ -149,7 +149,7 @@ export default function BillableChangeOrdersCatalog({ onOpenDocuments = null }) 
             startIcon={<ForwardToInboxRoundedIcon />}
             onClick={() => setEmailOpen(true)}
           >
-            Weekly email
+            Send by email
           </Button>
         )}
       </Stack>

@@ -1,5 +1,5 @@
-// The weekly email with the approved Extras / COs nobody invoiced yet (migration 20270108137470): what it says, and
-// sending it. The database decides what is in it, when it goes and who receives it.
+// The email with the approved Extras / COs nobody invoiced yet (migrations 20270108137470 and 20270108137475): what it
+// says, and sending it, every week or by hand. The database decides what is in it, when it goes and who receives it.
 
 import { companyMailbox, sendFromCompanyMailbox } from './companyMailbox.ts'
 import { MicrosoftMailError } from './microsoftMail.ts'
@@ -56,7 +56,7 @@ const GROUPS: { state: PendingOrder['state']; title: string; help: string }[] = 
 
 export function buildPendingEmail(
   content: PendingContent,
-  { appUrl = null, test = false }: { appUrl?: string | null; test?: boolean } = {},
+  { appUrl = null }: { appUrl?: string | null } = {},
 ) {
   const origin = appOrigin(appUrl)
   const ready = content.orders.filter(({ state }) => state === 'DONE')
@@ -106,7 +106,7 @@ ${sections.join('\n') || '<tr><td style="padding:22px 24px 0;font-size:14px">Eve
 <tr><td style="padding:22px 24px;color:${MUTED};font-size:12px;line-height:1.5">Approved Extras / COs that are on no Package yet, as in Draw &amp; Invoice, Change Orders, To invoice. Credits are left out. Nothing was invoiced by this email.</td></tr>
 </table>
 </div>`
-  return { subject: `${test ? '[TEST] ' : ''}${main}`, html }
+  return { subject: main, html }
 }
 
 export interface BegunEmail {
@@ -124,7 +124,6 @@ export interface PendingEmailDeps {
   client: RpcClient
   send?: (email: { to: string[]; subject: string; html: string; reference: string }) => Promise<string>
   appUrl?: string | null
-  test?: boolean
 }
 
 const fromCompany: NonNullable<PendingEmailDeps['send']> = (email) =>
@@ -132,7 +131,7 @@ const fromCompany: NonNullable<PendingEmailDeps['send']> = (email) =>
 
 /** Sends an email the database already opened, once, and records how it ended. */
 export async function sendPendingEmail(begun: BegunEmail, deps: PendingEmailDeps) {
-  const { subject, html } = buildPendingEmail(begun.content, { appUrl: deps.appUrl, test: deps.test })
+  const { subject, html } = buildPendingEmail(begun.content, { appUrl: deps.appUrl })
   let status: 'SENT' | 'FAILED' | 'UNCERTAIN' = 'SENT'
   let message: string | null = null
   let providerId: string | null = null

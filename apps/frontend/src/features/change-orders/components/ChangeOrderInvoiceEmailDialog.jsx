@@ -8,6 +8,7 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  Divider,
   FormControlLabel,
   MenuItem,
   Stack,
@@ -24,12 +25,16 @@ import {
   getInvoiceEmailSettings,
   previewInvoiceEmail,
   saveInvoiceEmailSettings,
-  sendInvoiceEmailTest,
+  sendInvoiceEmailNow,
 } from '../services/changeOrderInvoiceEmail.js'
 
 const MOST = 10
+const KIND_LABELS = { WEEKLY: 'Automatic, to ', MANUAL: 'Sent by hand, to ', TEST: 'Test copy to ' }
 
-/** The switch, the day and the recipients of the weekly email, how it looks now, and the last ones sent. */
+/**
+ * The email with the Extras / COs to invoice: who receives it, sending it now or every week, how it looks now, and the
+ * last ones sent. Both ways use the same recipients.
+ */
 export default function ChangeOrderInvoiceEmailDialog({ onClose }) {
   const [settings, setSettings] = useState(null)
   // null = as saved.
@@ -38,7 +43,7 @@ export default function ChangeOrderInvoiceEmailDialog({ onClose }) {
   const [previewError, setPreviewError] = useState(null)
   const [busy, setBusy] = useState(null)
   const [message, setMessage] = useState(null)
-  const [version, setVersion] = useState(0)
+  const [confirming, setConfirming] = useState(false)
 
   useEffect(() => {
     let active = true
@@ -46,7 +51,7 @@ export default function ChangeOrderInvoiceEmailDialog({ onClose }) {
       .then((data) => { if (active) setSettings(data) })
       .catch((error) => { if (active) setMessage({ severity: 'error', text: error.message }) })
     return () => { active = false }
-  }, [version])
+  }, [])
 
   useEffect(() => {
     let active = true
@@ -75,6 +80,7 @@ export default function ChangeOrderInvoiceEmailDialog({ onClose }) {
   }
   const change = (part) => {
     setMessage(null)
+    setConfirming(false)
     setDraft({ ...form, ...part })
   }
   const recipients = parseRecipients(form.text)
@@ -84,7 +90,7 @@ export default function ChangeOrderInvoiceEmailDialog({ onClose }) {
     : recipients.length > MOST
       ? `At most ${MOST} recipients.`
       : form.enabled && recipients.length === 0
-        ? 'Add who receives the email, or turn it off.'
+        ? 'Add who receives the email, or turn the weekly one off.'
         : ''
   const locked = settings === null || busy !== null
 
@@ -92,28 +98,82 @@ export default function ChangeOrderInvoiceEmailDialog({ onClose }) {
     await saveInvoiceEmailSettings({ enabled: form.enabled, recipients, weekday: form.weekday })
     setSettings(await getInvoiceEmailSettings())
     setDraft(null)
-    setMessage({ severity: 'success', text: form.enabled ? 'Saved. The email is on.' : 'Saved. The email is off.' })
+    setMessage({
+      severity: 'success',
+      text: form.enabled
+        ? `Saved. It goes out every ${EMAIL_WEEKDAYS.find(({ value }) => value === form.weekday)?.label}.`
+        : 'Saved. The weekly email is off.',
+    })
   })
-  const sendTest = () => act('test', async () => {
-    const result = await sendInvoiceEmailTest()
-    setMessage({ severity: 'success', text: `Test copy sent to ${result.recipients.join(', ')}.` })
-    setVersion((value) => value + 1)
+  const sendNow = () => act('send', async () => {
+    setConfirming(false)
+    try {
+      const result = await sendInvoiceEmailNow(recipients)
+      setMessage({ severity: 'success', text: `Sent to ${result.recipients.join(', ')}.` })
+    } finally {
+      // Sent or not, it is in the list below; and the recipients were saved. The switch and the day still wait for Save.
+      const saved = await getInvoiceEmailSettings().catch(() => null)
+      if (saved) {
+        setSettings(saved)
+        const sameRecipients = saved.recipients.join() === recipients.join()
+        if (sameRecipients && form.enabled === saved.enabled && form.weekday === saved.weekday) setDraft(null)
+      }
+    }
   })
 
   return (
     <Dialog open onClose={busy ? undefined : onClose} fullWidth maxWidth="lg" aria-labelledby="weekly-co-email-title">
       <DialogTitle id="weekly-co-email-title">
         <Typography variant="h5" component="span" sx={{ display: 'block', fontWeight: 750 }}>
-          Weekly email: Extras / COs to invoice
+          Email: Extras / COs to invoice
         </Typography>
         <Typography variant="body2" color="textSecondary" component="span" sx={{ display: 'block' }}>
-          Once a week, the approved Extras / COs that are on no Package yet. It invoices nothing, and with nothing to
-          invoice there is no email.
+          The approved Extras / COs that are on no Package yet. Send it yourself, or let it go out every week. It
+          invoices nothing.
         </Typography>
       </DialogTitle>
       <DialogContent dividers>
         <Box sx={{ display: 'grid', gap: 3, alignItems: 'start', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: '300px minmax(0, 1fr)' } }}>
           <Stack spacing={2}>
+            <TextField
+              label="Recipients"
+              size="small"
+              multiline
+              minRows={3}
+              value={form.text}
+              disabled={locked}
+              onChange={(event) => change({ text: event.target.value })}
+              error={Boolean(problem)}
+              helperText={problem || `One address per line, ${MOST} at most. Only active users or people of the company.`}
+              fullWidth
+            />
+
+            {confirming ? (
+              <Box sx={{ p: 1.5, border: 1, borderColor: 'primary.main', borderRadius: 1 }}>
+                <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
+                  Send it now to {recipients.join(', ')}?
+                </Typography>
+                <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
+                  <Button size="small" variant="contained" disableElevation disabled={locked} onClick={sendNow}>Send</Button>
+                  <Button size="small" color="inherit" disabled={locked} onClick={() => setConfirming(false)}>Cancel</Button>
+                </Stack>
+              </Box>
+            ) : (
+              <Button
+                variant="contained"
+                disableElevation
+                disabled={locked || problem !== '' || recipients.length === 0}
+                onClick={() => {
+                  setMessage(null)
+                  setConfirming(true)
+                }}
+              >
+                {busy === 'send' ? 'Sending…' : 'Send now'}
+              </Button>
+            )}
+
+            <Divider>or</Divider>
+
             <FormControlLabel
               control={(
                 <Switch
@@ -129,37 +189,17 @@ export default function ChangeOrderInvoiceEmailDialog({ onClose }) {
               size="small"
               label="Day"
               value={form.weekday}
-              disabled={locked}
+              disabled={locked || !form.enabled}
               onChange={(event) => change({ weekday: Number(event.target.value) })}
-              helperText="Shortly after 8 AM, California time."
+              helperText="Shortly after 8 AM, California time. With nothing to invoice there is no email."
               fullWidth
             >
               {EMAIL_WEEKDAYS.map(({ value, label }) => <MenuItem key={value} value={value}>{label}</MenuItem>)}
             </TextField>
-            <TextField
-              label="Recipients"
-              size="small"
-              multiline
-              minRows={3}
-              value={form.text}
-              disabled={locked}
-              onChange={(event) => change({ text: event.target.value })}
-              error={Boolean(problem)}
-              helperText={problem || `One address per line, ${MOST} at most. Only active users or people of the company.`}
-              fullWidth
-            />
-            {message && <Alert severity={message.severity}>{message.text}</Alert>}
-            <Button
-              variant="contained"
-              disableElevation
-              disabled={locked || draft === null || problem !== ''}
-              onClick={save}
-            >
+            <Button variant="outlined" disabled={locked || draft === null || problem !== ''} onClick={save}>
               {busy === 'save' ? 'Saving…' : 'Save'}
             </Button>
-            <Button variant="outlined" disabled={locked} onClick={sendTest}>
-              {busy === 'test' ? 'Sending…' : 'Send me a test copy'}
-            </Button>
+            {message && <Alert severity={message.severity}>{message.text}</Alert>}
 
             {settings?.emails.length > 0 && (
               <Box>
@@ -172,7 +212,7 @@ export default function ChangeOrderInvoiceEmailDialog({ onClose }) {
                         <EmailStatusChip status={email.status === 'QUEUED' ? 'SENDING' : email.status} />
                       </Stack>
                       <Typography variant="caption" color="textSecondary" component="div" sx={{ overflowWrap: 'anywhere' }}>
-                        {email.kind === 'TEST' ? 'Test copy to ' : 'To '}{email.recipients.join(', ')}
+                        {KIND_LABELS[email.kind] ?? 'To '}{email.recipients.join(', ')}
                       </Typography>
                       {email.error && <Typography variant="caption" color="error" component="div">{email.error}</Typography>}
                     </Box>

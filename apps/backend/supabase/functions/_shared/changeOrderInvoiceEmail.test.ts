@@ -38,10 +38,9 @@ Deno.test('what can be invoiced now goes apart from what waits, each with its to
   assert(html.indexOf('CO-0002') < html.indexOf('CO-0001'))
 })
 
-Deno.test('one alone, none, and a test copy', () => {
+Deno.test('one alone, and none', () => {
   assertEquals(buildPendingEmail(content([order(1)])).subject, '1 Extra / CO to invoice: $100.10')
   assertEquals(buildPendingEmail(content([])).subject, 'No Extras / COs to invoice')
-  assertStringIncludes(buildPendingEmail(content([order(1)]), { test: true }).subject, '[TEST] ')
 })
 
 Deno.test('texts are escaped, and links only go to a safe address', () => {

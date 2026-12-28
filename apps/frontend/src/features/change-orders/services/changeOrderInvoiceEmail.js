@@ -1,5 +1,5 @@
-// The weekly email with the approved Extras / COs nobody invoiced yet (migration 20270108137470). Admins only: the
-// database checks it.
+// The email with the approved Extras / COs nobody invoiced yet, sent by hand or every week (migrations 20270108137470
+// and 20270108137475). Admins only: the database checks it.
 
 import { requireSupabase } from '../../../services/api.js'
 import { functionErrorMessage } from '../../../services/functionErrors.js'
@@ -32,15 +32,18 @@ export const saveInvoiceEmailSettings = ({ enabled, recipients, weekday }) => ca
   'The weekly email could not be saved.',
 )
 
-async function invoke(action, fallback) {
+async function invoke(body, fallback) {
   const client = await requireSupabase()
-  const { data, error } = await client.functions.invoke(FUNCTION_NAME, { body: { action } })
+  const { data, error } = await client.functions.invoke(FUNCTION_NAME, { body })
   if (error || data?.error) throw new Error(await functionErrorMessage(error, data, fallback))
   return data
 }
 
 /** { subject, html } as it would go now. Sends nothing. */
-export const previewInvoiceEmail = () => invoke('preview', 'The email could not be prepared. Try again.')
+export const previewInvoiceEmail = () => invoke({ action: 'preview' }, 'The email could not be prepared. Try again.')
 
-/** Sends a copy to the person who asks, and to nobody else. Answers { recipients }. */
-export const sendInvoiceEmailTest = () => invoke('test', 'The test copy could not be sent. Try again.')
+/** Sends it now to these addresses, and saves them as the recipients. Answers { recipients }. */
+export const sendInvoiceEmailNow = (recipients) => invoke(
+  { action: 'send', recipients },
+  'The answer did not arrive. Look at Last emails before sending it again.',
+)

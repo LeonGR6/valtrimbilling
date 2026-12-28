@@ -1,11 +1,11 @@
-// The weekly email with the approved Extras / COs nobody invoiced yet.
+// The email with the approved Extras / COs nobody invoiced yet: every week, or when an Admin sends it.
 //
 // From pg_cron (private.dispatch_change_order_invoice_email): POST { emailId } with the single-use pass of that email
 // in x-valtrim-scheduled-call. The database checks the pass and says what to send and to whom.
 //
 // From the page, with the caller's own JWT; the database lets only an active Admin through:
 //   { action: 'preview' }   how the email looks now, as { subject, html }. Sends nothing.
-//   { action: 'test' }      a copy to the Admin who asks, and to nobody else.
+//   { action: 'send', recipients: [email] }   sends it now to them. They must be of the company; the list is saved.
 //
 // verify_jwt is off because the database has no JWT to send. It leaves from the company mailbox (companyMailbox.ts;
 // CHANGE_ORDER_INVOICE_MAILBOX can name another one). FOLLOW_UP_PUBLIC_APP_URL gives the links.
@@ -48,11 +48,15 @@ Deno.serve(async (req) => {
   if (authError || !user) return json({ error: 'Sign in again.' }, 401)
 
   const action = body?.action
-  if (action !== 'preview' && action !== 'test') return json({ error: 'Choose the preview or a test copy.' }, 400)
+  if (action !== 'preview' && action !== 'send') return json({ error: 'Choose the preview or to send the email.' }, 400)
+  const recipients = body?.recipients
+  if (action === 'send' && !(Array.isArray(recipients) && recipients.every((item) => typeof item === 'string'))) {
+    return json({ error: 'Add who receives the email first.' }, 400)
+  }
 
-  const { data, error } = await caller.rpc(
-    action === 'preview' ? 'change_order_invoice_email_preview' : 'begin_change_order_invoice_email_test',
-  )
+  const { data, error } = action === 'preview'
+    ? await caller.rpc('change_order_invoice_email_preview')
+    : await caller.rpc('begin_change_order_invoice_email_now', { p_recipients: recipients })
   if (error) {
     if (error.code === '42501') return json({ error: 'Only an active administrator can manage this email.' }, 403)
     if (error.code === '22023') return json({ error: error.message }, 400)
@@ -61,8 +65,11 @@ Deno.serve(async (req) => {
   }
   if (action === 'preview') return json(buildPendingEmail(data as PendingContent, { appUrl }))
 
-  const outcome = await sendPendingEmail(data as BegunEmail, { client: serviceClient(), appUrl, test: true })
-  return outcome.status === 'SENT'
-    ? json({ status: outcome.status, recipients: outcome.recipients })
-    : json({ error: outcome.error ?? 'The test copy could not be sent.' }, 502)
+  const outcome = await sendPendingEmail(data as BegunEmail, { client: serviceClient(), appUrl })
+  if (outcome.status === 'SENT') return json({ status: outcome.status, recipients: outcome.recipients })
+  return json({
+    error: outcome.status === 'UNCERTAIN'
+      ? 'Microsoft did not confirm the email, so it may have been sent. Ask who receives it before sending it again.'
+      : outcome.error ?? 'The email could not be sent.',
+  }, 502)
 })

@@ -83,12 +83,13 @@ export function initialCells(template) {
 
 /**
  * Key to compare a printed Lot or Phase with the system's: case and leading
- * zeros before a digit do not count ("0014" and "14" are the same Lot). The
+ * zeros before a digit do not count ("0014" and "14" are the same Lot), nor does
+ * a space before a single letter ("1 A" and "1A"). The
  * database function private.validate_payment_schedule_mapping keeps the text as
  * printed; every comparison goes through this key.
  */
 export function normalizeCodeKey(value) {
-  return String(value ?? '').trim().toUpperCase().replace(/^0+(?=\d)/, '')
+  return String(value ?? '').trim().toUpperCase().replace(/^0+(?=\d)/, '').replace(/^(\d+)\s+([A-Z])$/, '$1$2')
 }
 
 // --- Phases -----------------------------------------------------------------

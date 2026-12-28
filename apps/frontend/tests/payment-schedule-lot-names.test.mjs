@@ -57,6 +57,26 @@ test('of several numbers for one Lot, the one with an ADU Plan; and any number w
   assert.deepEqual(describeLotNameChecks(other), ['The amounts of 0 of 1 add up to the price of the Lot in the Job.'])
 })
 
+test('the letter alone is proposed only with an ADU Plan and the same price', () => {
+  const lotFor = (printed, ...jobLots) => (
+    suggestLotNames([cell(printed, 1, 50)], [job('1', '1B', 100), ...jobLots])?.names[0].lot ?? null
+  )
+  for (const printed of ['1A', '1 A', '001 A', '1-A']) assert.equal(lotFor(printed, job('1.1', '1B-ADU', 50)), '1.1', printed)
+  assert.equal(lotFor('1 ADU', job('1A', '1B-ADU', 50)), '1A')
+  assert.equal(lotFor('1 A', job('1 ADU', '1B-ADU', 50)), '1 ADU')
+  // Another price, a Plan that is not an ADU, no price known, another letter, and the Lot 11.
+  assert.equal(lotFor('1A', job('1.1', '1B-ADU', 50.01)), null)
+  assert.equal(lotFor('1A', job('1.1', '1A', 50)), null)
+  assert.equal(lotFor('1A', job('1.1', '1B-ADU', null)), null)
+  assert.equal(lotFor('1 ADU', job('1A', '1A', 50)), null)
+  assert.equal(lotFor('1B', job('1.1', '1B-ADU', 50)), null)
+  assert.equal(lotFor('1A', job('11.1', '1B-ADU', 50)), null)
+  // The same Lot with a space: nothing to ask.
+  assert.equal(lotFor('1 A', job('1A', '1B-ADU', 50)), null)
+  // "1 ADU" still goes to 1.1 when the Job also has a Lot 1A.
+  assert.equal(lotFor('1 ADU', job('1.1', '1B-ADU', 60), job('1A', '1A-ADU', 50)), '1.1')
+})
+
 test('with a yes the amounts are saved under the number of the Job; with no answer nothing changes', () => {
   const { names } = suggestLotNames(CELLS, JOB)
   const mapping = buildMapping('line_items', applyLotNames(CELLS, names))

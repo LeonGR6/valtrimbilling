@@ -7,6 +7,8 @@ import { normalizeCodeKey } from './paymentScheduleRecord.js'
 
 const WITH_ADU = /^0*(\d+)[\s.,#_-]*A\.?D\.?U\.?$/iu
 const ADU_FIRST = /^A\.?D\.?U\.?[\s.,#_-]*0*(\d+)$/iu
+// The letter alone can also be a unit of a building or a Plan, so it needs more to be proposed.
+const WITH_LETTER = /^0*(\d+)[\s-]*A$/iu
 const EXTRA_HOME = /^0*(\d+)\.\d+$/u
 const ADU_PLAN = /(?:^|[^A-Z])ADU(?:$|[^A-Z])/iu
 
@@ -14,6 +16,11 @@ const ADU_PLAN = /(?:^|[^A-Z])ADU(?:$|[^A-Z])/iu
 export function lotOfAdu(value) {
   const text = String(value ?? '').trim()
   return (text.match(WITH_ADU) ?? text.match(ADU_FIRST))?.[1] ?? null
+}
+
+/** The Lot that "1A" or "1 A" would be the second home of: "1". Null for any other text. */
+export function lotOfLetter(value) {
+  return String(value ?? '').trim().match(WITH_LETTER)?.[1] ?? null
 }
 
 /** The only Lot number among them ("1.1" in two Phases is one number), or null. */
@@ -28,6 +35,7 @@ function onlyLot(lots) {
  *
  * `cells`: the amounts as printed. `jobLots`: `{ lot, phase, plan, price }`. A Lot is only proposed when the Job has one
  * that fits ("1.1" for "001 ADU"; of several, the one with an ADU Plan) and the PDF does not name that one by its number.
+ * When either name has only the letter ("1A", "1 A"), the Lot must have an ADU Plan and the very price the PDF adds up to.
  */
 export function suggestLotNames(cells, jobLots) {
   const known = new Set((jobLots ?? []).map(({ lot }) => normalizeCodeKey(lot)))
@@ -40,11 +48,15 @@ export function suggestLotNames(cells, jobLots) {
   const names = []
   let allAduPlans = true
   for (const [printed, cents] of totals) {
-    const base = lotOfAdu(printed)
+    const adu = lotOfAdu(printed)
+    const base = adu ?? lotOfLetter(printed)
     if (base === null || known.has(normalizeCodeKey(printed))) continue
-    const candidates = jobLots.filter(({ lot }) => (
-      (String(lot).match(EXTRA_HOME)?.[1] ?? lotOfAdu(lot)) === base && !printedKeys.has(normalizeCodeKey(lot))
-    ))
+    const free = jobLots.filter(({ lot }) => !printedKeys.has(normalizeCodeKey(lot)))
+    const sure = free.filter(({ lot }) => (String(lot).match(EXTRA_HOME)?.[1] ?? lotOfAdu(lot)) === base)
+    const byLetter = (adu === null ? [...sure, ...free.filter(({ lot }) => lotOfLetter(lot) === base)]
+      : free.filter(({ lot }) => lotOfLetter(lot) === base))
+      .filter(({ plan, price }) => ADU_PLAN.test(plan ?? '') && price != null && Math.round(price * 100) === cents)
+    const candidates = adu !== null && sure.length > 0 ? sure : byLetter
     const withAduPlan = candidates.filter(({ plan }) => ADU_PLAN.test(plan ?? ''))
     const lot = onlyLot(withAduPlan) ?? onlyLot(candidates)
     if (lot === null) continue

@@ -15,6 +15,7 @@ import { realPdfStoreDeps } from '../_shared/quickbooksPdfStorage.ts'
 import { ENVIRONMENT_LABELS, loadActiveEnvironment, openSessionFor } from '../_shared/quickbooksEnvironment.ts'
 import { QuickbooksBusyError, QuickbooksNotConnectedError } from '../_shared/quickbooksSession.ts'
 import { hasAnyRole, ROLE_COLUMNS } from '../_shared/appRoles.ts'
+import { createStepTimer } from '../_shared/stepTimer.ts'
 import { serviceClient, userClient } from '../_shared/supabase.ts'
 
 const ALLOWED_ROLES = ['ADMIN', 'ACCOUNTING', 'DRAW_INVOICE']
@@ -56,12 +57,13 @@ Deno.serve(async (req) => {
 
   if (req.method !== 'POST') return json({ error: 'Use POST.' }, 405)
 
+  const timer = createStepTimer()
   try {
     const caller = userClient(req)
     const {
       data: { user },
       error: authError,
-    } = await caller.auth.getUser()
+    } = await timer.time('sign_in', () => caller.auth.getUser())
 
     if (authError || !user) return json({ error: 'Sign in first.' }, 401)
 
@@ -210,9 +212,11 @@ Deno.serve(async (req) => {
         difference,
         printPoNumbers: body?.printPoNumbers === true,
       },
+      timer,
     )
 
-    return json(result)
+    // The page keeps the times next to its own (valtrim.package_generations).
+    return json({ ...result, timings: timer.steps() })
   } catch (error) {
     return errorResponse(error)
   }

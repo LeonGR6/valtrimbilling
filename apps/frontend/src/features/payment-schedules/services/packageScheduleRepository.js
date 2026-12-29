@@ -1,5 +1,6 @@
 import { databaseMessage } from '../../../services/databaseMessage.js'
 import { requireSupabase } from '../../../services/api.js'
+import { NO_TIMER } from '../../../utils/stepTimer.js'
 import { sha256Hex } from '../../release-templates/services/packageRelease.js'
 import { toPaymentScheduleTemplate } from './paymentScheduleRecord.js'
 import { buildPackageScheduleStoragePath, PACKAGE_DOCUMENT_BUCKET } from './packageSchedule.js'
@@ -134,28 +135,31 @@ export async function listPackagePaymentSchedules(packageId) {
  * Saves a highlighted Payment Schedule as the Package document: uploads it to
  * private Storage, registers it, and removes the file it replaced.
  */
-export async function savePackagePaymentSchedule({ packageId, fileName, bytes }) {
+export async function savePackagePaymentSchedule({ packageId, fileName, bytes, timer = NO_TIMER }) {
   const client = await requireSupabase()
   const storagePath = buildPackageScheduleStoragePath(packageId, crypto.randomUUID())
 
-  const { error: uploadError } = await client.storage
+  const { error: uploadError } = await timer.time('schedule.upload', () => client.storage
     .from(PACKAGE_DOCUMENT_BUCKET)
     .upload(storagePath, new Blob([bytes], { type: 'application/pdf' }), {
       cacheControl: '3600',
       contentType: 'application/pdf',
       upsert: false,
-    })
+    }))
   if (uploadError) {
     throw fail(uploadError, `Could not upload ${fileName}. Check your permissions and try again.`)
   }
 
-  const { data, error: registrationError } = await client.rpc('register_package_payment_schedule', {
-    p_package_id: Number(packageId),
-    p_storage_path: storagePath,
-    p_original_name: fileName,
-    p_size_bytes: bytes.length,
-    p_sha256: await sha256Hex(bytes),
-  })
+  const sha256 = await sha256Hex(bytes)
+  const { data, error: registrationError } = await timer.time('schedule.register', () => (
+    client.rpc('register_package_payment_schedule', {
+      p_package_id: Number(packageId),
+      p_storage_path: storagePath,
+      p_original_name: fileName,
+      p_size_bytes: bytes.length,
+      p_sha256: sha256,
+    })
+  ))
 
   if (registrationError) {
     // Do not leave an unregistered file behind.
@@ -165,8 +169,8 @@ export async function savePackagePaymentSchedule({ packageId, fileName, bytes })
 
   const replaced = data?.replaced_storage_path
   if (replaced) {
-    // Best effort: the new Payment Schedule is already saved either way.
-    await client.storage.from(PACKAGE_DOCUMENT_BUCKET).remove([replaced]).catch(() => {})
+    // Best effort and not waited for: the new Payment Schedule is already saved either way.
+    client.storage.from(PACKAGE_DOCUMENT_BUCKET).remove([replaced]).catch(() => {})
   }
 
   return { documentId: data?.document_id ?? null, storagePath }

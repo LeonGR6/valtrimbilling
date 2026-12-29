@@ -384,6 +384,8 @@ export function toQuickbooksInvoiceResult(data) {
       ? { description: data.difference.description, amount: Number(data.difference.amount) }
       : null,
     warnings: Array.isArray(data?.warnings) ? data.warnings : [],
+    // How long each step took on the server.
+    timings: Array.isArray(data?.timings) ? data.timings : [],
   }
 }
 

@@ -318,8 +318,11 @@ test('maps the created invoice and the last sync attempt', () => {
       invoiceNumber: '',
       difference: null,
       warnings: [],
+      timings: [],
     },
   )
+  const timings = [{ name: 'claim', start_ms: 0, ms: 40, ok: true }]
+  assert.deepEqual(toQuickbooksInvoiceResult({ invoiceId: '147', timings }).timings, timings)
   assert.equal(toQuickbooksInvoiceSync(null), null)
   assert.deepEqual(
     toQuickbooksInvoiceSync({ status: 'FAILED', error: 'Customer not found', updated_at: 't' }),

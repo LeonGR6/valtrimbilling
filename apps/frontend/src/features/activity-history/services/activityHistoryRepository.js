@@ -1,3 +1,4 @@
+import { formatMoney } from '../../../utils/format.js'
 import { requireSupabase } from '../../../services/api.js'
 
 const auditColumns = [
@@ -41,14 +42,17 @@ function periodStart(period) {
 
 function mapAuditEvent(row) {
   const metadata = row.metadata ?? {}
+  const jobName = metadata.jobCode && `Job ${metadata.jobCode}`
+  // "Phase 3 · Job 101" already says the Job, so under it goes only the community.
+  const jobText = [!row.entity_label?.includes(jobName) && jobName, metadata.community].filter(Boolean).join(' · ')
   const entitySubtitle = {
     BUILDER: metadata.builderCode,
     BUILDER_CONTACT: metadata.builderName,
-    JOB: metadata.builderName,
-    PACKAGE: [metadata.jobCode, metadata.builderName].filter(Boolean).join(' · '),
+    CHANGE_ORDER_PO: jobText || 'Purchase Order PDF',
+    CHANGE_ORDER_EMAIL: 'Weekly list',
     QUICKBOOKS_CONNECTION: metadata.companyName,
     SUPERVISOR: metadata.supervisorEmail ?? metadata.territory,
-  }[row.entity_type]
+  }[row.entity_type] ?? (jobText || undefined)
 
   return {
     id: row.id,
@@ -60,7 +64,7 @@ function mapAuditEvent(row) {
     actor: {
       id: row.actor_user_id,
       name: row.actor_name,
-      email: row.actor_email ?? row.actor_role ?? 'System',
+      email: row.actor_email ?? row.actor_role ?? (metadata.fromEmailLink ? 'From the email link' : 'Automatic'),
       role: row.actor_role,
     },
     target: {
@@ -133,7 +137,8 @@ export async function listAuditEvents({
   }
 }
 
-// Apart from the list: one save can hold thousands of prices.
+// The Builder Setup, the QuickBooks setup and the Purchase Orders keep their changes apart from the list, with the
+// amounts as numbers. Here they become the same rows as the changes of every other event.
 export async function getAuditEventChanges(eventId) {
   const client = await requireSupabase()
   const { data, error } = await client
@@ -143,7 +148,12 @@ export async function getAuditEventChanges(eventId) {
     .single()
 
   if (error) throw error
-  return data.changes
+  const text = (value) => (typeof value === 'number' ? formatMoney(value) : value)
+  return data.changes.map((change) => ({
+    label: [change.label, change.field].filter(Boolean).join(' – '),
+    before: text(change.before),
+    after: text(change.after),
+  }))
 }
 
 async function countAuditEvents(client, configure = (query) => query) {
@@ -163,7 +173,7 @@ export async function getAuditStats() {
     countAuditEvents(client, (query) => query.eq('module', 'USERS')),
     countAuditEvents(client, (query) => query.in(
       'module',
-      ['BUILDERS', 'BUILDER_CONTACTS', 'PEOPLE', 'BUILDER_SETUP', 'JOBS', 'PLANS', 'PRICING'],
+      ['JOBS', 'PRICING', 'BUILDERS', 'BUILDER_SETUP', 'BUILDER_CONTACTS', 'PEOPLE'],
     )),
     countAuditEvents(client, (query) => query.in('result', ['REJECTED', 'FAILED'])),
   ])

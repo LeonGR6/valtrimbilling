@@ -1,5 +1,7 @@
 import { lazy } from 'react'
 
+export const ArPage = lazy(() => import('../pages/Ar'))
+export const ArCheckPage = lazy(() => import('../pages/Ar/ArCheck.jsx'))
 export const AssistantPage = lazy(() => import('../pages/Assistant'))
 export const HyphenOrdersPage = lazy(() => import('../pages/HyphenOrders'))
 export const KbOrdersPage = lazy(() => import('../pages/KbOrders'))

@@ -610,6 +610,10 @@ verify_jwt = true
 [functions.price-list-read]
 verify_jwt = true
 
+# AR: reads the check a Builder sent (photo, scan or PDF) with AI. It applies nothing. Same trust model as above.
+[functions.ar-check-read]
+verify_jwt = true
+
 # Emails Purchasing and the Job Coordinator the options a Purchase Order added to the
 # Sequence Sheet. Previews and sends as the signed-in Admin or Project Management user;
 # it leaves from the company mailbox through Microsoft 365 (the MS365 secrets and

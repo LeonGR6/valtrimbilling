@@ -48,6 +48,7 @@ import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded'
 import MailOutlineRoundedIcon from '@mui/icons-material/MailOutlineRounded'
 import ManageAccountsRoundedIcon from '@mui/icons-material/ManageAccountsRounded'
 import PersonOffOutlinedIcon from '@mui/icons-material/PersonOffOutlined'
+import PaymentsRoundedIcon from '@mui/icons-material/PaymentsRounded'
 import PostAddRoundedIcon from '@mui/icons-material/PostAddRounded'
 import ReceiptLongRoundedIcon from '@mui/icons-material/ReceiptLongRounded'
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded'
@@ -95,6 +96,7 @@ const actionIcons = {
 const moduleIcons = {
   BILLING: ReceiptLongRoundedIcon,
   CHANGE_ORDERS: PostAddRoundedIcon,
+  AR: PaymentsRoundedIcon,
   JOBS: HomeWorkRoundedIcon,
   PRICING: SellRoundedIcon,
   CALENDAR: CalendarMonthRoundedIcon,

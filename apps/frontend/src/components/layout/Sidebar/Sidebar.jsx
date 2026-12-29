@@ -40,6 +40,7 @@ import ReceiptLongRoundedIcon from '@mui/icons-material/ReceiptLongRounded'
 import SellRoundedIcon from '@mui/icons-material/SellRounded'
 import SupportAgentRoundedIcon from '@mui/icons-material/SupportAgentRounded'
 import LogoutRoundedIcon from '@mui/icons-material/LogoutRounded'
+import PaymentsRoundedIcon from '@mui/icons-material/PaymentsRounded'
 import PostAddRoundedIcon from '@mui/icons-material/PostAddRounded'
 import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded'
 import AutoAwesomeRoundedIcon from '@mui/icons-material/AutoAwesomeRounded'
@@ -93,6 +94,7 @@ const navigationSections = [
     items: [
       { path: '/draw-invoice', icon: ReceiptLongRoundedIcon },
       { path: '/change-orders', icon: PostAddRoundedIcon },
+      { path: '/ar', icon: PaymentsRoundedIcon },
     ],
   },
   {

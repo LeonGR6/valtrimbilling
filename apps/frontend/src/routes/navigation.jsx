@@ -1,4 +1,6 @@
 import {
+  ArPage,
+  ArCheckPage,
   AssistantPage,
   CalendarPage,
   ChangeOrdersPage,
@@ -22,7 +24,7 @@ import {
   ActivityHistoryPage,
   HyphenRequestsPage,
 } from './lazyPages.jsx'
-import { ADMIN_ROLES, ASSISTANT_ROLES, PAGE_ROLES, SCHEDULING_ROLES } from '../features/auth/authorization/roleAccess.js'
+import { ADMIN_ROLES, ASSISTANT_ROLES, PAGE_ROLES, RECEIVABLES_ROLES, SCHEDULING_ROLES } from '../features/auth/authorization/roleAccess.js'
 import StartPageGate from '../features/auth/context/StartPageGate.jsx'
 import { CHANGE_ORDERS_ENABLED, HYPHEN_REQUESTS_ENABLED } from '../config/appConfig.js'
 
@@ -108,6 +110,8 @@ export const navigationRoutes = [
     allowedRoles: drawInvoicePage,
   },
   ...(CHANGE_ORDERS_ENABLED ? [changeOrdersRoute] : []),
+  // The checks received and what each Lot still owes. The database decides the same (private.can_read_ar).
+  { path: '/ar', label: 'AR', icon: 'ar', element: <ArPage />, allowedRoles: RECEIVABLES_ROLES },
   {
     path: '/builder-draw-schedules',
     label: 'Builder Setup',
@@ -201,6 +205,7 @@ export const navigationRoutes = [
 // to the same roles as the page they belong to.
 export const contextualRoutes = [
   ...(CHANGE_ORDERS_ENABLED ? changeOrdersContextualRoutes : []),
+  { path: '/ar/checks/:checkId', element: <ArCheckPage />, allowedRoles: RECEIVABLES_ROLES },
   { path: '/jobs/builder/:builderId', element: <JobsPage />, allowedRoles: planningPage },
   {
     path: '/jobs/builder/:builderId/job/:jobId/plans-options',

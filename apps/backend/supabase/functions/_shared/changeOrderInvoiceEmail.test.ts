@@ -38,6 +38,12 @@ Deno.test('what can be invoiced now goes apart from what waits, each with its to
   assert(html.indexOf('CO-0002') < html.indexOf('CO-0001'))
 })
 
+Deno.test('one whose Package has no invoice yet says so', () => {
+  const { html } = buildPendingEmail(content([order(1, { packageNumber: 'CP-1' }), order(2, { packageNumber: null })]))
+  assertStringIncludes(html, 'Package CP-1 is a Draft: create its invoice')
+  assertEquals(html.split('is a Draft').length, 2)
+})
+
 Deno.test('one alone, and none', () => {
   assertEquals(buildPendingEmail(content([order(1)])).subject, '1 Extra / CO to invoice: $100.10')
   assertEquals(buildPendingEmail(content([])).subject, 'No Extras / COs to invoice')

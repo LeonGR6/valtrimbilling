@@ -398,7 +398,8 @@ export function toQuickbooksInvoiceSync(row) {
     invoiceId: row.qbo_invoice_id ?? null,
     docNumber: row.qbo_doc_number ?? null,
     totalAmount: row.total_amount == null ? null : Number(row.total_amount),
-    updatedAt: row.updated_at,
+    // When it was sent. Not `updated_at`: every payment check moves it.
+    createdAt: row.created_at,
     // What QuickBooks shows about the payment (null until it has been read).
     paymentState: row.qbo_state ?? null,
     paymentBalance: row.qbo_balance == null ? null : Number(row.qbo_balance),

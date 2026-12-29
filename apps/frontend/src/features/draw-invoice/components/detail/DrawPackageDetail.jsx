@@ -489,7 +489,7 @@ export default function DrawPackageDetail() {
               {isPriceAdjustment
                 ? `Price Adjustment · ${focusedJob.builder} / ${focusedJob.community}`
                 : isChangeOrderPackage
-                ? `Extra / Change Order Package · ${focusedJob.builder} / ${focusedJob.community}`
+                ? `Invoice of Extra / ${focusedPackage.changeOrder?.number ?? 'CO'} · ${focusedJob.builder} / ${focusedJob.community}`
                 : isOptionsPackage
                 ? `Options Package · ${focusedJob.builder} / ${focusedJob.community}`
                 : isRetentionRelease
@@ -743,10 +743,23 @@ export default function DrawPackageDetail() {
             )}
 
             {isChangeOrderPackage && focusedPackage.status !== 'CANCELLED' && (
-              <Alert severity="info">
-                This Package invoices {focusedPackage.changeOrder?.number ?? 'an Extra / Change Order'}, with no
-                Retention or WRAP. Each piece of work of the Extra / CO is one line of the invoice. It is sent to
-                QuickBooks from the QuickBooks card, like any other Package.
+              <Alert
+                severity="info"
+                action={focusedPackage.changeOrderId != null && (
+                  <Button
+                    color="inherit"
+                    size="small"
+                    component={RouterLink}
+                    to={`/change-orders/${focusedPackage.changeOrderId}`}
+                    sx={{ whiteSpace: 'nowrap' }}
+                  >
+                    Open {focusedPackage.changeOrder?.number ?? 'the Extra / CO'}
+                  </Button>
+                )}
+              >
+                <strong>This Package is the invoice of {focusedPackage.changeOrder?.number ?? 'an Extra / Change Order'}.</strong>{' '}
+                Its page shows this same invoice, PDF and emails: what is done in one is seen in the other. The work and
+                its approval are there; the invoice and its payment are here. It has no Retention or WRAP.
               </Alert>
             )}
 

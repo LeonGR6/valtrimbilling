@@ -1,4 +1,5 @@
 import { displayInvoiceNumber, isPartiallyPaid } from './packageInvoiceLabel.js'
+import { withShortPackageNumbers } from './packageNumber.js'
 import {
   DRAW_PACKAGE_STATUSES,
   DRAW_PACKAGE_STATUS_LABELS,
@@ -50,7 +51,7 @@ export function filterPackageCatalogContexts(contexts, {
   community = 'ALL',
   status = 'ALL',
 } = {}) {
-  const normalizedSearch = String(search).trim().toLowerCase()
+  const normalizedSearch = withShortPackageNumbers(search).trim().toLowerCase()
   return contexts.filter(({ record, job, phase, phases = [phase] }) => {
     if (record.status === 'CANCELLED') return false
     if (status === PARTIALLY_PAID_TAB) {
@@ -78,7 +79,7 @@ export function filterPackageCatalogContexts(contexts, {
       job.builder,
       job.community,
       ...phases.flatMap((candidate) => [candidate?.name, candidate?.building]),
-    ].some((value) => String(value ?? '').toLowerCase().includes(normalizedSearch))
+    ].some((value) => withShortPackageNumbers(value).toLowerCase().includes(normalizedSearch))
   })
 }
 

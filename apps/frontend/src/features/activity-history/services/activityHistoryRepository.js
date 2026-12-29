@@ -1,3 +1,4 @@
+import { packageNumberForms } from '../../draw-invoice/utils/packageNumber.js'
 import { requireSupabase } from '../../../services/api.js'
 
 const auditColumns = [
@@ -90,7 +91,12 @@ function applyAuditFilters(query, {
   const normalizedSearch = search.trim().toLowerCase()
   const createdAfter = periodStart(period)
 
-  if (normalizedSearch) {
+  const packageNumbers = packageNumberForms(normalizedSearch)
+
+  if (packageNumbers) {
+    // What was recorded before the numbers lost their zeros keeps them.
+    filtered = filtered.or(packageNumbers.map((number) => `search_text.ilike.*${number}*`).join(','))
+  } else if (normalizedSearch) {
     filtered = filtered.ilike(
       'search_text',
       `%${escapeLikePattern(normalizedSearch)}%`,

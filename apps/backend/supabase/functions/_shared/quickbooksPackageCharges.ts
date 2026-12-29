@@ -76,7 +76,7 @@ export interface PackageUtilityLineRow {
 
 /** One price difference collected by a Package. Amounts are signed. */
 export interface PackageAdjustmentLineRow {
-  /** The Package that billed the difference, e.g. DP-00000035. */
+  /** The Package that billed the difference, e.g. DP-35. */
   source_package_number: string
   line_kind: string
   lot_number: string

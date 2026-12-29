@@ -155,7 +155,7 @@ export default function ChangeOrderPackageButton({ order, onChanged, startOpen =
               ? <CircularProgress size={16} color="inherit" />
               : generated ? <TaskAltRoundedIcon /> : <PictureAsPdfOutlinedIcon />}
             onClick={start}
-            sx={{ whiteSpace: 'nowrap' }}
+            sx={{ whiteSpace: { xs: 'normal', sm: 'nowrap' } }}
           >
             {creating ? 'Opening…' : generated ? `Package PDF · ${stage.detail}` : 'Generate package'}
           </Button>

@@ -331,12 +331,12 @@ export async function listBillableChangeOrders() {
   for (let start = 0; start < packageIds.length; start += 200) {
     const { data, error } = await client
       .from('draw_packages')
-      .select('id, phase_id, quickbooks_status')
+      .select('id, phase_id, quickbooks_status, quickbooks_environment')
       .in('id', packageIds.slice(start, start + 200))
     if (error) fail(error)
     for (const row of data ?? []) {
       phaseOf.set(row.id, row.phase_id)
-      quickbooksOf.set(row.id, row.quickbooks_status ?? '')
+      quickbooksOf.set(row.id, { status: row.quickbooks_status ?? '', environment: row.quickbooks_environment ?? '' })
     }
   }
 
@@ -368,7 +368,8 @@ export async function listBillableChangeOrders() {
     packageReadiness: readiness[String(order.id)] ?? null,
     sourcePackagePhaseId: phaseOf.get(order.sourcePackageId) ?? null,
     invoicePackagePhaseId: phaseOf.get(order.invoicePackageId) ?? null,
-    invoiceQuickbooksStatus: quickbooksOf.get(order.invoicePackageId) ?? '',
+    invoiceQuickbooksStatus: quickbooksOf.get(order.invoicePackageId)?.status ?? '',
+    invoiceQuickbooksEnvironment: quickbooksOf.get(order.invoicePackageId)?.environment ?? '',
     packageRelease: releaseOf.get(order.invoicePackageId) ?? null,
   }))
 }

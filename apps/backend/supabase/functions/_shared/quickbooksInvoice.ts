@@ -11,6 +11,14 @@
 // differences adds one PRICE_CHANGE line for each, named after its Phase, Lot and Draw. A Package that
 // invoices an Extra / Change Order has CHANGE_ORDER lines, already described by
 // quickbooksChangeOrderLines.ts, kept in the order they come.
+//
+// When a person asks for it, the OPTIONS lines also name the Builder's Purchase Orders behind their Options
+// (read from the PDFs uploaded to the Job), on rows of their own under the scope:
+//
+//   PHASE 4 BUILDING 6 LOTS #29-30
+//   OPTIONS
+//   PO #0424004D29-13325-1 (LOT #29)
+//   PO #0424004D30-13325-1, 0806004D30-13325-4 (LOT #30)
 
 import type { InvoiceCustomField } from './quickbooksCustomFields.ts'
 import {
@@ -48,6 +56,8 @@ export interface PackageCharge {
   description?: string
   /** The place of a CHANGE_ORDER line among the others. */
   sequence?: number
+  /** The Purchase Orders behind an OPTIONS charge, printed only with `printPoNumbers`. */
+  poNumbers?: string[]
 }
 
 export interface QuickbooksInvoiceInput {
@@ -74,6 +84,8 @@ export interface QuickbooksInvoiceInput {
    * of the invoice (see quickbooksInvoiceDifference.ts).
    */
   difference?: InvoiceDifference | null
+  /** Names the Purchase Orders of the charges on their lines. Amounts and lines stay the same. */
+  printPoNumbers?: boolean
 }
 
 export interface QuickbooksInvoiceLine {
@@ -127,6 +139,8 @@ export class QuickbooksInvoiceError extends Error {
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/u
 // QuickBooks Online limits DocNumber to 21 characters.
 const DOC_NUMBER_MAX_LENGTH = 21
+// ... and the Description of a line to 4000.
+const DESCRIPTION_MAX_LENGTH = 4000
 const KIND_RANK: Record<PackageChargeKind, number> = {
   DRAW: 0,
   HARDWARE: 1,
@@ -229,6 +243,8 @@ interface LineGroup {
   cents: number
   description: string | null
   sequence: number
+  /** The Purchase Orders of each Lot of the line. */
+  pos: { lot: string; numbers: string[] }[]
 }
 
 function groupCharges(charges: PackageCharge[], format: InvoiceLineFormat) {
@@ -253,6 +269,7 @@ function groupCharges(charges: PackageCharge[], format: InvoiceLineFormat) {
         cents,
         description,
         sequence,
+        pos: [],
       })
       continue
     }
@@ -282,8 +299,10 @@ function groupCharges(charges: PackageCharge[], format: InvoiceLineFormat) {
       cents: 0,
       description: null,
       sequence: 0,
+      pos: [],
     }
     group.lots.push(charge.lotNumber)
+    if (charge.poNumbers?.length) group.pos.push({ lot: charge.lotNumber, numbers: charge.poNumbers })
     group.cents += cents
     groups.set(key, group)
   }
@@ -318,6 +337,42 @@ function describe(group: LineGroup) {
   const lots = `${new Set(group.lots).size > 1 ? 'LOTS' : 'LOT'} #${formatLotRanges(group.lots)}`
   const place = group.building ? `BUILDING ${group.building.toUpperCase()} ${lots}` : lots
   return `${phaseText(group.phaseCode)} ${place}\n${group.scope}`
+}
+
+const PO_ROW = 'PO #'
+
+/**
+ * The description of a line with a row for each set of Purchase Orders. The Lots are named only when the line
+ * has several; the ones with the same Purchase Orders share a row. What does not fit in QuickBooks is counted.
+ */
+function withPoNumbers(description: string, group: LineGroup) {
+  const lotsByPos = new Map<string, string[]>()
+  for (const { lot, numbers } of group.pos) {
+    const key = [...new Set(numbers)].join(', ')
+    lotsByPos.set(key, [...(lotsByPos.get(key) ?? []), lot])
+  }
+  const severalLots = new Set(group.lots).size > 1
+  const rows = [...lotsByPos.entries()]
+    .sort(([, left], [, right]) => naturalCompare(left[0], right[0]))
+    .map(([numbers, lots]) => {
+      if (!severalLots) return `${PO_ROW}${numbers}`
+      return `${PO_ROW}${numbers} (${new Set(lots).size > 1 ? 'LOTS' : 'LOT'} #${formatLotRanges(lots)})`
+    })
+
+  const all = [description, ...rows].join('\n')
+  if (all.length <= DESCRIPTION_MAX_LENGTH) return all
+  let text = description
+  for (const [index, row] of rows.entries()) {
+    const rest = `\nAND ${rows.length - index} MORE PO ROWS`
+    if (`${text}\n${row}`.length + rest.length > DESCRIPTION_MAX_LENGTH) return `${text}${rest}`
+    text = `${text}\n${row}`
+  }
+  return text
+}
+
+/** Whether an invoice was sent with the Purchase Orders on its lines, so an update keeps them. */
+export function printsPoNumbers(payload: Pick<QuickbooksInvoicePayload, 'Line'> | null) {
+  return (payload?.Line ?? []).some((line) => line.Description.includes(`\n${PO_ROW}`))
 }
 
 // QuickBooks limits an invoice number (DocNumber) to 21 characters.
@@ -385,7 +440,7 @@ export function buildQuickbooksInvoicePayload(
   })
 
   const lines = groupCharges(input.charges, input.invoiceLineFormat).map((group) =>
-    toLine(describe(group), group.cents)
+    toLine(input.printPoNumbers ? withPoNumbers(describe(group), group) : describe(group), group.cents)
   )
   if (retentionCents > 0) lines.push(toLine('RETENTION', -retentionCents))
   if (wrapCents > 0) lines.push(toLine('WRAP', -wrapCents))

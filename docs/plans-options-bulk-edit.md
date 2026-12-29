@@ -35,7 +35,8 @@ one transaction, for Admin and Project Management; any invalid change rolls ever
 - `option_adds`: `[{ plan_id, code, description }]` Options for Plans that exist; one the Plan already has
   (same OPT # and description) is skipped.
 - `plan_updates`: `[{ id, code, name }]`. Codes are moved aside first, so two Plans can swap codes. A Plan
-  code is not repeated in the Job (a deleted Plan keeps its code).
+  code is not repeated in the Job; a deleted Plan gives its code up to the active one that takes it, and is
+  kept as "1A (DELETED 350)".
 - `option_updates`: `[{ id, code, description }]`.
 - `deleted_plans` / `deleted_options`: ids. A Plan or Option that a Lot uses cannot be deleted. Deleting
   means deactivating, so nothing is lost; a deleted Plan's Options go with it.

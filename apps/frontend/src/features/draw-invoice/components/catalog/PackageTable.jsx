@@ -50,6 +50,7 @@ import { packageNoteAuthor, summarizePackageNotes } from '../../services/package
 import { canDeleteDraftPackage } from '../../utils/packageCatalog.js'
 import { PACKAGE_SORT_COLUMNS } from '../../utils/packageCatalog.js'
 import { PACKAGE_TABLE_COLUMNS, PACKAGE_TABLE_MIN_WIDTH } from '../../utils/packageTableColumns.js'
+import { describePoMatches } from '../../utils/packagePoMatches.js'
 import { isMultiPhasePackage } from '../../utils/packagePhaseScope.js'
 import { quickbooksTableStatusView } from '../../services/quickbooksRecord.js'
 import { PackageEnvironmentLabel, PackageStatusChip } from '../shared/PackageUi.jsx'
@@ -237,6 +238,8 @@ function SortableHeader({ column, label, sort, onSort }) {
 export default function PackageTable({
   filteredContexts,
   activeContexts,
+  // What the search found by Purchase Order, by Package id: said on the row, so it is clear why it is there.
+  poMatches = null,
   documentState,
   canManage,
   sort = null,
@@ -334,6 +337,17 @@ export default function PackageTable({
                     >
                       {record.packageNumber}
                     </Button>
+                    {poMatches?.has(String(record.id)) && (
+                      <Typography
+                        variant="caption"
+                        color="primary"
+                        component="div"
+                        sx={{ fontWeight: 750, overflowWrap: 'anywhere' }}
+                        title={poMatches.get(String(record.id)).join(', ')}
+                      >
+                        {describePoMatches(poMatches.get(String(record.id)))}
+                      </Typography>
+                    )}
                     <Typography variant="body2" color="textSecondary">
                       Job #{job.code} · {record.packageType === 'PRICE_ADJUSTMENT'
                         ? 'Price adjustment'

@@ -38,12 +38,15 @@ import {
   dueDateFor,
   parseInvoiceNumber,
   QuickbooksInvoiceError,
+  printsPoNumbers,
   type QuickbooksInvoicePayload,
 } from './quickbooksInvoice.ts'
 import { differenceLimit, type InvoiceDifference } from './quickbooksInvoiceDifference.ts'
+import { optionsWithoutPo } from './quickbooksOptionPos.ts'
 import { mapPackageToCharges } from './quickbooksPackageCharges.ts'
 import type { LoadedPackage } from './quickbooksPackageSource.ts'
 import type { QuickbooksSession } from './quickbooksSession.ts'
+import { createStepTimer, type StepTimer } from './stepTimer.ts'
 
 export type SyncConflictReason =
   | 'VOIDED'
@@ -142,7 +145,7 @@ export interface InvoiceNumberCheck {
   inDatabase: boolean
   /** QuickBooks already has an invoice with it. */
   inQuickbooks: boolean
-  /** The highest numeric number used in this environment. */
+  /** The highest numeric number used in this environment; only a preview looks for it. */
   last: string | null
   /** The Package's own number from an earlier attempt in this environment, if any. */
   current: string | null
@@ -158,6 +161,10 @@ export type CreatePackageInvoiceResult =
     /** The Package net before any difference, and the most a difference may be for it. */
     packageNet: number
     differenceLimit: number
+    /** The same lines naming the uploaded Purchase Orders, or null when none is behind them. */
+    poLines: QuickbooksInvoicePayload['Line'] | null
+    /** The Options no uploaded Purchase Order prints, e.g. "Phase 4 Lot 29 · 1STR1000". */
+    optionsWithoutPo: string[]
     /** Things that were left out or changed, e.g. a custom field QuickBooks does not have. */
     warnings: string[]
   }
@@ -219,9 +226,48 @@ async function lastNumberInUse(
   return null
 }
 
+/**
+ * Whether the number typed is free, here and in QuickBooks, and the last one used. The last one is only for the page to
+ * show, so a real send does not look for it.
+ */
+async function checkInvoiceNumber(
+  deps: Pick<InvoiceSyncDeps, 'findInvoiceByNumber' | 'isNumberTaken' | 'numberCandidates' | 'releaseVoidedNumber'>,
+  api: QuickbooksApiOptions,
+  { environment, packageId, typedNumber, loaded, dryRun }: {
+    environment: QuickbooksEnvironment
+    packageId: number
+    typedNumber: string | null
+    loaded: LoadedPackage
+    dryRun: boolean
+  },
+): Promise<InvoiceNumberCheck> {
+  // The Package's own number from an earlier attempt is not a clash: it is the same invoice being retried.
+  const current = loaded.syncEnvironment === environment ? loaded.syncInvoiceNumber : null
+  const toCheck = typedNumber !== current ? typedNumber : null
+  const [existing, taken] = toCheck != null
+    ? await Promise.all([
+      deps.findInvoiceByNumber(api, toCheck),
+      deps.isNumberTaken(environment, toCheck, packageId),
+    ])
+    : [null, false]
+  const inQuickbooks = existing != null
+  // A voided invoice keeps its number only while QuickBooks has it: one that was deleted there
+  // gives its number back.
+  const freed = taken && !inQuickbooks && toCheck != null && await deps.releaseVoidedNumber(environment, toCheck)
+
+  return {
+    number: typedNumber,
+    inDatabase: taken && !freed,
+    inQuickbooks,
+    // After the number typed: looking for the last one can free voided numbers too.
+    last: dryRun ? await lastNumberInUse(deps, api, environment) : null,
+    current,
+  }
+}
+
 export async function createPackageInvoice(
   deps: InvoiceSyncDeps,
-  { packageId, txnDate, dryRun, environment, invoiceNumber, difference = null }: {
+  { packageId, txnDate, dryRun, environment, invoiceNumber, difference = null, printPoNumbers = false }: {
     packageId: number
     txnDate: string
     dryRun: boolean
@@ -230,10 +276,14 @@ export async function createPackageInvoice(
     invoiceNumber?: string | null
     /** One manual line for a gap with what the Builder requires; checked against its limit. */
     difference?: InvoiceDifference | null
+    /** Names the uploaded Purchase Orders on the lines of Options. A preview always tells both ways. */
+    printPoNumbers?: boolean
   },
+  /** Measures the steps, for the caller to keep. */
+  timer: StepTimer = createStepTimer(),
 ): Promise<CreatePackageInvoiceResult> {
   const label = ENVIRONMENT_LABELS[environment]
-  const loaded = await deps.loadPackage(packageId)
+  const loaded = await timer.time('load_package', () => deps.loadPackage(packageId))
   if (loaded.quickbooksStatus === 'CREATED') {
     throw new QuickbooksSyncConflictError('ALREADY_CREATED')
   }
@@ -244,7 +294,7 @@ export async function createPackageInvoice(
   // Validates package type, status and totals before QuickBooks is contacted.
   const mapped = mapPackageToCharges(loaded.source)
 
-  const session = await deps.openSession(environment)
+  const session = await timer.time('open_session', () => deps.openSession(environment))
   if (!session.itemId) {
     throw new QuickbooksInvoiceError(
       'PRODUCT_MISSING',
@@ -258,17 +308,28 @@ export async function createPackageInvoice(
     accessToken: session.accessToken,
   }
 
-  const customer = await resolveBuilderCustomer({
-    builderName: loaded.builder.name,
-    mapping: await deps.getCustomerMapping(loaded.builder.id, session.environment),
-    verify: (customerId) => deps.verifyCustomer(api, customerId),
-    // A preview must not change anything, so only a real send drops a stale mapping.
-    clearMapping: () =>
-      dryRun
-        ? Promise.resolve()
-        : deps.clearCustomerMapping(loaded.builder.id, session.environment),
-    search: (name) => deps.searchCustomers(api, name),
-  })
+  // Three things QuickBooks is asked that do not need each other, so they go at the same time. All of them are waited
+  // for, even when one fails, and the Customer is the first one told about.
+  const [customerResult, fieldsResult, numberResult] = await Promise.allSettled([
+    timer.time('customer', async () =>
+      resolveBuilderCustomer({
+        builderName: loaded.builder.name,
+        mapping: await deps.getCustomerMapping(loaded.builder.id, session.environment),
+        verify: (customerId) => deps.verifyCustomer(api, customerId),
+        // A preview must not change anything, so only a real send drops a stale mapping.
+        clearMapping: () =>
+          dryRun
+            ? Promise.resolve()
+            : deps.clearCustomerMapping(loaded.builder.id, session.environment),
+        search: (name) => deps.searchCustomers(api, name),
+      })),
+    timer.time('custom_fields', () => deps.getCustomFieldDefinitions(api)),
+    timer.time('number', () => checkInvoiceNumber(deps, api, { environment, packageId, typedNumber, loaded, dryRun })),
+  ])
+  if (customerResult.status === 'rejected') throw customerResult.reason
+  if (numberResult.status === 'rejected') throw numberResult.reason
+  const customer = customerResult.value
+  const numberCheck = numberResult.value
 
   const warnings: string[] = []
   if (customer.replacedStale) {
@@ -284,8 +345,8 @@ export async function createPackageInvoice(
   // Job Name and Job # are optional extras: a failure reading them never blocks the invoice.
   let customFields: ReturnType<typeof matchJobCustomFields>['fields'] = []
   try {
-    const definitions = await deps.getCustomFieldDefinitions(api)
-    const matched = matchJobCustomFields(definitions, {
+    if (fieldsResult.status === 'rejected') throw fieldsResult.reason
+    const matched = matchJobCustomFields(fieldsResult.value, {
       jobName: loaded.job.community,
       jobNumber: loaded.job.code,
     })
@@ -295,33 +356,10 @@ export async function createPackageInvoice(
     warnings.push(`The QuickBooks custom fields could not be read: ${(error as Error).message}`)
   }
 
-  // The number must be free here and in QuickBooks. The Package's own number from
-  // an earlier attempt is not a clash: it is the same invoice being retried.
-  const current = loaded.syncEnvironment === environment ? loaded.syncInvoiceNumber : null
-  const ownNumber = typedNumber != null && typedNumber === current
-  const inQuickbooks = typedNumber != null && !ownNumber
-    ? (await deps.findInvoiceByNumber(api, typedNumber)) != null
-    : false
-  let inDatabase = typedNumber != null && !ownNumber
-    ? await deps.isNumberTaken(environment, typedNumber, packageId)
-    : false
-  // A voided invoice keeps its number only while QuickBooks has it: one that was deleted there
-  // gives its number back.
-  if (inDatabase && !inQuickbooks && typedNumber != null
-    && await deps.releaseVoidedNumber(environment, typedNumber)) {
-    inDatabase = false
-  }
-  const numberCheck: InvoiceNumberCheck = {
-    number: typedNumber,
-    inDatabase,
-    inQuickbooks,
-    last: await lastNumberInUse(deps, api, environment),
-    current,
-  }
-
-  const payload = buildQuickbooksInvoicePayload({
+  const itemId = session.itemId
+  const build = (withPos: boolean) => buildQuickbooksInvoicePayload({
     customerId: customer.customerId,
-    itemId: session.itemId,
+    itemId,
     txnDate,
     dueDate: dueDateFor(txnDate, loaded.paymentTermsDays),
     docNumber: typedNumber ?? undefined,
@@ -330,9 +368,15 @@ export async function createPackageInvoice(
     customFields,
     ...mapped,
     difference,
+    printPoNumbers: withPos,
   })
+  const payload = build(printPoNumbers)
+  if (printPoNumbers && !printsPoNumbers(payload)) {
+    warnings.push('No uploaded Purchase Order is behind the Options of this Package, so the invoice names none.')
+  }
 
   if (dryRun) {
+    const withPos = build(true)
     return {
       dryRun: true,
       environment,
@@ -341,6 +385,8 @@ export async function createPackageInvoice(
       numberCheck,
       packageNet: mapped.expectedNetAmount,
       differenceLimit: differenceLimit(mapped.expectedNetAmount),
+      poLines: printsPoNumbers(withPos) ? withPos.Line : null,
+      optionsWithoutPo: optionsWithoutPo(loaded.source.optionLines ?? []),
       warnings,
     }
   }
@@ -360,7 +406,8 @@ export async function createPackageInvoice(
     })
   }
 
-  const claim = await deps.claim(packageId, session.environment, session.realmId, typedNumber as string)
+  const claim = await timer.time('claim', () =>
+    deps.claim(packageId, session.environment, session.realmId, typedNumber as string))
   if (!claim.claimed) throw new QuickbooksSyncConflictError(claim.reason, claim.environment ?? null)
 
   // After an attempt that may have reached QuickBooks the number is fixed to the
@@ -369,7 +416,7 @@ export async function createPackageInvoice(
 
   let created: CreatedQuickbooksInvoice
   try {
-    created = await deps.createInvoice(api, sendPayload, claim.requestId)
+    created = await timer.time('create_invoice', () => deps.createInvoice(api, sendPayload, claim.requestId))
   } catch (error) {
     const definite = error instanceof QuickbooksApiError ? error.definite : false
     await deps.fail(packageId, (error as Error).message, !definite)
@@ -377,7 +424,7 @@ export async function createPackageInvoice(
   }
 
   try {
-    await deps.complete(packageId, created, sendPayload, difference)
+    await timer.time('complete', () => deps.complete(packageId, created, sendPayload, difference))
   } catch (error) {
     // The invoice exists in QuickBooks; keep the request id so a retry gets it back.
     await deps.fail(
@@ -391,11 +438,12 @@ export async function createPackageInvoice(
   // The invoice is the money record and is already saved: a PDF that cannot be
   // stored is reported, never allowed to undo or fail the invoice.
   try {
-    await deps.saveInvoicePdf(api, {
-      packageId,
-      invoiceId: created.id,
-      documentNumber: created.docNumber ?? claim.invoiceNumber,
-    })
+    await timer.time('save_pdf', () =>
+      deps.saveInvoicePdf(api, {
+        packageId,
+        invoiceId: created.id,
+        documentNumber: created.docNumber ?? claim.invoiceNumber,
+      }))
   } catch (error) {
     warnings.push(
       `The invoice was created, but its PDF could not be saved: ${(error as Error).message} `

@@ -44,6 +44,8 @@ function mapAuditEvent(row) {
   const entitySubtitle = {
     BUILDER: metadata.builderCode,
     BUILDER_CONTACT: metadata.builderName,
+    JOB: metadata.builderName,
+    PACKAGE: [metadata.jobCode, metadata.builderName].filter(Boolean).join(' · '),
     SUPERVISOR: metadata.supervisorEmail ?? metadata.territory,
   }[row.entity_type]
 
@@ -130,6 +132,19 @@ export async function listAuditEvents({
   }
 }
 
+// Apart from the list: one save can hold thousands of prices.
+export async function getAuditEventChanges(eventId) {
+  const client = await requireSupabase()
+  const { data, error } = await client
+    .from('audit_events')
+    .select('changes')
+    .eq('id', eventId)
+    .single()
+
+  if (error) throw error
+  return data.changes
+}
+
 async function countAuditEvents(client, configure = (query) => query) {
   const query = configure(
     client.from('audit_events').select('id', { count: 'exact', head: true }),
@@ -147,7 +162,7 @@ export async function getAuditStats() {
     countAuditEvents(client, (query) => query.eq('module', 'USERS')),
     countAuditEvents(client, (query) => query.in(
       'module',
-      ['BUILDERS', 'BUILDER_CONTACTS', 'PEOPLE'],
+      ['BUILDERS', 'BUILDER_CONTACTS', 'PEOPLE', 'BUILDER_SETUP', 'JOBS', 'PLANS', 'PRICING'],
     )),
     countAuditEvents(client, (query) => query.in('result', ['REJECTED', 'FAILED'])),
   ])

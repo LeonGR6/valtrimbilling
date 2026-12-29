@@ -4,6 +4,7 @@
 
 import type { serviceClient } from './supabase.ts'
 import type { PackageInvoiceSource } from './quickbooksPackageCharges.ts'
+import { type PoLineRow, poNumberFinder } from './quickbooksOptionPos.ts'
 
 type Admin = ReturnType<typeof serviceClient>
 
@@ -73,7 +74,9 @@ export async function loadPackageSource(admin: Admin, packageId: number): Promis
     // The options of the Package, with the Lot each one belongs to.
     admin
       .from('package_options')
-      .select('lot_number, phase_code, building, option_price, retention_amount, wrap_amount')
+      .select(
+        'lot_id, option_id, option_code, lot_number, phase_code, building, option_price, retention_amount, wrap_amount',
+      )
       .eq('package_id', packageId)
       .order('lot_id')
       .order('option_id'),
@@ -119,6 +122,20 @@ export async function loadPackageSource(admin: Admin, packageId: number): Promis
     ) ?? []
   const lotsById = new Map(lots.map((lot) => [lot.id, lot]))
 
+  // The Purchase Orders read from the Job's PDFs that print these Options: the newest line of each Lot and code.
+  const optionRows = orThrow(optionLines) ?? []
+  const optionLotIds = [...new Set(optionRows.map((row) => row.lot_id))]
+  const poLines: PoLineRow[] = optionLotIds.length === 0
+    ? []
+    : orThrow(
+      await admin
+        .from('purchase_order_current_lines')
+        .select('lot_id, plan_option_id, option_code_key, work_order_no')
+        .eq('job_id', header.job_id)
+        .in('lot_id', optionLotIds),
+    ) ?? []
+  const poNumberOf = poNumberFinder(poLines)
+
   // The Package of an Extra / Change Order invoices the lines of that Change Order.
   let changeOrder: { poCoNumber: string | null; byPlan: boolean } | null = null
   let changeOrderLines: NonNullable<PackageInvoiceSource['changeOrderLines']> = []
@@ -161,7 +178,10 @@ export async function loadPackageSource(admin: Admin, packageId: number): Promis
       draws: orThrow(draws) ?? [],
       hardwareLines: orThrow(hardwareLines) ?? [],
       utilityLines: orThrow(utilityLines) ?? [],
-      optionLines: orThrow(optionLines) ?? [],
+      optionLines: optionRows.map(({ lot_id: lotId, option_id: optionId, ...row }) => ({
+        ...row,
+        po_number: poNumberOf({ lotId, optionId, optionCode: row.option_code }),
+      })),
       adjustmentLines: adjustmentRows.map(({ lot_id: lotId, ...row }) => ({
         ...row,
         is_utility_building: Boolean(lotsById.get(lotId)?.is_utility_building),

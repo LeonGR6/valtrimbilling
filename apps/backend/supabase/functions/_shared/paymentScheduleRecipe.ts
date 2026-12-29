@@ -208,6 +208,16 @@ function cellSet(entries: Array<{ lot: string; draw: number | "U"; cents: number
 }
 
 /**
+ * The confirmed amounts under the Lot the PDF prints. The reviewer can save a Lot with the number of the Job ("1.1")
+ * where the PDF says "001 ADU", and the layout is learned from the PDF. Each amount is found by where it was detected.
+ */
+export function withPrintedLots(confirmed: ConfirmedCell[], detected: ConfirmedCell[]): ConfirmedCell[] {
+  const place = ({ page, draw, rect }: ConfirmedCell) => `${page}|${draw ?? "U"}|${rect.x}|${rect.y}`;
+  const printed = new Map(detected.map((cell) => [place(cell), cell.lot]));
+  return confirmed.map((cell) => ({ ...cell, lot: printed.get(place(cell)) ?? cell.lot }));
+}
+
+/**
  * Learns how the layout is read from the confirmed cells and Utility amounts of a
  * schedule. Throws RecipeError, with the reason, when it cannot be learned exactly.
  */

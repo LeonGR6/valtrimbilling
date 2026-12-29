@@ -58,6 +58,8 @@ import { getReleaseVariable, releaseTypeLabel } from '../services/releaseTemplat
 import { formatReleaseValue, printedReleaseValues } from '../services/releaseValueFormat.js'
 import { saveToDisk } from '../../../utils/downloadFile.js'
 import { formatMomentDay } from '../../../utils/format.js'
+import { createLastBuild } from '../../../utils/lastBuild.js'
+import { NO_TIMER } from '../../../utils/stepTimer.js'
 
 // The three values a person can correct before generating. The two Exceptions
 // lines are edited as rows (one per unpaid earlier Package, or added by hand).
@@ -129,6 +131,8 @@ export default function GeneratePackageReleaseDialog({
   // The Package of an Extra / CO: Progress or Final, chosen here (it starts as the one already generated, else Progress).
   const [changeOrderRelease, setChangeOrderRelease] = useState(null)
   const request = useRef({ attempt: null, promise: null })
+  // The file for the thumbnail, the preview and the one that is saved is the same: it is built once.
+  const [reuseBuild] = useState(createLastBuild)
 
   useEffect(() => {
     let active = true
@@ -261,11 +265,7 @@ export default function GeneratePackageReleaseDialog({
 
   // Fills the template for this Package and returns the file. Nothing is saved.
   const build = async () => {
-    const pdf = await downloadStoredPdf(template.pdf)
-    // The PDF library is only loaded when a Release is generated.
-    const { fillReleasePdf } = await import('../services/releasePdfFiller.js')
-    const { bytes, skipped } = await fillReleasePdf({
-      pdfBytes: new Uint8Array(await pdf.arrayBuffer()),
+    const fill = {
       mapping: template.mapping,
       values: {
         ...currentForm,
@@ -287,6 +287,14 @@ export default function GeneratePackageReleaseDialog({
           jobCode: job.code,
         })
         : null,
+    }
+    const { bytes, skipped } = await reuseBuild(JSON.stringify([template.pdf, fill]), async () => {
+      // The PDF library is only loaded when a Release is generated.
+      const [pdf, { fillReleasePdf }] = await Promise.all([
+        downloadStoredPdf(template.pdf),
+        import('../services/releasePdfFiller.js'),
+      ])
+      return fillReleasePdf({ pdfBytes: new Uint8Array(await pdf.arrayBuffer()), ...fill })
     })
 
     const fileName = buildPackageReleaseFileName({
@@ -311,17 +319,18 @@ export default function GeneratePackageReleaseDialog({
   }
 
   // Returns the saved file, or null when it failed (the error is shown).
-  const generate = async ({ download = true } = {}) => {
+  const generate = async ({ download = true, timer = NO_TIMER } = {}) => {
     setStatus('generating')
     setError(null)
     setSaved(null)
     try {
-      const { bytes, fileName, skipped } = await build()
+      const { bytes, fileName, skipped } = await timer.time('release.build', build)
       await savePackageRelease({
         packageId: packageRecord.id,
         releaseType: template.releaseType,
         fileName,
         bytes,
+        timer,
       })
       if (download) saveToDisk(new Blob([bytes], { type: 'application/pdf' }), fileName)
 

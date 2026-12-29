@@ -153,27 +153,48 @@ export async function listJobPhases(jobId) {
   }))
 }
 
-/** The Lots of a Job with the code of their Phase: what tells a schedule's Lots apart. */
+/**
+ * The Lots of a Job with the code of their Phase, their Plan and its price: what tells a schedule's Lots apart.
+ * `price` is null when it is not known.
+ */
 export async function listJobLots(jobId) {
   const client = await requireSupabase()
-  const [lots, phases] = await Promise.all([
+  const [lots, phases, plans] = await Promise.all([
     client
       .from('lots')
-      .select('lot_number, phase_id, is_utility_building')
+      .select('lot_number, phase_id, plan_id, plan_price_id, is_utility_building')
       .eq('job_id', Number(jobId)),
     client
       .from('phases')
       .select('id, code')
       .eq('job_id', Number(jobId))
       .eq('is_active', true),
+    client.from('plans').select('id, code').eq('job_id', Number(jobId)),
   ])
 
   const failure = lots.error ?? phases.error
   if (failure) throw new Error(failure.message || 'The Job Lots could not be loaded.', { cause: failure })
 
+  // The Plans and prices only support a suggestion: without them the Lots are still known.
+  const planById = new Map((plans.data ?? []).map((row) => [row.id, row.code]))
+  const { data: prices } = planById.size === 0 ? { data: [] } : await client
+    .from('plan_prices')
+    .select('id, plan_id, base_price, effective_to')
+    .in('plan_id', [...planById.keys()])
+  const priceById = new Map((prices ?? []).map((row) => [row.id, Number(row.base_price)]))
+  // A Lot without a price of its own takes the current price of its Plan.
+  const currentByPlan = new Map(
+    (prices ?? []).filter((row) => row.effective_to === null).map((row) => [row.plan_id, Number(row.base_price)]),
+  )
+
   const codeById = new Map((phases.data ?? []).map((row) => [row.id, row.code]))
   return (lots.data ?? [])
     // A utility building has no Lot number of its own.
     .filter((row) => !row.is_utility_building && row.lot_number && codeById.has(row.phase_id))
-    .map((row) => ({ lot: row.lot_number, phase: codeById.get(row.phase_id) }))
+    .map((row) => ({
+      lot: row.lot_number,
+      phase: codeById.get(row.phase_id),
+      plan: planById.get(row.plan_id) ?? null,
+      price: priceById.get(row.plan_price_id) ?? currentByPlan.get(row.plan_id) ?? null,
+    }))
 }

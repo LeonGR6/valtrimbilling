@@ -9,6 +9,7 @@ import {
   readWithRecipe,
   RecipeError,
   recipeMatches,
+  withPrintedLots,
 } from "./paymentScheduleRecipe.ts";
 import type { PageContent, TextRun } from "./releaseTypes.ts";
 
@@ -203,4 +204,14 @@ Deno.test({
     assertEquals(read.cells, ai.cells);
     assertEquals(read.utilityCells, ai.utilityCells);
   },
+});
+
+Deno.test("a layout is learned from the Lot the PDF prints, not from the number the Job gives it", () => {
+  const rect = (y: number) => ({ x: 0.1, y, w: 0.5, h: 0.02 });
+  const detected = [
+    { lot: "001", draw: 1, amount: 10, page: 1, rect: rect(0.1) },
+    { lot: "001 ADU", draw: 1, amount: 5, page: 1, rect: rect(0.2) },
+  ];
+  const confirmed = [detected[0], { ...detected[1], lot: "1.1" }, { ...detected[1], lot: "7", rect: rect(0.9) }];
+  assertEquals(withPrintedLots(confirmed, detected).map(({ lot }) => lot), ["001", "001 ADU", "7"]);
 });

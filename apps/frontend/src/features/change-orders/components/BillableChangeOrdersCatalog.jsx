@@ -25,12 +25,13 @@ import {
 } from '@mui/material'
 import KeyboardArrowDownRoundedIcon from '@mui/icons-material/KeyboardArrowDownRounded'
 import KeyboardArrowRightRoundedIcon from '@mui/icons-material/KeyboardArrowRightRounded'
+import ForwardToInboxRoundedIcon from '@mui/icons-material/ForwardToInboxRounded'
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
 
 import { catalogTableSx } from '../../../components/common/CatalogPage'
 import { usePersistentState } from '../../../hooks/usePersistentState.js'
 import { useAuth } from '../../auth/context/useAuth.js'
-import { DRAW_INVOICE_ROLES, canWork } from '../../auth/authorization/roleAccess.js'
+import { ADMIN_ROLES, DRAW_INVOICE_ROLES, canWork } from '../../auth/authorization/roleAccess.js'
 import { formatCurrency, formatDate } from '../../draw-invoice/utils/drawInvoiceFormatters.js'
 import { useJobs } from '../../jobs/context/useJobs.js'
 import { jobDrawInvoicePath } from '../../jobs/utils/jobRoutes.js'
@@ -44,6 +45,7 @@ import {
   invoiceStateOf,
   summarizeToInvoice,
 } from '../utils/packageOrders.js'
+import ChangeOrderInvoiceEmailDialog from './ChangeOrderInvoiceEmailDialog.jsx'
 import ChangeOrderLinesTable from './ChangeOrderLinesTable.jsx'
 import ChangeOrderPackageButton from './ChangeOrderPackageButton.jsx'
 import ChangeOrderPackageWarnings from './ChangeOrderPackageWarnings.jsx'
@@ -70,6 +72,9 @@ export default function BillableChangeOrdersCatalog({ onOpenDocuments = null }) 
   const { jobs } = useJobs()
   const navigate = useNavigate()
   const canInvoice = canWork(profile?.roles, DRAW_INVOICE_ROLES)
+  // Who receives the email with what is left to invoice is decided by an Admin.
+  const canManageEmail = canWork(profile?.roles, ADMIN_ROLES)
+  const [emailOpen, setEmailOpen] = useState(false)
   const [search, setSearch] = useState('')
   const [tab, setTab] = usePersistentState(
     'draw-invoice:change-orders:tab',
@@ -137,6 +142,16 @@ export default function BillableChangeOrdersCatalog({ onOpenDocuments = null }) 
           To invoice: {pending.count} {pending.count === 1 ? 'Extra / CO' : 'Extras / COs'} ·{' '}
           <Box component="strong" sx={money}>{formatCurrency(pending.total)}</Box>
         </Typography>
+        {canManageEmail && (
+          <Button
+            size="small"
+            variant="outlined"
+            startIcon={<ForwardToInboxRoundedIcon />}
+            onClick={() => setEmailOpen(true)}
+          >
+            Send by email
+          </Button>
+        )}
       </Stack>
 
       <Paper variant="outlined" sx={{ borderRadius: 2, overflow: 'hidden' }}>
@@ -347,6 +362,7 @@ export default function BillableChangeOrdersCatalog({ onOpenDocuments = null }) 
         )}
       </Paper>
 
+      {emailOpen && <ChangeOrderInvoiceEmailDialog onClose={() => setEmailOpen(false)} />}
     </Stack>
   )
 }

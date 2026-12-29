@@ -156,6 +156,8 @@ for (const [index, testFile] of testFiles.entries()) {
   const failure = resultValues.find((value) => (
     /(^|\n)not ok\b/i.test(value)
     || /looks like you failed\s+\d+\s+tests?/i.test(value)
+    // A wrong plan hides the failed tests: pgTAP then reports only the count.
+    || /looks like you planned\s+\d+\s+tests?/i.test(value)
     || /(?:bad|no) plan/i.test(value)
   ))
 

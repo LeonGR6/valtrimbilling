@@ -50,15 +50,17 @@ import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
 import TuneRoundedIcon from '@mui/icons-material/TuneRounded'
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined'
 import {
-  auditActionDetails,
   auditModuleDetails,
   getAuditActionDetails,
+  getAuditActionOptions,
   getAuditModuleLabel,
+  hasChangeList,
 } from '../data/auditMetadata.js'
 import {
   getAuditStats,
   listAuditEvents,
 } from '../services/activityHistoryRepository.js'
+import AuditChangeList from './AuditChangeList.jsx'
 
 const actionIcons = {
   USER_INVITED: MailOutlineRoundedIcon,
@@ -95,7 +97,7 @@ function formatDateTime(value) {
 
 function getInitials(name) {
   return name
-    .split(/\s+/)
+    .split(/[^\p{L}\p{N}]+/u)
     .filter(Boolean)
     .slice(0, 2)
     .map((part) => part[0])
@@ -423,14 +425,19 @@ function EventDetailsDrawer({ event, onClose }) {
                 ))}
               </Stack>
           )}
-          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
-            <ValueList title="Before" values={event.previousValues} />
-            <ValueList
-              title="After"
-              values={event.nextValues}
-              color={event.result === 'SUCCESS' ? 'primary.main' : 'error.main'}
-            />
-          </Stack>
+          {event.metadata.reason && (
+            <Typography variant="body2" sx={{ mb: 1.5 }}>Reason: {event.metadata.reason}</Typography>
+          )}
+          {hasChangeList(event) ? <AuditChangeList key={event.id} eventId={event.id} /> : (
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
+              <ValueList title="Before" values={event.previousValues} />
+              <ValueList
+                title="After"
+                values={event.nextValues}
+                color={event.result === 'SUCCESS' ? 'primary.main' : 'error.main'}
+              />
+            </Stack>
+          )}
           {event.metadata.notesChanged && (
             <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 1.5 }}>
               Notes changed. Their content is not copied into the audit history.
@@ -463,6 +470,7 @@ export default function ActivityHistory() {
   const [rowsPerPage, setRowsPerPage] = useState(10)
   const [selectedEvent, setSelectedEvent] = useState(null)
   const deferredSearch = useDeferredValue(search)
+  const actionOptions = getAuditActionOptions(moduleFilter)
 
   const refreshEvents = useCallback(async () => {
     setLoading(true)
@@ -670,7 +678,11 @@ export default function ActivityHistory() {
                 label="Module"
                 value={moduleFilter}
                 onChange={(event) => {
-                  setModuleFilter(event.target.value)
+                  const nextModule = event.target.value
+                  setModuleFilter(nextModule)
+                  if (!getAuditActionOptions(nextModule).some(({ value }) => value === actionFilter)) {
+                    setActionFilter('all')
+                  }
                   setPage(0)
                 }}
               >
@@ -692,8 +704,8 @@ export default function ActivityHistory() {
                 }}
               >
                 <MenuItem value="all">All actions</MenuItem>
-                {Object.entries(auditActionDetails).map(([value, details]) => (
-                  <MenuItem key={value} value={value}>{details.label}</MenuItem>
+                {actionOptions.map(({ value, label }) => (
+                  <MenuItem key={value} value={value}>{label}</MenuItem>
                 ))}
               </Select>
             </FormControl>

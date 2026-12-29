@@ -158,9 +158,11 @@ export async function createJobPlan(jobId, plan) {
   if (!existing) return toJobPlan(data)
 
   const reloadedPlans = await listJobPlans([jobId])
-  return reloadedPlans.get(Number(jobId))?.find((planRecord) => (
-    planRecord.id === existing.id
-  )) ?? toJobPlan(data)
+  return {
+    ...(reloadedPlans.get(Number(jobId))?.find((planRecord) => planRecord.id === existing.id) ?? toJobPlan(data)),
+    // It was deleted and is back, with the price it had.
+    restored: true,
+  }
 }
 
 export async function updateJobPlan(planId, plan) {

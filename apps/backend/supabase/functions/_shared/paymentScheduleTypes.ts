@@ -163,10 +163,11 @@ export function centsToDollars(cents: number) {
 /**
  * Key to compare a printed Lot or Phase with the system's: case and leading
  * zeros before a digit do not count ("0014" and "14" are the same Lot, and so
- * are "01A" and "1A"; a lone "0" or "0A" keeps its zero).
+ * are "01A" and "1A"; a lone "0" or "0A" keeps its zero), nor does a space
+ * before a single letter ("1 A" and "1A").
  */
 export function normalizeCodeKey(value: string) {
-  return value.trim().toUpperCase().replace(/^0+(?=\d)/u, "");
+  return value.trim().toUpperCase().replace(/^0+(?=\d)/u, "").replace(/^(\d+)\s+([A-Z])$/u, "$1$2");
 }
 
 export function runCenter(run: TextRun) {

@@ -184,7 +184,7 @@ export default function QuickbooksPackageNotice({
             </strong>{' '}
             {record.quickbooksReference ? `Invoice ${record.quickbooksReference}` : 'This Package has an invoice'}
             {sync?.totalAmount != null ? ` · ${formatCurrency(sync.totalAmount)}` : ''}
-            {sync?.updatedAt ? ` · sent ${savedDate(sync.updatedAt)}` : ''}
+            {sync?.createdAt ? ` · sent ${savedDate(sync.createdAt)}` : ''}
             . It cannot be sent again.
             {isTest && ' It cannot be sent to the Builder until it is moved back to Production.'}
             {record.invoiceDifference && (

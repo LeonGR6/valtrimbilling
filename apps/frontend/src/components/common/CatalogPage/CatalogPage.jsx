@@ -35,6 +35,7 @@ const PAGE_PADDING_X = { xs: 2.5, md: 4 }
  *
  * breadcrumbs: [{ label, to? }] - the last one is the current page and has no `to`.
  * meta: optional node under the title (figures, chips).
+ * metaBelow: the meta takes the whole width, under the title and the actions.
  * borderless: drop the bottom rule when a navigation strip follows.
  */
 export function CatalogPageHeader({
@@ -47,6 +48,8 @@ export function CatalogPageHeader({
   borderless = false,
   // The actions go under the title at every width: for a page that shares the screen with a side pane.
   stacked = false,
+  // The meta goes on a row of its own under the title and the actions, for a page with many of both.
+  metaBelow = false,
 }) {
   return (
     <Box
@@ -99,7 +102,7 @@ export function CatalogPageHeader({
         spacing={2}
         sx={{ alignItems: stacked ? undefined : { sm: 'flex-start' }, justifyContent: 'space-between' }}
       >
-        <Box sx={{ minWidth: 0 }}>
+        <Box sx={{ minWidth: 0, ...(metaBelow && { flexShrink: 0, maxWidth: '100%' }) }}>
           <Stack
             direction="row"
             spacing={1.25}
@@ -120,19 +123,27 @@ export function CatalogPageHeader({
               {subtitle}
             </Typography>
           )}
-          {meta}
+          {!metaBelow && meta}
         </Box>
         {actions && (
           <Stack
             direction="row"
             spacing={1}
             useFlexGap
-            sx={{ flexShrink: 0, alignItems: 'center', flexWrap: 'wrap' }}
+            sx={{
+              // With the meta below, the actions take what the title leaves and wrap there.
+              flexShrink: metaBelow ? 1 : 0,
+              minWidth: 0,
+              justifyContent: metaBelow && !stacked ? { sm: 'flex-end' } : undefined,
+              alignItems: 'center',
+              flexWrap: 'wrap',
+            }}
           >
             {actions}
           </Stack>
         )}
       </Stack>
+      {metaBelow && meta}
     </Box>
   )
 }

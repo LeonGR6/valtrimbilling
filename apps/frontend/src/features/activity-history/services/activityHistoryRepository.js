@@ -1,3 +1,4 @@
+import { packageNumberForms } from '../../draw-invoice/utils/packageNumber.js'
 import { formatMoney } from '../../../utils/format.js'
 import { requireSupabase } from '../../../services/api.js'
 
@@ -50,6 +51,23 @@ function mapAuditEvent(row) {
     BUILDER_CONTACT: metadata.builderName,
     CHANGE_ORDER_PO: jobText || 'Purchase Order PDF',
     CHANGE_ORDER_EMAIL: 'Weekly list',
+    COMPANY_CONTACT: metadata.contactRoles || 'Company Contact',
+    USER: 'User',
+    PURCHASING_SETTINGS: 'Settings',
+    PURCHASING_REPORT: 'Report',
+    HYPHEN_MESSAGE: 'Message',
+    HYPHEN_COMMUNITY: jobText || 'Community',
+    HYPHEN_ACCOUNT: 'Account',
+    HYPHEN_NOTICE: 'Marked as seen',
+    HYPHEN_ORDER: jobText || 'Order',
+    KB_ORDER: 'KB Home',
+    KB_LOT: jobText || 'KB Home',
+    KB_RULE: 'Rule',
+    KB_COMMUNITY: jobText || 'Community',
+    KB_LAYOUT: 'Format',
+    KB_SETTINGS: 'Settings',
+    KB_NOTICE: 'Email',
+    SERVICE_REQUEST: 'Request',
     QUICKBOOKS_CONNECTION: metadata.companyName,
     SUPERVISOR: metadata.supervisorEmail ?? metadata.territory,
   }[row.entity_type] ?? (jobText || undefined)
@@ -94,7 +112,12 @@ function applyAuditFilters(query, {
   const normalizedSearch = search.trim().toLowerCase()
   const createdAfter = periodStart(period)
 
-  if (normalizedSearch) {
+  const packageNumbers = packageNumberForms(normalizedSearch)
+
+  if (packageNumbers) {
+    // What was recorded before the numbers lost their zeros keeps them.
+    filtered = filtered.or(packageNumbers.map((number) => `search_text.ilike.*${number}*`).join(','))
+  } else if (normalizedSearch) {
     filtered = filtered.ilike(
       'search_text',
       `%${escapeLikePattern(normalizedSearch)}%`,

@@ -325,7 +325,7 @@ test('maps the created invoice and the last sync attempt', () => {
   assert.deepEqual(toQuickbooksInvoiceResult({ invoiceId: '147', timings }).timings, timings)
   assert.equal(toQuickbooksInvoiceSync(null), null)
   assert.deepEqual(
-    toQuickbooksInvoiceSync({ status: 'FAILED', error: 'Customer not found', updated_at: 't' }),
+    toQuickbooksInvoiceSync({ status: 'FAILED', error: 'Customer not found', created_at: 't' }),
     {
       status: 'FAILED',
       error: 'Customer not found',
@@ -333,7 +333,7 @@ test('maps the created invoice and the last sync attempt', () => {
       invoiceId: null,
       docNumber: null,
       totalAmount: null,
-      updatedAt: 't',
+      createdAt: 't',
       paymentState: null,
       paymentBalance: null,
       paymentTotal: null,
@@ -356,7 +356,7 @@ test('the QuickBooks card speaks in QuickBooks words once the payment is known',
     qbo_total: 1000,
     qbo_due_date: '2026-11-12',
     qbo_overdue: false,
-    updated_at: 't',
+    created_at: 't',
     ...overrides,
   })
   const record = { packageType: 'DRAW', status: 'AWAITING_PAYMENT', quickbooksStatus: 'CREATED', quickbooksReference: 'DP-00000004' }
@@ -587,7 +587,7 @@ test('an invoice sent to the Test QuickBooks says so, whatever QuickBooks report
     qbo_total: 1000,
     qbo_due_date: '2026-11-12',
     qbo_overdue: false,
-    updated_at: 't',
+    created_at: 't',
   })
 
   assert.deepEqual(quickbooksPackageStatusView({ record, sync, canSend: true }), {

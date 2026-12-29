@@ -2,10 +2,33 @@
 // with the Package that invoices it. One made from a Package charges the Lots of a "Specific Plan Types"
 // Extra / CO that a Package billed after it was approved.
 
+import { withShortPackageNumbers } from '../../draw-invoice/utils/packageNumber.js'
+import { jobDrawInvoicePath } from '../../jobs/utils/jobRoutes.js'
+
+/**
+ * Whether the invoice of an Extra / CO exists. Having a Package is not enough: a Draft one has no invoice until it is
+ * created in QuickBooks (a Test or a voided one does not count). A paid one was invoiced, and one moved on from Draft
+ * by hand was invoiced outside the app. The same rule as private.change_order_package_is_invoiced in the database.
+ */
+export function isInvoiced(order) {
+  if (!order.invoicePackageId) return false
+  if (order.invoiceWorkflowStatus === 'PAID_CLOSED') return true
+  if (order.invoiceQuickbooksStatus === 'VOIDED') return false
+  if (order.invoiceQuickbooksStatus === 'CREATED') return order.invoiceQuickbooksEnvironment !== 'sandbox'
+  return order.invoiceWorkflowStatus !== 'DRAFT'
+}
+
+/** Where a Package of an Extra / CO opens: on its Phase or, with none, on the first one of the Job. '' without either. */
+export function changeOrderPackagePath(order, jobs, { packageId, phaseId }) {
+  const job = jobs.find((item) => String(item.id) === String(order.jobId))
+  const phase = phaseId ?? job?.sequenceSheet?.phases?.[0]?.id ?? null
+  return phase == null ? '' : jobDrawInvoicePath(order.builderId, order.jobId, phase, packageId)
+}
+
 /** Which tab an Extra / CO is in: TO_INVOICE (approved, no invoice yet), INVOICED or CANCELLED. */
 export function invoiceStateOf(order) {
   if (order.status === 'CANCELLED') return 'CANCELLED'
-  return order.invoicePackageId ? 'INVOICED' : 'TO_INVOICE'
+  return isInvoiced(order) ? 'INVOICED' : 'TO_INVOICE'
 }
 
 export const BILLABLE_TABS = [
@@ -17,15 +40,15 @@ export const BILLABLE_TABS = [
 
 /** The ones in the tab ('ALL' or a state) matching every word typed, in the order they came. */
 export function filterBillableOrders(orders, { tab = 'ALL', search = '' } = {}) {
-  const words = String(search).toLowerCase().split(/\s+/).filter(Boolean)
+  const words = withShortPackageNumbers(search).toLowerCase().split(/\s+/).filter(Boolean)
 
   return orders.filter((order) => {
     if (tab !== 'ALL' && invoiceStateOf(order) !== tab) return false
     if (words.length === 0) return true
-    const haystack = [
+    const haystack = withShortPackageNumbers([
       order.number, order.poCoNumber, order.sourceNumber, order.sourcePackageNumber, order.invoicePackageNumber,
       order.builderName, order.jobCode, order.community, order.fromPackage ? 'from package' : '',
-    ].join(' ').toLowerCase()
+    ].join(' ')).toLowerCase()
     return words.every((word) => haystack.includes(word))
   })
 }
@@ -51,7 +74,7 @@ export function summarizeToInvoice(orders) {
  */
 export function invoiceProblem(order) {
   if (order.status !== 'APPROVED') return 'Only an approved Extra / CO is invoiced.'
-  if (order.invoicePackageId) return `Already invoiced on ${order.invoicePackageNumber}.`
+  if (isInvoiced(order)) return `Already invoiced on ${order.invoicePackageNumber}.`
   if (order.totalAmount <= 0) return 'Its total is a credit or zero: QuickBooks takes it as a Credit Memo, not an invoice.'
   return ''
 }
@@ -74,7 +97,7 @@ export function changeOrderPackageStage(order, { formatDate = (value) => String(
   if (order.invoiceQuickbooksStatus === 'CREATED') {
     return { stage: 'INVOICED', label: 'Invoice created', detail: 'PDF not generated' }
   }
-  return { stage: 'CREATED', label: 'Package created', detail: 'Not in QuickBooks yet' }
+  return { stage: 'CREATED', label: 'Not invoiced', detail: 'Its Package is made, its invoice is not' }
 }
 
 const RELEASE_TYPES = new Set([

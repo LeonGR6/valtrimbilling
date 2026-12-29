@@ -34,11 +34,11 @@ import { useAuth } from '../../auth/context/useAuth.js'
 import { ADMIN_ROLES, DRAW_INVOICE_ROLES, canWork } from '../../auth/authorization/roleAccess.js'
 import { formatCurrency, formatDate } from '../../draw-invoice/utils/drawInvoiceFormatters.js'
 import { useJobs } from '../../jobs/context/useJobs.js'
-import { jobDrawInvoicePath } from '../../jobs/utils/jobRoutes.js'
 import { useBillableChangeOrders } from '../hooks/useChangeOrderData.js'
 import {
   BILLABLE_TABS,
   billableTabs,
+  changeOrderPackagePath,
   changeOrderPackageStage,
   filterBillableOrders,
   invoiceProblem,
@@ -87,12 +87,7 @@ export default function BillableChangeOrdersCatalog({ onOpenDocuments = null }) 
   const visible = useMemo(() => filterBillableOrders(orders, { tab, search }), [orders, tab, search])
   const pending = useMemo(() => summarizeToInvoice(orders), [orders])
 
-  // A Package opens on one of its Phases; one of an Extra / CO may have none, so the first Phase of the Job.
-  const packagePath = (order, packageId, phaseId) => {
-    const job = jobs.find((item) => String(item.id) === String(order.jobId))
-    const phase = phaseId ?? job?.sequenceSheet?.phases?.[0]?.id ?? null
-    return phase == null ? '' : jobDrawInvoicePath(order.builderId, order.jobId, phase, packageId)
-  }
+  const packagePath = (order, packageId, phaseId) => changeOrderPackagePath(order, jobs, { packageId, phaseId })
 
   const toggle = (id) => setOpen((current) => {
     const next = new Set(current)

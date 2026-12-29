@@ -66,6 +66,7 @@ import { formatEventDate, placeLotNumber } from '../utils/calendarEvents.js'
 import ApprovedEmailDialog from './ApprovedEmailDialog.jsx'
 import ChangeOrderActions from './ChangeOrderActions.jsx'
 import ChangeOrderApprovalSteps from './ChangeOrderApprovalSteps.jsx'
+import ChangeOrderInvoiceCard from './ChangeOrderInvoiceCard.jsx'
 import ChangeOrderInvoiceButton from './ChangeOrderInvoiceButton.jsx'
 import ChangeOrderPackageButton from './ChangeOrderPackageButton.jsx'
 import ChangeOrderStatusChip from './ChangeOrderStatusChip.jsx'
@@ -950,6 +951,12 @@ export default function ChangeOrderDetail() {
   }, [arrivedApproved, navigate])
   // Bumped when the steps end: the cards that read emails and events read them again.
   const [stepsDone, setStepsDone] = useState(0)
+  // Bumped when something was done on its invoice or its PDF: the invoice card reads them again.
+  const [invoiceVersion, setInvoiceVersion] = useState(0)
+  const invoiceChanged = async () => {
+    await refresh()
+    setInvoiceVersion((count) => count + 1)
+  }
   // The PO / CO # is written from here, also once the Extra / CO is approved and the form no longer opens.
   const { profile } = useAuth()
   const [editingPoCo, setEditingPoCo] = useState(false)
@@ -1053,7 +1060,8 @@ export default function ChangeOrderDetail() {
 
   // The cards beside the work; stacked around it on a phone and next to the PO.
   const showApprovalNotice = canAnnounceApproval(order.status)
-  const side = ['total', showApprovalNotice && 'notice', 'history'].filter(Boolean)
+  const showInvoice = order.invoicePackageId != null
+  const side = ['total', showInvoice && 'invoice', showApprovalNotice && 'notice', 'history'].filter(Boolean)
   const stacked = `"total" "work" ${side.slice(1).map((area) => `"${area}"`).join(' ')}`
   const beside = side.map((area) => `"work ${area}"`).join(' ')
 
@@ -1078,6 +1086,7 @@ export default function ChangeOrderDetail() {
         meta={<Facts order={order} onEditPoCo={canSetPoCo ? () => setEditingPoCo(true) : undefined} />}
         // Next to the PO, and on a screen too narrow for both, the buttons go under the facts.
         stacked={paneOpen || !wide}
+        metaBelow
         actions={(
           // The builder's PO, one click away; the QuickBooks button, as on a Package; then what can be done
           // with the Extra / CO.
@@ -1094,8 +1103,8 @@ export default function ChangeOrderDetail() {
                 {viewerOpen ? 'Hide PO' : documents.length > 1 ? 'View POs' : 'View PO'}
               </Button>
             )}
-            <ChangeOrderInvoiceButton order={order} onChanged={refresh} startOpen={Boolean(location.state?.openInvoice)} />
-            <ChangeOrderPackageButton order={order} onChanged={refresh} startOpen={arrivedToPackage} />
+            <ChangeOrderInvoiceButton order={order} onChanged={invoiceChanged} startOpen={Boolean(location.state?.openInvoice)} />
+            <ChangeOrderPackageButton order={order} onChanged={invoiceChanged} startOpen={arrivedToPackage} />
             <ChangeOrderActions
               order={order}
               onChanged={async (target, move) => {
@@ -1191,6 +1200,11 @@ export default function ChangeOrderDetail() {
           <Box sx={{ gridArea: 'total' }}>
             <TotalCard totals={totals} />
           </Box>
+          {showInvoice && (
+            <Box sx={{ gridArea: 'invoice' }}>
+              <ChangeOrderInvoiceCard key={`${order.invoicePackageId}:${invoiceVersion}`} order={order} />
+            </Box>
+          )}
           {showApprovalNotice && (
             <Box sx={{ gridArea: 'notice' }}>
               <ApprovalNoticeCard key={stepsDone} order={order} />

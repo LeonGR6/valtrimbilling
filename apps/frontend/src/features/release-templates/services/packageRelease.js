@@ -419,7 +419,7 @@ export function cleanNamePart(value) {
     .trim()
 }
 
-/** Name of the generated file, e.g. "Release - Job 1307 - DP-00000046 - Conditional Progress.pdf". */
+/** Name of the generated file, e.g. "Release - Job 1307 - DP-46 - Conditional Progress.pdf". */
 export function buildPackageReleaseFileName({ jobCode, packageNumber, releaseType }) {
   const type = RELEASE_TYPES.find(({ value }) => value === releaseType)
     ?.shortLabel.replace(' · ', ' ')

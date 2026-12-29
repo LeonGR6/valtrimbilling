@@ -23,7 +23,7 @@ test('known audit codes use user-facing labels', () => {
   assert.equal(getAuditModuleLabel('USERS'), 'Users & Roles')
   assert.equal(getAuditModuleLabel('BUILDERS'), 'Builders')
   assert.equal(getAuditModuleLabel('BUILDER_CONTACTS'), 'Builder Contacts')
-  assert.equal(getAuditModuleLabel('PEOPLE'), 'Crews & Foremen')
+  assert.equal(getAuditModuleLabel('PEOPLE'), 'Company Contacts')
 })
 
 test('future audit codes receive readable fallback labels', () => {
@@ -50,14 +50,16 @@ test('every action the database writes has its words', async () => {
     '20270108137510_activity_history_billing_jobs_calendar',
     '20270109105000_audit_builder_setup',
     '20270109109000_unify_activity_history',
+    '20270109110000_activity_history_contacts_and_purchasing',
+    '20270109111000_activity_history_hyphen_kb_and_resends',
   ]
   const sql = (await Promise.all(files.map((name) => readFile(
     new URL(`../../backend/supabase/migrations/${name}.sql`, import.meta.url), 'utf8',
   )))).join('\n')
   const written = new Set(sql.match(
-    /'(?:PACKAGE|INVOICE|CHANGE_ORDER|JOB|PHASE|PRICES|PLANS|CALENDAR|BUILDER_SETUP)_(?:[A-Z]+_)*(?:CREATED|UPDATED|CHANGED|DELETED|DEACTIVATED|REACTIVATED|APPLIED|PAID|VOIDED|SENT|EDITED|APPROVED|CANCELLED|BACK_TO_DRAFT|SENT_FOR_APPROVAL|SAVED|REMOVED|CLEARED|ANSWERED)'/g,
+    /'(?:PACKAGE|INVOICE|CHANGE_ORDER|JOB|PHASE|PRICES|PLANS|CALENDAR|BUILDER_SETUP|CONTACT|USER|PURCHASING|HYPHEN|KB|SERVICE)_(?:[A-Z]+_)*(?:CREATED|UPDATED|CHANGED|DELETED|DEACTIVATED|REACTIVATED|APPLIED|PAID|VOIDED|SENT|EDITED|APPROVED|CANCELLED|BACK_TO_DRAFT|SENT_FOR_APPROVAL|SAVED|REMOVED|CLEARED|ANSWERED|ADDED|EMAILED|SIGNED_IN|RESENT|REVIEWED|LINKED|SEEN|DISMISSED|RESTORED|CHECKED|UNCHECKED|STOPPED)'/g,
   ).map((code) => code.slice(1, -1)))
-  assert.ok(written.size >= 38, `only ${written.size} found`)
+  assert.ok(written.size >= 66, `only ${written.size} found`)
   assert.deepEqual([...written].filter((code) => !auditActionDetails[code]), [])
 })
 

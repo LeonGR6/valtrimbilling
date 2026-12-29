@@ -19,6 +19,8 @@ export interface PendingOrder {
   /** The date of its last line on the Calendar; null while a line has none. */
   workDate: string | null
   state: 'DONE' | 'SCHEDULED' | 'NO_DATE'
+  /** Its Package, when it was made but its invoice was not; the database may not say it. */
+  packageNumber?: string | null
 }
 
 export interface PendingContent {
@@ -73,7 +75,9 @@ export function buildPendingEmail(
     return '<tr>'
       + `<td style="${CELL}"><strong>${
         origin ? `<a href="${escapeHtml(`${origin}/change-orders/${Number(order.id)}`)}" style="color:${BLUE}">${name}</a>` : name
-      }</strong>${order.poCoNumber ? small(`PO / CO # ${escapeHtml(order.poCoNumber)}`) : ''}</td>`
+      }</strong>${order.poCoNumber ? small(`PO / CO # ${escapeHtml(order.poCoNumber)}`) : ''}${
+        order.packageNumber ? small(`Package ${escapeHtml(order.packageNumber)} is a Draft: create its invoice`) : ''
+      }</td>`
       + `<td style="${CELL}">${escapeHtml(order.builder)}${small(escapeHtml(place))}</td>`
       + `<td style="${CELL}">${many(order.daysApproved, 'day', 'days')} ago${small(formatUsDate(order.approvedOn))}</td>`
       + `<td style="${CELL}">${order.workDate ? formatUsDate(order.workDate) : '-'}</td>`
@@ -102,8 +106,8 @@ export function buildPendingEmail(
   const html = `<div style="margin:0;padding:24px 12px;background-color:#f1f5f9;font-family:Arial,Helvetica,sans-serif;color:${INK}">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#ffffff" style="width:100%;max-width:760px;margin:0 auto;border:1px solid ${LINE}">
 <tr><td bgcolor="${BLUE}" style="padding:20px 24px"><div style="color:#dbeafe;font-size:13px">ValtrimBilling</div><h1 style="margin:4px 0 0;color:#ffffff;font-size:21px;line-height:1.35">${escapeHtml(main)}</h1></td></tr>
-${sections.join('\n') || '<tr><td style="padding:22px 24px 0;font-size:14px">Every approved Extra / CO is on a Package.</td></tr>'}
-<tr><td style="padding:22px 24px;color:${MUTED};font-size:12px;line-height:1.5">Approved Extras / COs that are on no Package yet, as in Draw &amp; Invoice, Change Orders, To invoice. Credits are left out. Nothing was invoiced by this email.</td></tr>
+${sections.join('\n') || '<tr><td style="padding:22px 24px 0;font-size:14px">Every approved Extra / CO is invoiced.</td></tr>'}
+<tr><td style="padding:22px 24px;color:${MUTED};font-size:12px;line-height:1.5">Approved Extras / COs with no invoice yet, as in Draw &amp; Invoice, Change Orders, To invoice. Credits are left out. Nothing was invoiced by this email.</td></tr>
 </table>
 </div>`
   return { subject: main, html }

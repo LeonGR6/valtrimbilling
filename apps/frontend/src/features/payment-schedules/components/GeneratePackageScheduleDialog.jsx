@@ -52,6 +52,8 @@ import {
 } from '../services/packageScheduleRepository.js'
 import { saveToDisk } from '../../../utils/downloadFile.js'
 import { formatMomentDay } from '../../../utils/format.js'
+import { createLastBuild } from '../../../utils/lastBuild.js'
+import { NO_TIMER } from '../../../utils/stepTimer.js'
 
 const LIST_LIMIT = 8
 
@@ -114,6 +116,8 @@ export default function GeneratePackageScheduleDialog({
   const [saved, setSaved] = useState(null)
   const [preview, setPreview] = useState(null)
   const request = useRef({ attempt: null, promise: null })
+  // The file for the thumbnail, the preview and the one that is saved is the same: it is built once.
+  const [reuseBuild] = useState(createLastBuild)
 
   useEffect(() => {
     let active = true
@@ -196,20 +200,26 @@ export default function GeneratePackageScheduleDialog({
   // Highlights and fills the schedules for this Package and returns the file.
   // Nothing is saved.
   const build = async () => {
-    const sources = []
-    for (const source of plan.sources) {
-      const pdf = await downloadStoredPdf(source.template.pdf)
-      sources.push({
-        pdfBytes: new Uint8Array(await pdf.arrayBuffer()),
+    const wanted = plan.sources.map((source) => {
+      const summaryOfSource = summaries.find((item) => item.template === source.template)
+      return {
+        pdf: source.template.pdf,
         cells: source.cells,
-        fills: summaries.find((item) => item.template === source.template)?.fills ?? [],
-        fillBoxes: summaries.find((item) => item.template === source.template)?.fillBoxes ?? [],
-      })
-    }
-
-    // The PDF library is only loaded when a Payment Schedule is generated.
-    const { buildPackageSchedulePdf } = await import('../services/packageSchedulePdf.js')
-    const { bytes, highlighted, filled, replaced } = await buildPackageSchedulePdf(sources)
+        fills: summaryOfSource?.fills ?? [],
+        fillBoxes: summaryOfSource?.fillBoxes ?? [],
+      }
+    })
+    const { bytes, highlighted, filled, replaced } = await reuseBuild(JSON.stringify(wanted), async () => {
+      // The PDF library is only loaded when a Payment Schedule is generated.
+      const [{ buildPackageSchedulePdf }, ...sources] = await Promise.all([
+        import('../services/packageSchedulePdf.js'),
+        ...wanted.map(async ({ pdf, ...source }) => {
+          const file = await downloadStoredPdf(pdf)
+          return { pdfBytes: new Uint8Array(await file.arrayBuffer()), ...source }
+        }),
+      ])
+      return buildPackageSchedulePdf(sources)
+    })
 
     const fileName = buildPackageScheduleFileName({
       jobCode: job.code,
@@ -232,13 +242,13 @@ export default function GeneratePackageScheduleDialog({
   }
 
   // Returns the saved file, or null when it failed (the error is shown).
-  const generate = async ({ download = true } = {}) => {
+  const generate = async ({ download = true, timer = NO_TIMER } = {}) => {
     setStatus('generating')
     setError(null)
     setSaved(null)
     try {
-      const { bytes, fileName, highlighted, filled, replaced } = await build()
-      await savePackagePaymentSchedule({ packageId: packageRecord.id, fileName, bytes })
+      const { bytes, fileName, highlighted, filled, replaced } = await timer.time('schedule.build', build)
+      await savePackagePaymentSchedule({ packageId: packageRecord.id, fileName, bytes, timer })
       if (download) saveToDisk(new Blob([bytes], { type: 'application/pdf' }), fileName)
 
       setSaved({ fileName, highlighted, filled, replaced, downloaded: download })

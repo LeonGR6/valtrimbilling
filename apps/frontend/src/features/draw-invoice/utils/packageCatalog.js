@@ -42,8 +42,10 @@ export function canDeleteDraftPackage(record) {
     && !record.submittedAt
 }
 
+/** `poMatches`: a Map of the Packages whose Purchase Orders match the search (usePackagesByPo), by id. */
 export function filterPackageCatalogContexts(contexts, {
   search = '',
+  poMatches = null,
   builderId = 'ALL',
   community = 'ALL',
   status = 'ALL',
@@ -60,7 +62,7 @@ export function filterPackageCatalogContexts(contexts, {
       return false
     }
     if (community !== 'ALL' && job.community !== community) return false
-    if (!normalizedSearch) return true
+    if (!normalizedSearch || poMatches?.has(String(record.id))) return true
 
     return [
       record.packageNumber,

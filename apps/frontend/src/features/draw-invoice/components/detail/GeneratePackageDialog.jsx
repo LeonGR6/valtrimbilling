@@ -11,7 +11,6 @@ import {
   DialogContent,
   DialogTitle,
   IconButton,
-  LinearProgress,
   Paper,
   Stack,
   Tooltip,
@@ -23,7 +22,6 @@ import CloudDownloadRoundedIcon from '@mui/icons-material/CloudDownloadRounded'
 import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded'
 import ErrorOutlineRoundedIcon from '@mui/icons-material/ErrorOutlineRounded'
 import FolderOpenRoundedIcon from '@mui/icons-material/FolderOpenRounded'
-import RadioButtonUncheckedRoundedIcon from '@mui/icons-material/RadioButtonUncheckedRounded'
 import RemoveCircleOutlineRoundedIcon from '@mui/icons-material/RemoveCircleOutlineRounded'
 import TaskAltRoundedIcon from '@mui/icons-material/TaskAltRounded'
 import VisibilityRoundedIcon from '@mui/icons-material/VisibilityRounded'
@@ -49,6 +47,7 @@ import { useQuickbooksInvoiceDraft } from '../../hooks/useQuickbooksInvoiceDraft
 import {
   createsInvoiceWhileGenerating,
   describeCreatedInvoice,
+  describeDocumentFailure,
   describeInvoiceCreationFailure,
   describeMissingInvoicePdf,
 } from '../../services/packageGenerateRecord.js'
@@ -66,17 +65,19 @@ import { changeOrderPoBytes, describeChangeOrderPo } from '../../../change-order
 import { saveToDisk } from '../../../../utils/downloadFile.js'
 import DocumentGlance from './DocumentGlance.jsx'
 import DocumentCard from './DocumentCard.jsx'
+import GeneratePackageStatus from './GeneratePackageStatus.jsx'
 import { formatMomentDay } from '../../../../utils/format.js'
+import { createStepTimer } from '../../../../utils/stepTimer.js'
+import { recordPackageGeneration } from '../../services/packageGenerationTimes.js'
 
 const NOT_READY = { canGenerate: false, generating: false, previewing: false, loading: true }
 
 const STEP_LABELS = {
   previewing: 'Building preview…',
-  invoice: 'Reading the QuickBooks invoice…',
-  orders: 'Reading the Purchase Orders…',
-  release: 'Generating the Release…',
-  schedule: 'Generating the Payment Schedule…',
+  reading: 'Reading the documents…',
+  documents: 'Generating the documents…',
   creating: 'Creating the invoice in QuickBooks…',
+  invoice: 'Reading the new invoice…',
   merging: 'Joining the documents…',
 }
 
@@ -166,6 +167,8 @@ export default function GeneratePackageDialog({
   // is fixed when it starts and the progress list does not change halfway.
   const [run, setRun] = useState(null)
   const [completedSteps, setCompletedSteps] = useState([])
+  // The lines of the progress list being worked on: the Release and the Payment Schedule go together.
+  const [activeSteps, setActiveSteps] = useState([])
   const [error, setError] = useState(null)
   const [done, setDone] = useState(null)
   // The Package PDF as it was generated, for sending or printing it.
@@ -195,7 +198,6 @@ export default function GeneratePackageDialog({
   })
   const invoiceDraft = useQuickbooksInvoiceDraft(packageRecord, {
     enabled: willCreateInvoice,
-    onSettled: onInvoiceCreated,
     hyphen,
     kb,
   })
@@ -413,94 +415,91 @@ export default function GeneratePackageDialog({
     setDone(null)
     setGenerated(null)
     setCompletedSteps([])
-    const finish = (name) => setCompletedSteps((current) => [...current, name])
+    setActiveSteps([])
+    const timer = createStepTimer()
+    // Runs one line of the progress list, on its own or next to others. One that gives nothing back failed.
+    const track = async (key, work) => {
+      setActiveSteps((current) => [...current, key])
+      const result = await timer.time(key, async () => (await work()) ?? null)
+      setActiveSteps((current) => current.filter((item) => item !== key))
+      if (result !== null) setCompletedSteps((current) => [...current, key])
+      return result
+    }
     const createsInvoice = willCreateInvoice
     setRun({ createsInvoice, readsInvoice: useInvoice })
     // What is saved on the Package before the invoice is created, and the invoice once it is.
     const savedDocuments = []
     let createdInvoice = null
+    let invoiceAttempted = false
+    let statusMoved = false
+    let succeeded = false
     try {
       // Each document by what it is; they are put in order when joined.
       const parts = {}
 
-      // Read first: if the saved invoice cannot be downloaded, nothing is generated or saved.
-      if (useInvoice) {
-        setStep('invoice')
-        parts.invoice = await loadInvoiceBytes()
-        finish('invoice')
-      }
+      // Read first: if the saved invoice or an order cannot be downloaded, nothing is generated or saved.
+      setStep('reading')
+      const [invoiceBytes, orderPdfs] = await Promise.all([
+        useInvoice ? track('invoice', loadInvoiceBytes) : null,
+        useOrders ? track('orders', loadOrderBytes) : [],
+      ])
+      if (invoiceBytes) parts.invoice = invoiceBytes
 
-      // Also read before anything is generated or saved.
-      let orderPdfs = []
-      if (useOrders) {
-        setStep('orders')
-        orderPdfs = await loadOrderBytes()
-        finish('orders')
+      // The Release and the Payment Schedule do not need each other, so they are saved at the same time.
+      setStep('documents')
+      const [savedRelease, savedSchedule] = await Promise.all([
+        useRelease ? track('release', () => releaseRef.current?.generate({ download: false, timer })) : null,
+        useSchedule ? track('schedule', () => scheduleRef.current?.generate({ download: false, timer })) : null,
+      ])
+      const asked = [
+        useRelease && { name: 'Release', saved: savedRelease !== null },
+        useSchedule && { name: 'Payment Schedule', saved: savedSchedule !== null },
+      ].filter(Boolean)
+      if (asked.some(({ saved }) => !saved)) {
+        setError(describeDocumentFailure(asked))
+        return
       }
-
-      if (useRelease) {
-        setStep('release')
-        const generatedRelease = await releaseRef.current?.generate({ download: false })
-        if (!generatedRelease) {
-          setError('The Release could not be generated, so nothing was joined. See the message under Release.')
-          return
-        }
-        parts.release = generatedRelease.bytes
-        savedDocuments.push('Release')
-        finish('release')
-      }
-
-      if (useSchedule) {
-        setStep('schedule')
-        const generatedSchedule = await scheduleRef.current?.generate({ download: false })
-        if (!generatedSchedule) {
-          setError(
-            useRelease
-              ? 'The Release was saved, but the Payment Schedule could not be generated, so nothing was joined. See the message under Payment Schedule.'
-              : 'The Payment Schedule could not be generated, so nothing was joined. See the message under Payment Schedule.',
-          )
-          return
-        }
-        parts.schedule = generatedSchedule.bytes
-        savedDocuments.push('Payment Schedule')
-        finish('schedule')
-      }
+      if (savedRelease) parts.release = savedRelease.bytes
+      if (savedSchedule) parts.schedule = savedSchedule.bytes
+      savedDocuments.push(...asked.map(({ name }) => name))
 
       // The invoice comes last because it cannot be taken back: it is only created once everything
       // else is ready. Its PDF goes first in the Package.
       if (createsInvoice) {
         setStep('creating')
+        invoiceAttempted = true
         try {
-          createdInvoice = await invoiceDraft.create()
+          createdInvoice = await track('creating', invoiceDraft.create)
         } catch (creationError) {
           setError(describeInvoiceCreationFailure(creationError.message, { savedDocuments }))
           return
         }
-        finish('creating')
+        timer.include('server', createdInvoice?.timings)
 
         setStep('invoice')
-        const createdPdf = await readCreatedInvoicePdf()
+        const createdPdf = await track('invoice', readCreatedInvoicePdf)
         if (!createdPdf) {
           setError(describeMissingInvoicePdf(createdInvoice))
           return
         }
         parts.invoice = createdPdf.bytes
-        finish('invoice')
       }
 
       const documents = [...inJoinOrder(parts), ...orderPdfs]
       setStep('merging')
-      const { bytes, pageCount } = await mergePdfs(documents)
+      const { bytes, pageCount } = await track('merging', () => mergePdfs(documents))
       const invoiceNumber = createdInvoice
         ? createdInvoice.invoiceNumber || createdInvoice.docNumber || null
         : displayInvoiceNumber(packageRecord)
       const bundleFileName = nameBundle(invoiceNumber)
+      const isTestInvoice = isTestPackage || createdInvoice?.environment === 'sandbox'
       saveToDisk(new Blob([bytes], { type: 'application/pdf' }), bundleFileName)
-      finish('merging')
       setGenerated({
         bytes,
         fileName: bundleFileName,
         invoiceNumber,
+        // The Package is read again only at the end, so what was created is taken from the invoice itself.
+        isTestInvoice,
         contents: await describeBundleContents({ parts, orders: useOrders ? orders : [] }),
       })
 
@@ -508,19 +507,18 @@ export default function GeneratePackageDialog({
       // becomes Awaiting payment, as it does when it is emailed, printed or downloaded for the portal.
       // The PDF is already downloaded, so a failure here only says so.
       const statusResult = {
-        attempted: movesToAwaitingPaymentOnGenerate(packageRecord, {
-          isTestInvoice: isTestPackage || createdInvoice?.environment === 'sandbox',
-        }),
+        attempted: movesToAwaitingPaymentOnGenerate(packageRecord, { isTestInvoice }),
       }
       if (statusResult.attempted) {
         try {
-          statusResult.workflowStatus = await markPackageSubmitted(packageRecord.id)
-          onGenerated?.()
+          statusResult.workflowStatus = await timer.time('status', () => markPackageSubmitted(packageRecord.id))
+          statusMoved = true
         } catch {
           statusResult.failed = true
         }
       }
 
+      succeeded = true
       setDone({
         fileName: bundleFileName,
         pageCount,
@@ -536,6 +534,18 @@ export default function GeneratePackageDialog({
     } finally {
       setStep(null)
       setRun(null)
+      setActiveSteps([])
+      recordPackageGeneration({
+        packageId: packageRecord.id,
+        succeeded,
+        createdInvoice: createdInvoice !== null,
+        totalMs: timer.total(),
+        steps: timer.steps(),
+      })
+      // Every Package is read again once, at the end: doing it halfway slowed down what was left. An attempt to
+      // create the invoice counts even when it failed, because it leaves its mark on the Package.
+      const refresh = (statusMoved && onGenerated) || (invoiceAttempted && onInvoiceCreated)
+      if (refresh) Promise.resolve().then(() => refresh()).catch(() => {})
     }
   }
 
@@ -567,6 +577,11 @@ export default function GeneratePackageDialog({
 
   const invoiceToCreateStatus = !willCreateInvoice
     ? { tone: 'default', label: 'Left out' }
+    : invoiceDraft.submitting
+      ? { tone: 'default', label: 'Creating…' }
+    // Just created: the Package is about to be read again.
+    : invoiceDraft.result
+      ? { tone: 'success', label: 'Created' }
     : invoiceDraft.canCreate
       ? { tone: 'success', label: 'Ready to create' }
       : invoiceDraft.loading || (invoiceDraft.previewData == null && invoiceDraft.previewError == null)
@@ -664,7 +679,6 @@ export default function GeneratePackageDialog({
     { key: 'merging', label: 'Join and download' },
   ].filter(Boolean)
   const showProgress = step !== null && step !== 'previewing'
-  const progressValue = (completedSteps.length / progressSteps.length) * 100
 
   const includedList = [
     done?.invoice && 'the QuickBooks invoice',
@@ -672,6 +686,14 @@ export default function GeneratePackageDialog({
     done?.schedule && 'the Payment Schedule',
     done?.purchaseOrders > 0 && describePurchaseOrderCount(done.purchaseOrders),
   ].filter(Boolean)
+  const doneText = done && [
+    `Downloaded “${done.fileName}” (${done.pageCount} ${done.pageCount === 1 ? 'page' : 'pages'})`,
+    includedList.length > 0 ? ` with ${includedList.join(', ')}` : '',
+    '.',
+    done.createdNote,
+    done.release || done.schedule ? ' The generated documents were saved to this Package.' : '',
+    done.statusNote,
+  ].join('')
 
   // The invoice and the Release, in the order they are joined (an Extra / CO starts with its Release).
   const invoiceCard = (
@@ -1099,7 +1121,7 @@ export default function GeneratePackageDialog({
               </DocumentCard>
             )}
 
-            {generated && isTestPackage && (
+            {generated && (isTestPackage || generated.isTestInvoice) && (
               <Alert
                 severity="warning"
                 ref={submissionRef}
@@ -1121,7 +1143,7 @@ export default function GeneratePackageDialog({
               </Alert>
             )}
 
-            {generated && !isTestPackage && (
+            {generated && !isTestPackage && !generated.isTestInvoice && (
               <PackageSubmissionPanel
                 anchorRef={submissionRef}
                 method={submission.method}
@@ -1182,34 +1204,6 @@ export default function GeneratePackageDialog({
               </Alert>
             )}
 
-            {showProgress && (
-              <Box sx={{ mt: 2 }} role="status" aria-live="polite">
-                <LinearProgress variant="determinate" value={progressValue} sx={{ borderRadius: 1, mb: 1.25 }} />
-                <Stack spacing={0.75}>
-                  {progressSteps.map((item) => {
-                    const finished = completedSteps.includes(item.key)
-                    const active = step === item.key
-                    return (
-                      <Stack key={item.key} direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-                        {finished
-                          ? <CheckCircleRoundedIcon fontSize="small" color="success" />
-                          : active
-                            ? <CircularProgress size={18} />
-                            : <RadioButtonUncheckedRoundedIcon fontSize="small" color="disabled" />}
-                        <Typography
-                          variant="body2"
-                          color={finished || active ? 'textPrimary' : 'textSecondary'}
-                          sx={{ fontWeight: active ? 750 : 400 }}
-                        >
-                          {item.label}
-                        </Typography>
-                      </Stack>
-                    )
-                  })}
-                </Stack>
-              </Box>
-            )}
-
             {!anythingIncluded && (
               <Alert severity="info" sx={{ mt: 2 }}>
                 Every document is left out. Tick at least one to generate the PDF.
@@ -1227,7 +1221,7 @@ export default function GeneratePackageDialog({
                 differences are checked, if it lists any). Fix it, or leave it out of the PDF.
               </Alert>
             )}
-            {willCreateInvoice && !invoiceDraft.canCreate && !invoiceDraft.loading && !busy && (
+            {willCreateInvoice && !invoiceDraft.canCreate && !invoiceDraft.result && !invoiceDraft.loading && !busy && (
               <Alert severity="info" sx={{ mt: 2 }}>
                 The Package can be generated when the invoice is ready: its number is free and, in
                 Production, the confirmation under Invoice is ticked.
@@ -1235,19 +1229,19 @@ export default function GeneratePackageDialog({
                 {' '}Fix it, or leave the invoice out.
               </Alert>
             )}
-            {error && <Alert severity="error" sx={{ mt: 2 }}>{error}</Alert>}
-            {done && (
-              <Alert severity="success" icon={<TaskAltRoundedIcon />} sx={{ mt: 2 }}>
-                Downloaded “{done.fileName}” ({done.pageCount} {done.pageCount === 1 ? 'page' : 'pages'})
-                {includedList.length > 0 ? ` with ${includedList.join(', ')}` : ''}.
-                {done.createdNote}
-                {done.release || done.schedule ? ' The generated documents were saved to this Package.' : ''}
-                {done.statusNote}
-              </Alert>
-            )}
           </Paper>
         </Box>
       </DialogContent>
+
+      <GeneratePackageStatus
+        steps={showProgress ? progressSteps : null}
+        completed={completedSteps}
+        active={activeSteps}
+        error={error}
+        onCloseError={() => setError(null)}
+        result={doneText}
+        onCloseResult={() => setDone(null)}
+      />
 
       <DialogActions sx={{ px: 3, py: 1.5, borderTop: 1, borderColor: 'divider' }}>
         <Box sx={{ mr: 'auto' }}>

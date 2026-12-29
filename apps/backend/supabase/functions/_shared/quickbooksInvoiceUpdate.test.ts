@@ -829,3 +829,29 @@ Deno.test('the body of a difference request is read, and anything else is not on
     }
   }
 })
+
+Deno.test('an edit keeps the Purchase Orders of an invoice sent with them, and adds none to one sent without', async () => {
+  const pkg = loaded()
+  pkg.source.draws[0] = { ...pkg.source.draws[0], options_amount: 100 }
+  pkg.source.optionLines = [{
+    lot_number: '1', phase_code: '1', building: '1', option_price: 100, option_code: 'A', po_number: 'WO-1',
+  }]
+  pkg.source.invoice = { net_amount: 860 }
+
+  for (const [before, after] of [
+    ['PHASE 1 LOTS #1-2\nOPTIONS\nPO #WO-1 (LOT #1)', 'PHASE 1 LOT #1\nOPTIONS\nPO #WO-1'],
+    ['PHASE 1 LOTS #1-2\nOPTIONS', 'PHASE 1 LOT #1\nOPTIONS'],
+  ]) {
+    const lines = [...OLD_LINES, { description: before, amount: 200 }]
+    const h: Harness = harness({
+      updateInvoice: (_api, invoice, requestId) => {
+        h.updates.push({ invoice, requestId })
+        return Promise.resolve({ id: '146', docNumber: '14899', syncToken: '4', totalAmount: 860 })
+      },
+    }, { context: { totalAmount: 1720, payload: storedPayload(lines) }, live: snapshot(lines), pkg })
+
+    await apply(h.deps)
+    const sent = h.updates[0].invoice.Line as { Description: string }[]
+    assertEquals(sent[1].Description, after)
+  }
+})

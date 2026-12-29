@@ -28,6 +28,20 @@ export function describeInvoiceCreationFailure(message, { savedDocuments = [] } 
   return `The QuickBooks invoice could not be created, so nothing was joined${reason ? `: ${reason}` : ''}.${saved}`
 }
 
+/**
+ * What the dialog says when the Release or the Payment Schedule could not be generated. They are generated at the same
+ * time, so the other one may be saved already. `documents` are the ones asked for: `[{ name, saved }]`.
+ */
+export function describeDocumentFailure(documents) {
+  const failed = documents.filter(({ saved }) => !saved).map(({ name }) => name)
+  const saved = documents.filter((document) => document.saved).map(({ name }) => name)
+  const start = saved.length > 0
+    ? `The ${listNames(saved)} was saved, but the ${listNames(failed)}`
+    : `The ${listNames(failed)}`
+
+  return `${start} could not be generated, so nothing was joined. See the message under ${listNames(failed)}.`
+}
+
 /** What the invoice was called when it was created, for the messages. */
 export function createdInvoiceNumber(created) {
   return created?.invoiceNumber || created?.docNumber || created?.invoiceId || ''

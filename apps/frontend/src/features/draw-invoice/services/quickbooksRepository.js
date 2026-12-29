@@ -153,7 +153,7 @@ export async function previewQuickbooksInvoice(
 export async function createQuickbooksInvoice(
   packageId,
   txnDate,
-  { invoiceNumber, expectedEnvironment, difference = null },
+  { invoiceNumber, expectedEnvironment, difference = null, printPoNumbers = false },
 ) {
   return toQuickbooksInvoiceResult(
     await invoiceRequest({
@@ -163,6 +163,8 @@ export async function createQuickbooksInvoice(
       expectedEnvironment,
       // One manual extra line ({ description, amount }); the server checks it against its limit.
       difference,
+      // Names the uploaded Purchase Orders on the lines of Options.
+      printPoNumbers,
     }),
   )
 }

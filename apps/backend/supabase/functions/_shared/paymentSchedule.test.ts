@@ -113,6 +113,8 @@ Deno.test("amounts, lots and rows are read the way the documents print them", ()
   assertEquals(normalizeCodeKey("0"), "0");
   assertEquals(normalizeCodeKey("01a"), "1A");
   assertEquals(normalizeCodeKey("0A"), "0A");
+  assertEquals(normalizeCodeKey("001 a"), "1A");
+  assertEquals(normalizeCodeKey("001 ADU"), "1 ADU");
 
   const rows = groupRows([
     run("b", 50, 100.4),

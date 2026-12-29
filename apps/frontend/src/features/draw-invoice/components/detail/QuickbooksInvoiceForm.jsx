@@ -149,6 +149,38 @@ function DifferenceEditor({ draft }) {
   )
 }
 
+/** How many Options without a Purchase Order are named before the rest are only counted. */
+const WITHOUT_PO_LIMIT = 6
+
+/** Whether the lines of Options name the Purchase Orders uploaded to the Job; the table shows them as they will be sent. */
+function PoNumbersChoice({ draft }) {
+  if (!draft.poNumbersAvailable) return null
+  const without = draft.previewData.optionsWithoutPo
+  const more = without.length - WITHOUT_PO_LIMIT
+
+  return (
+    <Box>
+      <FormControlLabel
+        control={(
+          <Checkbox
+            size="small"
+            checked={draft.printPoNumbers}
+            onChange={(event) => draft.setPrintPoNumbers(event.target.checked)}
+            disabled={draft.submitting}
+          />
+        )}
+        label="Add the Purchase Order numbers to the invoice lines"
+      />
+      <Typography variant="caption" color="textSecondary" sx={{ display: 'block' }}>
+        From the Purchase Orders uploaded to this Job, on the lines of the Options they print.
+        {without.length > 0
+          ? ` Without a Purchase Order: ${without.slice(0, WITHOUT_PO_LIMIT).join(', ')}${more > 0 ? ` and ${more} more` : ''}.`
+          : ''}
+      </Typography>
+    </Box>
+  )
+}
+
 /**
  * What a person checks before a Package's QuickBooks invoice is created: its number (the one
  * after the last used, locked), its date, the Customer, the lines and, in Production, the
@@ -256,6 +288,7 @@ export default function QuickbooksInvoiceForm({ draft, showLastFailure = true })
           {previewData.warnings.map((warning) => (
             <Alert key={warning} severity="info">{warning}</Alert>
           ))}
+          <PoNumbersChoice draft={draft} />
           <Box sx={{ overflowX: 'auto' }}>
             <Table size="small" aria-label="QuickBooks invoice lines">
               <TableHead>
@@ -265,7 +298,7 @@ export default function QuickbooksInvoiceForm({ draft, showLastFailure = true })
                 </TableRow>
               </TableHead>
               <TableBody>
-                {previewData.lines.map((line, index) => (
+                {draft.lines.map((line, index) => (
                   <TableRow key={`${index}-${line.description}`}>
                     <TableCell sx={{ whiteSpace: 'pre-line' }}>{line.description}</TableCell>
                     <TableCell

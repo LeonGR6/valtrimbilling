@@ -54,7 +54,7 @@ import OptionsBillingNotice from './OptionsBillingNotice.jsx'
 import PlanOptionNotes from './PlanOptionNotes.jsx'
 import { filterPlansByQuery } from '../utils/planSearch.js'
 import BulkPlanOptionsMode from './bulk-edit/BulkPlanOptionsMode.jsx'
-import { describeBulkResult } from '../utils/bulkPlanOptions.js'
+import { describeBulkResult, describeRestoredPlans, restoredPlans } from '../utils/bulkPlanOptions.js'
 import { getJobPlanUsage } from '../utils/planUsage.js'
 import PlansOptionsSheet from './PlansOptionsSheet.jsx'
 import PlanDialog from './PlanDialog.jsx'
@@ -125,21 +125,23 @@ export default function JobDetails({
         setNotice({ severity: 'success', message: 'Plan updated.' })
       } else {
         const created = await createJobPlan(job.id, form)
+        const restored = describeRestoredPlans(created.restored ? [created] : [])
+        const severity = restored ? 'warning' : 'success'
         if (copiedOptions.length === 0) {
-          setNotice({ severity: 'success', message: 'Plan added.' })
+          setNotice({ severity, message: `Plan added.${restored}` })
         } else {
           // The Plan exists by now: a failure here must not look like the Plan was not saved.
           try {
             await createPlanOptions(job.id, created.id, copiedOptions)
             revealPlan(created.id)
             setNotice({
-              severity: 'success',
-              message: `Plan added with ${copiedOptions.length} ${copiedOptions.length === 1 ? 'option' : 'options'}.`,
+              severity,
+              message: `Plan added with ${copiedOptions.length} ${copiedOptions.length === 1 ? 'option' : 'options'}.${restored}`,
             })
           } catch (copyError) {
             setNotice({
               severity: 'warning',
-              message: `Plan added, but its options could not be copied: ${copyError.message}`,
+              message: `Plan added, but its options could not be copied: ${copyError.message}${restored}`,
             })
           }
         }
@@ -158,10 +160,11 @@ export default function JobDetails({
       // A few Plans open to show what was added; a long list stays closed.
       const touched = [...new Set([...result.plans.map(({ id }) => id), ...result.optionPlanIds])]
       if (touched.length <= 3) touched.forEach(revealPlan)
+      const restored = describeRestoredPlans(restoredPlans(result, plans, result.savedPlans))
       setNotice({
-        severity: 'success',
+        severity: restored ? 'warning' : 'success',
         // The Options already there that the grid left out count with the ones the database skipped.
-        message: describeBulkResult({ ...result, optionsSkipped: result.optionsSkipped + summary.optionsSkipped }),
+        message: `${describeBulkResult({ ...result, optionsSkipped: result.optionsSkipped + summary.optionsSkipped })}${restored}`,
       })
       setBulkOpen(false)
     } catch (bulkError) {
@@ -658,8 +661,9 @@ export default function JobDetails({
 
       <Snackbar
         open={Boolean(notice)}
-        autoHideDuration={3000}
-        onClose={() => setNotice(null)}
+        // A warning asks to check something: it stays until it is closed.
+        autoHideDuration={notice?.severity === 'warning' ? null : 3000}
+        onClose={(_, reason) => (notice?.severity === 'warning' && reason === 'clickaway' ? undefined : setNotice(null))}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
       >
         <Alert

@@ -93,6 +93,8 @@ test('Lots and Phases compare without case or leading zeros', () => {
   assert.equal(normalizeCodeKey('0'), '0')
   assert.equal(normalizeCodeKey('01a'), '1A')
   assert.equal(normalizeCodeKey('0A'), '0A')
+  assert.equal(normalizeCodeKey('001 a'), '1A')
+  assert.equal(normalizeCodeKey('001 ADU'), '1 ADU')
   assert.equal(normalizeCodeKey('Models'), 'MODELS')
   assert.equal(normalizeCodeKey(null), '')
 })

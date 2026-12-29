@@ -9,6 +9,7 @@ import {
   QuickbooksSyncConflictError,
 } from './quickbooksInvoiceSync.ts'
 import type { LoadedPackage } from './quickbooksPackageSource.ts'
+import { createStepTimer } from './stepTimer.ts'
 
 const loaded = (patch: Partial<LoadedPackage['source']['package']> = {}, quickbooksStatus = 'NOT_CREATED'): LoadedPackage => ({
   packageId: 68,
@@ -124,6 +125,7 @@ const run = (
     environment?: 'sandbox' | 'production'
     invoiceNumber?: string | null
     difference?: { description: string; amount: number } | null
+    printPoNumbers?: boolean
   } = {},
 ) =>
   createPackageInvoice(deps, {
@@ -758,4 +760,144 @@ Deno.test('an adjustment whose lines do not match its invoice never reaches Quic
 
   assertEquals(error.code, 'INVALID_INPUT')
   assertEquals(calls, [])
+})
+
+const withOption = (poNumber: string | null) => {
+  const pkg = loaded()
+  pkg.source.draws[0] = { ...pkg.source.draws[0], options_amount: 100 }
+  pkg.source.optionLines = [{
+    lot_number: '1', phase_code: '1', building: '1', option_price: 100, option_code: '1STR1000', po_number: poNumber,
+  }]
+  pkg.source.invoice = { net_amount: 860 }
+  return pkg
+}
+
+Deno.test('a preview tells the lines with the POs, and they are sent only when asked for', async () => {
+  const { deps, sent } = harness({}, withOption('WO-1'))
+
+  const preview = await run(deps, true)
+  if (!preview.dryRun) throw new Error('unreachable')
+  assertEquals(preview.invoice.Line[1].Description, 'PHASE 1 LOT #1\nOPTIONS')
+  assertEquals(preview.poLines?.[1].Description, 'PHASE 1 LOT #1\nOPTIONS\nPO #WO-1')
+  assertEquals(preview.optionsWithoutPo, [])
+
+  await run(deps)
+  await run(deps, false, { printPoNumbers: true })
+  const lines = sent.map(({ payload }) => (payload as QuickbooksInvoicePayload).Line[1].Description)
+  assertEquals(lines, ['PHASE 1 LOT #1\nOPTIONS', 'PHASE 1 LOT #1\nOPTIONS\nPO #WO-1'])
+})
+
+Deno.test('without an uploaded PO there is nothing to offer, and asking for it is said', async () => {
+  const { deps } = harness({}, withOption(null))
+
+  const preview = await run(deps, true)
+  if (!preview.dryRun) throw new Error('unreachable')
+  assertEquals(preview.poLines, null)
+  assertEquals(preview.optionsWithoutPo, ['Phase 1 Lot 1 · 1STR1000'])
+
+  const created = await run(deps, false, { printPoNumbers: true })
+  assertEquals(created.warnings, ['No uploaded Purchase Order is behind the Options of this Package, so the invoice names none.'])
+})
+
+Deno.test('the Customer, the custom fields and the number are asked for at the same time', async () => {
+  const waiting: string[] = []
+  let release = () => {}
+  const everyoneAsked = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  // Each one waits for the three to be asked: in a row, the first would never get its answer.
+  const meet = async (name: string) => {
+    waiting.push(name)
+    if (waiting.length === 3) release()
+    await everyoneAsked
+  }
+  const { deps, calls } = harness({
+    searchCustomers: async () => {
+      await meet('customer')
+      return [{ id: '58', displayName: 'Trumark' }]
+    },
+    getCustomFieldDefinitions: async () => {
+      await meet('fields')
+      return []
+    },
+    findInvoiceByNumber: async () => {
+      await meet('number')
+      return null
+    },
+  })
+
+  await run(deps)
+
+  assertEquals(waiting.toSorted(), ['customer', 'fields', 'number'])
+  assertEquals(calls.includes('createInvoice'), true)
+})
+
+Deno.test('a Customer that is missing is told about even when the number could not be checked either', async () => {
+  const { deps, calls } = harness({
+    searchCustomers: () => new Promise((resolve) => setTimeout(() => resolve([]), 5)),
+    findInvoiceByNumber: () => Promise.reject(new Error('QuickBooks is down')),
+  })
+
+  const error = await assertRejects(() => run(deps), QuickbooksCustomerError)
+
+  assertEquals(error.code, 'CUSTOMER_NOT_FOUND')
+  assertEquals(calls.includes('claim'), false)
+})
+
+Deno.test('a number that could not be checked stops everything before the Package is claimed', async () => {
+  for (const patch of [
+    { findInvoiceByNumber: () => Promise.reject(new Error('QuickBooks is down')) },
+    { isNumberTaken: () => Promise.reject(new Error('QuickBooks is down')) },
+  ]) {
+    const { deps, calls } = harness(patch)
+    await assertRejects(() => run(deps), Error, 'QuickBooks is down')
+    assertEquals(calls.includes('claim'), false)
+    assertEquals(calls.includes('createInvoice'), false)
+  }
+})
+
+Deno.test('a voided number typed again is freed before the last number is looked for', async () => {
+  // Freeing works once; the search for the last number must not take that turn.
+  const freed = new Set<string>()
+  const { deps } = harness({
+    isNumberTaken: () => Promise.resolve(true),
+    numberCandidates: () =>
+      Promise.resolve([{ number: '16002', voided: true }, { number: '14879', voided: false }]
+        .filter(({ number }) => !freed.has(number))),
+    releaseVoidedNumber: (_environment, number) => {
+      const first = !freed.has(number)
+      freed.add(number)
+      return Promise.resolve(first)
+    },
+  })
+
+  const result = await run(deps, true, { environment: 'production', invoiceNumber: '16002' })
+
+  assertEquals(result.dryRun && result.numberCheck.inDatabase, false)
+  assertEquals(result.dryRun && result.numberCheck.last, '14879')
+})
+
+Deno.test('a real send does not look for the last number used, and its steps are measured', async () => {
+  const { deps } = harness({ numberCandidates: () => Promise.reject(new Error('should not ask')) })
+  const timer = createStepTimer()
+
+  await createPackageInvoice(deps, {
+    packageId: 68,
+    txnDate: '2026-10-09',
+    dryRun: false,
+    environment: 'sandbox',
+    invoiceNumber: '15001',
+  }, timer)
+
+  assertEquals(timer.steps().map(({ name }) => name).toSorted(), [
+    'claim',
+    'complete',
+    'create_invoice',
+    'custom_fields',
+    'customer',
+    'load_package',
+    'number',
+    'open_session',
+    'save_pdf',
+  ])
 })

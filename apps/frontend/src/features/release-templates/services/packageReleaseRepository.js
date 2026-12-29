@@ -1,5 +1,6 @@
 import { databaseMessage } from '../../../services/databaseMessage.js'
 import { requireSupabase } from '../../../services/api.js'
+import { NO_TIMER } from '../../../utils/stepTimer.js'
 import {
   buildPackageDocumentStoragePath,
   PACKAGE_DOCUMENT_BUCKET,
@@ -157,29 +158,32 @@ export async function downloadStoredPdf({ bucket, storagePath }) {
  * Saves a filled Release as a Package document: uploads it to private Storage,
  * registers it, and removes the file it replaced.
  */
-export async function savePackageRelease({ packageId, releaseType, fileName, bytes }) {
+export async function savePackageRelease({ packageId, releaseType, fileName, bytes, timer = NO_TIMER }) {
   const client = await requireSupabase()
   const storagePath = buildPackageDocumentStoragePath(packageId, crypto.randomUUID())
 
-  const { error: uploadError } = await client.storage
+  const { error: uploadError } = await timer.time('release.upload', () => client.storage
     .from(PACKAGE_DOCUMENT_BUCKET)
     .upload(storagePath, new Blob([bytes], { type: 'application/pdf' }), {
       cacheControl: '3600',
       contentType: 'application/pdf',
       upsert: false,
-    })
+    }))
   if (uploadError) {
     throw fail(uploadError, `Could not upload ${fileName}. Check your permissions and try again.`)
   }
 
-  const { data, error: registrationError } = await client.rpc('register_package_release', {
-    p_package_id: Number(packageId),
-    p_release_type: releaseType,
-    p_storage_path: storagePath,
-    p_original_name: fileName,
-    p_size_bytes: bytes.length,
-    p_sha256: await sha256Hex(bytes),
-  })
+  const sha256 = await sha256Hex(bytes)
+  const { data, error: registrationError } = await timer.time('release.register', () => (
+    client.rpc('register_package_release', {
+      p_package_id: Number(packageId),
+      p_release_type: releaseType,
+      p_storage_path: storagePath,
+      p_original_name: fileName,
+      p_size_bytes: bytes.length,
+      p_sha256: sha256,
+    })
+  ))
 
   if (registrationError) {
     // Do not leave an unregistered file behind.
@@ -189,8 +193,8 @@ export async function savePackageRelease({ packageId, releaseType, fileName, byt
 
   const replaced = data?.replaced_storage_path
   if (replaced) {
-    // Best effort: the new Release is already saved either way.
-    await client.storage.from(PACKAGE_DOCUMENT_BUCKET).remove([replaced]).catch(() => {})
+    // Best effort and not waited for: the new Release is already saved either way.
+    client.storage.from(PACKAGE_DOCUMENT_BUCKET).remove([replaced]).catch(() => {})
   }
 
   return { documentId: data?.document_id ?? null, storagePath }

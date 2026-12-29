@@ -267,10 +267,11 @@ export function toQuickbooksInvoicePreview(data) {
   const invoice = data?.invoice
   if (!invoice) return null
 
-  const lines = (invoice.Line ?? []).map((line) => ({
+  const readLines = (list) => list.map((line) => ({
     description: line.Description ?? '',
     amount: Number(line.Amount),
   }))
+  const lines = readLines(invoice.Line ?? [])
   const totalCents = lines.reduce((sum, line) => sum + Math.round(line.amount * 100), 0)
 
   return {
@@ -280,6 +281,9 @@ export function toQuickbooksInvoicePreview(data) {
     dueDate: invoice.DueDate ?? null,
     docNumber: invoice.DocNumber ?? '',
     lines,
+    // The same lines naming the uploaded Purchase Orders of their Options; null when there is none to name.
+    poLines: Array.isArray(data.poLines) ? readLines(data.poLines) : null,
+    optionsWithoutPo: Array.isArray(data.optionsWithoutPo) ? data.optionsWithoutPo : [],
     total: totalCents / 100,
     // The Package net before any difference, and the most a difference may be for it (the server's
     // numbers; an older answer without them falls back to the total of the lines).
@@ -380,6 +384,8 @@ export function toQuickbooksInvoiceResult(data) {
       ? { description: data.difference.description, amount: Number(data.difference.amount) }
       : null,
     warnings: Array.isArray(data?.warnings) ? data.warnings : [],
+    // How long each step took on the server.
+    timings: Array.isArray(data?.timings) ? data.timings : [],
   }
 }
 

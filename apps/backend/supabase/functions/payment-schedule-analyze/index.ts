@@ -46,6 +46,7 @@ import {
   parseRecipeRules,
   readWithRecipe,
   RecipeError,
+  withPrintedLots,
 } from '../_shared/paymentScheduleRecipe.ts'
 import type { ReleasePdfContent } from '../_shared/releasePdf.ts'
 import { templateAnalysisColumns } from '../_shared/paymentScheduleRecord.ts'
@@ -333,7 +334,7 @@ async function rememberLayout(
 ) {
   const { data: template, error: templateError } = await db
     .from('payment_schedule_templates')
-    .select('id, status, mapping, analysis')
+    .select('id, status, mapping, analysis, detected_cells')
     .eq('job_document_id', document.id)
     .maybeSingle()
   if (templateError) throw templateError
@@ -348,7 +349,10 @@ async function rememberLayout(
   if (builderId === null) throw new RecipeError('the Job has no builder.')
 
   const content = await readPaymentSchedulePdf(await downloadPdf(db, document))
-  const learned = learnRecipe(buildAiDocument(content.pages), template.mapping)
+  const learned = learnRecipe(buildAiDocument(content.pages), {
+    cells: withPrintedLots(template.mapping.cells, template.detected_cells ?? []),
+    utilityCells: withPrintedLots(template.mapping.utilityCells ?? [], template.analysis.utilityCells ?? []),
+  })
 
   const { data: saved, error: saveError } = await db
     .from('payment_schedule_recipes')

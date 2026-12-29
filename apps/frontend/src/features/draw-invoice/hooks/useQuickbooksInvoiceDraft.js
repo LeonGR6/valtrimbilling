@@ -38,6 +38,9 @@ const MAX_NUMBER_ADVANCES = 20
  * the limit the preview reports; `difference` is the line that will be sent (null while there is none or
  * it has a problem, which is then in `differenceProblem`), and `invoiceTotal` the total with it.
  *
+ * When uploaded Purchase Orders are behind the Options (`poNumbersAvailable`), the person can have the invoice name
+ * them (`printPoNumbers`, off until ticked); `lines` are the ones that will be sent either way.
+ *
  * `create` sends the invoice and resolves with what QuickBooks made; it rejects (and keeps the
  * message in `submitError`) when it could not. `onSettled` is called either way, because a
  * failure leaves the Package in SYNC_ERROR. With `enabled` false nothing is requested.
@@ -69,6 +72,7 @@ export function useQuickbooksInvoiceDraft(record, { enabled = true, onSettled = 
   const [lastSync, setLastSync] = useState(null)
   // What the person did with the difference line; null while nobody touched it.
   const [typedDifference, setTypedDifference] = useState(null)
+  const [wantsPoNumbers, setPrintPoNumbers] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState('')
   const [result, setResult] = useState(null)
@@ -168,6 +172,9 @@ export function useQuickbooksInvoiceDraft(record, { enabled = true, onSettled = 
     : { difference: null, amount: null, problem: null, total: null }
   const { difference, amount: differenceAmount, problem: differenceProblem, total: invoiceTotal } = differenceDraft
 
+  const poNumbersAvailable = (previewData?.poLines ?? null) !== null
+  const printPoNumbers = wantsPoNumbers && poNumbersAvailable
+
   const changeDifference = (changes) => setTypedDifference({ ...differenceInput, ...changes })
 
   const create = async () => {
@@ -178,6 +185,7 @@ export function useQuickbooksInvoiceDraft(record, { enabled = true, onSettled = 
         invoiceNumber: typed,
         expectedEnvironment: environment,
         difference,
+        printPoNumbers,
       })
       setResult(created)
       return created
@@ -235,6 +243,10 @@ export function useQuickbooksInvoiceDraft(record, { enabled = true, onSettled = 
     result,
     canCreate,
     create,
+    lines: (printPoNumbers ? previewData.poLines : previewData?.lines) ?? [],
+    poNumbersAvailable,
+    printPoNumbers,
+    setPrintPoNumbers,
     differenceInput,
     differenceIsSuggested,
     changeDifference,

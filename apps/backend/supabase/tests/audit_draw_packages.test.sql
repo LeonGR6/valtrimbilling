@@ -216,7 +216,7 @@ $$, '23514', null, 'If the history fails, a new Package is not saved');
 alter table valtrim.audit_events drop constraint zz_audit_fails;
 select pg_temp.finish_request();
 
--- QuickBooks is block 2C ----------------------------------------------------------------------------
+-- Without a signed-in person ----------------------------------------------------------------------------
 
 insert into packages select 'C', valtrim.create_draw_package_with_price_differences(pg_temp.job_id(), pg_temp.cells('12:2'));
 select pg_temp.finish_request();
@@ -224,11 +224,15 @@ select pg_temp.next_step();
 select pg_temp.sign_in(false);
 update valtrim.draw_packages set workflow_status = 'AWAITING_PAYMENT' where id = pg_temp.package_id('C');
 select pg_temp.finish_request();
-select is((select count(*) from events), 0::bigint, 'What the QuickBooks functions change is not recorded yet');
+select ok((select action = 'PACKAGE_STATUS_CHANGED' and actor_type = 'SYSTEM' from events),
+  'A change without a signed-in person is an event of the system');
+select pg_temp.next_step();
 
 -- Current prices given to a Lot of a draft Package ---------------------------------------------------
 
 update valtrim.draw_packages set workflow_status = 'DRAFT' where id = pg_temp.package_id('C');
+select pg_temp.finish_request();
+select pg_temp.next_step();
 select pg_temp.sign_in(true);
 update valtrim.plan_prices set effective_to = current_date - 1
 where plan_id = (select id from valtrim.plans where job_id = pg_temp.job_id());
@@ -244,7 +248,7 @@ select ok((select metadata ->> 'reason' = 'New price'
 select pg_temp.next_step();
 
 select ok(not has_function_privilege('authenticated', 'private.note_package_audit(private.audit_pending_packages)', 'execute')
-  and not has_function_privilege('authenticated', 'private.add_package_audit_event(bigint,uuid,text,text,jsonb,jsonb)', 'execute'),
+  and not has_function_privilege('authenticated', 'private.add_package_audit_event(bigint,uuid,text,text,jsonb,jsonb,text)', 'execute'),
   'Users cannot write events themselves');
 select ok(not has_table_privilege('authenticated', 'private.audit_pending_packages', 'select'), 'Users cannot read the notes');
 

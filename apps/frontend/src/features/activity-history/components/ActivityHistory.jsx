@@ -365,14 +365,14 @@ function EventDetailsDrawer({ event, onClose }) {
                     {event.metadata.builderCode ?? 'Unknown code'}
                   </Typography>
                 </Box>
-                <Box>
-                  <Typography variant="caption" color="textSecondary">Status</Typography>
-                  <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                    {event.metadata.isActive === undefined
-                      ? 'Unknown'
-                      : event.metadata.isActive ? 'Active' : 'Inactive'}
-                  </Typography>
-                </Box>
+                {event.metadata.isActive !== undefined && (
+                  <Box>
+                    <Typography variant="caption" color="textSecondary">Status</Typography>
+                    <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                      {event.metadata.isActive ? 'Active' : 'Inactive'}
+                    </Typography>
+                  </Box>
+                )}
               </Stack>
             )}
             {event.entityType === 'SUPERVISOR' && (

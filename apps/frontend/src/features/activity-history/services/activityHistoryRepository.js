@@ -46,6 +46,7 @@ function mapAuditEvent(row) {
     BUILDER_CONTACT: metadata.builderName,
     JOB: metadata.builderName,
     PACKAGE: [metadata.jobCode, metadata.builderName].filter(Boolean).join(' · '),
+    QUICKBOOKS_CONNECTION: metadata.companyName,
     SUPERVISOR: metadata.supervisorEmail ?? metadata.territory,
   }[row.entity_type]
 

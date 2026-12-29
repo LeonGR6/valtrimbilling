@@ -18,6 +18,7 @@ import {
   IconButton,
   InputAdornment,
   InputLabel,
+  ListSubheader,
   MenuItem,
   Select,
   Stack,
@@ -36,21 +37,27 @@ import { alpha } from '@mui/material/styles'
 import AdminPanelSettingsRoundedIcon from '@mui/icons-material/AdminPanelSettingsRounded'
 import BlockRoundedIcon from '@mui/icons-material/BlockRounded'
 import BusinessRoundedIcon from '@mui/icons-material/BusinessRounded'
+import CalendarMonthRoundedIcon from '@mui/icons-material/CalendarMonthRounded'
 import CheckCircleOutlineRoundedIcon from '@mui/icons-material/CheckCircleOutlineRounded'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import ContactPhoneRoundedIcon from '@mui/icons-material/ContactPhoneRounded'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import EngineeringRoundedIcon from '@mui/icons-material/EngineeringRounded'
+import HomeWorkRoundedIcon from '@mui/icons-material/HomeWorkRounded'
 import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded'
 import MailOutlineRoundedIcon from '@mui/icons-material/MailOutlineRounded'
 import ManageAccountsRoundedIcon from '@mui/icons-material/ManageAccountsRounded'
 import PersonOffOutlinedIcon from '@mui/icons-material/PersonOffOutlined'
+import PostAddRoundedIcon from '@mui/icons-material/PostAddRounded'
+import ReceiptLongRoundedIcon from '@mui/icons-material/ReceiptLongRounded'
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded'
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
+import SellRoundedIcon from '@mui/icons-material/SellRounded'
 import TuneRoundedIcon from '@mui/icons-material/TuneRounded'
 import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined'
 import {
-  auditActionDetails,
+  auditActionFitsModule,
+  auditActionGroups,
   auditModuleDetails,
   getAuditActionDetails,
   getAuditModuleLabel,
@@ -59,6 +66,7 @@ import {
   getAuditStats,
   listAuditEvents,
 } from '../services/activityHistoryRepository.js'
+import ChangesList from './ChangesList.jsx'
 
 const actionIcons = {
   USER_INVITED: MailOutlineRoundedIcon,
@@ -82,6 +90,14 @@ const actionIcons = {
   SUPERVISOR_DEACTIVATED: PersonOffOutlinedIcon,
   SUPERVISOR_REACTIVATED: CheckCircleOutlineRoundedIcon,
   ACTION_REJECTED: BlockRoundedIcon,
+}
+
+const moduleIcons = {
+  BILLING: ReceiptLongRoundedIcon,
+  CHANGE_ORDERS: PostAddRoundedIcon,
+  JOBS: HomeWorkRoundedIcon,
+  PRICING: SellRoundedIcon,
+  CALENDAR: CalendarMonthRoundedIcon,
 }
 
 const dateTimeFormatter = new Intl.DateTimeFormat('en-US', {
@@ -151,9 +167,10 @@ function StatTile({ label, value, icon: Icon, color }) {
   )
 }
 
-function ActionCell({ action }) {
+function ActionCell({ action, result }) {
   const details = getAuditActionDetails(action)
-  const Icon = actionIcons[action] ?? HistoryRoundedIcon
+  const color = result === 'SUCCESS' ? details.color : 'error'
+  const Icon = actionIcons[action] ?? moduleIcons[details.module] ?? HistoryRoundedIcon
 
   return (
     <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center' }}>
@@ -165,8 +182,8 @@ function ActionCell({ action }) {
           borderRadius: 1.5,
           display: 'grid',
           placeItems: 'center',
-          color: `${details.color}.main`,
-          bgcolor: alpha(theme.palette[details.color].main, 0.1),
+          color: `${color}.main`,
+          bgcolor: alpha(theme.palette[color].main, 0.1),
         })}
       >
         <Icon fontSize="small" />
@@ -270,8 +287,9 @@ function ValueList({ title, values, color = 'text.primary' }) {
 function EventDetailsDrawer({ event, onClose }) {
   if (!event) return null
 
-  const details = getAuditActionDetails(event.action)
-  const Icon = actionIcons[event.action] ?? HistoryRoundedIcon
+  const actionDetails = getAuditActionDetails(event.action)
+  const details = event.result === 'SUCCESS' ? actionDetails : { ...actionDetails, color: 'error' }
+  const Icon = actionIcons[event.action] ?? moduleIcons[details.module] ?? HistoryRoundedIcon
 
   return (
     <Drawer
@@ -423,14 +441,18 @@ function EventDetailsDrawer({ event, onClose }) {
                 ))}
               </Stack>
           )}
-          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
-            <ValueList title="Before" values={event.previousValues} />
-            <ValueList
-              title="After"
-              values={event.nextValues}
-              color={event.result === 'SUCCESS' ? 'primary.main' : 'error.main'}
-            />
-          </Stack>
+          {Array.isArray(event.metadata.changes) ? (
+            <ChangesList changes={event.metadata.changes} moreChanges={event.metadata.moreChanges} />
+          ) : (
+            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
+              <ValueList title="Before" values={event.previousValues} />
+              <ValueList
+                title="After"
+                values={event.nextValues}
+                color={event.result === 'SUCCESS' ? 'primary.main' : 'error.main'}
+              />
+            </Stack>
+          )}
           {event.metadata.notesChanged && (
             <Typography variant="caption" color="textSecondary" sx={{ display: 'block', mt: 1.5 }}>
               Notes changed. Their content is not copied into the audit history.
@@ -651,7 +673,7 @@ export default function ActivityHistory() {
                 setPage(0)
               }}
               size="small"
-              placeholder="Search user, contact, builder or record..."
+              placeholder="Search user, Job, Package, CO..."
               sx={{ width: { xs: '100%', lg: 330 } }}
               slotProps={{
                 input: {
@@ -671,6 +693,7 @@ export default function ActivityHistory() {
                 value={moduleFilter}
                 onChange={(event) => {
                   setModuleFilter(event.target.value)
+                  if (!auditActionFitsModule(actionFilter, event.target.value)) setActionFilter('all')
                   setPage(0)
                 }}
               >
@@ -692,9 +715,12 @@ export default function ActivityHistory() {
                 }}
               >
                 <MenuItem value="all">All actions</MenuItem>
-                {Object.entries(auditActionDetails).map(([value, details]) => (
-                  <MenuItem key={value} value={value}>{details.label}</MenuItem>
-                ))}
+                {auditActionGroups(moduleFilter).flatMap((group) => [
+                  <ListSubheader key={group.module}>{group.label}</ListSubheader>,
+                  ...group.actions.map(({ value, label }) => (
+                    <MenuItem key={value} value={value}>{label}</MenuItem>
+                  )),
+                ])}
               </Select>
             </FormControl>
             <FormControl size="small" sx={{ minWidth: 170 }}>
@@ -736,14 +762,14 @@ export default function ActivityHistory() {
               startIcon={<TuneRoundedIcon />}
               disabled={!hasFilters}
               onClick={clearFilters}
-              sx={{ ml: { lg: 'auto' } }}
+              sx={{ ml: { lg: 'auto' }, flexShrink: 0, whiteSpace: 'nowrap' }}
             >
               Clear filters
             </Button>
           </Stack>
 
           <TableContainer>
-            <Table sx={{ minWidth: 1280 }}>
+            <Table sx={{ minWidth: 1000 }}>
               <TableHead>
                 <TableRow
                   sx={{
@@ -759,17 +785,16 @@ export default function ActivityHistory() {
                 >
                   <TableCell>Date</TableCell>
                   <TableCell>Action</TableCell>
+                  <TableCell>Details</TableCell>
                   <TableCell>Performed by</TableCell>
                   <TableCell>Affected record</TableCell>
-                  <TableCell>Details</TableCell>
-                  <TableCell>Result</TableCell>
                   <TableCell align="right" width={72}>View</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
                 {loading && (
                   <TableRow>
-                    <TableCell colSpan={7} sx={{ py: 8, textAlign: 'center' }}>
+                    <TableCell colSpan={6} sx={{ py: 8, textAlign: 'center' }}>
                       <CircularProgress size={32} aria-label="Loading activity history" />
                       <Typography variant="body2" color="textSecondary" sx={{ mt: 1.5 }}>
                         Loading activity history…
@@ -791,15 +816,18 @@ export default function ActivityHistory() {
                         {formatDateTime(event.occurredAt)}
                       </Typography>
                     </TableCell>
-                    <TableCell><ActionCell action={event.action} /></TableCell>
-                    <TableCell><PersonCell person={event.actor} /></TableCell>
-                    <TableCell><PersonCell person={event.target} /></TableCell>
-                    <TableCell sx={{ maxWidth: 300 }}>
+                    <TableCell><ActionCell action={event.action} result={event.result} /></TableCell>
+                    <TableCell sx={{ minWidth: 240 }}>
                       <Typography variant="body2" color="textSecondary">
                         {event.summary}
                       </Typography>
+                      {/* Almost every action goes well: only the ones that did not say it. */}
+                      {event.result !== 'SUCCESS' && (
+                        <Box sx={{ mt: 0.75 }}><ResultChip result={event.result} /></Box>
+                      )}
                     </TableCell>
-                    <TableCell><ResultChip result={event.result} /></TableCell>
+                    <TableCell sx={{ maxWidth: 210 }}><PersonCell person={event.actor} /></TableCell>
+                    <TableCell sx={{ maxWidth: 210 }}><PersonCell person={event.target} /></TableCell>
                     <TableCell align="right">
                       <Tooltip title="View event details">
                         <IconButton
@@ -815,7 +843,7 @@ export default function ActivityHistory() {
 
                 {!loading && !loadError && events.length === 0 && (
                   <TableRow>
-                    <TableCell colSpan={7} sx={{ py: 8, textAlign: 'center' }}>
+                    <TableCell colSpan={6} sx={{ py: 8, textAlign: 'center' }}>
                       <SearchRoundedIcon color="action" sx={{ fontSize: 40, mb: 1 }} />
                       <Typography sx={{ fontWeight: 600 }}>No events found</Typography>
                       <Typography variant="body2" color="textSecondary" sx={{ mt: 0.5 }}>

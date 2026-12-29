@@ -41,11 +41,14 @@ function periodStart(period) {
 
 function mapAuditEvent(row) {
   const metadata = row.metadata ?? {}
+  const jobName = metadata.jobCode && `Job ${metadata.jobCode}`
+  // "Phase 3 · Job 101" already says the Job, so under it goes only the community.
+  const jobText = [!row.entity_label?.includes(jobName) && jobName, metadata.community].filter(Boolean).join(' · ')
   const entitySubtitle = {
     BUILDER: metadata.builderCode,
     BUILDER_CONTACT: metadata.builderName,
     SUPERVISOR: metadata.supervisorEmail ?? metadata.territory,
-  }[row.entity_type]
+  }[row.entity_type] ?? (jobText || undefined)
 
   return {
     id: row.id,
@@ -57,7 +60,7 @@ function mapAuditEvent(row) {
     actor: {
       id: row.actor_user_id,
       name: row.actor_name,
-      email: row.actor_email ?? row.actor_role ?? 'System',
+      email: row.actor_email ?? row.actor_role ?? 'Automatic',
       role: row.actor_role,
     },
     target: {
@@ -147,7 +150,7 @@ export async function getAuditStats() {
     countAuditEvents(client, (query) => query.eq('module', 'USERS')),
     countAuditEvents(client, (query) => query.in(
       'module',
-      ['BUILDERS', 'BUILDER_CONTACTS', 'PEOPLE'],
+      ['JOBS', 'PRICING', 'BUILDERS', 'BUILDER_CONTACTS', 'PEOPLE'],
     )),
     countAuditEvents(client, (query) => query.in('result', ['REJECTED', 'FAILED'])),
   ])

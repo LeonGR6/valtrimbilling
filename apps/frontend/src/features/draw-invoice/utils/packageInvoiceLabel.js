@@ -1,7 +1,7 @@
 // How a Package's invoice is named and described on screen.
 //
 // Once the invoice exists its serial number (15001, 15002...) is what people
-// know it by; before that the Package's own number (DP-0000xxxx) is shown.
+// know it by; before that the Package's own number (DP-424) is shown.
 
 export const PAYMENT_STATE_LABELS = {
   OPEN: 'Open',
@@ -32,7 +32,7 @@ export function displayInvoiceNumber({ invoiceNumber = null, quickbooksStatus, q
 
 /**
  * The number that names the Package in its documents: the invoice number once
- * there is one (15001), else the Package's own (DP-0000xxxx).
+ * there is one (15001), else the Package's own (DP-424).
  */
 export function packageDocumentNumber(record) {
   return displayInvoiceNumber(record) ?? record.packageNumber

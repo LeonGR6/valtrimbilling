@@ -8,6 +8,7 @@
 
 import { daysBetween } from '../../dashboard/utils/dashboardDates.js'
 import { isPartiallyPaid } from './packageInvoiceLabel.js'
+import { withShortPackageNumbers } from './packageNumber.js'
 
 /** From the first day after the Due Date. A bucket never overlaps the next one. */
 export const AGING_BUCKETS = [
@@ -186,7 +187,7 @@ export function filterReceivables(invoices, {
   search = '',
   partiallyPaid = false,
 } = {}) {
-  const needle = String(search).trim().toLowerCase()
+  const needle = withShortPackageNumbers(search).trim().toLowerCase()
   return invoices.filter((invoice) => {
     if (partiallyPaid && !invoice.partiallyPaid) return false
     if (builderId !== 'ALL' && invoice.builderId !== String(builderId)) return false
@@ -194,7 +195,7 @@ export function filterReceivables(invoices, {
     if (bucket !== 'ALL' && invoice.bucket !== bucket) return false
     if (!needle) return true
     return [invoice.invoiceNumber, invoice.packageNumber, invoice.builderName, invoice.jobName, invoice.community]
-      .some((value) => String(value ?? '').toLowerCase().includes(needle))
+      .some((value) => withShortPackageNumbers(value).toLowerCase().includes(needle))
   })
 }
 

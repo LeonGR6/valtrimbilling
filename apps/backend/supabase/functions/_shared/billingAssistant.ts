@@ -107,7 +107,8 @@ const GLOSSARY = `How the business is stored (schema valtrim):
   material, HW = hardware), and each stage has production_schedules (scheduled_date; only is_active rows count; variant;
   date_owner; is_confirmed; its Lots in production_schedule_lots). Extra / CO events: change_order_events and the view
   change_order_event_overview.
-- Draw & Invoice Packages (draw_packages): what is billed to a Builder. package_number; package_type DRAW, OPTIONS,
+- Draw & Invoice Packages (draw_packages): what is billed to a Builder. package_number is like DP-424, with no
+  zeros in front (read DP-00000424 as DP-424); package_type DRAW, OPTIONS,
   PRICE_ADJUSTMENT, RETENTION_RELEASE or CHANGE_ORDER. The state of a Package is workflow_status: DRAFT,
   READY_TO_SUBMIT, AWAITING_PAYMENT (invoiced, waiting to be paid), PAID_CLOSED. Never read the state from the legacy
   column draw_packages.status, except status = 'VOIDED', which means the Package was voided: leave voided Packages out

@@ -26,7 +26,7 @@ const SYNC_COLUMNS = [
   'qbo_invoice_id',
   'qbo_doc_number',
   'total_amount',
-  'updated_at',
+  'created_at',
   'qbo_state',
   'qbo_total',
   'qbo_balance',
@@ -186,10 +186,10 @@ export async function getLastQuickbooksInvoiceAt(environment) {
   const client = await requireSupabase()
   const { data, error } = await client
     .from('quickbooks_invoice_syncs')
-    .select('updated_at')
+    .select('created_at')
     .eq('environment', environment)
     .eq('status', 'CREATED')
-    .order('updated_at', { ascending: false })
+    .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle()
   if (error) throw error

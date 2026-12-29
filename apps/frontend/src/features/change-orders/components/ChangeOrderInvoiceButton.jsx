@@ -27,10 +27,9 @@ import { useQuickbooksInvoiceSync } from '../../draw-invoice/hooks/useQuickbooks
 import { canCreateQuickbooksInvoice, quickbooksPackageStatusView } from '../../draw-invoice/services/quickbooksRecord.js'
 import { formatCurrency } from '../../draw-invoice/utils/drawInvoiceFormatters.js'
 import { useJobs } from '../../jobs/context/useJobs.js'
-import { jobDrawInvoicePath } from '../../jobs/utils/jobRoutes.js'
 import { createChangeOrderPackage } from '../services/changeOrderRepository.js'
 import { changeOrderInvoiceLines, invoiceIsByPlan, invoiceLinesTotal } from '../utils/invoiceLines.js'
-import { invoiceProblem } from '../utils/packageOrders.js'
+import { changeOrderPackagePath, invoiceProblem, isInvoiced } from '../utils/packageOrders.js'
 
 const QuickbooksInvoiceDialog = lazy(() => import('../../draw-invoice/components/detail/QuickbooksInvoiceDialog.jsx'))
 
@@ -67,6 +66,12 @@ export default function ChangeOrderInvoiceButton({ order, onChanged, startOpen =
   )
   const total = invoiceLinesTotal(lines)
   const problem = invoiceProblem(order)
+  const invoiced = record != null && isInvoiced({
+    ...order,
+    invoiceQuickbooksStatus: record.quickbooksStatus,
+    invoiceQuickbooksEnvironment: record.quickbooksEnvironment,
+    invoiceWorkflowStatus: record.status,
+  })
   const canSend = record ? canCreateQuickbooksInvoice(record, profile?.roles) : false
 
   if (order.status === 'CANCELLED' && !order.invoicePackageId) return null
@@ -82,13 +87,6 @@ export default function ChangeOrderInvoiceButton({ order, onChanged, startOpen =
     })
   // Whatever the state, the click shows the invoice: the button of a Package opens QuickBooks, this one the preview.
   const detail = packageView?.action === 'send' ? `${formatCurrency(total)} · Click to see the invoice` : view.detail
-
-  const packagePath = () => {
-    if (!record) return ''
-    const job = jobs.find((item) => String(item.id) === String(order.jobId))
-    const phase = record.phaseId ?? job?.sequenceSheet?.phases?.[0]?.id ?? null
-    return phase == null ? '' : jobDrawInvoicePath(order.builderId, order.jobId, phase, record.id)
-  }
 
   const createInvoice = async () => {
     setCreating(true)
@@ -114,7 +112,7 @@ export default function ChangeOrderInvoiceButton({ order, onChanged, startOpen =
     await onChanged?.()
   }
 
-  const path = packagePath()
+  const path = record ? changeOrderPackagePath(order, jobs, { packageId: record.id, phaseId: record.phaseId }) : ''
 
   return (
     <>
@@ -138,7 +136,7 @@ export default function ChangeOrderInvoiceButton({ order, onChanged, startOpen =
           <Stack spacing={2} sx={{ pt: 0.5 }}>
             {order.invoicePackageId ? (
               <Typography variant="body2" color="textSecondary">
-                Invoiced on Package{' '}
+                {record && !invoiced ? 'Not invoiced yet. Its Package is ' : 'Invoiced on Package '}
                 {path && canOpenPackages ? (
                   <Link component={RouterLink} to={path} sx={{ fontWeight: 700 }}>{order.invoicePackageNumber}</Link>
                 ) : (

@@ -14,7 +14,9 @@ import { changeOrderActions } from '../services/changeOrderRecord.js'
 export default function ChangeOrderActions({ order, onChanged, onError }) {
   const { profile } = useAuth()
   const navigate = useNavigate()
-  const { canEdit, canDelete, moves } = changeOrderActions(order.status, profile?.roles)
+  const { canEdit, canDelete, moves: allMoves } = changeOrderActions(order.status, profile?.roles)
+  // With a Package an approved one can neither be cancelled nor go back to Draft: its invoice card says so.
+  const moves = order.status === 'APPROVED' && order.invoicePackageId ? [] : allMoves
   // Once deleted there is no page to stay on: back to the list.
   const { busy, startMove, dialog } = useChangeOrderMoves({
     onChanged: (target, move) => (move?.remove ? navigate('/change-orders') : onChanged(target, move)),

@@ -486,7 +486,7 @@ export function buildPackageScheduleStoragePath(packageId, uniqueId) {
   return `${Number(packageId)}/payment_schedule/${uniqueId}.pdf`
 }
 
-/** Name of the generated file, e.g. "Payment Schedule - Job 1318 - DP-00000046.pdf". */
+/** Name of the generated file, e.g. "Payment Schedule - Job 1318 - DP-46.pdf". */
 export function buildPackageScheduleFileName({ jobCode, packageNumber }) {
   const parts = [
     'Payment Schedule',

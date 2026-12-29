@@ -128,7 +128,7 @@ export default function ChangeOrderInvoiceEmailDialog({ onClose }) {
           Email: Extras / COs to invoice
         </Typography>
         <Typography variant="body2" color="textSecondary" component="span" sx={{ display: 'block' }}>
-          The approved Extras / COs that are on no Package yet. Send it yourself, or let it go out every week. It
+          The approved Extras / COs with no invoice yet. Send it yourself, or let it go out every week. It
           invoices nothing.
         </Typography>
       </DialogTitle>

@@ -68,6 +68,13 @@ test('Plans, prices, Packages and the Builder Setup list each record; a new orde
   assert.ok(hasChangeList({ module: 'PLANS', action: 'PLANS_OPTIONS_DELETED' }))
   assert.ok(hasChangeList({ module: 'BUILDER_SETUP', action: 'BUILDER_SETUP_CHANGED' }))
   assert.ok(hasChangeList({ module: 'PACKAGES', action: 'PACKAGE_CREATED' }))
+  assert.ok(hasChangeList({ module: 'QUICKBOOKS', action: 'QUICKBOOKS_CONNECTED' }))
   assert.ok(!hasChangeList({ module: 'PLANS', action: 'PLANS_REORDERED' }))
   assert.ok(!hasChangeList({ module: 'JOBS', action: 'JOB_UPDATED' }))
+})
+
+test('the invoice of a Package is under Draw & Invoice, and the connection under QuickBooks', () => {
+  assert.equal(getAuditModuleLabel('QUICKBOOKS'), 'QuickBooks')
+  assert.ok(getAuditActionOptions('PACKAGES').some(({ value }) => value === 'INVOICE_CREATED'))
+  assert.ok(getAuditActionOptions('QUICKBOOKS').every(({ value }) => value.startsWith('QUICKBOOKS_')))
 })

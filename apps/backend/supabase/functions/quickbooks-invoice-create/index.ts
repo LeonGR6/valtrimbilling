@@ -131,11 +131,11 @@ Deno.serve(async (req) => {
           if (error) throw error
         },
         clearCustomerMapping: async (builderId, environment) => {
-          const { error } = await admin
-            .from('builder_quickbooks_customers')
-            .delete()
-            .eq('builder_id', builderId)
-            .eq('environment', environment)
+          const { error } = await admin.rpc('unlink_builder_quickbooks_customer', {
+            p_actor_id: user.id,
+            p_builder_id: builderId,
+            p_environment: environment,
+          })
           if (error) throw error
         },
         isNumberTaken: async (numberEnvironment, invoiceNumber, id) => {

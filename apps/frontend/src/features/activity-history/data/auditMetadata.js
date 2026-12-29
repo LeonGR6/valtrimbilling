@@ -56,6 +56,19 @@ export const auditActionDetails = {
   PACKAGE_DOCUMENT_SAVED: { module: 'PACKAGES', label: 'Package document saved', color: 'info' },
   PACKAGE_DOCUMENT_REPLACED: { module: 'PACKAGES', label: 'Package document replaced', color: 'primary' },
   PACKAGE_DOCUMENT_REMOVED: { module: 'PACKAGES', label: 'Package document removed', color: 'warning' },
+  INVOICE_CREATED: { module: 'PACKAGES', label: 'Invoice created in QuickBooks', color: 'success' },
+  INVOICE_FAILED: { module: 'PACKAGES', label: 'Invoice not created in QuickBooks', color: 'error' },
+  INVOICE_DIFFERENCE_CHANGED: { module: 'PACKAGES', label: 'Invoice additional line changed', color: 'warning' },
+  INVOICE_UPDATED: { module: 'PACKAGES', label: 'Invoice updated in QuickBooks', color: 'primary' },
+  INVOICE_UPDATE_FAILED: { module: 'PACKAGES', label: 'Invoice not updated in QuickBooks', color: 'error' },
+  INVOICE_STATE_CHANGED: { module: 'PACKAGES', label: 'Invoice status changed in QuickBooks', color: 'primary' },
+  INVOICE_PAID: { module: 'PACKAGES', label: 'Invoice paid', color: 'success' },
+  INVOICE_VOIDED: { module: 'PACKAGES', label: 'Invoice voided', color: 'error' },
+  INVOICE_CLEARED: { module: 'PACKAGES', label: 'Invoice taken off its Package', color: 'warning' },
+  QUICKBOOKS_CONNECTED: { module: 'QUICKBOOKS', label: 'QuickBooks connected', color: 'success' },
+  QUICKBOOKS_MODE_CHANGED: { module: 'QUICKBOOKS', label: 'QuickBooks mode changed', color: 'warning' },
+  QUICKBOOKS_CUSTOMER_LINKED: { module: 'QUICKBOOKS', label: 'Builder linked to a QuickBooks Customer', color: 'info' },
+  QUICKBOOKS_CUSTOMER_UNLINKED: { module: 'QUICKBOOKS', label: 'Builder unlinked from its QuickBooks Customer', color: 'warning' },
   SERVICE_REQUEST_CREATED: { module: 'CUSTOMER_SERVICE', label: 'Request created', color: 'info' },
   SERVICE_REQUEST_UPDATED: { module: 'CUSTOMER_SERVICE', label: 'Request updated', color: 'primary' },
   SERVICE_REQUEST_INTAKE_UPDATED: { module: 'CUSTOMER_SERVICE', label: 'Request details updated', color: 'primary' },
@@ -100,6 +113,7 @@ export const auditModuleDetails = {
   PLANS: { label: 'Plans & Options' },
   PRICING: { label: 'Plan Pricing' },
   PACKAGES: { label: 'Draw & Invoice' },
+  QUICKBOOKS: { label: 'QuickBooks' },
   CUSTOMER_SERVICE: { label: 'Customer Service' },
 }
 
@@ -112,7 +126,7 @@ export function getAuditActionOptions(module) {
 
 // The actions that list their changes record by record instead of field by field.
 export function hasChangeList(event) {
-  return ['BUILDER_SETUP', 'PLANS', 'PRICING', 'PACKAGES'].includes(event.module) && event.action !== 'PLANS_REORDERED'
+  return ['BUILDER_SETUP', 'PLANS', 'PRICING', 'PACKAGES', 'QUICKBOOKS'].includes(event.module) && event.action !== 'PLANS_REORDERED'
 }
 
 // Amounts come as numbers; codes, names and NA as text.

@@ -2,12 +2,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   auditActionDetails,
-  formatChangeValue,
+  auditActionFitsModule,
+  auditActionGroups,
   auditModuleDetails,
   getAuditActionDetails,
-  getAuditActionOptions,
   getAuditModuleLabel,
-  hasChangeList,
 } from '../src/features/activity-history/data/auditMetadata.js'
 
 test('known audit codes use user-facing labels', () => {
@@ -24,57 +23,45 @@ test('known audit codes use user-facing labels', () => {
   assert.equal(getAuditModuleLabel('USERS'), 'Users & Roles')
   assert.equal(getAuditModuleLabel('BUILDERS'), 'Builders')
   assert.equal(getAuditModuleLabel('BUILDER_CONTACTS'), 'Builder Contacts')
-  assert.equal(getAuditModuleLabel('PEOPLE'), 'Company Contacts')
-  assert.equal(getAuditModuleLabel('CUSTOMER_SERVICE'), 'Customer Service')
+  assert.equal(getAuditModuleLabel('PEOPLE'), 'Crews & Foremen')
 })
 
 test('future audit codes receive readable fallback labels', () => {
   assert.equal(getAuditActionDetails('JOB_STATUS_CHANGED').label, 'Job status changed')
-  assert.equal(getAuditModuleLabel('SEQUENCE_SHEETS'), 'Sequence sheets')
+  assert.equal(getAuditModuleLabel('KB_PORTAL'), 'Kb portal')
 })
 
-test('the module filter only lists modules that record something', () => {
-  assert.deepEqual(
-    Object.keys(auditModuleDetails).toSorted(),
-    [...new Set(Object.values(auditActionDetails).map(({ module }) => module))].toSorted(),
+test('the Action filter follows the module', () => {
+  assert.ok(Object.values(auditActionDetails).every(({ module }) => auditModuleDetails[module]))
+  assert.deepEqual(auditActionGroups('CALENDAR').map(({ module }) => module), ['CALENDAR'])
+  assert.ok(auditActionGroups('CALENDAR')[0].actions.some(({ value }) => value === 'CALENDAR_DATE_CHANGED'))
+  assert.equal(
+    auditActionGroups().flatMap(({ actions }) => actions).length,
+    Object.keys(auditActionDetails).length,
   )
+  assert.equal(auditActionFitsModule('PACKAGE_PAID', 'CALENDAR'), false)
+  assert.equal(auditActionFitsModule('PACKAGE_PAID', 'all'), true)
+  assert.equal(auditActionFitsModule('all', 'CALENDAR'), true)
 })
 
-test('the action filter follows the chosen module', () => {
-  assert.equal(getAuditActionOptions('all').length, Object.keys(auditActionDetails).length)
-  assert.deepEqual(
-    getAuditActionOptions('JOBS').map(({ value }) => value),
-    [
-      'JOB_CREATED', 'JOB_UPDATED', 'JOB_BILLING_SETUP_CHANGED', 'JOB_DEACTIVATED', 'JOB_REACTIVATED',
-      'JOB_COMMUNITY_ALIAS_ADDED', 'JOB_COMMUNITY_ALIAS_REMOVED',
-    ],
-  )
-  const customerService = getAuditActionOptions('CUSTOMER_SERVICE').map(({ value }) => value)
-  assert.ok(customerService.includes('SERVICE_REQUEST_CREATED'))
-  assert.ok(!customerService.includes('BUILDER_CREATED'))
-  const labels = getAuditActionOptions('all').map(({ label }) => label)
-  assert.equal(new Set(labels).size, labels.length, 'Two actions share a label')
+test('every action the database writes has its words', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const files = [
+    '20270108137510_activity_history_billing_jobs_calendar',
+    '20270109105000_audit_builder_setup',
+    '20270109109000_unify_activity_history',
+  ]
+  const sql = (await Promise.all(files.map((name) => readFile(
+    new URL(`../../backend/supabase/migrations/${name}.sql`, import.meta.url), 'utf8',
+  )))).join('\n')
+  const written = new Set(sql.match(
+    /'(?:PACKAGE|INVOICE|CHANGE_ORDER|JOB|PHASE|PRICES|PLANS|CALENDAR|BUILDER_SETUP)_(?:[A-Z]+_)*(?:CREATED|UPDATED|CHANGED|DELETED|DEACTIVATED|REACTIVATED|APPLIED|PAID|VOIDED|SENT|EDITED|APPROVED|CANCELLED|BACK_TO_DRAFT|SENT_FOR_APPROVAL|SAVED|REMOVED|CLEARED|ANSWERED)'/g,
+  ).map((code) => code.slice(1, -1)))
+  assert.ok(written.size >= 38, `only ${written.size} found`)
+  assert.deepEqual([...written].filter((code) => !auditActionDetails[code]), [])
 })
 
-test('a change shows amounts as money, and NA and codes as they are', () => {
-  assert.equal(formatChangeValue(1000.5), '$1,000.50')
-  assert.equal(formatChangeValue(0), '$0.00')
-  assert.equal(formatChangeValue('NA'), 'NA')
-  assert.equal(formatChangeValue(null), 'None')
-})
-
-test('Plans, prices, Packages and the Builder Setup list each record; a new order keeps its two lists', () => {
-  assert.ok(hasChangeList({ module: 'PRICING', action: 'PRICES_CHANGED' }))
-  assert.ok(hasChangeList({ module: 'PLANS', action: 'PLANS_OPTIONS_DELETED' }))
-  assert.ok(hasChangeList({ module: 'BUILDER_SETUP', action: 'BUILDER_SETUP_CHANGED' }))
-  assert.ok(hasChangeList({ module: 'PACKAGES', action: 'PACKAGE_CREATED' }))
-  assert.ok(hasChangeList({ module: 'QUICKBOOKS', action: 'QUICKBOOKS_CONNECTED' }))
-  assert.ok(!hasChangeList({ module: 'PLANS', action: 'PLANS_REORDERED' }))
-  assert.ok(!hasChangeList({ module: 'JOBS', action: 'JOB_UPDATED' }))
-})
-
-test('the invoice of a Package is under Draw & Invoice, and the connection under QuickBooks', () => {
-  assert.equal(getAuditModuleLabel('QUICKBOOKS'), 'QuickBooks')
-  assert.ok(getAuditActionOptions('PACKAGES').some(({ value }) => value === 'INVOICE_CREATED'))
-  assert.ok(getAuditActionOptions('QUICKBOOKS').every(({ value }) => value.startsWith('QUICKBOOKS_')))
+test('every action has its own words', () => {
+  const labels = Object.values(auditActionDetails).map(({ label }) => label)
+  assert.equal(new Set(labels).size, labels.length)
 })

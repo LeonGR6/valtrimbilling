@@ -232,6 +232,64 @@ test('a failed visit reminder says where it can go out again, never a dead end (
   })
 })
 
+// Finding 8 (30 Dec 2026): the reminder failed at 3:00 PM and is tried again at 3:15 PM. The card
+// used to suggest the confirmation meanwhile, so the customer got the same details twice.
+test('while a visit reminder waits for its retry, the screen says when and sends nothing else', () => {
+  const visit = { appointmentId: 864, date: '2026-12-14', detailsCanGoOut: true }
+  const appointments = new Map([[864, {
+    state: 'SCHEDULED', isCurrent: true, windowStartsAt: '2026-12-14T16:00:00Z', windowEndsAt: '2026-12-14T18:00:00Z',
+  }]])
+  const busy = 'Microsoft 365 is busy and did not take the email.'
+  const history = toEmailHistory([
+    row(9, 'REMINDER', { kind: 'VISIT', appointment_id: 864, occurred_at: '2026-12-11T23:00:00Z', status: 'FAILED', error_message: busy }),
+    row(8, 'CUSTOMER_CONFIRMATION', { appointment_id: 864, occurred_at: '2026-12-09T18:00:00Z' }),
+  ])
+  const read = (delivery, time) => {
+    const now = new Date(time)
+    const emails = withResendOptions(history, {
+      appointments, now, reminderDeliveries: delivery && new Map(delivery.status ? [[864, delivery]] : []),
+    })
+    return { reminder: emails[0], confirmation: emails[1], status: visitReminderStatus({ ...visit, emails, now }) }
+  }
+  const retry = { status: 'RETRY', retryAt: '2026-12-11T23:15:00Z', claimedUntil: null }
+
+  const waiting = read(retry, '2026-12-11T23:05:00Z')
+  assert.deepEqual(waiting.status, { state: 'RETRY', text: `Not sent yet: ${busy} It is tried again Fri, Dec 11, 3:15 PM.` })
+  // Send visit details again is disabled with this reason; the Emails window only sends to another email.
+  assert.equal(waiting.confirmation.resend.applies, true)
+  assert.equal(waiting.confirmation.resend.reason, 'The visit reminder has the same details and is tried again Fri, Dec 11, 3:15 PM.')
+  assert.equal(resendUnavailableNote(waiting.reminder), 'It has not gone out yet. It is tried again Fri, Dec 11, 3:15 PM, so there is nothing to do.')
+  assert.equal(waiting.reminder.alternative, undefined)
+
+  const sending = read({ status: 'CLAIMED', retryAt: null, claimedUntil: '2026-12-11T23:25:00Z' }, '2026-12-11T23:15:30Z')
+  assert.equal(sending.status.text, `Not sent yet: ${busy} It is being sent now.`)
+  assert.equal(sending.confirmation.resend.reason, 'The visit reminder has the same details and is being sent now.')
+
+  // The runs are 15 minutes apart, so it may go out a little late; after that nobody waits for it.
+  assert.equal(read(retry, '2026-12-11T23:34:00Z').status.state, 'RETRY')
+  for (const over of [read(retry, '2026-12-11T23:36:00Z'), read({}, '2026-12-11T23:36:00Z')]) {
+    assert.equal(over.status.text, `Not sent: ${busy} Send visit details again has the same day and arrival window.`)
+    assert.equal(over.confirmation.resend.reason, '')
+    assert.deepEqual(over.reminder.alternative, { kind: 'CUSTOMER_CONFIRMATION', targetId: 864 })
+  }
+
+  // Its retry could not be read: nothing is suggested, and the button stays for who needs it.
+  const unknown = read(null, '2026-12-11T23:05:00Z')
+  assert.equal(unknown.status.text, `Not sent: ${busy}`)
+  assert.equal(unknown.confirmation.resend.reason, '')
+  assert.equal(unknown.reminder.alternative, undefined)
+})
+
+test('the retry of one visit does not hold the emails of another', () => {
+  const now = new Date('2026-12-11T23:05:00Z')
+  const visit = { state: 'SCHEDULED', isCurrent: true, windowStartsAt: '2026-12-14T16:00:00Z', windowEndsAt: '2026-12-14T18:00:00Z' }
+  const [confirmation] = withResendOptions(toEmailHistory([row(8, 'CUSTOMER_CONFIRMATION', { appointment_id: 700, occurred_at: '2026-12-09T18:00:00Z' })]), {
+    appointments: new Map([[700, visit]]), now,
+    reminderDeliveries: new Map([[864, { status: 'RETRY', retryAt: '2026-12-11T23:15:00Z', claimedUntil: null }]]),
+  })
+  assert.equal(confirmation.resend.reason, '')
+})
+
 test('the Emails window shows the customer buttons as a label, never as a link to open', () => {
   const text = 'Confirm this day with the button above.\n'
     + 'Accept this day: https://valtrim.example/customer-service/respond?token=abc.DEF-1&choice=option-1\n'

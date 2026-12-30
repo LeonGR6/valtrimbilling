@@ -30,6 +30,12 @@
 //   then the earliest other day before the due date. Never a day after the due date while
 //   the request can still be on time: without another on-time day it offers one day.
 // - An overdue request's second day is the earliest other day with room.
+// Rules approved on 30 Dec 2026:
+// - A day the customer already declined is never suggested again, neither as the second day nor
+//   among the other days of the proposal page. The coordinator can still choose it by hand.
+// - While the customer's answer waits, the day they picked or the days they asked for come first,
+//   within the rules above: 2 business days of notice and never after the due date. The day
+//   picked on the page is already held for them, so it needs no notice.
 import { serviceCustomerWindowOptions } from '../data/serviceCalendarEvents.js'
 import {
   isCustomerServiceBusinessDay, minutesToTime, parseServiceDate, timeToMinutes, travelLegKey, travelMinutesFor,
@@ -39,6 +45,7 @@ import {
   suggestionStartDate, suggestProposalTimes, validatePrototypeProposalDraft,
 } from './proposalDraft.js'
 import { formatWeekdayDate, getCustomerServiceClock } from './dates.js'
+import { counterDayParts, customerChosenSlot, dayPartOf, isOpenCounterProposal, pickedDayTaken } from './proposalAnswers.js'
 
 export const nearbySlotLimit = 3
 const groupingBands = ['GREEN', 'YELLOW']
@@ -46,6 +53,12 @@ const groupingBands = ['GREEN', 'YELLOW']
 const maxTechnicianSets = 30
 
 const crewSize = (request) => Math.max(1, Number(request.crewSize) || 1)
+
+const declinedDatesOf = (request) => request.customerDeclinedDates ?? []
+// The days never suggested: the ones the customer cannot and the ones they declined.
+const closedDatesOf = (request) => [...(request.customerUnavailableDates ?? []), ...declinedDatesOf(request)]
+// The days in the customer's answer while it waits for the coordinator.
+const askedDatesOf = (request) => (isOpenCounterProposal(request.latestProposal) ? request.latestProposal.counterDates ?? [] : [])
 
 // Preference when nothing nearby decides: registration order (catalog id), then name.
 const registrationRank = (person) => (Number.isFinite(Number(person.id)) ? Number(person.id) : Number.POSITIVE_INFINITY)
@@ -179,7 +192,8 @@ export function earliestAvailableSlot({
   let best = null
   for (const technicianIds of technicianSets(techniciansByPreference(technicians).map((person) => person.id), crewSize(request))) {
     const { suggestions: [first] } = suggestProposalTimes({
-      requestId: request.id, requests, technicians, now, limit: 1, fromDate, skipDates,
+      requestId: request.id, requests, technicians, now, limit: 1, fromDate,
+      skipDates: [...declinedDatesOf(request), ...skipDates],
       values: { technicianIds, date: '', windowStart: '', internalStart: '', travelMinutes },
     })
     if (first && (!best || first.date < best.date)) {
@@ -210,61 +224,105 @@ export function deadlineLabel({ date, request, now = new Date() }) {
   const dueOn = request.dueOn
   if (!parseServiceDate(dueOn)) return null
   if (getCustomerServiceClock(now).date > dueOn) return `Overdue since ${formatWeekdayDate(dueOn)}`
-  const left = businessDaysLeft({ date, dueOn, unavailableDates: request.customerUnavailableDates ?? [] })
+  const left = businessDaysLeft({ date, dueOn, unavailableDates: closedDatesOf(request) })
   if (left === null) return null
   const due = `Due ${formatWeekdayDate(dueOn)}`
   if (left === 0) return `${due} · last on-time day`
   return `${due} · ${left} business ${left === 1 ? 'day' : 'days'} left`
 }
 
+// One time of one day with what the suggestions show of it, or null when it does not fit.
+// drivingById: when given, each neighbouring visit must be Near or Medium.
+function slotAt({ request, requests, technicians, technicianIds, date, window, internalStart, drivingById = null, travelMinutes, now }) {
+  const names = new Map(technicians.map((person) => [person.id, person.name]))
+  const values = { technicianIds, date, windowStart: window.start, internalStart, travelMinutes }
+  const validation = validatePrototypeProposalDraft({ requestId: request.id, values, requests, technicians, now })
+  if (!validation.isValid || validation.pastDue) return null
+  const neighbours = validation.travelLegs.map((leg) => (
+    String(leg.fromRequestId) === String(request.id) ? leg.toRequestId : leg.fromRequestId))
+  if (drivingById && neighbours.some((id) => !groupingBands.includes(drivingById[id]?.band))) return null
+  const insertions = technicianIds.map((id) => insertionDetails({
+    validation, requestId: request.id, technicianName: names.get(id), travelMinutes,
+  }))
+  return {
+    date, windowStart: window.start, windowLabel: window.label, internalStart,
+    internalEnd: validation.internalEnd, pickupEnd: validation.pickupEnd,
+    technicianIds, technicianNames: technicianIds.map((id) => names.get(id)),
+    sharesDay: neighbours.length > 0,
+    extraMinutes: insertions.some((entry) => entry.extraMinutes === null)
+      ? null : insertions.reduce((total, entry) => total + entry.extraMinutes, 0),
+    margin: validation.delay?.margin ?? null,
+    travelPending: validation.travelPending,
+    travelLegs: validation.travelLegs,
+    baselineLegs: insertions.map((entry) => entry.baselineLeg).filter(Boolean),
+  }
+}
+
 // The first time that fits on one day, for the preferred technicians first: another
 // combination is tried only when they have no room that day (decision of 17 Nov 2026). On
 // a day the technician already works, each neighbouring visit must be Near or Medium (fit
-// plan, section 4, point 3).
-function firstSlotOnDay({ request, requests, technicians, date, drivingById, travelMinutes, now }) {
-  const names = new Map(technicians.map((person) => [person.id, person.name]))
+// plan, section 4, point 3), except on a day the customer asked for (no drivingById).
+function firstSlotOnDay({ request, technicians, windows = serviceCustomerWindowOptions, ...search }) {
   for (const technicianIds of technicianSets(techniciansByPreference(technicians).map((person) => person.id), crewSize(request))) {
-    for (const window of serviceCustomerWindowOptions) {
+    for (const window of windows) {
       for (let start = timeToMinutes(window.start); start < timeToMinutes(window.end); start += proposalSuggestionStepMinutes) {
-        const internalStart = minutesToTime(start)
-        const values = { technicianIds, date, windowStart: window.start, internalStart, travelMinutes }
-        const validation = validatePrototypeProposalDraft({ requestId: request.id, values, requests, technicians, now })
-        if (!validation.isValid || validation.pastDue) continue
-        const neighbours = validation.travelLegs.map((leg) => (
-          String(leg.fromRequestId) === String(request.id) ? leg.toRequestId : leg.fromRequestId))
-        if (neighbours.some((id) => !groupingBands.includes(drivingById[id]?.band))) continue
-        const insertions = technicianIds.map((id) => insertionDetails({
-          validation, requestId: request.id, technicianName: names.get(id), travelMinutes,
-        }))
-        return {
-          date, windowStart: window.start, windowLabel: window.label, internalStart,
-          internalEnd: validation.internalEnd, pickupEnd: validation.pickupEnd,
-          technicianIds, technicianNames: technicianIds.map((id) => names.get(id)),
-          sharesDay: neighbours.length > 0,
-          extraMinutes: insertions.some((entry) => entry.extraMinutes === null)
-            ? null : insertions.reduce((total, entry) => total + entry.extraMinutes, 0),
-          margin: validation.delay?.margin ?? null,
-          travelPending: validation.travelPending,
-          travelLegs: validation.travelLegs,
-          baselineLegs: insertions.map((entry) => entry.baselineLeg).filter(Boolean),
-        }
+        const slot = slotAt({ ...search, request, technicians, technicianIds, window, internalStart: minutesToTime(start) })
+        if (slot) return slot
       }
     }
   }
   return null
 }
 
+// The day the customer picked on the proposal page, exactly as it is held for them. Once it lost
+// its hold (D7) it is only a day they asked for.
+function pickedDaySlot({ request, technicians, ...search }) {
+  const picked = pickedDayTaken(request) ? null : customerChosenSlot(request)
+  const window = serviceCustomerWindowOptions.find((option) => option.start === picked?.windowStart)
+  const slot = window && slotAt({
+    ...search, request, technicians, technicianIds: picked.technicianIds, date: picked.date, window, internalStart: picked.internalStart,
+  })
+  return slot ? { ...slot, picked: true } : null
+}
+
+// The first of the days the customer asked for with room, from fromDate on: at the time of day
+// they asked for on any of them, and only then at another time (otherPart names the one they wanted).
+export function askedDaySlot({
+  request, requests, technicians, travelMinutes = {}, now = new Date(), fromDate = null, skipDates = [],
+}) {
+  const days = askedDatesOf(request).filter((date) => date >= (fromDate ?? '') && !skipDates.includes(date))
+  const part = request.latestProposal?.counterDayPart ?? null
+  const search = { request, requests, technicians, travelMinutes, now }
+  const firstOf = (windows) => {
+    for (const date of days) {
+      const slot = firstSlotOnDay({ ...search, date, windows })
+      if (slot) return slot
+    }
+    return null
+  }
+  const asked = part && firstOf(serviceCustomerWindowOptions.filter((window) => dayPartOf(window.start) === part))
+  if (asked) return asked
+  const slot = firstOf(serviceCustomerWindowOptions)
+  return slot && part ? { ...slot, otherPart: part } : slot
+}
+
+const askedDayReason = (slot, day = 'this day') => {
+  if (slot.picked) return 'The customer picked this day on the proposal page, and it is held for them.'
+  const part = counterDayParts.find((entry) => entry.value === slot.otherPart)?.label.toLowerCase()
+  return `The customer asked for ${day}.${part ? ` There is no room at the time of day they asked for (${part}), so confirm the time with them.` : ''}`
+}
+
 // Final days (rule approved 10 Nov 2026): the due date first (D1), then one business day
 // back at a time down to fromDate (default today), skipping weekends, days the customer
-// cannot and skipDates; on each day the first time that fits. Null for an overdue request,
-// which goes to the earliest date.
+// cannot or declined and skipDates; on each day the first time that fits. Null for an overdue
+// request, which goes to the earliest date.
 export function finalDaysSlot({
   request, requests, technicians, drivingById = {}, travelMinutes = {}, now = new Date(), fromDate = null, skipDates = [],
 }) {
   const today = getCustomerServiceClock(now).date
   if (!parseServiceDate(request.dueOn) || request.dueOn < today) return null
   const first = parseServiceDate(fromDate) && fromDate > today ? fromDate : today
-  const skipped = [...(request.customerUnavailableDates ?? []), ...skipDates]
+  const skipped = [...closedDatesOf(request), ...skipDates]
   for (const cursor = new Date(`${request.dueOn}T12:00:00Z`); dayOf(cursor) >= first; cursor.setUTCDate(cursor.getUTCDate() - 1)) {
     if (!isBusinessDay(cursor) || skipped.includes(dayOf(cursor))) continue
     const slot = firstSlotOnDay({ request, requests, technicians, date: dayOf(cursor), drivingById, travelMinutes, now })
@@ -274,34 +332,51 @@ export function finalDaysSlot({
 }
 
 // Legs whose traffic minutes the suggestions need, each pair once (the travel function
-// takes distinct pairs), in the order the rows show: the legs of each fitting slot next
-// to a visit and the direct drive it replaces, then the final days, then the earliest
-// slot (blocks R3 and R4), then the second day of the proposal. The first departure of a
-// pair wins.
+// takes distinct pairs), in the order the rows show: the day the customer asked for, the legs of
+// each fitting slot next to a visit and the direct drive it replaces, then the final days, then
+// the earliest slot (blocks R3 and R4), then the second day of the proposal. The first departure
+// of a pair wins.
 export function suggestionLegsToCheck(plan) {
   const legs = new Map()
   const add = (leg) => {
     if (leg && !legs.has(leg.key)) legs.set(leg.key, leg)
   }
+  const addSlot = (slot) => {
+    ;(slot?.travelLegs ?? []).forEach(add)
+    ;(slot?.baselineLegs ?? []).forEach(add)
+  }
+  addSlot(plan.asked)
   for (const slot of plan.suggestions.filter((suggestion) => suggestion.fits)) {
     slot.travelLegs.forEach(add)
     add(slot.baselineLeg)
   }
-  for (const slot of [plan.finalDays, plan.earliest, plan.second]) {
-    ;(slot?.travelLegs ?? []).forEach(add)
-    ;(slot?.baselineLegs ?? []).forEach(add)
-  }
+  ;[plan.finalDays, plan.earliest, plan.second].forEach(addSlot)
   return [...legs.values()]
 }
 
 // A slot before the usual lead (only when the due date is sooner) is short notice.
 const markShortNotice = (slot, start) => (slot && slot.fits !== false ? { ...slot, shortNotice: slot.date < start.leadDate } : slot)
 
-// The single slot shown first (review of 13 Nov 2026, phase 1), in the approved order: next
-// to a nearby visit, then the final days, then the earliest time. It adds no rule; the
-// reason says in plain words why this slot, and why the options before it did not apply.
-// Null when nothing fits.
+// What the coordinator reads about the customer's own days: the ones not suggested because they
+// declined them, and the ones they asked for when none can be suggested. Empty when neither applies.
+export function customerDaysNote(plan) {
+  const list = (dates) => joinNames(dates.map(formatWeekdayDate))
+  const { declinedDates = [], askedDates = [], asked = null } = plan
+  return [
+    declinedDates.length > 0 && `The customer declined ${list(declinedDates)}, so ${
+      declinedDates.length === 1 ? 'that day is' : 'those days are'} not suggested.`,
+    askedDates.length > 0 && !asked && `The customer asked for ${list(askedDates)}, but ${
+      askedDates.length === 1 ? 'that day has' : 'those days have'} no room, or ${
+      askedDates.length === 1 ? 'is' : 'are'} too soon or after the due date.`,
+  ].filter(Boolean).join(' ')
+}
+
+// The single slot shown first (review of 13 Nov 2026, phase 1), in the approved order: a day the
+// customer asked for, next to a nearby visit, then the final days, then the earliest time. It adds
+// no rule; the reason says in plain words why this slot, and why the options before it did not
+// apply. Null when nothing fits.
 export function recommendSlot({ plan, hasCoordinates = true, groupingMiles = null }) {
+  if (plan.asked) return { kind: 'ASKED', slot: plan.asked, sharesDay: plan.asked.sharesDay, reason: askedDayReason(plan.asked) }
   const nextTo = plan.suggestions.find((suggestion) => suggestion.fits)
   if (nextTo) {
     const { anchor } = nextTo
@@ -321,7 +396,9 @@ export function recommendSlot({ plan, hasCoordinates = true, groupingMiles = nul
     ? 'No coordinates, so nearby visits cannot be checked.'
     : plan.suggestions.length
       ? 'No time fits next to the nearby visits.'
-      : `No visit is scheduled or held within ${groupingMiles === null ? 'a short drive' : `${groupingMiles} driving miles`} before the due date.`
+      : plan.nearbyDeclined
+        ? 'The nearby visits are on days the customer declined.'
+        : `No visit is scheduled or held within ${groupingMiles === null ? 'a short drive' : `${groupingMiles} driving miles`} before the due date.`
   if (plan.finalDays) {
     return {
       kind: 'FINAL_DAYS', slot: plan.finalDays, sharesDay: plan.finalDays.sharesDay,
@@ -342,6 +419,7 @@ export function recommendSlot({ plan, hasCoordinates = true, groupingMiles = nul
 
 // The second day a proposal offers with the first one, on another day (block B, decisions
 // of 19 Nov 2026), and why in plain words:
+// - another day the customer asked for, while their answer waits (30 Dec 2026);
 // - the final days: the due date, or the business day before it when the first option
 //   already takes it, so the customer still has a day on time if the first one does not work;
 // - when the final days have no other room, the earliest other day before the due date;
@@ -359,6 +437,8 @@ export function secondOptionSlot({
   const search = { request, requests, technicians, travelMinutes, now, fromDate: start.date, skipDates: [firstDate] }
   const first = formatWeekdayDate(firstDate)
 
+  const asked = askedDaySlot(search)
+  if (asked) return { kind: 'ASKED', slot: markShortNotice(asked, start), reason: askedDayReason(asked, formatWeekdayDate(asked.date)) }
   const finalDays = finalDaysSlot({ ...search, drivingById })
   if (finalDays) {
     return {
@@ -388,28 +468,37 @@ export function nearbySlotSuggestions({
   request, requests, technicians, candidates = [], drivingById = {}, travelMinutes = {}, now = new Date(),
   leadBusinessDays = proposalSuggestionLeadBusinessDays,
 }) {
-  const start = suggestionStartDate({ today: getCustomerServiceClock(now).date, dueOn: request.dueOn, leadBusinessDays })
-  const anchors = candidates
-    .filter((candidate) => candidate.kind === 'VISIT' && candidate.date >= start.date
-      && groupingBands.includes(drivingById[candidate.requestId]?.band))
+  const today = getCustomerServiceClock(now).date
+  const start = suggestionStartDate({ today, dueOn: request.dueOn, leadBusinessDays })
+  const declined = declinedDatesOf(request)
+  const nearby = candidates.filter((candidate) => candidate.kind === 'VISIT' && candidate.date >= start.date
+    && groupingBands.includes(drivingById[candidate.requestId]?.band))
+  const anchors = nearby
+    .filter((candidate) => !declined.includes(candidate.date))
     .sort((left, right) => drivingById[left.requestId].drivingMiles - drivingById[right.requestId].drivingMiles
       || Number(Boolean(left.awaitingCustomer)) - Number(Boolean(right.awaitingCustomer))
       || left.date.localeCompare(right.date) || String(left.start).localeCompare(String(right.start)))
     .slice(0, nearbySlotLimit)
   const mark = (slot) => markShortNotice(slot, start)
+  const search = { request, requests, technicians, travelMinutes, now }
   return {
+    asked: pickedDaySlot(search) ?? mark(askedDaySlot({ ...search, fromDate: start.date })),
+    askedDates: askedDatesOf(request),
+    // The ones that could have been suggested: from the first suggested day to the due date.
+    declinedDates: declined.filter((date) => date >= start.date && (!(request.dueOn >= today) || date <= request.dueOn)),
+    nearbyDeclined: nearby.length > 0 && !anchors.length,
     suggestions: anchors.map((anchor) => mark(suggestNextTo({ request, requests, technicians, anchor, travelMinutes, now }))),
     finalDays: mark(finalDaysSlot({ request, requests, technicians, drivingById, travelMinutes, now, fromDate: start.date })),
     earliest: mark(earliestAvailableSlot({ request, requests, technicians, travelMinutes, now, fromDate: start.date })),
-    overdue: parseServiceDate(request.dueOn) ? getCustomerServiceClock(now).date > request.dueOn : false,
+    overdue: parseServiceDate(request.dueOn) ? today > request.dueOn : false,
     startsOn: start.date,
   }
 }
 
 // The other days a proposal keeps for the customer (block B, step B5; decided 23 Nov
 // 2026): up to three days with room for the same technicians, from the first suggested
-// day on and with the same rules as the suggestions, skipping the offered days. They are
-// not held; the customer may pick one only when no offered day works, and the
+// day on and with the same rules as the suggestions, skipping the offered days and the ones
+// the customer declined. They are not held; the customer may pick one only when no offered day works, and the
 // coordinator approves it.
 export function proposalAlternatives({
   request, requests, technicians, technicianIds, travelMinutes = {}, skipDates = [], now = new Date(), limit = 3,
@@ -420,7 +509,7 @@ export function proposalAlternatives({
   // only the first time of each day is kept.
   const { suggestions } = suggestProposalTimes({
     requestId: request.id, requests, technicians, now, limit: limit * serviceCustomerWindowOptions.length,
-    fromDate: start.date, skipDates,
+    fromDate: start.date, skipDates: [...declinedDatesOf(request), ...skipDates],
     values: { technicianIds, date: '', windowStart: '', internalStart: '', travelMinutes },
   })
   const firstOfEachDay = suggestions.filter((slot, index) => suggestions.findIndex((other) => other.date === slot.date) === index)

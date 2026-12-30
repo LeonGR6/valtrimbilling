@@ -354,6 +354,30 @@ test('a customer email corrected in Send to customer is normalized and sent only
   assert.equal('customerEmail' in buildProposalSend({ request, options: [{ values, validation }], invitation: {} }), false)
 })
 
+// Finding 1 of 29 Dec 2026: the days the planner leaves out.
+test('the declined days are the offered ones of every answered proposal, unless the customer asks for them later', () => {
+  // 8:00 AM in California.
+  const days = (...dates) => dates.map((date) => ({ window_starts_at: `${date}T16:00:00Z` }))
+  const declined = (...rows) => applyAppointmentsToRequests([{ id: 20 }], [], [], [], rows)[0].customerDeclinedDates
+  const counter = { status: 'COUNTER_PROPOSED', counter_dates: ['2026-12-03'] }
+  assert.deepEqual(declined(proposalRow({ ...counter, service_proposal_options: days('2026-12-01', '2026-12-02', '2026-12-03') })),
+    ['2026-12-01', '2026-12-02'])
+  assert.deepEqual(declined(
+    proposalRow({ id: 32, status: 'REJECTED', sent_at: '2026-11-21T15:00:00Z', service_proposal_options: days('2026-12-04') }),
+    proposalRow({ id: 31, status: 'REJECTED', sent_at: '2026-11-19T15:00:00Z', service_proposal_options: days('2026-12-03', '2026-12-01') }),
+  ), ['2026-12-01', '2026-12-03', '2026-12-04'])
+  // Declined first, then asked for: it can be suggested again.
+  assert.deepEqual(declined(
+    proposalRow({ id: 32, ...counter, sent_at: '2026-11-21T15:00:00Z', service_proposal_options: days('2026-12-04') }),
+    proposalRow({ id: 31, status: 'REJECTED', sent_at: '2026-11-19T15:00:00Z', service_proposal_options: days('2026-12-03') }),
+  ), ['2026-12-04'])
+  // Waiting, cancelled or accepted proposals decline nothing.
+  for (const status of ['SENT', 'CANCELLED', 'ACCEPTED']) {
+    assert.deepEqual(declined(proposalRow({ status, service_proposal_options: days('2026-12-01') })), [], status)
+  }
+  assert.equal(applyAppointmentsToRequests([{ id: 20 }])[0].customerDeclinedDates, undefined)
+})
+
 // Finding H-03 (14 Dec 2026): a visit registered from the customer's answer handles it. When
 // that visit is cancelled and the request is Ready to propose again, the answer does not wait
 // for the coordinator again.
@@ -393,6 +417,7 @@ test('the proposals are read with their newer columns, and without them before t
   assert.deepEqual((await loadProposals(client())).data, [{ id: 1 }])
   assert.equal(reads.length, 1)
   assert.match(reads[0].columns, /, answer_handled_at, invitation_failed_at$/)
+  assert.match(reads[0].columns, /service_proposal_options!service_proposal_options_proposal_id_fkey\(window_starts_at\)/)
   reads.length = 0
   assert.deepEqual((await loadProposals(client('invitation_failed_at'))).data, [{ id: 1 }])
   assert.equal(reads.length, 2)

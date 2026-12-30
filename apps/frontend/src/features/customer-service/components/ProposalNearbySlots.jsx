@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Alert, Box, Button, Chip, CircularProgress, Fade, Paper, Stack, Typography } from '@mui/material'
 import {
-  deadlineLabel, nearbySlotSuggestions, recommendSlot, secondOptionSlot, suggestionLegsToCheck,
+  customerDaysNote, deadlineLabel, nearbySlotSuggestions, recommendSlot, secondOptionSlot, suggestionLegsToCheck,
 } from '../utils/nearbySlotSuggestions.js'
 import {
   addCalculatedTravel, currentTravel, isLatestCalculation, noCalculatedTravel, travelLegsToEstimate,
@@ -46,6 +46,8 @@ const slotWarning = (slot) => [
   slot.warning,
   slot.shortNotice && `Short notice: the due date is sooner than ${proposalSuggestionLeadBusinessDays} business days, so call the customer to confirm.`,
 ].filter(Boolean).join(' ') || null
+
+const secondDayTitles = { ASKED: 'Asked for by the customer', FINAL_DAYS: 'Final days', EARLIEST: 'Earliest available' }
 
 const statusColors = { FITS: 'success', TRAVEL_PENDING: 'warning', DOESNT_FIT: 'neutral' }
 
@@ -248,6 +250,8 @@ export default function ProposalNearbySlots({
   const otherFinalDays = plan.finalDays && !isRecommended(plan.finalDays) ? plan.finalDays : null
   const otherEarliest = plan.earliest && !isRecommended(plan.earliest) ? plan.earliest : null
   const hasOthers = otherNextTo.length > 0 || otherFinalDays || otherEarliest
+  const customerDays = findingSlot ? '' : customerDaysNote(plan)
+  const nothingFits = plan.declinedDates.length ? 'No other day has room' : 'No time fits'
 
   return (
     <Stack spacing={1.5}>
@@ -262,6 +266,7 @@ export default function ProposalNearbySlots({
           That slot is no longer available because its time has passed or the schedule changed. The suggestions were updated.
         </Alert>
       )}
+      {customerDays && <Alert severity="info" variant="outlined">{customerDays}</Alert>}
       {findingSlot ? (
         <RecommendedSlot>
           <Stack direction="row" spacing={1.5} role="status" sx={{ alignItems: 'center', py: 1 }}>
@@ -306,8 +311,8 @@ export default function ProposalNearbySlots({
       ) : (
         <Alert severity="warning" variant="outlined">
           {plan.overdue
-            ? `No time fits in the next ${proposalSuggestionSearchBusinessDays} business days for the active technicians.`
-            : `No time fits before the due date${request.dueOn ? ` (${formatWeekdayDate(request.dueOn)})` : ''} for the active technicians.`}
+            ? `${nothingFits} in the next ${proposalSuggestionSearchBusinessDays} business days for the active technicians.`
+            : `${nothingFits} before the due date${request.dueOn ? ` (${formatWeekdayDate(request.dueOn)})` : ''} for the active technicians.`}
           {' '}Check their agendas below or plan it by hand.
         </Alert>
       )}
@@ -321,7 +326,7 @@ export default function ProposalNearbySlots({
             </Typography>
           </Box>
           {second.slot ? (
-            <SlotRow title={second.kind === 'FINAL_DAYS' ? 'Final days' : 'Earliest available'} detail={slotDetail(second.slot)}
+            <SlotRow title={secondDayTitles[second.kind]} detail={slotDetail(second.slot)}
               deadline={deadline(second.slot.date)} warning={slotWarning(second.slot)}
               chips={fitChips(second.slot, second.slot.sharesDay ?? false)} />
           ) : (
@@ -361,8 +366,8 @@ export default function ProposalNearbySlots({
       )}
       <Typography variant="caption" sx={{ color: 'text.secondary' }}>
         Suggestions start {proposalSuggestionLeadBusinessDays} business days from today so the customer can answer, or on
-        the due date when it is sooner. Order: next to a nearby scheduled visit or a day held for a proposal before the due date, then the final days
-        from the due date back, then the earliest time. Margin is how late a visit can start and still finish inside its
+        the due date when it is sooner. Order: a day the customer asked for, next to a nearby scheduled visit or a day held for a proposal
+        before the due date, then the final days from the due date back, then the earliest time. Days the customer declined are left out. Margin is how late a visit can start and still finish inside its
         customer window.
       </Typography>
     </Stack>

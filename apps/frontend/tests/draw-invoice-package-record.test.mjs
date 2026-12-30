@@ -1202,10 +1202,21 @@ test('a Package awaiting payment with an untouched invoice can be edited', () =>
   )
 })
 
+test('an invoice past its due date with nothing paid can still be edited', () => {
+  const overdue = { ...invoiced, paymentState: 'OVERDUE' }
+  assert.equal(canEditInvoicedDrawPackage(overdue), true)
+  assert.equal(canChangeInvoiceDifference(overdue), true)
+  // Overdue with a part of it paid stays locked.
+  assert.match(invoicedEditLockReason({ ...overdue, paymentBalance: 1000 }), /payment or credit/u)
+})
+
 test('an invoiced Package is locked once a payment, a credit or a partial payment shows', () => {
   for (const patch of [
     { paymentState: 'PAID' },
-    { paymentState: 'PARTIAL' },
+    { paymentState: 'PARTIALLY_PAID' },
+    { paymentState: 'CLOSED' },
+    { paymentState: 'VOIDED' },
+    { paymentState: 'DELETED' },
     { paymentBalance: 1000 },
   ]) {
     const record = { ...invoiced, ...patch }
@@ -1360,7 +1371,7 @@ test('the difference line of an invoice can be changed under the conditions of a
     { quickbooksStatus: 'NOT_CREATED' },
     { quickbooksStatus: 'VOIDED' },
     { packageType: 'OPTIONS' },
-    { paymentState: 'PARTIAL' },
+    { paymentState: 'PARTIALLY_PAID' },
     { paymentBalance: 1000 },
     { quickbooksUpdatePending: true },
   ]) {

@@ -886,6 +886,9 @@ export function draftLockReason(record) {
   return 'This Package can no longer be changed.'
 }
 
+/** The payment states with nothing paid or credited: an invoice past its due date is OVERDUE, not paid. */
+const UNPAID_PAYMENT_STATES = new Set(['OPEN', 'OVERDUE'])
+
 /**
  * A Package whose invoice was sent to QuickBooks can still be edited while it waits for payment:
  * nothing paid, credited or recorded against it. The invoice keeps its number; QuickBooks gets the
@@ -898,7 +901,7 @@ export function invoicedEditLockReason(record, { ignorePriceChanges = false } = 
   if (record.status !== 'AWAITING_PAYMENT') {
     return 'Only a Package that is awaiting payment can be edited after its invoice was sent.'
   }
-  if ((record.paymentState != null && record.paymentState !== 'OPEN')
+  if ((record.paymentState != null && !UNPAID_PAYMENT_STATES.has(record.paymentState))
     || (record.paymentBalance != null && record.paymentTotal != null
       && Math.round(record.paymentBalance * 100) !== Math.round(record.paymentTotal * 100))) {
     return 'The invoice already has a payment or credit, so it cannot be edited.'

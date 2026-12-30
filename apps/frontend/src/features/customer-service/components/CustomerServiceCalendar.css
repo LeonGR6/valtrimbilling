@@ -98,8 +98,19 @@
   border-color: var(--calendar-grid-color) !important;
 }
 
+/* The weeks share the height Week and Day use, so a month of four weeks leaves no empty band
+   below. 31px is the header row and 1px the line under each week. A week with more visits
+   still grows, and the box always ends where the grid ends. */
+.service-calendar-canvas--dayGridMonth.calendar-canvas {
+  --service-calendar-week-min-height: 118px;
+  min-height: 0;
+}
+
 .service-calendar-canvas--dayGridMonth .fc .fc-daygrid-day-frame {
-  min-height: 118px;
+  min-height: max(
+    var(--service-calendar-week-min-height),
+    calc((var(--service-calendar-timegrid-height) - 31px) / var(--service-calendar-weeks, 5) - 1px)
+  );
 }
 
 .service-calendar-canvas .fc .fc-daygrid-more-link {
@@ -460,6 +471,9 @@
     transparent 6px 12px
   );
   opacity: 1;
+  /* Without the margin and corners of a visit card, so the hatch fills the day. */
+  margin: 0;
+  border-radius: 0;
 }
 
 .service-holiday__label {
@@ -546,8 +560,8 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  .service-calendar-canvas--dayGridMonth .fc .fc-daygrid-day-frame {
-    min-height: 88px;
+  .service-calendar-canvas--dayGridMonth.calendar-canvas {
+    --service-calendar-week-min-height: 88px;
   }
 
   .service-calendar-canvas .fc .fc-daygrid-day-top {

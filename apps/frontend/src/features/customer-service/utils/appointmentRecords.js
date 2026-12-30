@@ -133,6 +133,20 @@ function toProposal(row, followUps) {
   }
 }
 
+// The days the customer already said no to (30 Dec 2026): the ones offered in the proposals they
+// answered without accepting, unless they asked for that day in the same answer or a later one.
+// A proposal that was cancelled, or that nobody answered, says nothing about its days.
+function declinedDays(proposals) {
+  const days = new Set()
+  const answers = proposals.filter((row) => ['REJECTED', 'COUNTER_PROPOSED'].includes(row.status))
+    .sort((left, right) => String(left.sent_at).localeCompare(String(right.sent_at)))
+  for (const row of answers) {
+    for (const option of row.service_proposal_options ?? []) days.add(californiaClockAt(new Date(option.window_starts_at)).date)
+    for (const date of row.counter_dates ?? []) days.delete(date)
+  }
+  return [...days].sort()
+}
+
 export function applyAppointmentsToRequests(
   requests, appointments = [], technicians = [], proposalHolds = [], proposals = [], followUps = {},
 ) {
@@ -154,7 +168,10 @@ export function applyAppointmentsToRequests(
     const key = String(row.request_id)
     if (!map.has(key) || current(row, map.get(key))) map.set(key, row)
   }
+  const proposalsByRequest = new Map()
   for (const row of proposals) {
+    const key = String(row.request_id)
+    proposalsByRequest.set(key, [...(proposalsByRequest.get(key) ?? []), row])
     keepLatest(latestByRequest, row)
     if (!row.invitation_failed_at) keepLatest(receivedByRequest, row)
   }
@@ -167,7 +184,10 @@ export function applyAppointmentsToRequests(
     const answerWaits = Boolean(newest?.invitation_failed_at) && received?.status === 'COUNTER_PROPOSED' && !received.answer_handled_at
     const latest = answerWaits ? received : newest
     const request = latest
-      ? { ...original, latestProposal: { ...toProposal(latest, followUps), nextNotSent: answerWaits } }
+      ? {
+        ...original, latestProposal: { ...toProposal(latest, followUps), nextNotSent: answerWaits },
+        customerDeclinedDates: declinedDays(proposalsByRequest.get(String(original.id))),
+      }
       : original
     const holds = holdsByRequest.get(String(request.id))
     if (holds) {

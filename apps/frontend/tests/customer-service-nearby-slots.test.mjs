@@ -4,7 +4,7 @@ import customerServiceMockDatabase from './fixtures/customerServiceMockDatabase.
 import { applyAppointmentsToRequests, toPlanningTechnicians } from '../src/features/customer-service/utils/appointmentRecords.js'
 import { californiaInstant } from '../src/features/customer-service/utils/customerServiceScheduling.js'
 import {
-  businessDaysLeft, deadlineLabel, earliestAvailableSlot, finalDaysSlot, insertionDetails, nearbySlotSuggestions,
+  askedDaySlot, businessDaysLeft, customerDaysNote, deadlineLabel, earliestAvailableSlot, finalDaysSlot, insertionDetails, nearbySlotSuggestions,
   proposalAlternatives, recommendSlot, secondOptionSlot, suggestionLegsToCheck, technicianSets, techniciansByPreference,
 } from '../src/features/customer-service/utils/nearbySlotSuggestions.js'
 import {
@@ -657,4 +657,131 @@ test('no room that day for the technician gives nothing: the day and technician 
   const full = { appointments: [appointment(13, [4], '2026-11-09', '08:00', '14:00', '08:00', '15:00')], extraRequests: [confirmed(13)] }
   assert.equal(sameDay({ ...full, values: mondayValues() }), null)
   assert.equal(sameDay({ ...full, values: mondayValues({ date: '' }) }), null)
+})
+
+// Finding 1 of 29 Dec 2026, rule approved on 30 Dec 2026: the planner suggested again the days the
+// customer had declined and ignored the ones they asked for. Today is Friday 6 Nov: suggestions
+// start on Tuesday 10 and the due date is Friday 13.
+const offered = (...days) => days.map((date) => ({ window_starts_at: at(date, '08:00') }))
+const answer = (overrides = {}) => ({
+  id: 70, request_id: 20, status: 'COUNTER_PROPOSED', sent_at: '2026-11-04T17:00:00Z', responded_at: '2026-11-05T17:00:00Z',
+  response_via: 'COORDINATOR', counter_dates: ['2026-11-10'], counter_day_part: null, alternatives: [],
+  service_proposal_options: offered('2026-11-12', '2026-11-13'), ...overrides,
+})
+const answered = (rows, { appointments = [], extraRequests = [], request = ready } = {}) => {
+  const requests = applyAppointmentsToRequests([...extraRequests, request], appointments, roster, [], rows)
+  const current = requests.at(-1)
+  const search = { request: current, requests, technicians, now }
+  return { ...search, search, plan: nearbySlotSuggestions(search) }
+}
+const rejected = (...days) => answer({ status: 'REJECTED', counter_dates: null, service_proposal_options: offered(...days) })
+
+test('a day the customer declined is not suggested again', () => {
+  assert.equal(answered([]).plan.finalDays.date, '2026-11-13')
+  const { plan: after, request, search } = answered([rejected('2026-11-13', '2026-11-10')])
+  assert.equal(after.finalDays.date, '2026-11-12')
+  assert.equal(after.earliest.date, '2026-11-11')
+  assert.equal(recommendSlot({ plan: after }).slot.date, '2026-11-12')
+  // Nor as the second day, nor among the other days of the proposal page.
+  assert.equal(secondOptionSlot({ ...search, firstDate: '2026-11-12' }).slot.date, '2026-11-11')
+  assert.deepEqual(proposalAlternatives({ ...search, technicianIds: ['4'] }).map((slot) => slot.date), ['2026-11-11', '2026-11-12'])
+  assert.equal(deadlineLabel({ date: '2026-11-11', request, now }), 'Due Fri, Nov 13 · 1 business day left')
+  assert.equal(customerDaysNote(after), 'The customer declined Tue, Nov 10 and Fri, Nov 13, so those days are not suggested.')
+  // The coordinator can still choose it by hand.
+  assert.equal(validatePrototypeProposalDraft({
+    requestId: 20, requests: search.requests, technicians, now,
+    values: { technicianIds: ['4'], date: '2026-11-13', windowStart: '08:00', internalStart: '08:00' },
+  }).isValid, true)
+})
+
+test('with every on-time day declined nothing is suggested, never a day after the due date', () => {
+  const { plan: after, search } = answered([rejected('2026-11-10', '2026-11-11', '2026-11-12', '2026-11-13')])
+  assert.equal(recommendSlot({ plan: after }), null)
+  assert.equal(secondOptionSlot({ ...search, firstDate: '2026-11-13' }).slot, null)
+})
+
+test('a nearby visit on a declined day is not used, and the reason says so', () => {
+  const setup = {
+    request: quick, extraRequests: [confirmed(10)],
+    appointments: [appointment(10, [4], '2026-11-11', '08:00', '10:00', '08:00', '08:30')],
+  }
+  const nearby = { candidates: [visit(10, '2026-11-11', '08:00')], drivingById: { 10: { drivingMiles: 2, band: 'GREEN' } }, travelMinutes: { '10>20': 5 } }
+  assert.equal(recommendSlot({ plan: nearbySlotSuggestions({ ...answered([], setup).search, ...nearby }) }).kind, 'NEXT_TO')
+  const after = nearbySlotSuggestions({ ...answered([rejected('2026-11-11')], setup).search, ...nearby })
+  assert.deepEqual(after.suggestions, [])
+  const recommended = recommendSlot({ plan: after })
+  assert.equal(recommended.slot.date, '2026-11-13')
+  assert.match(recommended.reason, /^The nearby visits are on days the customer declined\./)
+})
+
+test('the days the customer asked for come first, at the time of day they asked for', () => {
+  const { plan: after, search } = answered([answer({ counter_dates: ['2026-11-10', '2026-11-11'], counter_day_part: 'MIDDAY' })])
+  const recommended = recommendSlot({ plan: after })
+  assert.deepEqual([recommended.kind, recommended.slot.date, recommended.slot.windowStart], ['ASKED', '2026-11-10', '10:00'])
+  assert.equal(recommended.reason, 'The customer asked for this day.')
+  // The other day they asked for is the second one, before the final days.
+  const second = secondOptionSlot({ ...search, firstDate: '2026-11-10' })
+  assert.deepEqual([second.kind, second.slot.date, second.slot.windowStart], ['ASKED', '2026-11-11', '10:00'])
+  assert.equal(second.reason, 'The customer asked for Wed, Nov 11.')
+  assert.equal(customerDaysNote(after), 'The customer declined Thu, Nov 12 and Fri, Nov 13, so those days are not suggested.')
+})
+
+test('another asked day with room at that time goes before another time of the first one', () => {
+  const busy = {
+    extraRequests: [confirmed(10), confirmed(11)],
+    appointments: [
+      appointment(10, [4], '2026-11-10', '10:00', '12:00', '10:00', '11:50'),
+      appointment(11, [5], '2026-11-10', '10:00', '12:00', '10:00', '11:50'),
+    ],
+  }
+  const both = answered([answer({ counter_dates: ['2026-11-10', '2026-11-11'], counter_day_part: 'MIDDAY' })], busy)
+  assert.deepEqual([both.plan.asked.date, both.plan.asked.windowStart], ['2026-11-11', '10:00'])
+  // Only that day: another time, and the reason asks to confirm it.
+  const single = answered([answer({ counter_dates: ['2026-11-10'], counter_day_part: 'MIDDAY' })], busy)
+  assert.equal(single.plan.asked.date, '2026-11-10')
+  assert.notEqual(single.plan.asked.windowStart, '10:00')
+  assert.match(recommendSlot({ plan: single.plan }).reason, /no room at the time of day they asked for \(midday\)/)
+})
+
+test('an asked day that is too soon or after the due date is not suggested, and the note says it', () => {
+  const { plan: after, search } = answered([answer({ counter_dates: ['2026-11-09', '2026-11-16'] })])
+  assert.equal(after.asked, null)
+  assert.equal(recommendSlot({ plan: after }).slot.date, '2026-11-11')
+  assert.match(customerDaysNote(after), /The customer asked for Mon, Nov 9 and Mon, Nov 16, but those days have no room, or are too soon or after the due date\.$/)
+  assert.equal(askedDaySlot({ ...search, fromDate: '2026-11-10' }), null)
+})
+
+test('the day picked on the proposal page is recommended as it is held, even with short notice', () => {
+  const { plan: after } = answered([answer({
+    response_via: 'CUSTOMER_LINK', counter_dates: ['2026-11-09'], counter_day_part: 'AFTERNOON',
+    alternatives: [{ date: '2026-11-09', windowStart: '12:00', workStart: '12:15', technicianIds: [5] }],
+  })])
+  const recommended = recommendSlot({ plan: after })
+  assert.deepEqual([recommended.slot.date, recommended.slot.internalStart, recommended.slot.technicianIds], ['2026-11-09', '12:15', ['5']])
+  assert.match(recommended.reason, /^The customer picked this day on the proposal page/)
+})
+
+test('a picked day that lost its hold is only a day the customer asked for', () => {
+  const picked = answer({
+    response_via: 'CUSTOMER_LINK', counter_dates: ['2026-11-11'], counter_day_part: 'AFTERNOON',
+    alternatives: [{ date: '2026-11-11', windowStart: '12:00', workStart: '12:15', technicianIds: [5] }],
+  })
+  const notSent = answer({ id: 71, status: 'CANCELLED', sent_at: '2026-11-05T18:00:00Z', counter_dates: null, invitation_failed_at: '2026-11-05T18:00:05Z' })
+  const recommended = recommendSlot({ plan: answered([notSent, picked]).plan })
+  assert.deepEqual([recommended.slot.date, recommended.slot.internalStart, recommended.slot.technicianIds], ['2026-11-11', '12:00', ['4']])
+  assert.equal(recommended.reason, 'The customer asked for this day.')
+})
+
+test('an overdue request also starts with the days the customer asked for', () => {
+  const { plan: after } = answered([answer({ counter_dates: ['2026-11-12'], service_proposal_options: offered('2026-11-10') })],
+    { request: { ...ready, dueOn: '2026-11-04' } })
+  assert.equal(after.overdue, true)
+  assert.equal(after.earliest.date, '2026-11-11')
+  assert.deepEqual([recommendSlot({ plan: after }).kind, recommendSlot({ plan: after }).slot.date], ['ASKED', '2026-11-12'])
+})
+
+test('once a visit handled the answer, the asked days no longer come first but the declined ones stay out', () => {
+  const { plan: after } = answered([answer({ answer_handled_at: '2026-11-05T18:00:00Z' })])
+  assert.equal(after.asked, null)
+  assert.equal(recommendSlot({ plan: after }).slot.date, '2026-11-11')
 })

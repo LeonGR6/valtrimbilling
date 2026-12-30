@@ -169,7 +169,7 @@ export function latestProposalAnswer(request, stage) {
 
 // The part of the day the customer page records for a picked window (same rule as the
 // server's dayPartForWindow).
-const dayPartOf = (windowStart) => (windowStart < '10:00' ? 'MORNING' : windowStart < '12:00' ? 'MIDDAY' : 'AFTERNOON')
+export const dayPartOf = (windowStart) => (windowStart < '10:00' ? 'MORNING' : windowStart < '12:00' ? 'MIDDAY' : 'AFTERNOON')
 
 // The other day the customer picked on the proposal page (step B5), as a slot the planner
 // can use: the request is back in Ready to propose for the coordinator to approve it.

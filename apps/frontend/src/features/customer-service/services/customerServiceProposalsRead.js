@@ -6,6 +6,9 @@ const PROPOSAL_COLUMNS = [
   'id', 'request_id', 'status', 'sender_mailbox', 'sent_at', 'reminder_sent_at', 'builder_contacted_at',
   'responded_at', 'response_via', 'counter_dates', 'counter_day_part', 'customer_note', 'cancelled_at', 'cancel_reason',
   'alternatives',
+  // The offered days, to not suggest again the ones the customer declined (30 Dec 2026). The hint is
+  // needed because a proposal has two links to its options.
+  'service_proposal_options!service_proposal_options_proposal_id_fkey(window_starts_at)',
 ].join(', ')
 
 // answer_handled_at (finding H-03, 14 Dec 2026) arrives with migration 20270108135300 and

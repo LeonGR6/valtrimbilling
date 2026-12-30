@@ -15,6 +15,7 @@ import {
   systemStatus,
   toEmailHistory,
   toFailedReminders,
+  withoutResolvedInvitations,
 } from '../src/features/customer-service/utils/automationHealth.js'
 import { loadAutomationHealth } from '../src/features/customer-service/services/customerServiceAutomationHealth.js'
 
@@ -384,4 +385,62 @@ test('the status check says when more emails failed or went out today than it li
   assert.equal(status.emailsMore, true)
   assert.equal(systemStatus({ role: 'SCHEDULING', runs: [], failedEmails: health.failedEmails.slice(0, 2) }, now).label,
     '2 automatic emails failed')
+})
+
+test('a failed invitation stops counting once another one went out or the visit was registered', () => {
+  // CS-1001 on 30 Dec 2026: failed 8:15 AM, sent again 8:17 AM, visit registered 8:20 AM.
+  const failed = { id: 109, kind: 'PROPOSAL_INVITATION', request_id: 1, failed_at: '2026-12-30T16:15:53Z' }
+  const left = (rows, settled) => withoutResolvedInvitations(rows, settled).map((row) => row.id)
+  assert.deepEqual(left([failed]), [109])
+  assert.deepEqual(left([failed], { invitations: [{ request_id: 1, sent_at: '2026-12-30T16:17:23Z' }] }), [])
+  // Registered by phone, without another invitation.
+  assert.deepEqual(left([failed], { visits: [{ request_id: '1', created_at: '2026-12-30T16:20:04Z' }] }), [])
+  // Another request, or something from before the failure, settles nothing.
+  assert.deepEqual(left([failed], {
+    invitations: [{ request_id: 2, sent_at: '2026-12-30T16:17:23Z' }, { request_id: 1, sent_at: '2026-12-28T16:00:00Z' }],
+    visits: [{ request_id: 1, created_at: '2026-12-20T16:00:00Z' }],
+  }), [109])
+  // The customer still does not know about the visit, so a failed confirmation keeps counting.
+  const confirmation = { ...failed, id: 110, kind: 'CUSTOMER_CONFIRMATION' }
+  assert.deepEqual(left([confirmation], {
+    invitations: [{ request_id: 1, sent_at: '2026-12-30T16:17:23Z' }], visits: [{ request_id: 1, created_at: '2026-12-30T16:20:04Z' }],
+  }), [110])
+})
+
+test('the status check reads what settled a failed invitation, and keeps it when that cannot be read', async () => {
+  const invitation = { id: 109, kind: 'PROPOSAL_INVITATION', target_id: 71, request_id: 1, failed_at: minutesAgo(20), last_error: 'x' }
+  const reminder = { id: 41, kind: 'VISIT_REMINDER', target_id: 864, request_id: 1, failed_at: minutesAgo(30), last_error: 'y' }
+  const load = async ({ failed, sent = [], visits = [], error = null }) => {
+    const calls = []
+    const client = { from: (table) => {
+      const filters = {}
+      const chain = {
+        select: () => chain, neq: () => chain, order: () => chain, limit: () => chain,
+        eq: (column, value) => { filters[column] = value; return chain },
+        in: (column, values) => { filters[column] = values; return chain },
+        gte: (column, value) => { filters[column] = value; return chain },
+        then: (resolve) => {
+          calls.push([table, filters])
+          if (table === 'service_appointments') return resolve({ data: error ? null : visits, error })
+          if (table !== 'service_reminder_deliveries') return resolve({ data: [], error: null })
+          return resolve(filters.status === 'FAILED' ? { data: failed, error: null } : { data: error ? null : sent, error })
+        },
+      }
+      return chain
+    } }
+    const health = await loadAutomationHealth(client, now)
+    return { calls, ids: health.failedEmails.map((email) => email.id), label: systemStatus({ role: 'ADMIN', ...health }, now).label }
+  }
+  const settled = await load({ failed: [invitation], sent: [{ request_id: 1, sent_at: minutesAgo(18) }] })
+  assert.deepEqual([settled.ids, settled.label], [[], 'Connect Outlook'])
+  assert.deepEqual(settled.calls.slice(-2), [
+    ['service_reminder_deliveries', { kind: 'PROPOSAL_INVITATION', status: 'SENT', request_id: [1], sent_at: minutesAgo(20) }],
+    ['service_appointments', { request_id: [1], created_at: minutesAgo(20) }],
+  ])
+  const open = await load({ failed: [invitation, reminder], visits: [{ request_id: 1, created_at: minutesAgo(15) }] })
+  assert.deepEqual([open.ids, open.label], [['reminder-41'], '1 issue'])
+  const unread = await load({ failed: [invitation], error: new Error('denied') })
+  assert.deepEqual([unread.ids, unread.label], [['reminder-109'], '1 issue'])
+  // Without a failed invitation there is nothing else to read.
+  assert.equal((await load({ failed: [reminder] })).calls.some(([table]) => table === 'service_appointments'), false)
 })

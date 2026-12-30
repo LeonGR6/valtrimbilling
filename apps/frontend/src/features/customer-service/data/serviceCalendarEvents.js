@@ -153,6 +153,14 @@ export function getServiceCalendarViewDescription(viewType) {
 // 30 Nov 2026).
 export const serviceCalendarInitialView = 'timeGridWeek'
 
+// How many weeks (rows) the Month view shows between its first and last day, so the rows share
+// the height of the calendar (30 Dec 2026). The days are rounded first: the clock change makes
+// one of them 23 or 25 hours long.
+export function countCalendarWeeks(start, end) {
+  const days = Math.round((end - start) / 86_400_000)
+  return Math.max(1, Math.ceil(days / 7))
+}
+
 const periodUnits = {
   dayGridMonth: 'month', timeGridWeek: 'week', listWeek: 'week', timeGridDay: 'day',
 }

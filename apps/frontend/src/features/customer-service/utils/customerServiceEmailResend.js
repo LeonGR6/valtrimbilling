@@ -39,6 +39,21 @@ export function resendNotApplicable(kind, { proposal, appointment, newerVisit = 
   return kind === 'VISIT_CANCELLED' && newerVisit ? 'The request has a newer visit, so this cancellation no longer applies.' : ''
 }
 
+// A visit reminder that did not go out and is tried again on its own (finding 8, 30 Dec 2026).
+// It goes out with the first run after its time, and there is one every 15 minutes: past this
+// margin nobody waits for it any more, and the coordinator can send the details again.
+const reminderRetryMarginMinutes = 20
+
+// The pending retry of a visit's reminder, { at }, or null when there is none; at is null while it
+// is being sent. delivery: its service_reminder_deliveries row, { status, retryAt, claimedUntil }.
+function pendingRetry(delivery, now) {
+  if (!['RETRY', 'CLAIMED'].includes(delivery?.status)) return null
+  const at = delivery.status === 'RETRY' ? delivery.retryAt : null
+  return Date.parse(at ?? delivery.claimedUntil) + reminderRetryMarginMinutes * 60_000 > now.getTime() ? { at } : null
+}
+
+const retryText = (retry) => (retry.at ? `is tried again ${formatCaliforniaDateTime(retry.at)}` : 'is being sent now')
+
 // The emails of a request (newest first) with a resend option on the latest attempt of each
 // email to the customer that went out at least once: { kind, targetId, applies, reason }. The
 // reminders the system sends on its own are marked automatic; only the proposal reminder gets
@@ -47,11 +62,13 @@ export function resendNotApplicable(kind, { proposal, appointment, newerVisit = 
 // reason: why it cannot go out now, '' when it can (the 10-minute wait counts here, so an
 // email that applies may wait). Older attempts point to the latest one (latestId); coordinator
 // notices get nothing (decision D2). currentVisitIds: the request's current visits, null when
-// they were not read.
+// they were not read. reminderDeliveries: the visit reminders still being tried, by visit, null
+// when they were not read. A failed visit reminder says so in retry, or in retryUnknown; while it
+// waits, the visit's confirmation or visit moved email, which has the same details, waits too.
 export function withResendOptions(emails, {
-  proposals = new Map(), appointments = new Map(), currentVisitIds = null, now = new Date(),
+  proposals = new Map(), appointments = new Map(), currentVisitIds = null, reminderDeliveries = new Map(), now = new Date(),
 } = {}) {
-  return withAlternatives(resendOptions(emails, { proposals, appointments, currentVisitIds, now }))
+  return withAlternatives(resendOptions(emails, { proposals, appointments, currentVisitIds, reminderDeliveries, now }))
 }
 
 // What the customer can be sent instead of the visit reminder, which the system sends on its
@@ -62,7 +79,7 @@ const alternativeNames = { CUSTOMER_CONFIRMATION: 'confirmation', VISIT_MOVED: '
 
 function withAlternatives(listed) {
   return listed.map((email) => {
-    if (!email.automatic || email.latestId != null || email.resend) return email
+    if (!email.automatic || email.latestId != null || email.resend || email.retry || email.retryUnknown) return email
     const target = resendTargetOf(email)
     const kinds = alternativeKinds[target.kind] ?? []
     const sibling = listed.find((other) => other.resend?.applies
@@ -97,7 +114,7 @@ function proposalAttempts(emails, proposalId) {
     .map((email) => ({ sent: email.sent, at: email.at, name: email.shortLabel }))
 }
 
-function resendOptions(emails, { proposals, appointments, currentVisitIds, now }) {
+function resendOptions(emails, { proposals, appointments, currentVisitIds, reminderDeliveries, now }) {
   const attempts = new Map()
   for (const email of emails) {
     const target = resendTargetOf(email)
@@ -113,7 +130,13 @@ function resendOptions(emails, { proposals, appointments, currentVisitIds, now }
     const another = manualReminderKinds.includes(target.kind)
     const marked = automatic ? { automatic } : {}
     if (all[0] !== email) return { ...email, resend: null, latestId: all[0].id, ...marked }
-    if (automatic && !another) return { ...email, resend: null, latestId: null, automatic }
+    if (automatic && !another) {
+      const retry = email.sent ? null : pendingRetry(reminderDeliveries?.get(target.targetId), now)
+      return {
+        ...email, resend: null, latestId: null, automatic,
+        ...(retry ? { retry } : {}), ...(!email.sent && !reminderDeliveries ? { retryUnknown: true } : {}),
+      }
+    }
     if (!all.some((attempt) => attempt.sent)) return { ...email, resend: null, latestId: null, ...marked }
     const lookup = (map, id) => (map.has(id) ? map.get(id) : undefined)
     const notApplicable = resendNotApplicable(target.kind, {
@@ -122,9 +145,12 @@ function resendOptions(emails, { proposals, appointments, currentVisitIds, now }
       newerVisit: [...(currentVisitIds ?? [])].some((id) => String(id) !== String(target.targetId)),
       now,
     })
+    const reminderRetry = alternativeKinds.VISIT_REMINDER.includes(target.kind)
+      ? pendingRetry(reminderDeliveries?.get(target.targetId), now) : null
     const wait = notApplicable ? ''
       : another ? reminderRefusal(proposalAttempts(emails, target.targetId), now)
-        : gapWait(all, now)
+        : reminderRetry ? `The visit reminder has the same details and ${retryText(reminderRetry)}.`
+          : gapWait(all, now)
     return { ...email, resend: { ...target, applies: !notApplicable, reason: notApplicable || wait }, latestId: null, ...marked }
   })
 }
@@ -257,6 +283,7 @@ export function resendUnavailableNote(email) {
   }
   if (email.type === 'COORDINATOR_NOTICE') return 'Notices to the coordinator are not sent again.'
   if (email.latestId != null) return 'This is an earlier send of this email.'
+  if (email.retry) return `It has not gone out yet. It ${retryText(email.retry)}, so there is nothing to do.`
   if (!email.sent) return 'It did not go out, so there is nothing to send again.'
   return 'This email cannot be sent again from here.'
 }
@@ -268,6 +295,8 @@ export function resendUnavailableNote(email) {
 // (finding H-17, 14 Dec 2026): Try again in the Emails window while it is in the failed list
 // (failedEmails, from the system status; failedId then opens it there), or Send visit details
 // again on the card (detailsCanGoOut), which has the same day and window; otherwise nowhere.
+// One the system still tries on its own says when, and suggests no other email (finding 8, 30 Dec
+// 2026): the customer would get the same details twice. Neither does one whose retry was not read.
 export function visitReminderStatus({
   appointmentId, date, createdAt = null, emails = [], failedEmails = [], detailsCanGoOut = false, now = new Date(),
 }) {
@@ -285,11 +314,13 @@ export function visitReminderStatus({
     }
   }
   if (reminders.length) {
-    const why = `Not sent: ${reminders[0].message || 'Microsoft 365 did not take it.'}`
+    const reason = reminders[0].message || 'Microsoft 365 did not take it.'
+    if (reminders[0].retry) return { state: 'RETRY', text: `Not sent yet: ${reason} It ${retryText(reminders[0].retry)}.` }
+    const why = `Not sent: ${reason}`
     const retry = failedEmails.find((item) => item.kind === 'VISIT_REMINDER' && item.deliveryId != null
       && String(item.targetId) === String(appointmentId))
     if (retry) return { state: 'FAILED', text: `${why} Use Try again in View emails.`, failedId: retry.id }
-    if (detailsCanGoOut) {
+    if (detailsCanGoOut && !reminders[0].retryUnknown) {
       return { state: 'FAILED', text: `${why} Send visit details again has the same day and arrival window.` }
     }
     return { state: 'FAILED', text: why }

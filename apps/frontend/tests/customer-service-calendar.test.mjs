@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  countCalendarWeeks,
   createHeldServiceCalendarEvents,
   createInitialServiceCalendarEvents,
   createServiceCalendarEventsFromRequests,
@@ -386,4 +387,17 @@ test('the Status filter offers only what a Calendar event can be (H-16)', () => 
     assert.ok(filterServiceCalendarEvents(events, { status: value }).length > 0, value)
   }
   assert.deepEqual([...statuses].sort(), serviceCalendarStatusFilterOptions.map(({ value }) => value).sort())
+})
+
+test('the Month view knows how many weeks it shows, so they fill the calendar', () => {
+  const day = (year, month, date) => new Date(year, month - 1, date)
+  // February 2027 starts on a Monday: four weeks, with weekends (Mon 1 to Sun 28) and without.
+  assert.equal(countCalendarWeeks(day(2027, 2, 1), day(2027, 3, 1)), 4)
+  assert.equal(countCalendarWeeks(day(2027, 2, 1), day(2027, 2, 27)), 4)
+  assert.equal(countCalendarWeeks(day(2026, 11, 30), day(2027, 1, 2)), 5)
+  assert.equal(countCalendarWeeks(day(2027, 4, 26), day(2027, 6, 7)), 6)
+  // November has a day of 25 hours, and March one of 23.
+  const hour = 3_600_000
+  assert.equal(countCalendarWeeks(new Date(0), new Date(42 * 24 * hour + hour)), 6)
+  assert.equal(countCalendarWeeks(new Date(0), new Date(35 * 24 * hour - hour)), 5)
 })

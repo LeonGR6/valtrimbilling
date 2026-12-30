@@ -26,6 +26,7 @@ import ArrowBackIosNewRoundedIcon from '@mui/icons-material/ArrowBackIosNewRound
 import ArrowForwardIosRoundedIcon from '@mui/icons-material/ArrowForwardIosRounded'
 import EventAvailableRoundedIcon from '@mui/icons-material/EventAvailableRounded'
 import {
+  countCalendarWeeks,
   createHeldServiceCalendarEvents,
   createServiceCalendarEventsFromRequests,
   filterServiceCalendarEvents,
@@ -119,6 +120,8 @@ export default function CustomerServiceCalendar({ requests, settings, onViewRequ
   const [viewType, setViewType] = useState(initialView)
   // The period shown ([start, end) as YYYY-MM-DD), for the summary line.
   const [period, setPeriod] = useState(null)
+  // The weeks of the month shown: February can have four, and its rows grow to fill the calendar.
+  const [monthWeeks, setMonthWeeks] = useState(5)
   const [technicianFilter, setTechnicianFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState('all')
   const [workTypeFilter, setWorkTypeFilter] = useState('all')
@@ -329,7 +332,10 @@ export default function CustomerServiceCalendar({ requests, settings, onViewRequ
               gridTemplateColumns: day ? { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1fr) minmax(360px, 0.85fr)' } : 'minmax(0, 1fr)',
             }}
           >
-            <Box className={`calendar-canvas service-calendar-canvas service-calendar-canvas--${viewType}`}>
+            <Box
+              className={`calendar-canvas service-calendar-canvas service-calendar-canvas--${viewType}`}
+              style={{ '--service-calendar-weeks': monthWeeks }}
+            >
               <FullCalendar
                 ref={calendarRef}
                 plugins={[dayGridPlugin, interactionPlugin, listPlugin, timeGridPlugin]}
@@ -387,6 +393,7 @@ export default function CustomerServiceCalendar({ requests, settings, onViewRequ
                   setViewTitle(view.title)
                   setViewType(view.type)
                   setPeriod({ start: toIsoDate(view.currentStart), end: toIsoDate(view.currentEnd) })
+                  if (view.type === 'dayGridMonth') setMonthWeeks(countCalendarWeeks(view.activeStart, view.activeEnd))
                 }}
               />
             </Box>

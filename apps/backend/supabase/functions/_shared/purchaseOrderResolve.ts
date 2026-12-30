@@ -81,6 +81,27 @@ export interface HeaderResolution {
   detail: Record<string, unknown>;
 }
 
+/**
+ * What a printed header is matched against: the Phases in use and their Lots. A deleted
+ * Phase stays in the database (is_active false) with its Lots, and one created again with
+ * the same name would leave every Lot twice.
+ */
+export function buildJobContext(
+  { phases, plans, lots }: {
+    phases: (JobPhase & { isActive: boolean })[];
+    plans: JobPlan[];
+    lots: JobLot[];
+  },
+): JobContext {
+  const active = phases.filter((phase) => phase.isActive);
+  const activeIds = new Set(active.map((phase) => phase.id));
+  return {
+    phases: active.map(({ id, code }) => ({ id, code })),
+    plans,
+    lots: lots.filter((lot) => activeIds.has(lot.phaseId)),
+  };
+}
+
 interface PhaseGroup {
   code: string;
   ids: number[];

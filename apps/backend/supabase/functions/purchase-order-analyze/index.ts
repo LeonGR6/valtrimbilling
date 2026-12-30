@@ -28,8 +28,8 @@ import { parsePurchaseOrder } from '../_shared/purchaseOrder.ts'
 import { buildAnalysisRecord } from '../_shared/purchaseOrderRecord.ts'
 import {
   aliasesToLearn,
+  buildJobContext,
   groupLinesByHeader,
-  type JobContext,
   type JobPlanOption,
   resolveHeader,
 } from '../_shared/purchaseOrderResolve.ts'
@@ -141,11 +141,11 @@ async function fetchAll<Row>(
   }
 }
 
-/** The Job's Phases, Plans, Lots and active options, plus the names a reviewer taught it. */
+/** The Job's Phases in use, Plans, Lots and active options, plus the names a reviewer taught it. */
 async function loadJobContext(db: AdminClient, jobId: number) {
   const [phases, plans, lots, aliasRows] = await Promise.all([
     fetchAll((from, to) =>
-      db.from('phases').select('id, code').eq('job_id', jobId).order('id').range(from, to)
+      db.from('phases').select('id, code, is_active').eq('job_id', jobId).order('id').range(from, to)
     ),
     fetchAll((from, to) =>
       db.from('plans').select('id, code').eq('job_id', jobId).order('id').range(from, to)
@@ -174,8 +174,12 @@ async function loadJobContext(db: AdminClient, jobId: number) {
     }
   }
 
-  const context: JobContext = {
-    phases: phases.map((phase) => ({ id: Number(phase.id), code: String(phase.code) })),
+  const context = buildJobContext({
+    phases: phases.map((phase) => ({
+      id: Number(phase.id),
+      code: String(phase.code),
+      isActive: phase.is_active === true,
+    })),
     plans: plans.map((plan) => ({ id: Number(plan.id), code: String(plan.code) })),
     lots: lots.map((lot) => ({
       id: Number(lot.id),
@@ -183,7 +187,7 @@ async function loadJobContext(db: AdminClient, jobId: number) {
       planId: Number(lot.plan_id),
       lotNumber: String(lot.lot_number),
     })),
-  }
+  })
   const options: JobPlanOption[] = optionRows.map((option) => ({
     id: Number(option.id),
     planId: Number(option.plan_id),

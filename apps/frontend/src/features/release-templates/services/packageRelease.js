@@ -25,12 +25,13 @@ export function startingChangeOrderRelease(releases = [], labelOf = (type) => ty
     : CHANGE_ORDER_RELEASE.PROGRESS
 }
 
-/** The line under the signature of the Conditional Final Release of an Extra / CO Package. */
-export function buildChangeOrderFinalNote({ changeOrderNumber = '', poCoNumber = '' } = {}) {
-  const number = String(changeOrderNumber ?? '').trim()
-  const po = String(poCoNumber ?? '').trim()
-  const what = number ? `Extra / Change Order ${number}` : 'this Extra / Change Order'
-  return `Final release for ${what}${po ? ` (PO / CO # ${po})` : ''}`
+/**
+ * The line under the signature of the Conditional Final Release of an Extra / CO Package. The Builder reads it, so it
+ * carries the number of the Builder's own document (PO / CO #) and never ours (CO-0097).
+ */
+export function buildChangeOrderFinalNote({ poCoNumber = '' } = {}) {
+  const number = String(poCoNumber ?? '').trim()
+  return `Final release for ${number ? `Extra / Change Order ${number}` : 'this Extra / Change Order'}`
 }
 
 // Variables a Package fills by itself: its own cut-off date and net amount, and

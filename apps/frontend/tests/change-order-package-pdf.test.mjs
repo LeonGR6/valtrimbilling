@@ -51,8 +51,13 @@ test('an Extra / CO Package starts with the Release already generated, and its F
   assert.equal(startingChangeOrderRelease([], label), CHANGE_ORDER_RELEASE.PROGRESS)
   assert.equal(startingChangeOrderRelease([{ label: 'Conditional Final' }], label), CHANGE_ORDER_RELEASE.FINAL)
   assert.equal(
-    buildChangeOrderFinalNote({ changeOrderNumber: 'CO-0073', poCoNumber: '3' }),
-    'Final release for Extra / Change Order CO-0073 (PO / CO # 3)',
+    buildChangeOrderFinalNote({ poCoNumber: ' 62275 OP-001 ' }),
+    'Final release for Extra / Change Order 62275 OP-001',
+  )
+  // Our own number never reaches the Builder.
+  assert.equal(
+    buildChangeOrderFinalNote({ changeOrderNumber: 'CO-0073' }),
+    'Final release for this Extra / Change Order',
   )
 })
 

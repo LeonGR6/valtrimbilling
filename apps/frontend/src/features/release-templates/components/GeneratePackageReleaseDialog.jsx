@@ -293,10 +293,7 @@ export default function GeneratePackageReleaseDialog({
       },
       // A Final says what it is final for: the Extra / CO, or the scope of the Builder setup.
       footerNote: choice.isFinal && choice.changeOrder
-        ? buildChangeOrderFinalNote({
-          changeOrderNumber: packageRecord.changeOrder?.number,
-          poCoNumber: packageRecord.changeOrder?.poCoNumber,
-        })
+        ? buildChangeOrderFinalNote({ poCoNumber: packageRecord.changeOrder?.poCoNumber })
         : choice.isFinal
         ? buildFinalReleaseNote({
           scope: data.values.finalRelease.scope,
@@ -487,7 +484,7 @@ export default function GeneratePackageReleaseDialog({
                 value="new"
                 disabled={generating}
                 control={<Radio size="small" />}
-                label={`Generate a new ${choice.isFinal ? 'Final' : 'Progress'} Release`}
+                label={`Generate a new ${choice.isFinal ? 'Final' : 'Progress'} Release, which replaces the saved one`}
               />
             </RadioGroup>
           </Alert>
@@ -510,7 +507,9 @@ export default function GeneratePackageReleaseDialog({
               <Typography sx={{ fontWeight: 750 }}>{releaseTypeLabel(template.releaseType)}</Typography>
               <Typography variant="caption" color="textSecondary">
                 {choice.changeOrder
-                  ? 'Chosen above for this Extra / CO.'
+                  ? `Chosen above for this Extra / CO.${
+                    data.releases.length > 0 && !existing ? ' It replaces the saved Release, which is of the other type.' : ''
+                  }`
                   : choice.isFinal
                   ? `${choice.forRetention ? 'Retention Release: last' : 'Last'} Package of ${choice.closing.join(' and ')}.`
                   : choice.retentionFinal

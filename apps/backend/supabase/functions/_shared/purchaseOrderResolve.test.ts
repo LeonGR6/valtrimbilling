@@ -2,6 +2,7 @@ import { assertEquals } from "@std/assert";
 import { buildAnalysisRecord, lineRow } from "./purchaseOrderRecord.ts";
 import {
   aliasesToLearn,
+  buildJobContext,
   chooseOptionId,
   groupLinesByHeader,
   type JobContext,
@@ -209,6 +210,39 @@ Deno.test("a Lot number repeated across buildings is told apart by its Plan", ()
   const unknown = resolveHeader(header("3", "1", null, null), context);
   assertEquals(unknown.status, "ambiguous");
   assertEquals(unknown.lotId, null);
+});
+
+Deno.test("a deleted Phase and its Lots are left out, so one created again is not found twice", () => {
+  const rows = {
+    phases: [
+      { id: 5, code: "MODELS", isActive: false },
+      { id: 54, code: "MODELS", isActive: true },
+    ],
+    plans: context.plans,
+    lots: [
+      { id: 27, phaseId: 5, planId: 12, lotNumber: "27" },
+      { id: 202, phaseId: 54, planId: 12, lotNumber: "27" },
+      { id: 28, phaseId: 5, planId: 8, lotNumber: "28" },
+    ],
+  };
+  const active = buildJobContext(rows);
+  assertEquals(active.phases, [{ id: 54, code: "MODELS" }]);
+  const found = resolveHeader(header("27", "MODELS", "4", "B"), active);
+  assertEquals([found.status, found.lotId], ["resolved", 202]);
+  // A Lot that only the deleted Phase has is not offered.
+  assertEquals(
+    resolveHeader(header("28", "MODELS", "2", "A"), active).status,
+    "lot_not_found",
+  );
+  // Two Phases in use that share the name are still two.
+  const both = buildJobContext({
+    ...rows,
+    phases: rows.phases.map((phase) => ({ ...phase, isActive: true })),
+  });
+  assertEquals(
+    resolveHeader(header("27", "MODELS", "4", "B"), both).status,
+    "ambiguous",
+  );
 });
 
 Deno.test("options with the same code are told apart by description", () => {

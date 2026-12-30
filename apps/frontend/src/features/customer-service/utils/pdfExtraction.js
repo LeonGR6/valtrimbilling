@@ -139,26 +139,43 @@ function contactPhone(contact) {
     ))[0]?.number ?? ''
 }
 
-function contactScore(contact) {
-  const roleScore = {
-    PRIMARY_CONTACT: 50,
-    HOMEOWNER: 40,
-    WARRANTY_REP: 20,
-    BUILDER_CONTACT: 10,
-    OTHER: 5,
-    UNKNOWN: 0,
-  }[contact?.role] ?? 0
+// Only these can be the customer, the homeowner first, as in the email import: a Builder
+// representative never is, even when the source names nobody else (decided 29 Oct and 30 Nov 2026;
+// the same here since 30 Dec 2026).
+const customerRoles = ['HOMEOWNER', 'PRIMARY_CONTACT']
+const isCustomer = (contact) => customerRoles.includes(contact?.role)
 
-  return roleScore
-    + (text(contact?.name) ? 10 : 0)
-    + (contactPhone(contact) ? 10 : 0)
-    + (text(contact?.email) ? 10 : 0)
+const otherRoleLabels = {
+  WARRANTY_REP: 'warranty representative',
+  BUILDER_CONTACT: 'Builder contact',
 }
 
-function sortedContacts(contacts) {
-  return [...contacts]
-    .map((contact, index) => ({ contact, index, score: contactScore(contact) }))
-    .sort((left, right) => right.score - left.score || left.index - right.index)
+// e.g. "The source names no homeowner or primary contact. Not used as the customer: Morgan Torres
+// (warranty representative)." Null when a customer is named or the source names nobody.
+function unusedContactsNote(contacts) {
+  if (contacts.some((contact) => isCustomer(contact) && text(contact.name))) return null
+  const others = contacts.filter((contact) => !isCustomer(contact) && text(contact?.name))
+    .map((contact) => `${contactName(contact.name)} (${otherRoleLabels[contact.role] ?? 'role not clear'})`)
+  return others.length > 0
+    ? `The source names no homeowner or primary contact. Not used as the customer: ${uniqueText(others).join(', ')}.`
+    : null
+}
+
+// The customers in the order of the email import: the homeowners as the source lists them, then the
+// primary contacts, and last whoever has no name (their phone still fills the form). Someone listed
+// as both is one person, with the phones and email of both.
+function orderedCustomers(contacts) {
+  const rank = (contact) => (text(contact.name) ? customerRoles.indexOf(contact.role) : customerRoles.length)
+  const phonesOf = (contact) => (Array.isArray(contact.phones) ? contact.phones : [])
+  const people = new Map()
+  contacts.filter(isCustomer).sort((left, right) => rank(left) - rank(right)).forEach((contact, index) => {
+    const key = contactName(contact.name).toLowerCase() || index
+    const known = people.get(key)
+    people.set(key, known
+      ? { ...known, email: text(known.email) || contact.email, phones: [...phonesOf(known), ...phonesOf(contact)] }
+      : contact)
+  })
+  return [...people.values()]
 }
 
 function completeAdditionalContact(contact) {
@@ -304,8 +321,13 @@ export function buildNewRequestDraftFromPdf(
     values.coordinates = extractedCoordinates
   }
 
-  const contacts = sortedContacts(Array.isArray(structured.contacts) ? structured.contacts : [])
-  const primary = contacts[0]?.contact
+  const contacts = Array.isArray(structured.contacts) ? structured.contacts : []
+  const [primary, ...otherCustomers] = orderedCustomers(contacts)
+  const unusedNote = unusedContactsNote(contacts)
+  if (unusedNote) reviewNotes.push(unusedNote)
+  if (primary?.role === 'PRIMARY_CONTACT' && text(primary.name)) {
+    reviewNotes.push('No homeowner is named, so the first primary contact is used as the customer; confirm it during review.')
+  }
   if (primary) {
     const phone = contactPhone(primary)
     if (text(primary.name)) values.contactName = contactName(primary.name)
@@ -316,12 +338,7 @@ export function buildNewRequestDraftFromPdf(
     if (text(primary.email)) values.contactEmail = text(primary.email)
   }
 
-  const additionalCustomers = contacts
-    .slice(1)
-    .sort((left, right) => left.index - right.index)
-    .map(({ contact }) => contact)
-    .filter((contact) => ['HOMEOWNER', 'PRIMARY_CONTACT'].includes(contact.role))
-    .filter(completeAdditionalContact)
+  const additionalCustomers = otherCustomers.filter(completeAdditionalContact)
   values.additionalContacts = additionalCustomers.slice(0, 2).map((contact) => ({
     name: contactName(contact.name), phoneCountry: getPhoneCountry(contactPhone(contact), 'US'),
     phone: contactPhone(contact), email: text(contact.email),

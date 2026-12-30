@@ -279,16 +279,20 @@ test('maps a single Valtrim work order into an editable New Request draft', () =
   assert.equal(draft.values.builderName, 'Brookfield Residential')
   assert.equal(draft.values.community, 'Magnolia Townhomes')
   // Names keep the extracted order and only lose commas and periods (2 Dec 2026).
-  assert.equal(draft.values.contactName, 'Contact Primary')
-  assert.equal(draft.values.contactPhone, '(858) 382-9192')
-  assert.equal(draft.values.contactEmail, 'primary@example.com')
+  // The homeowner is the customer and the primary contact goes along, as in the email import
+  // (decided 30 Dec 2026).
+  assert.equal(draft.values.contactName, 'Example J Homeowner')
+  assert.equal(draft.values.contactPhone, '(999) 999-9999')
+  assert.equal(Object.hasOwn(draft.values, 'contactEmail'), false)
   assert.equal(draft.values.serviceKind, 'Adjustment')
   assert.equal(draft.values.workType, 'Hardware')
   assert.equal(draft.values.serviceTask, 'GENERAL_FIX')
   assert.equal(draft.values.estimatedDurationMinutes, 30)
   assert.equal(draft.values.crewSize, 1)
   assert.equal(draft.hasAdditionalContact, true)
-  assert.equal(draft.values.additionalContacts[0].name, 'Example J Homeowner')
+  assert.deepEqual(draft.values.additionalContacts, [
+    { name: 'Contact Primary', phoneCountry: 'US', phone: '(858) 382-9192', email: 'primary@example.com' },
+  ])
   assert.deepEqual(draft.missingFields, ['Coordinates'])
   assert.equal(
     draft.reviewNotes.some((note) => note.includes('does not match an alias linked')),
@@ -306,6 +310,120 @@ test('maps a single Valtrim work order into an editable New Request draft', () =
     draft.reviewNotes.some((note) => /warranty effective|coordinates|representative name/i.test(note)),
     false,
   )
+})
+
+// Finding 2 of 29 Dec 2026: the best filled contact won, so a complete Builder representative
+// became the customer.
+const representative = {
+  role: 'WARRANTY_REP',
+  name: 'Torres, Morgan',
+  phones: [{ type: 'WORK', number: '(951) 555-0101' }],
+  email: 'morgan@builder.example',
+}
+
+test('a Builder representative is never the customer, and the review says who was left out', () => {
+  const extraction = structuredData()
+  extraction.contacts = [
+    representative,
+    { role: 'BUILDER_CONTACT', name: 'Site Super', phones: [], email: null },
+    { role: 'UNKNOWN', name: 'Pat Someone', phones: [], email: null },
+  ]
+
+  const draft = buildNewRequestDraftFromPdf(extraction)
+
+  for (const field of ['contactName', 'contactPhone', 'contactEmail']) {
+    assert.equal(Object.hasOwn(draft.values, field), false, field)
+  }
+  assert.deepEqual(draft.values.additionalContacts, [])
+  assert.equal(draft.missingFields.includes('Customer name'), true)
+  assert.equal(draft.missingFields.includes('Customer email or phone'), true)
+  assert.equal(draft.reviewNotes.includes('The source names no homeowner or primary contact. Not used as the customer: '
+    + 'Torres Morgan (warranty representative), Site Super (Builder contact), Pat Someone (role not clear).'), true)
+})
+
+test('a homeowner with only a name wins over a complete Builder representative', () => {
+  for (const role of ['HOMEOWNER', 'PRIMARY_CONTACT']) {
+    const extraction = structuredData()
+    extraction.contacts = [representative, { role, name: 'Elena Rivera', phones: [], email: null }]
+
+    const draft = buildNewRequestDraftFromPdf(extraction)
+
+    assert.equal(draft.values.contactName, 'Elena Rivera', role)
+    assert.equal(Object.hasOwn(draft.values, 'contactPhone'), false, role)
+    assert.equal(Object.hasOwn(draft.values, 'contactEmail'), false, role)
+    assert.equal(draft.missingFields.includes('Customer email or phone'), true, role)
+    assert.equal(draft.reviewNotes.some((note) => note.includes('Not used as the customer')), false, role)
+  }
+})
+
+test('a homeowner without a name keeps their phone and never takes the representative\'s name', () => {
+  const extraction = structuredData()
+  extraction.contacts = [
+    { role: 'HOMEOWNER', name: null, phones: [{ type: 'MOBILE', number: '(951) 555-0100' }], email: null },
+    representative,
+  ]
+
+  const draft = buildNewRequestDraftFromPdf(extraction)
+
+  assert.equal(Object.hasOwn(draft.values, 'contactName'), false)
+  assert.equal(draft.values.contactPhone, '(951) 555-0100')
+  assert.equal(Object.hasOwn(draft.values, 'contactEmail'), false)
+  assert.equal(draft.reviewNotes.some((note) => note.includes('Torres Morgan (warranty representative)')), true)
+})
+
+const customer = (role, name, number = null, email = null) => ({
+  role, name, phones: number ? [{ type: 'MOBILE', number }] : [], email,
+})
+const draftOf = (...contacts) => buildNewRequestDraftFromPdf({ ...structuredData(), contacts })
+const primaryContactNote = 'No homeowner is named, so the first primary contact is used as the customer; confirm it during review.'
+
+test('the homeowner is the customer even when the primary contact comes first with more data', () => {
+  const draft = draftOf(
+    customer('PRIMARY_CONTACT', 'Luis Rivera', '(951) 555-0102', 'luis@example.com'),
+    customer('HOMEOWNER', 'Elena Rivera'),
+  )
+
+  assert.equal(draft.values.contactName, 'Elena Rivera')
+  assert.equal(Object.hasOwn(draft.values, 'contactPhone'), false)
+  assert.deepEqual(draft.values.additionalContacts.map((contact) => contact.name), ['Luis Rivera'])
+  assert.equal(draft.reviewNotes.includes(primaryContactNote), false)
+})
+
+test('several homeowners keep the order of the source, before any primary contact', () => {
+  const draft = draftOf(
+    customer('PRIMARY_CONTACT', 'Luis Rivera', '(951) 555-0102'),
+    customer('HOMEOWNER', 'Zoe Rivera', '(951) 555-0103'),
+    customer('HOMEOWNER', 'Ana Rivera', '(951) 555-0104', 'ana@example.com'),
+  )
+
+  assert.equal(draft.values.contactName, 'Zoe Rivera')
+  assert.deepEqual(draft.values.additionalContacts.map((contact) => contact.name), ['Ana Rivera', 'Luis Rivera'])
+})
+
+test('without a homeowner the first named primary contact is the customer, to be confirmed', () => {
+  const draft = draftOf(
+    customer('HOMEOWNER', null, '(951) 555-0100'),
+    customer('PRIMARY_CONTACT', 'Craig, Paul', '(951) 555-0105'),
+    customer('PRIMARY_CONTACT', 'Craig, Nancy', '(951) 555-0106'),
+  )
+
+  assert.equal(draft.values.contactName, 'Craig Paul')
+  assert.equal(draft.values.contactPhone, '(951) 555-0105')
+  assert.deepEqual(draft.values.additionalContacts.map((contact) => contact.name), ['Craig Nancy'])
+  assert.equal(draft.reviewNotes.includes(primaryContactNote), true)
+})
+
+test('someone listed as homeowner and primary contact is one customer with the data of both', () => {
+  const draft = draftOf(
+    customer('PRIMARY_CONTACT', 'Rivera, Elena', '(951) 555-0100', 'elena@example.com'),
+    customer('HOMEOWNER', 'Rivera Elena'),
+  )
+
+  assert.equal(draft.values.contactName, 'Rivera Elena')
+  assert.equal(draft.values.contactPhone, '(951) 555-0100')
+  assert.equal(draft.values.contactEmail, 'elena@example.com')
+  assert.deepEqual(draft.values.additionalContacts, [])
+  assert.equal(draft.reviewNotes.includes(primaryContactNote), false)
 })
 
 test('builder and Project / Job values resolve to registered records and Job coordinates', () => {

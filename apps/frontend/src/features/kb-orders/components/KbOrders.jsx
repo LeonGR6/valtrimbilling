@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
   Alert, Badge, Box, Button, CircularProgress, FormControlLabel, Stack, Switch, Tab, Tabs, Tooltip, Typography,
@@ -7,10 +7,14 @@ import SyncRoundedIcon from '@mui/icons-material/SyncRounded'
 
 import { CatalogPageHeader } from '../../../components/common/CatalogPage'
 import { KB_AUTOMATIC_READS_ENABLED } from '../../../config/appConfig.js'
+import { useJobs } from '../../jobs/context/useJobs.js'
+import { useKbHouses } from '../hooks/useKbHouses.js'
 import { useKbRead } from '../hooks/useKbRead.js'
 import { useKbWatch } from '../hooks/useKbWatch.js'
+import { countPending } from '../services/kbHouse.js'
 import { countLots, describeRun, runProblem } from '../services/kbOrderRecord.js'
 import { getKbOverview, listKbLots, setKbSchedule } from '../services/kbOrdersRepository.js'
+import { buildingsOf, knownScope, sectionLots } from '../services/kbSections.js'
 import KbChangedPage from './KbChangedPage.jsx'
 import KbCommunities from './KbCommunities.jsx'
 import KbEmails from './KbEmails.jsx'
@@ -25,6 +29,8 @@ import KbRules from './KbRules.jsx'
 const WORK = [{ value: 'orders', label: 'Orders' }, { value: 'lots', label: 'KB vs Valtrim' }, { value: 'houses', label: 'Houses' }]
 const SETUP = [{ value: 'communities', label: 'Communities' }, { value: 'rules', label: 'Rules' }, { value: 'emails', label: 'Emails' }]
 const VIEWS = [...WORK, ...SETUP].map(({ value }) => value)
+
+const BY_JOB = ['lots', 'houses']
 
 const RUN_COLOR = { SUCCESS: 'success.main', FAILED: 'warning.main', RUNNING: 'primary.main' }
 const lotId = ({ division, communityId, lotKey }) => [division, communityId, lotKey].join('_')
@@ -60,7 +66,15 @@ export default function KbOrders() {
   const orderNumber = searchParams.get('order')
   const target = lotKey ? { division, communityId, lotKey, orderNumber } : null
 
+  // The Job and Phase chosen stay when going from KB vs Valtrim to Houses, and in the link.
+  const { jobs } = useJobs()
+  const buildings = useMemo(() => buildingsOf(jobs), [jobs])
+  const choices = useMemo(() => sectionLots(lots ?? [], buildings), [lots, buildings])
+  const asked = { job: searchParams.get('job') ?? '', phase: searchParams.get('phase') ?? '' }
+  const scope = knownScope(choices, asked)
+
   const reload = useCallback(() => setVersion((value) => value + 1), [])
+  const houses = useKbHouses(version)
   const { read, reading, error: readError } = useKbRead(setOverview, reload)
   useKbWatch({ overview, paused: reading, onOverview: setOverview, onSaved: reload })
 
@@ -79,13 +93,17 @@ export default function KbOrders() {
   const setParams = (next) => {
     const params = {}
     if (next.view !== 'orders') params.view = next.view
+    const { job, phase } = next.scope ?? asked
+    if (BY_JOB.includes(next.view) && job) Object.assign(params, { job, ...(phase && { phase }) })
     if (next.lot) params.lot = lotId(next.lot)
     if (next.lot?.orderNumber) params.order = next.lot.orderNumber
     // Going through a list is one visit: Back returns to the page before it.
-    setSearchParams(params, { replace: Boolean(next.step) })
+    setSearchParams(params, { replace: Boolean(next.step || next.scope) })
   }
   const open = (item, list = []) => { setQueue(list); setParams({ view, lot: item }) }
   const at = target ? queue.findIndex((item) => lotId(item) === lotId(target) && (item.orderNumber ?? null) === orderNumber) : -1
+
+  const byJob = { choices, buildings, scope, onScope: (next) => setParams({ view, scope: next }) }
 
   const changeSchedule = async (event) => {
     try {
@@ -105,8 +123,8 @@ export default function KbOrders() {
   const neverRead = Boolean(overview) && overview.divisions.every(({ lastRun }) => !lastRun)
   const totalOrders = overview?.communities.reduce((sum, community) => sum + community.orders, 0) ?? 0
   const problems = lots ? countLots(lots).problems : 0
-  const waiting = { orders: overview?.toReview ?? 0, lots: problems }
-  const waitingFor = { orders: 'to review', lots: 'different' }
+  const waiting = { orders: overview?.toReview ?? 0, lots: problems, houses: countPending(houses.data?.lots ?? []).houses }
+  const waitingFor = { orders: 'to review', lots: 'different', houses: 'pending approval' }
 
   return (
     <Box>
@@ -147,7 +165,7 @@ export default function KbOrders() {
           <Tab
             key={value} value={value} aria-label={waiting[value] ? `${label}, ${waiting[value]} ${waitingFor[value]}` : label}
             label={waiting[value]
-              ? <Badge badgeContent={waiting[value]} max={999} color="primary" sx={{ pr: 2.75, '& .MuiBadge-badge': { top: 10, right: 6 } }}>{label}</Badge>
+              ? <Badge badgeContent={waiting[value]} max={999} color="primary" sx={{ pr: waiting[value] > 99 ? 3.75 : 2.75, '& .MuiBadge-badge': { top: 10, right: 6 } }}>{label}</Badge>
               : label}
           />
         ))}
@@ -183,8 +201,8 @@ export default function KbOrders() {
             onOpen={open} onOpenPdf={setPdf} onSeeProblems={() => setParams({ view: 'lots' })} onChanged={reload}
           />
         )}
-        {view === 'lots' && <KbLots lots={lots} onOpen={open} />}
-        {view === 'houses' && <KbHouses version={version} onOpenLot={open} onOpenPdf={setPdf} onChanged={reload} />}
+        {view === 'lots' && <KbLots lots={lots} {...byJob} onOpen={open} />}
+        {view === 'houses' && <KbHouses lots={lots} {...byJob} houses={houses} onOpenLot={open} onOpenPdf={setPdf} onChanged={reload} />}
         {view === 'communities' && (
           <KbCommunities overview={overview} reading={Boolean(busy)} onRead={read} onSaved={reload} />
         )}

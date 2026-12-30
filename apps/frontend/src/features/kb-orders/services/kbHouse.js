@@ -63,6 +63,23 @@ export function houseDifferences({ pdf }) {
   ].filter(([, value]) => value?.state === 'DIFFERENT').map(([label, value]) => `${label}: KB Home ${value.kb}, Valtrim ${value.valtrim}`)
 }
 
+/** Whether somebody still has to approve something of the house: a value to fill, or one that is not the same. */
+export const isPending = (lot) => canFill(lot) || houseDifferences(lot).length > 0
+
+/** What waits for approval in some houses: { houses, addresses, elevations, different }. */
+export const countPending = (lots) => ({
+  houses: lots.filter(isPending).length,
+  addresses: fillKeys(lots, 'address').length,
+  elevations: fillKeys(lots, 'elevation').length,
+  different: lots.filter((lot) => houseDifferences(lot).length > 0).length,
+})
+
+/** "3 addresses and 1 Elevation to fill, 2 houses with other data in KB Home" */
+export const describePending = (pending) => [
+  (pending.addresses > 0 || pending.elevations > 0) && `${describeFill(pending)} to fill`,
+  pending.different > 0 && `${many(pending.different, 'house', 'houses')} with other data in KB Home`,
+].filter(Boolean).join(', ')
+
 export const HOUSE_VIEWS = {
   fill: canFill,
   // Only the house: its money is in KB vs Valtrim.

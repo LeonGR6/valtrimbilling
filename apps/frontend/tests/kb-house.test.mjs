@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import {
-  canFill, describeFill, describeOption, fillable, fillItems, fillKeys, filterHouses, houseDifferences, oddOptions,
+  canFill, countPending, describeFill, describeOption, describePending, fillable, fillItems, fillKeys, filterHouses, houseDifferences, oddOptions,
 } from '../src/features/kb-orders/services/kbHouse.js'
 
 const value = (state, kb = 'A', valtrim = null) => ({ state, kb, valtrim })
@@ -18,6 +18,18 @@ test('only what is empty is offered to be filled', () => {
   assert.deepEqual(fillable(house('1', { address: value('EMPTY'), elevation: value('IN_PLAN') })), { address: true, elevation: false })
   assert.equal(canFill(house('1', { address: value('DIFFERENT'), elevation: value('NONE') })), false)
   assert.equal(canFill({ pdf: { state: 'PENDING', missing: ['101'] } }), false)
+})
+
+test('what is pending approval is what can be filled and what is not the same, each house once', () => {
+  const lots = [
+    house('1', { address: value('EMPTY'), elevation: value('EMPTY') }), house('2', { address: value('EMPTY'), plan: value('DIFFERENT', 'B', 'A') }),
+    house('3', { elevation: value('DIFFERENT', 'B', 'A') }), house('4'), { ...house('5'), pdf: { state: 'PENDING', missing: ['101'] } },
+  ]
+  const pending = countPending(lots)
+  assert.deepEqual(pending, { houses: 3, addresses: 2, elevations: 1, different: 2 })
+  assert.equal(describePending(pending), '2 addresses and 1 Elevation to fill, 2 houses with other data in KB Home')
+  assert.equal(describePending(countPending([lots[2]])), '1 house with other data in KB Home')
+  assert.equal(countPending(lots.slice(3)).houses, 0)
 })
 
 test('each value is filled or left by itself', () => {

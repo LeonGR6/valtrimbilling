@@ -91,14 +91,14 @@ export function KbFilter({ value, onChange, options, label }) {
   )
 }
 
-/** "Lot 24, Sample Oaks". The way into a Lot from a row: the way in for the keyboard, as the click on the row is only for the mouse. */
+/** "Lot 24, Sample Oaks", or only the Lot where its Job is already said. The way into a Lot from a row: the way in for the keyboard, as the click on the row is only for the mouse. */
 export function OpenLot({ lot, community, onClick }) {
   return (
     <Link
       component="button" type="button" underline="hover" color="text.primary" variant="body2"
       onClick={(event) => { event.stopPropagation(); onClick() }} sx={{ ...focusRingSx, fontWeight: 700, textAlign: 'left', whiteSpace: { lg: 'nowrap' } }}
     >
-      <Box component="span" sx={{ whiteSpace: 'nowrap' }}>{lot ? `Lot ${lot}` : 'No Lot'}</Box>, {community}
+      <Box component="span" sx={{ whiteSpace: 'nowrap' }}>{lot ? `Lot ${lot}` : 'No Lot'}</Box>{community && `, ${community}`}
     </Link>
   )
 }

@@ -1,20 +1,23 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
-  Alert, Box, Button, Checkbox, CircularProgress, FormControlLabel, Stack, Switch, Table, TableBody, TableCell, TableContainer,
+  Alert, AlertTitle, Box, Button, Checkbox, Chip, CircularProgress, FormControlLabel, Stack, Switch, Table, TableBody, TableCell, TableContainer,
   TableHead, TableRow, Tooltip, Typography,
 } from '@mui/material'
 import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded'
 
 import { CatalogEmptyState, CatalogSkeletonRows } from '../../../components/common/CatalogPage'
 import { KB_AUTOMATIC_READS_ENABLED, KB_BULK_PDFS_ENABLED } from '../../../config/appConfig.js'
+import { useKbSections } from '../hooks/useKbSections.js'
 import { useKbFiles } from '../hooks/useKbFiles.js'
 import {
-  canFill, describeFill, fillItems, fillKeys, filterHouses, HOUSE_VIEWS, houseKey,
+  canFill, countPending, describeFill, describePending, fillItems, fillKeys, filterHouses, HOUSE_VIEWS, houseKey, isPending,
 } from '../services/kbHouse.js'
-import { fillKbHouses, getKbHouses, rereadKbFiles, setKbFilesSchedule } from '../services/kbOrdersRepository.js'
+import { inScope, withPhases } from '../services/kbSections.js'
+import { fillKbHouses, rereadKbFiles, setKbFilesSchedule } from '../services/kbOrdersRepository.js'
 import { KbFilter, OpenLot } from './KbBits.jsx'
 import KbPdfButton from './KbPdfButton.jsx'
 import KbSearch from './KbSearch.jsx'
+import { KbScope, KbSectionRows } from './KbSections.jsx'
 import KbTakeValue from './KbTakeValue.jsx'
 import { listTableSx } from './kbListStyles.js'
 
@@ -47,6 +50,18 @@ function Value({ value }) {
   )
 }
 
+function Pending({ children }) {
+  return <Chip size="small" color="warning" variant="outlined" label={children} sx={{ fontWeight: 600 }} />
+}
+
+/** How much of a Job or a Phase waits for approval. */
+function SectionPending({ lots }) {
+  const { houses } = countPending(lots)
+  return houses > 0
+    ? <Pending>{houses} pending</Pending>
+    : <Typography variant="body2" sx={{ color: 'success.main', fontWeight: 600, whiteSpace: 'nowrap' }}>Nothing pending</Typography>
+}
+
 /** Chooses some values at once: all, some or none of them are chosen. */
 function Choose({ keys, left, onChange, label, ...props }) {
   const chosen = keys.filter((key) => !left.includes(key)).length
@@ -61,8 +76,7 @@ function Choose({ keys, left, onChange, label, ...props }) {
 }
 
 /** The houses as the PDFs of KB Home describe them: what can be filled in Valtrim, and what is not the same. */
-export default function KbHouses({ version, onOpenLot, onOpenPdf, onChanged }) {
-  const [data, setData] = useState(null)
+export default function KbHouses({ lots: compared, choices, buildings, scope, onScope, houses, onOpenLot, onOpenPdf, onChanged }) {
   const [view, setView] = useState('fill')
   const [search, setSearch] = useState('')
   // The values taken out, by fillKeys.
@@ -71,27 +85,23 @@ export default function KbHouses({ version, onOpenLot, onOpenPdf, onChanged }) {
   const [rereading, setRereading] = useState(false)
   const [message, setMessage] = useState(null)
   const [error, setError] = useState(null)
-  const [own, setOwn] = useState(0)
-  const reload = useCallback(() => setOwn((value) => value + 1), [])
+  const { data, error: loadError, reload } = houses
   const files = useKbFiles(reload)
 
-  useEffect(() => {
-    let active = true
-    getKbHouses()
-      .then((next) => { if (active) { setData(next); setError(null) } })
-      .catch((loadError) => { if (active) { setError(loadError.message); setData((current) => current ?? { lots: [], waiting: {}, problems: [] }) } })
-    return () => { active = false }
-  }, [version, own])
-
-  const lots = data?.lots ?? []
+  const { job, phase } = scope
+  const loading = data === null || compared === null
+  const lots = useMemo(() => (loading ? [] : inScope(withPhases(data.lots, compared), { job, phase })), [loading, data, compared, job, phase])
   const count = (name) => lots.filter(HOUSE_VIEWS[name]).length
-  const rows = filterHouses(lots, { view, search })
+  const rows = useMemo(() => filterHouses(lots, { view, search }), [lots, view, search])
+  const opened = useKbSections(rows, buildings, [view, job, phase].join('/'))
+  const open = (lot) => onOpenLot(lot, opened.ordered)
   // Everything that can be filled starts chosen; a person takes out what should not be, value by value.
   const offered = view === 'fill' ? rows.filter(canFill) : []
   const chosen = fillItems(offered, left)
   const choosing = {
     addresses: chosen.filter(({ address }) => address).length, elevations: chosen.filter(({ elevation }) => elevation).length,
   }
+  const pending = countPending(lots)
   const waiting = Object.entries(data?.waiting ?? {}).filter(([, number]) => number > 0)
   const missing = waiting.reduce((sum, [, number]) => sum + number, 0)
 
@@ -155,7 +165,7 @@ export default function KbHouses({ version, onOpenLot, onOpenPdf, onChanged }) {
 
   return (
     <>
-      {[error, files.error].filter(Boolean).map((text) => <Alert key={text} severity="error" sx={{ mb: 2 }}>{text}</Alert>)}
+      {[loadError, error, files.error].filter(Boolean).map((text) => <Alert key={text} severity="error" sx={{ mb: 2 }}>{text}</Alert>)}
       {!files.error && !files.downloading && data?.problems.map((problem) => (
         <Alert key={problem.division} severity="warning" sx={{ mb: 2 }}>{problem.name}: the last download stopped. {problem.error}</Alert>
       ))}
@@ -191,20 +201,32 @@ export default function KbHouses({ version, onOpenLot, onOpenPdf, onChanged }) {
           <KbSearch value={search} onChange={setSearch} placeholder="Job, community, Lot, address…" />
         </Stack>
       </Stack>
-      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ mb: 1.5, minHeight: 36, alignItems: { sm: 'center' }, justifyContent: 'space-between' }}>
+      {pending.houses > 0 && (
+        <Alert
+          severity="warning" sx={{ mb: 1.5, alignItems: 'center', flexWrap: { xs: 'wrap', sm: 'nowrap' }, '& .MuiAlert-message': { flex: 1 }, '& .MuiAlert-action': { pt: 0, alignItems: 'center', width: { xs: '100%', sm: 'auto' }, ml: { xs: 0, sm: 'auto' }, pl: { xs: 0, sm: 2 }, mr: { xs: 0, sm: -1 } } }}
+          action={view === 'fill' && offered.length > 0
+            ? (
+              <Button variant="contained" disabled={filling || chosen.length === 0} onClick={fill} sx={{ flexShrink: { xs: 1, sm: 0 } }}>
+                {chosen.length === 0 ? 'Nothing chosen' : `Fill ${describeFill(choosing)}`}
+              </Button>
+            )
+            : !['fill', 'differences'].includes(view) && (
+              <Button color="inherit" size="small" onClick={() => setView(count('fill') > 0 ? 'fill' : 'differences')}>Review</Button>
+            )}
+        >
+          <AlertTitle sx={{ mb: 0 }}>{pending.houses} {pending.houses === 1 ? 'house is' : 'houses are'} pending approval{job ? ' here' : ''}</AlertTitle>
+          {describePending(pending)}. Nothing is saved in the Lots until you approve it.
+        </Alert>
+      )}
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ mb: 1.5, alignItems: { sm: 'center' }, justifyContent: 'space-between' }}>
         <Typography variant="body2" color="textSecondary">{HINT[view]}</Typography>
-        {view === 'fill' && offered.length > 0 && (
-          <Button variant="contained" disabled={filling || chosen.length === 0} onClick={fill} sx={{ flexShrink: 0 }}>
-            {chosen.length === 0 ? 'Nothing chosen' : `Fill ${describeFill(choosing)}`}
-          </Button>
-        )}
         {view === 'waiting' && data?.toReread > 0 && (
           <Button variant="outlined" disabled={rereading || files.downloading} onClick={reread} sx={{ flexShrink: 0 }}>
             {rereading ? 'Reading…' : `Read ${data.toReread} saved ${data.toReread === 1 ? 'PDF' : 'PDFs'} again`}
           </Button>
         )}
       </Stack>
-
+      <KbScope choices={choices} scope={scope} onChange={onScope} opened={opened} />
       <TableContainer sx={{ border: 1, borderColor: 'divider', borderRadius: 1, bgcolor: 'background.paper' }}>
         <Table size="small" sx={listTableSx}>
           <TableHead>
@@ -222,27 +244,31 @@ export default function KbHouses({ version, onOpenLot, onOpenPdf, onChanged }) {
             </TableRow>
           </TableHead>
           <TableBody>
-            {data === null && <CatalogSkeletonRows columns={view === 'fill' ? 6 : 5} />}
-            {data !== null && rows.length === 0 && (
+            {loading && <CatalogSkeletonRows columns={view === 'fill' ? 6 : 5} />}
+            {!loading && rows.length === 0 && (
               <TableRow>
                 <TableCell colSpan={view === 'fill' ? 6 : 5}>
                   <CatalogEmptyState
-                    title={search ? 'Nothing matches' : lots.length ? EMPTY[view].title : 'No houses yet'}
+                    title={search ? 'Nothing matches' : lots.length ? EMPTY[view].title : job ? 'No houses here yet' : 'No houses yet'}
                     description={search ? 'Try another search.' : lots.length ? (missing > 0 ? 'Download the PDFs that are missing to see more.' : EMPTY[view].text) : 'They appear once KB Home sends the order with their Options.'}
                   />
                 </TableCell>
               </TableRow>
             )}
-            {rows.map((lot) => (
-              <TableRow key={houseKey(lot)} hover sx={{ cursor: 'pointer', verticalAlign: 'top' }} onClick={() => onOpenLot(lot, rows)}>
+            <KbSectionRows
+              opened={opened} columns={view === 'fill' ? 6 : 5} detail={(some) => `${some.length} ${some.length === 1 ? 'house' : 'houses'}`}
+              lead={view === 'fill' ? (some, name) => <Choose keys={fillKeys(some)} left={left} onChange={choose} label={`Fill all of ${name}`} /> : undefined}
+              end={(some) => <SectionPending lots={some} />} endBelow
+              renderLot={(lot) => (
+              <TableRow key={houseKey(lot)} hover sx={{ cursor: 'pointer', verticalAlign: 'top' }} onClick={() => open(lot)}>
                 {view === 'fill' && (
                   <TableCell padding="checkbox" onClick={(event) => event.stopPropagation()}>
                     <Choose keys={fillKeys([lot])} left={left} onChange={choose} label={`Fill all of Job ${lot.jobCode} Lot ${lot.lotKey}`} />
                   </TableCell>
                 )}
                 <TableCell>
-                  <OpenLot lot={lot.lotKey} community={lot.community} onClick={() => onOpenLot(lot, rows)} />
-                  <Typography variant="body2" color="textSecondary">Job {lot.jobCode}</Typography>
+                  <OpenLot lot={lot.lotKey} onClick={() => open(lot)} />
+                  {view === 'all' && isPending(lot) && <Box sx={{ mt: 0.5 }}><Pending>Pending approval</Pending></Box>}
                 </TableCell>
                 <TableCell>
                   {lot.orderNumbers.map((orderNumber) => (
@@ -279,7 +305,8 @@ export default function KbHouses({ version, onOpenLot, onOpenPdf, onChanged }) {
                   </TableCell>
                 )}
               </TableRow>
-            ))}
+              )}
+            />
           </TableBody>
         </Table>
       </TableContainer>

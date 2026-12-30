@@ -15,6 +15,7 @@ import {
   newManualExceptionRow,
   pendingAmountFor,
   releaseDifference,
+  savedReleaseOfOtherType,
   switchExceptionBasis,
   CONDITIONAL_FINAL_TYPE,
   CONDITIONAL_PROGRESS_TYPE,
@@ -821,4 +822,25 @@ test('switching the choice moves the amounts that were not typed over and leaves
   // A line added by hand has no Package and is never touched.
   const manual = [{ key: 'manual-1', packageId: null, include: true, date: '', amount: '12' }]
   assert.deepEqual(switchExceptionBasis(manual, values, 'with', 'without'), manual)
+})
+
+// --- A saved Release of another type --------------------------------------------------------
+
+test('a saved Release of another type is offered instead of being changed in silence', () => {
+  const labels = { [CONDITIONAL_FINAL_TYPE]: 'Final form', [CONDITIONAL_PROGRESS_TYPE]: 'Progress form' }
+  const labelOf = (type) => labels[type]
+  const final = { id: 2, label: 'Final form' }
+  const progress = { id: 1, label: 'Progress form' }
+  const nowProgress = { releaseType: CONDITIONAL_PROGRESS_TYPE }
+  const nowFinal = { releaseType: CONDITIONAL_FINAL_TYPE }
+
+  assert.deepEqual(savedReleaseOfOtherType(nowProgress, [final], labelOf), { ...final, name: 'Final' })
+  assert.deepEqual(savedReleaseOfOtherType(nowFinal, [progress], labelOf), { ...progress, name: 'Progress' })
+  // Only the newest one counts.
+  assert.equal(savedReleaseOfOtherType(nowProgress, [progress, final], labelOf), null)
+  assert.equal(savedReleaseOfOtherType(nowProgress, [], labelOf), null)
+  assert.equal(savedReleaseOfOtherType(nowProgress, [{ id: 3, label: 'Something else' }], labelOf), null)
+  assert.equal(savedReleaseOfOtherType({ releaseType: null }, [final], labelOf), null)
+  // The type of an Extra / CO is chosen by hand.
+  assert.equal(savedReleaseOfOtherType({ ...nowProgress, changeOrder: true }, [final], labelOf), null)
 })

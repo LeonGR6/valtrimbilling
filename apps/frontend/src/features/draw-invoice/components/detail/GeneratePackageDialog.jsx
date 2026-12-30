@@ -152,6 +152,7 @@ export default function GeneratePackageDialog({
   const needsSchedule = !isChangeOrderPackage && requiresPaymentSchedule
   const releaseRef = useRef(null)
   const scheduleRef = useRef(null)
+  const releaseCardRef = useRef(null)
   const scheduleCardRef = useRef(null)
   const submissionRef = useRef(null)
   const [release, setRelease] = useState(NOT_READY)
@@ -556,6 +557,7 @@ export default function GeneratePackageDialog({
     onClose()
     navigate('/draw-invoice')
   }
+  const reviewRelease = () => releaseCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   const reviewSchedule = () => scheduleCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 
   const fixFor = (state) => {
@@ -566,6 +568,9 @@ export default function GeneratePackageDialog({
           {FIXES[state.blocker]}
         </Button>
       )
+    }
+    if (state.blocker === 'choose_release') {
+      return <Button size="small" variant="contained" disableElevation onClick={reviewRelease}>Choose the Release</Button>
     }
     if (state.blocker === 'acknowledge') {
       return <Button size="small" variant="contained" disableElevation onClick={reviewSchedule}>Review differences</Button>
@@ -642,7 +647,7 @@ export default function GeneratePackageDialog({
       'Release',
       releaseStatus,
       useRelease,
-      release.canGenerate ? 'Will be generated' : 'Needs attention',
+      release.keepsSaved ? 'The saved one is kept' : release.canGenerate ? 'Will be generated' : 'Needs attention',
       releaseNotNeeded ? 'Not required by the billing setup' : undefined,
     ),
     !isChangeOrderPackage && summaryRow(
@@ -672,7 +677,7 @@ export default function GeneratePackageDialog({
   const progressSteps = [
     plan.readsInvoice && { key: 'invoice', label: 'Read the invoice' },
     useOrders && { key: 'orders', label: 'Read the Purchase Orders' },
-    useRelease && { key: 'release', label: 'Generate the Release' },
+    useRelease && { key: 'release', label: release.keepsSaved ? 'Read the saved Release' : 'Generate the Release' },
     useSchedule && { key: 'schedule', label: 'Generate the Payment Schedule' },
     plan.createsInvoice && { key: 'creating', label: 'Create the invoice in QuickBooks' },
     plan.createsInvoice && { key: 'invoice', label: 'Read the new invoice' },
@@ -836,6 +841,7 @@ export default function GeneratePackageDialog({
               description="Filled from this Package with the Job's Release template."
               status={releaseStatus}
               include={{ checked: included.release, onChange: setInclude('release') }}
+              anchorRef={releaseCardRef}
               fix={releaseNotNeeded ? null : fixFor(release)}
               actions={release.canGenerate && (
                 <>
@@ -869,7 +875,7 @@ export default function GeneratePackageDialog({
                   bytes={builtBytes.release}
                   pages={pageCounts.release}
                   onPages={setPages('release')}
-                  caption="As it will be generated now"
+                  caption={release.keepsSaved ? 'The saved Release, as it is' : 'As it will be generated now'}
                 />
               )}
             >

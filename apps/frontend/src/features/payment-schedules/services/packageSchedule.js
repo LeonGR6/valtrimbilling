@@ -80,6 +80,32 @@ export function packageUtilityLines(record) {
   }))
 }
 
+// The Options that are the Utility: "UTILITY 5", "Utility Closet". A "Laundry Utility Sink" is not.
+const UTILITY_OPTION = /^\s*utilit(y|ies)\b/i
+
+/**
+ * The Utility a Package bills as an Option of each Lot ("UTILITY 5" on Lots 6 to 11) instead of as a Utility
+ * building: one entry per Phase and Lot, adding its units.
+ */
+export function packageUtilityOptionLines(record) {
+  const lots = new Map()
+  for (const line of record?.persistedOptionLines ?? []) {
+    if (!UTILITY_OPTION.test(line.optionCode ?? '') && !UTILITY_OPTION.test(line.description ?? '')) continue
+    const cents = toCents(line.price ?? 0)
+    if (cents === 0) continue
+
+    const phase = line.phaseCode ?? ''
+    const lot = String(line.lotNumber ?? '')
+    const key = `${normalizeCodeKey(phase)}|${normalizeCodeKey(lot)}`
+    const entry = lots.get(key) ?? { phase, lot, names: [], billedCents: 0 }
+    const name = line.description || line.optionCode
+    if (!entry.names.includes(name)) entry.names.push(name)
+    entry.billedCents += cents
+    lots.set(key, entry)
+  }
+  return [...lots.values()].map(({ billedCents, ...entry }) => ({ ...entry, billed: billedCents / 100 }))
+}
+
 function byNewestConfirmation(left, right) {
   return Date.parse(right.confirmedAt ?? 0) - Date.parse(left.confirmedAt ?? 0)
 }
@@ -93,6 +119,9 @@ function byNewestConfirmation(left, right) {
  * Returns `matches` (line, cell, template and whether the amounts agree),
  * `unmatched` lines, and `sources`: each schedule that has a match with the
  * cells to highlight, in order.
+ *
+ * `utilityLines` is the Utility billed per Phase and `utilityOptionLines` the one billed as an Option
+ * of each Lot: `utilityOptions` are those found with their amount, `utilityOptionsUnmatched` the others.
  */
 // A schedule that prints the net may differ by a cent from the Package: the builder
 // rounds each deduction on its own.
@@ -115,7 +144,7 @@ export function cellBasis(line, cell) {
   return gross ? 'gross' : net ? 'net' : null
 }
 
-export function matchPackageToSchedules(lines, templates, utilityLines = []) {
+export function matchPackageToSchedules(lines, templates, utilityLines = [], utilityOptionLines = []) {
   const indexed = [...templates].sort(byNewestConfirmation).map((template) => {
     const exact = new Map()
     const anyPhase = new Map()
@@ -190,17 +219,45 @@ export function matchPackageToSchedules(lines, templates, utilityLines = []) {
     })
   }
 
+  // The Utility billed as an Option of a Lot is the Utility amount of that same Lot, and only when
+  // both say the same amount. A Job whose schedules print no Utility has nothing to compare with.
+  const utilityOptions = []
+  const utilityOptionsUnmatched = []
+  const printsUtility = indexed.filter(({ template }) => (template.mapping?.utilityCells ?? []).length > 0)
+  for (const line of printsUtility.length > 0 ? utilityOptionLines : []) {
+    const phase = normalizeCodeKey(line.phase)
+    const lot = normalizeCodeKey(line.lot)
+    const candidates = printsUtility
+      .map(({ template }) => {
+        const ofLot = template.mapping.utilityCells.filter((cell) => normalizeCodeKey(cell.lot) === lot)
+        const exact = ofLot.filter((cell) => normalizeCodeKey(cell.phase ?? '') === phase)
+        // As in the draws, an amount with no Phase is of that Lot in any Phase.
+        const cells = exact.length > 0 ? exact : ofLot.filter((cell) => !normalizeCodeKey(cell.phase ?? ''))
+        return { template, cells, printedCents: cells.reduce((total, cell) => total + toCents(cell.amount), 0) }
+      })
+      .filter(({ cells }) => cells.length > 0)
+    const found = candidates.find(({ printedCents }) => printedCents === toCents(line.billed))
+    if (found) utilityOptions.push({ line, template: found.template, cells: found.cells })
+    else {
+      utilityOptionsUnmatched.push({
+        ...line,
+        printed: candidates.length > 0 ? candidates[0].printedCents / 100 : null,
+      })
+    }
+  }
+
   const sources = indexed
     .map(({ template }) => {
       const own = matches.filter((match) => match.template === template)
-      const ownUtility = utility.filter((match) => match.template === template)
+      const ownUtility = [...new Set(
+        [...utility, ...utilityOptions]
+          .filter((match) => match.template === template)
+          .flatMap((match) => match.cells),
+      )]
       return {
         template,
-        cells: [
-          ...own.map((match) => match.cell),
-          ...ownUtility.flatMap((match) => match.cells),
-        ],
-        utilityCount: ownUtility.reduce((count, match) => count + match.cells.length, 0),
+        cells: [...own.map((match) => match.cell), ...ownUtility],
+        utilityCount: ownUtility.length,
         // Whether the schedule prints gross prices or net amounts, from its own cells.
         ...(({ basis, mixed }) => ({ basis, mixed }))(scheduleBasis(own)),
       }
@@ -214,6 +271,8 @@ export function matchPackageToSchedules(lines, templates, utilityLines = []) {
     differing: matches.filter((match) => !match.amountsAgree),
     utility,
     utilityUnmatched,
+    utilityOptions,
+    utilityOptionsUnmatched,
   }
 }
 
@@ -445,16 +504,18 @@ export function describeOver(row) {
 /** What the dialog says about a plan: how much will be highlighted and what needs a look. */
 export function describeSchedulePlan(plan, lineCount) {
   const utility = plan.utility ?? []
-  const warnings = plan.differing.length + plan.unmatched.length + (plan.utilityUnmatched?.length ?? 0)
+  const utilityOptions = plan.utilityOptions ?? []
+  const warnings = plan.differing.length + plan.unmatched.length
+    + (plan.utilityUnmatched?.length ?? 0) + (plan.utilityOptionsUnmatched?.length ?? 0)
   return {
     highlighted: plan.matches.length,
     lineCount,
     // Utility amounts highlighted, all Phases together.
-    utilityHighlighted: utility.reduce((count, match) => count + match.cells.length, 0),
+    utilityHighlighted: new Set([...utility, ...utilityOptions].flatMap((match) => match.cells)).size,
     sourceCount: plan.sources.length,
     warnings,
     // Nothing to highlight: the Package is not in any of the schedules.
-    canGenerate: plan.matches.length > 0 || utility.length > 0,
+    canGenerate: plan.matches.length > 0 || utility.length > 0 || utilityOptions.length > 0,
   }
 }
 
@@ -468,6 +529,28 @@ export function describeUtilityMatch(match) {
     : `${phase}: this Package bills ${formatMoney(match.line.billed)}${
       match.line.events.length > 0 ? ` (${match.line.events.join(', ')})` : ''
     } of the ${formatMoney(match.printed)} the schedule prints; its ${lots} are highlighted.`
+}
+
+/** What the review says about the Utility billed as Options, one line per Phase. */
+export function describeUtilityOptions(matches = []) {
+  const phases = new Map()
+  for (const { line } of matches) {
+    const entry = phases.get(line.phase) ?? { phase: line.phase, count: 0, cents: 0 }
+    entry.count += 1
+    entry.cents += toCents(line.billed)
+    phases.set(line.phase, entry)
+  }
+  return [...phases.values()].map(({ phase, count, cents }) => (
+    `${phase ? `Phase ${phase}: ` : ''}the Utility Options of ${count} ${count === 1 ? 'Lot' : 'Lots'}, ${
+      formatMoney(cents / 100)}, are highlighted.`
+  ))
+}
+
+export function describeUnmatchedUtilityOption(line) {
+  const what = `${line.phase ? `Phase ${line.phase} · ` : ''}Lot ${line.lot} · ${line.names.join(', ')}`
+  return line.printed === null
+    ? `${what}: ${formatMoney(line.billed)}, no Utility for this Lot in the schedule`
+    : `${what}: Package ${formatMoney(line.billed)}, schedule ${formatMoney(line.printed)}`
 }
 
 export function describeUnmatchedUtility(line) {

@@ -11,11 +11,14 @@ import {
   describeSchedulePlan,
   describeUnmatchedLine,
   describeUnmatchedUtility,
+  describeUnmatchedUtilityOption,
   describeUtilityMatch,
+  describeUtilityOptions,
   listEarlierPackages,
   matchPackageToSchedules,
   packageScheduleLines,
   packageUtilityLines,
+  packageUtilityOptionLines,
   summarizeSources,
 } from '../src/features/payment-schedules/services/packageSchedule.js'
 
@@ -640,4 +643,76 @@ test('schedules without Utility amounts work as before', () => {
   assert.deepEqual(plan.utility, [])
   assert.deepEqual(plan.utilityUnmatched, [])
   assert.equal(plan.sources[0].utilityCount, 0)
+})
+
+// --- Utility billed as an Option of each Lot ---------------------------------------------
+// Job 1323 bills "UTILITY 6" ($630) on each Lot of Phase 1 and the schedule prints it by Lot.
+
+const utilityOption = (phaseCode, lotNumber, price, extra = {}) => ({
+  phaseCode, lotNumber, price, optionCode: 'UTILITY 6', description: 'UTILITY 6', ...extra,
+})
+const optionLines = (...lines) => packageUtilityOptionLines({ persistedOptionLines: lines })
+
+test('the Utility Options of a Package are one entry per Lot, and other Options are not Utility', () => {
+  assert.deepEqual(optionLines(
+    utilityOption('1', '1', 315),
+    utilityOption('1', '1', 315, { unitNo: 2 }),
+    utilityOption('1', '2', 630, { optionCode: 'U6', description: 'Utility Closet' }),
+    utilityOption('1', '3', 100, { optionCode: 'SINK', description: 'Laundry Utility Sink' }),
+    utilityOption('1', '4', 0),
+  ), [
+    { phase: '1', lot: '1', names: ['UTILITY 6'], billed: 630 },
+    { phase: '1', lot: '2', names: ['Utility Closet'], billed: 630 },
+  ])
+  assert.deepEqual(packageUtilityOptionLines({}), [])
+})
+
+test('each Utility Option highlights the Utility of its own Lot, next to the draws', () => {
+  const schedule = withUtility('s1', [...phaseOne, utilityCell('2', '006', 525)])
+  const plan = matchPackageToSchedules(
+    packageScheduleLines(record(line('1', '1', 0, 908.6))),
+    [schedule],
+    [],
+    optionLines(utilityOption('1', '1', 630), utilityOption('1', '2', 630)),
+  )
+  assert.deepEqual(plan.sources[0].cells, [schedule.mapping.cells[0], phaseOne[0], phaseOne[1]])
+  assert.equal(plan.sources[0].utilityCount, 2)
+  assert.deepEqual(plan.utilityOptionsUnmatched, [])
+  const summary = describeSchedulePlan(plan, 1)
+  assert.deepEqual([summary.utilityHighlighted, summary.warnings, summary.canGenerate], [2, 0, true])
+  assert.deepEqual(describeUtilityOptions(plan.utilityOptions), [
+    'Phase 1: the Utility Options of 2 Lots, $1,260.00, are highlighted.',
+  ])
+})
+
+test('a Utility Option with another amount, Lot or Phase is not highlighted and warns', () => {
+  const plan = matchPackageToSchedules([], [withUtility('s1', phaseOne)], [], optionLines(
+    utilityOption('1', '1', 525),
+    utilityOption('1', '9', 630),
+    utilityOption('2', '2', 630),
+  ))
+  assert.deepEqual(plan.utilityOptions, [])
+  assert.deepEqual(plan.sources, [])
+  assert.equal(describeSchedulePlan(plan, 0).warnings, 3)
+  assert.deepEqual(plan.utilityOptionsUnmatched.map(describeUnmatchedUtilityOption), [
+    'Phase 1 · Lot 1 · UTILITY 6: Package $525.00, schedule $630.00',
+    'Phase 1 · Lot 9 · UTILITY 6: $630.00, no Utility for this Lot in the schedule',
+    'Phase 2 · Lot 2 · UTILITY 6: $630.00, no Utility for this Lot in the schedule',
+  ])
+})
+
+test('a schedule that prints no Utility asks nothing about the Utility Options', () => {
+  const plan = matchPackageToSchedules([], [template('s1', [cell('1', '1', 1, 10)])], [], optionLines(utilityOption('1', '1', 630)))
+  assert.deepEqual([plan.utilityOptions, plan.utilityOptionsUnmatched], [[], []])
+})
+
+test('a Utility amount billed as a building and as an Option is highlighted once', () => {
+  const plan = matchPackageToSchedules(
+    [],
+    [withUtility('s1', phaseOne)],
+    packageUtilityLines({ persistedUtilityLines: [utilityLine('1', 'EXT', 630)] }),
+    optionLines(utilityOption('1', '1', 630)),
+  )
+  assert.equal(plan.sources[0].cells.length, 5)
+  assert.equal(describeSchedulePlan(plan, 0).utilityHighlighted, 5)
 })

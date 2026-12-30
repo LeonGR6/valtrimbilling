@@ -44,6 +44,7 @@ import {
   chooseRelease,
   describePendingPackage,
   releaseDifference,
+  savedReleaseOfOtherType,
   startingChangeOrderRelease,
   switchExceptionBasis,
 } from '../services/packageRelease.js'
@@ -130,6 +131,8 @@ export default function GeneratePackageReleaseDialog({
   const [preview, setPreview] = useState(null)
   // The Package of an Extra / CO: Progress or Final, chosen here (it starts as the one already generated, else Progress).
   const [changeOrderRelease, setChangeOrderRelease] = useState(null)
+  // The saved Release is of another type than the one generated now: 'saved' keeps it, 'new' replaces it.
+  const [releaseSource, setReleaseSource] = useState(null)
   const request = useRef({ attempt: null, promise: null })
   // The file for the thumbnail, the preview and the one that is saved is the same: it is built once.
   const [reuseBuild] = useState(createLastBuild)
@@ -195,6 +198,12 @@ export default function GeneratePackageReleaseDialog({
     })
     : null
   const template = choice?.template ?? null
+  // A difference line being added now changes the total, which the saved Release does not print.
+  const savedOther = data && !pendingDifference
+    ? savedReleaseOfOtherType(choice, data.releases, releaseTypeLabel)
+    : null
+  const keepsSaved = savedOther !== null && releaseSource === 'saved'
+  const mustChoose = savedOther !== null && releaseSource === null
   const plan = describeFillPlan(template?.mapping)
   const existing = data?.releases.find(
     (release) => release.label === releaseTypeLabel(template?.releaseType),
@@ -265,6 +274,14 @@ export default function GeneratePackageReleaseDialog({
 
   // Fills the template for this Package and returns the file. Nothing is saved.
   const build = async () => {
+    // The saved Release goes as it is.
+    if (keepsSaved) {
+      const { bytes } = await reuseBuild(JSON.stringify(['saved', savedOther.file]), async () => ({
+        bytes: new Uint8Array(await (await downloadStoredPdf(savedOther.file)).arrayBuffer()),
+      }))
+      return { bytes, fileName: savedOther.file.name, skipped: [] }
+    }
+
     const fill = {
       mapping: template.mapping,
       values: {
@@ -325,6 +342,11 @@ export default function GeneratePackageReleaseDialog({
     setSaved(null)
     try {
       const { bytes, fileName, skipped } = await timer.time('release.build', build)
+      // It is saved already: nothing changes on the Package.
+      if (keepsSaved) {
+        if (download) saveToDisk(new Blob([bytes], { type: 'application/pdf' }), fileName)
+        return { bytes, fileName }
+      }
       await savePackageRelease({
         packageId: packageRecord.id,
         releaseType: template.releaseType,
@@ -356,14 +378,14 @@ export default function GeneratePackageReleaseDialog({
   }
 
   const values = data?.values
-  const ready = choice?.state === 'ready'
+  const ready = choice?.state === 'ready' && !keepsSaved && !mustChoose
   const showsDifferenceChoice = Boolean(values) && hasDifferenceChoice(values, difference)
 
-  const canGenerate = ready
+  const canGenerate = ready || keepsSaved
 
   useImperativeHandle(ref, () => ({ generate, build, showPreview }))
   // Changes whenever the generated file would change.
-  const signature = JSON.stringify([currentForm, exceptionRows, changeOrderRelease])
+  const signature = JSON.stringify([currentForm, exceptionRows, changeOrderRelease, keepsSaved])
   useEffect(() => {
     onReadyChange?.({
       canGenerate,
@@ -373,12 +395,18 @@ export default function GeneratePackageReleaseDialog({
       // Why it cannot be generated, so the parent can offer a way to fix it.
       blocker: loadError
         ? 'error'
+        : mustChoose
+          ? 'choose_release'
+        : keepsSaved
+          ? null
         : ['missing_template', 'retention', 'price_adjustment'].includes(choice?.state)
           ? choice.state
           : null,
+      // The saved Release goes in the PDF instead of a new one.
+      keepsSaved,
       signature,
     })
-  }, [canGenerate, choice?.state, data, generating, loadError, onReadyChange, signature, status])
+  }, [canGenerate, choice?.state, data, generating, keepsSaved, loadError, mustChoose, onReadyChange, signature, status])
 
   const body = (
     <>
@@ -436,7 +464,36 @@ export default function GeneratePackageReleaseDialog({
           </Box>
         )}
 
-        {choice?.state === 'missing_template' && (
+        {savedOther && (
+          <Alert severity={mustChoose ? 'warning' : 'info'} data-testid="saved-release-choice" sx={{ mb: 2 }}>
+            <Typography variant="subtitle2" sx={{ fontWeight: 850 }}>
+              This Package already has a {savedOther.name} Release, saved on {formatStamp(savedOther.completedAt)}
+            </Typography>
+            <Typography variant="body2">
+              Generated again now it would be {choice.isFinal ? 'Final' : 'Progress'}. Choose the one that goes in the PDF.
+            </Typography>
+            <RadioGroup
+              value={releaseSource ?? ''}
+              onChange={(event) => setReleaseSource(event.target.value)}
+              aria-label="Release that goes in the PDF"
+            >
+              <FormControlLabel
+                value="saved"
+                disabled={generating}
+                control={<Radio size="small" />}
+                label={`Keep the saved ${savedOther.name} Release, with no changes`}
+              />
+              <FormControlLabel
+                value="new"
+                disabled={generating}
+                control={<Radio size="small" />}
+                label={`Generate a new ${choice.isFinal ? 'Final' : 'Progress'} Release`}
+              />
+            </RadioGroup>
+          </Alert>
+        )}
+
+        {choice?.state === 'missing_template' && !keepsSaved && !mustChoose && (
           <Alert severity="warning">
             {choice.changeOrder
               ? `This Job has no ${choice.isFinal ? 'Conditional Final' : 'Conditional Progress'} Release. Upload it in the Documents section (Releases) and confirm its template, then generate it again.`
@@ -777,7 +834,7 @@ export default function GeneratePackageReleaseDialog({
     return (
       <>
         {body}
-        {ready && !hideInlinePreview && (
+        {canGenerate && !hideInlinePreview && (
           <Button
             size="small"
             startIcon={status === 'previewing' ? <CircularProgress size={16} /> : <VisibilityRoundedIcon />}
@@ -816,7 +873,7 @@ export default function GeneratePackageReleaseDialog({
         <Box sx={{ mr: 'auto' }}>
           <Button
             startIcon={status === 'previewing' ? <CircularProgress size={16} /> : <VisibilityRoundedIcon />}
-            disabled={!ready || generating}
+            disabled={!canGenerate || generating}
             onClick={showPreview}
           >
             {status === 'previewing' ? 'Building preview…' : 'Preview'}
@@ -826,7 +883,7 @@ export default function GeneratePackageReleaseDialog({
         <Button
           variant="contained"
           startIcon={buildingFile ? <CircularProgress size={18} color="inherit" /> : <DownloadRoundedIcon />}
-          disabled={!ready || generating}
+          disabled={!canGenerate || generating}
           onClick={() => generate()}
         >
           {buildingFile ? 'Generating…' : existing ? 'Generate again' : 'Generate and download'}

@@ -227,6 +227,20 @@ export function chooseRelease(values, templates, { changeOrderReleaseType = CHAN
 }
 
 /**
+ * The Release already saved on the Package when it is not the type that would be generated now: a Final whose
+ * Package stopped being the last one, or the other way round. Generating again would change it, so the person says
+ * which one goes. Null when there is none, when the types agree, or for an Extra / CO, whose type is chosen by hand.
+ * `releases` as `listPackageReleases` gives them, newest first.
+ */
+export function savedReleaseOfOtherType(choice, releases = [], labelOf = (type) => type) {
+  if (!choice?.releaseType || choice.changeOrder) return null
+  const saved = releases[0]
+  if (!saved || saved.label === labelOf(choice.releaseType)) return null
+  const other = [CONDITIONAL_PROGRESS_TYPE, CONDITIONAL_FINAL_TYPE].find((type) => labelOf(type) === saved.label)
+  return other ? { ...saved, name: other === CONDITIONAL_FINAL_TYPE ? 'Final' : 'Progress' } : null
+}
+
+/**
  * The line printed under the signature of a Conditional Final Release, saying
  * what the Release is final for, from the Builder setup: per Phase, per
  * Building or per Project. `closing` names the Phases / Buildings this Package

@@ -36,12 +36,15 @@ import {
   describeScheduleBasis,
   describeSchedulePlan,
   describeUnmatchedUtility,
+  describeUnmatchedUtilityOption,
   describeUtilityMatch,
+  describeUtilityOptions,
   describeUnmatchedLine,
   listEarlierPackages,
   matchPackageToSchedules,
   packageScheduleLines,
   packageUtilityLines,
+  packageUtilityOptionLines,
   summarizeSources,
 } from '../services/packageSchedule.js'
 import { formatMoney } from '../services/paymentScheduleRecord.js'
@@ -157,7 +160,11 @@ export default function GeneratePackageScheduleDialog({
   const lines = packageScheduleLines(packageRecord)
   // The Utility the Package bills, by Phase: its Utility amounts on the schedule are highlighted.
   const utilityLines = packageUtilityLines(packageRecord)
-  const plan = data ? matchPackageToSchedules(lines, data.templates, utilityLines) : null
+  // Or by Lot, when the Utility is billed as an Option of each one.
+  const utilityOptionLines = packageUtilityOptionLines(packageRecord)
+  const plan = data
+    ? matchPackageToSchedules(lines, data.templates, utilityLines, utilityOptionLines)
+    : null
   const summary = plan ? describeSchedulePlan(plan, lines.length) : null
   const existing = data?.existing[0] ?? null
   // True while anything is being built, so the controls stay still.
@@ -412,9 +419,15 @@ export default function GeneratePackageScheduleDialog({
               )}
             </Box>
 
-            {plan.utility.length > 0 && (
+            {(plan.utility.length > 0 || plan.utilityOptions.length > 0) && (
               <Alert severity="info">
-                <ShortList title="Utility" items={plan.utility.map(describeUtilityMatch)} />
+                <ShortList
+                  title="Utility"
+                  items={[
+                    ...plan.utility.map(describeUtilityMatch),
+                    ...describeUtilityOptions(plan.utilityOptions),
+                  ]}
+                />
               </Alert>
             )}
 
@@ -423,6 +436,15 @@ export default function GeneratePackageScheduleDialog({
                 <ShortList
                   title="Utility not found in the schedules, so not highlighted"
                   items={plan.utilityUnmatched.map(describeUnmatchedUtility)}
+                />
+              </Alert>
+            )}
+
+            {plan.utilityOptionsUnmatched.length > 0 && (
+              <Alert severity="warning">
+                <ShortList
+                  title="Utility Options that are not like the schedule, so not highlighted"
+                  items={plan.utilityOptionsUnmatched.map(describeUnmatchedUtilityOption)}
                 />
               </Alert>
             )}

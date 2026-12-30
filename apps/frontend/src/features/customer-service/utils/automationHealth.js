@@ -269,6 +269,18 @@ export function toFailedReminders(rows) {
   })
 }
 
+// A failed invitation is over once the same request got another one out or its visit was
+// registered (30 Dec 2026): until then it stayed as an issue for 7 days, although the customer
+// already had the visit. Any other failed email still counts: a failed confirmation means the
+// customer does not know about the visit. The Emails window keeps the failure in its history.
+// invitations: the ones that went out, { request_id, sent_at }; visits: { request_id, created_at }.
+export function withoutResolvedInvitations(rows, { invitations = [], visits = [] } = {}) {
+  const happenedAfter = (list, field, row) => (list ?? []).some((item) => (
+    String(item.request_id) === String(row.request_id) && timeOf(item[field]) > timeOf(row.failed_at)))
+  return (rows ?? []).filter((row) => row.kind !== 'PROPOSAL_INVITATION'
+    || !(happenedAfter(invitations, 'sent_at', row) || happenedAfter(visits, 'created_at', row)))
+}
+
 // The emails of one request, for its history (plan v2 step 1.3): what each one was, whether
 // it went out, when, to whom and why it failed. Retried attempts show one by one. Since 10 Dec
 // 2026 each one also says which email it is (type, proposal or visit), for Resend, and who

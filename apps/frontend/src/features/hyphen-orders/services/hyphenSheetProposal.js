@@ -14,7 +14,7 @@
 import { normalizePhaseCode } from '../../sequence-sheets/utils/phaseBuildingCodes.js'
 import { detailOf } from '../../sequence-sheets/utils/optionDetails.js'
 import { formatUsd } from '../../../utils/format.js'
-import { CODED_STATE, codeStem, compareCodedOptions, describeCoded } from './hyphenCodedOptions.js'
+import { CODED_STATE, codeStem, compareCodedOptions, describeCoded, readCodedLine } from './hyphenCodedOptions.js'
 import { linesInForce } from './hyphenLines.js'
 
 /** What happens with one field of a Lot. */
@@ -429,6 +429,21 @@ export function optionsToWrite(lot, plan = null) {
   return lot.options.rows.filter((row) => WRITES.has(row.state) && row.optionId)
 }
 
+/**
+ * Of the orders of these new Lots, the ones that are done once the Lots are added. An order with an Option that was not
+ * written stays to be approved: one its Plan does not have, or all of them when a person chose the Plan.
+ */
+export function ordersDone(lots, planIds = {}) {
+  return lots.flatMap((lot) => {
+    const written = new Set(optionsToWrite(lot, planIds[lot.key] ?? lot.plan.proposed?.id ?? null).map((row) => row.key))
+    const left = lot.options.rows.filter((row) => row.state !== FIELD_STATE.SAME && !written.has(row.key))
+    const listed = (order) => (order.lines ?? []).some((line) => readCodedLine(line.description) || (line.item_options ?? []).length > 0)
+    const byHand = !lot.plan.proposed || (planIds[lot.key] && planIds[lot.key] !== lot.plan.proposed.id)
+    return lot.orders.filter((order) => !(byHand && listed(order)) && !left.some((row) => (row.coded ? row.coded.orderId === order.orderId : listed(order))))
+      .map((order) => order.orderId)
+  })
+}
+
 /** NEW: the Lot is added. UPDATE: it gets Options. DONE: the Sheet already has it all. */
 export function lotWork(lot) {
   if (lot.isNew) return 'NEW'
@@ -474,7 +489,21 @@ export function suggestPhase(lots, phases) {
   return { phaseId: null, name: '', reason: null }
 }
 
-function withOptions(lot, rows) {
+/** A Lot of the Sheet the way its form saves it. */
+export const toLotForm = (lot) => ({
+  id: lot.id,
+  lotNumber: lot.lotNumber ?? '',
+  utilityName: lot.utilityName ?? '',
+  planId: lot.planId,
+  reverse: Boolean(lot.reverse),
+  elevation: lot.elevation ?? '',
+  optionIds: lot.optionIds ?? [],
+  optionDetails: lot.optionDetails ?? {},
+  isUtilityBuilding: Boolean(lot.isUtilityBuilding),
+})
+
+/** A Lot with these Options added, or with the quantity and places they say. */
+export function withOptions(lot, rows) {
   const optionIds = [...(lot.optionIds ?? [])]
   const optionDetails = { ...(lot.optionDetails ?? {}) }
   for (const row of rows) {
@@ -518,17 +547,7 @@ export function confirmedForms({ phases, lots, included, planIds = {}, reversed 
         phaseName: phase.name,
         building: phase.building ?? '',
         lots: [
-          ...phase.lots.map((lot) => withOptions({
-            id: lot.id,
-            lotNumber: lot.lotNumber ?? '',
-            utilityName: lot.utilityName ?? '',
-            planId: lot.planId,
-            reverse: Boolean(lot.reverse),
-            elevation: lot.elevation ?? '',
-            optionIds: lot.optionIds ?? [],
-            optionDetails: lot.optionDetails ?? {},
-            isUtilityBuilding: Boolean(lot.isUtilityBuilding),
-          }, updates.has(String(lot.id)) ? optionsToWrite(updates.get(String(lot.id))) : [])),
+          ...phase.lots.map((lot) => withOptions(toLotForm(lot), updates.has(String(lot.id)) ? optionsToWrite(updates.get(String(lot.id))) : [])),
           ...(phase.id === target.phaseId ? added : []),
         ],
       },

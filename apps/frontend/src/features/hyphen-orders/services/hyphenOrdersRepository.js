@@ -92,3 +92,19 @@ export async function relinkSheetOrders(jobId = null) {
   const { error } = await client.rpc('spconnect_sheet_relink', { p_job_id: jobId === null ? null : Number(jobId) })
   if (error) throw new Error(error.message || 'The Hyphen orders could not be matched to their Lots.')
 }
+
+/** Admin: marks these messages as approved, all at once. What they change was saved before. */
+export async function approveHyphenMessages(ids) {
+  if (ids.length === 0) return
+  const client = await requireSupabase()
+  const { error } = await client.rpc('spconnect_messages_approve', { p_ids: ids })
+  if (error) throw new Error(error.message || 'It could not be marked as approved.')
+}
+
+/** Admin: what every message said, line by line, and the Options already billed (migration 20270108137600). */
+export async function readHyphenActivity({ environment = 'PROD' } = {}) {
+  const client = await requireSupabase()
+  const { data, error } = await client.rpc('spconnect_activity', { p_environment: environment })
+  if (error) throw new Error(error.message || 'What the builders sent could not be loaded.')
+  return data ?? { messages: [], billed: [] }
+}

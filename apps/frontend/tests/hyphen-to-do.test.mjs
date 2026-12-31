@@ -118,7 +118,7 @@ test('extras go to where they are confirmed, and the ones that do not match to t
     },
   })
   assert.deepEqual(keys(toDo), ['extras', 'different', 'approve'])
-  assert.equal(toDo.byOrder.get(1)[0].to, '/change-orders?section=pending')
+  assert.equal(toDo.byOrder.get(1)[0].to, '/hyphen-orders?view=extras')
   const [approve] = toDo.groups[2].rows
   assert.deepEqual([approve.title, approve.place, approve.to], ['Lot 4', 'OAK', '/change-orders/8'])
 })
@@ -152,6 +152,17 @@ test('a change whose order never came is told once, as a change, and never as la
   assert.deepEqual([keys(untouched), untouched.groups[0].rows[0].detail], [['review'], 'The builder cancelled Covered Patio on PO PO-1. The PO total is now $0.00.'])
   assert.deepEqual(keys(build([only])), ['review'])
   assert.equal(orderVerdict(only).title, 'The builder changed this order')
+})
+
+test('a cancelled Option the Lot still has is told even when it was never billed nor scheduled', () => {
+  const only = order({ status: 'OPEN', has_original: false, pending_messages: 1 })
+  const change = {
+    key: '1|9', orderId: 1, poNumber: 'PO-1', cancelled: false, eventType: 'DM', total: 0, originalTotal: null, cancelledOptions: [{ name: 'Covered Patio', onLot: true, billed: false }],
+    builderId: 1, jobId: 5, jobCode: '1001', community: 'Sample', lotNumber: '9', phaseId: 7, dates: [], packages: [], seen: [],
+  }
+  const row = build([only], { changes: [change] }).groups.find((group) => group.key === 'options').rows[0]
+  assert.match(row.detail, /still on this Lot/u)
+  assert.equal(build([only], { changes: [{ ...change, seen: ['BILLING_CHANGE'] }] }).groups.some((group) => group.key === 'options'), false)
 })
 
 test('a date the builder wants to move is one row, tied to its orders', () => {

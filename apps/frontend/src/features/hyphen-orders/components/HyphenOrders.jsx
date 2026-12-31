@@ -4,18 +4,24 @@ import { Alert, Badge, Box, Button, Tab, Tabs } from '@mui/material'
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded'
 
 import { CatalogPageHeader } from '../../../components/common/CatalogPage'
+import { useToast } from '../../../components/common/Toasts'
 import { ADMIN_ROLES, canWork } from '../../auth/authorization/roleAccess.js'
 import { useAuth } from '../../auth/context/useAuth.js'
+import { useJobs } from '../../jobs/context/useJobs.js'
 import { useHyphenToDo } from '../hooks/useHyphenToDo.js'
-import HyphenMessages from './HyphenMessages.jsx'
+import { useHyphenApproval } from '../hooks/useHyphenApproval.js'
+import { SECTIONS } from '../services/hyphenApprovals.js'
+import HyphenActivity from './HyphenActivity.jsx'
+import HyphenApprovals from './HyphenApprovals.jsx'
+import HyphenHouseDrawer from './HyphenHouseDrawer.jsx'
 import { HyphenMessageDrawer } from './HyphenMessageDrawer.jsx'
 import HyphenOrderDrawer from './HyphenOrderDrawer.jsx'
-import HyphenOrderList from './HyphenOrderList.jsx'
 import HyphenSheets from './HyphenSheets.jsx'
-import HyphenToDo from './HyphenToDo.jsx'
 
-// The daily work first; the messages, just as they came, are only to look something up.
-const VIEWS = ['todo', 'orders', 'sheets', 'messages']
+// One section per kind of thing a builder sends, to approve and save. History is everything that came, to look it up.
+const HISTORY = 'history'
+// The addresses of the page before it was only this.
+const OLD_VIEWS = { sheets: 'options', activity: HISTORY, messages: HISTORY }
 
 // Scheduling owns the Sequence Sheets, so it gets that part alone. The database gives it nothing else of Hyphen.
 function SchedulingHyphenOrders() {
@@ -36,50 +42,57 @@ function SchedulingHyphenOrders() {
   )
 }
 
-/** Admins see every order and message; Scheduling sees only the Sequence Sheets part. */
+/** Admins approve everything that comes; Scheduling sees only the Sequence Sheets part. */
 export default function HyphenOrders() {
   const { profile } = useAuth()
   return canWork(profile?.roles, ADMIN_ROLES) ? <AdminHyphenOrders /> : <SchedulingHyphenOrders />
 }
 
-function CountedTab({ label, count, what, ...tab }) {
+function CountedTab({ label, count, ...tab }) {
   return (
     <Tab
-      {...tab} aria-label={count ? `${label}, ${count} ${what}` : label}
+      {...tab} aria-label={count ? `${label}, ${count} to approve` : label}
       label={count ? <Badge badgeContent={count} max={999} color="primary" sx={{ pr: 2.75, '& .MuiBadge-badge': { top: 10, right: 6 } }}>{label}</Badge> : label}
     />
   )
 }
 
 function AdminHyphenOrders() {
-  const { orders, messages, toDo, jobs, linesByOrder, loading, errors, version, reload } = useHyphenToDo()
+  const { saveLotAddress } = useJobs()
+  const { orders, messages, toDo, activity, approvals, today, jobs, loading, errors, reload } = useHyphenToDo()
+  const toast = useToast()
+  const changed = () => { toast('Saved.'); reload() }
+  const approval = useHyphenApproval({ approvals, jobs, today, reload })
   const [searchParams, setSearchParams] = useSearchParams()
-  // The orders of the list the open one came from.
-  const [queue, setQueue] = useState([])
-  const view = VIEWS.includes(searchParams.get('view')) ? searchParams.get('view') : 'todo'
+  const sections = approvals?.sections ?? []
+  const asked = OLD_VIEWS[searchParams.get('view')] ?? searchParams.get('view')
+  // It opens where there is something to approve, and stays there when it is done.
+  const [first, setFirst] = useState(null)
+  if (first === null && !loading && approvals) setFirst(sections.find((section) => section.count > 0)?.key ?? SECTIONS[0].key)
+  const view = asked === HISTORY || SECTIONS.some((section) => section.key === asked) ? asked : first ?? SECTIONS[0].key
   const openMessageId = Number(searchParams.get('message')) || null
   const openOrderId = Number(searchParams.get('order')) || null
+  const openHouse = searchParams.get('house')
 
   const setParams = (next, options) => {
-    const params = {}
-    if (next.view !== 'todo') params.view = next.view
+    const params = { view: next.view }
+    if (next.house) params.house = next.house
     if (next.order) params.order = String(next.order)
     if (next.message) params.message = String(next.message)
     setSearchParams(params, options)
   }
-  const openOrder = (id, list = []) => { setQueue(list); setParams({ view, order: id }) }
 
   const orderRow = orders?.find((row) => row.id === openOrderId) ?? null
   const messageRow = messages?.find((row) => row.id === openMessageId) ?? null
-  const at = queue.indexOf(openOrderId)
+  const house = activity?.houses.get(openHouse) ?? null
 
   return (
     <Box>
       <CatalogPageHeader
         borderless
         title="Hyphen Orders"
-        subtitle="What the builders order through Hyphen, and what it needs from you."
-        actions={<Button variant="outlined" startIcon={<RefreshRoundedIcon />} onClick={reload}>Refresh</Button>}
+        subtitle="Check what the builders sent, approve it, and it is saved in Valtrim."
+        actions={<Button variant="outlined" startIcon={<RefreshRoundedIcon />} onClick={reload} disabled={approval.busy}>Refresh</Button>}
       />
       <Tabs
         value={view} onChange={(event, value) => setParams({ view: value })} aria-label="Hyphen Orders" variant="scrollable" allowScrollButtonsMobile
@@ -88,48 +101,51 @@ function AdminHyphenOrders() {
           '& .MuiTab-root': { textTransform: 'none', fontWeight: 600, fontSize: 15, minWidth: 0, px: 1.5 },
         }}
       >
-        <CountedTab value="todo" label="To do" count={loading ? 0 : toDo?.total} what="things to do" />
-        <Tab value="orders" label="Orders" />
-        <Tab value="sheets" label="Sequence Sheets" />
-        <Tab value="messages" label="Messages" sx={{ fontWeight: '500 !important', ml: { md: 'auto' } }} />
+        {SECTIONS.map(({ key, label }) => (
+          <CountedTab key={key} value={key} label={label} count={loading ? 0 : sections.find((section) => section.key === key)?.count} disabled={approval.busy} />
+        ))}
+        <Tab value={HISTORY} label="History" disabled={approval.busy} sx={{ fontWeight: '500 !important', ml: { md: 'auto' } }} />
       </Tabs>
 
-      <Box sx={{ px: { xs: 2, md: 4 }, py: 2.5 }}>
+      <Box sx={{ px: { xs: 2, md: 4 }, pt: 2.5, pb: view === HISTORY ? 2.5 : 0 }}>
         {errors.length > 0 && (
           <Alert severity="error" sx={{ mb: 2 }} action={<Button color="inherit" size="small" onClick={reload}>Try again</Button>}>
-            Some of this could not be loaded, so there may be more to do. {errors.join(' ')}
+            Some of this could not be loaded, so there may be more to approve. {errors.join(' ')}
           </Alert>
         )}
-        {view === 'todo' && (
-          <HyphenToDo
-            toDo={toDo} loading={loading} openCount={orders?.filter((row) => row.status === 'OPEN').length ?? 0}
-            onOpen={openOrder} onSeeOrders={() => setParams({ view: 'orders' })}
+        {view === HISTORY ? (
+          <HyphenActivity
+            activity={activity} orders={orders} loading={loading} today={today}
+            onOpenHouse={(key) => setParams({ view, house: key })} onOpenOrder={(id) => setParams({ view, order: id })}
           />
-        )}
-        {view === 'orders' && (
-          <HyphenOrderList rows={loading ? null : orders} toDo={toDo} linesByOrder={linesByOrder} openOrderId={openOrderId} onOpen={openOrder} />
-        )}
-        {view === 'sheets' && <HyphenSheets version={version} onSaved={reload} />}
-        {view === 'messages' && (
-          <HyphenMessages rows={messages} openMessageId={openMessageId} onOpen={(id) => setParams({ view, message: id })} />
+        ) : (
+          <HyphenApprovals
+            key={view} section={loading ? null : sections.find((section) => section.key === view)} loading={loading || !approvals} newLots={approvals?.newLots ?? []} jobs={jobs}
+            approval={approval} onOpenHouse={(key) => setParams({ view, house: key })} onNewLotsSaved={approval.approveOrders}
+          />
         )}
       </Box>
 
+      {house && !loading && (
+        <HyphenHouseDrawer
+          key={house.key} house={house} jobs={jobs} today={today} onSaveLotAddress={saveLotAddress}
+          onClose={() => setParams({ view })} onOpenOrder={(id) => setParams({ view, house: openHouse, order: id })}
+          onSaved={(key) => { toast(`${house.title}: address saved on its Lot.`); reload(); setParams({ view, house: key }) }}
+        />
+      )}
       {orderRow && !loading && (
         <HyphenOrderDrawer
-          row={orderRow} orders={orders} toDo={toDo} jobs={jobs}
-          position={at < 0 ? null : { at, of: queue.length }}
-          onStep={(by) => setParams({ view, order: queue[at + by] }, { replace: true })}
-          onClose={() => setParams({ view })}
-          onOpenOrder={(id) => { setQueue([]); setParams({ view, order: id }) }}
-          onOpenMessage={(id) => setParams({ view, order: openOrderId, message: id })}
-          onChanged={reload}
+          row={orderRow} orders={orders} toDo={toDo} jobs={jobs} position={null}
+          onClose={() => setParams({ view, house: openHouse })}
+          onOpenOrder={(id) => setParams({ view, house: openHouse, order: id })}
+          onOpenMessage={(id) => setParams({ view, house: openHouse, order: openOrderId, message: id })}
+          onChanged={changed}
         />
       )}
       {openMessageId && (
         <HyphenMessageDrawer
           key={openMessageId} messageId={openMessageId} row={messageRow}
-          onClose={() => setParams({ view, order: openOrderId })} onChanged={reload}
+          onClose={() => setParams({ view, house: openHouse, order: openOrderId })} onChanged={changed}
         />
       )}
     </Box>

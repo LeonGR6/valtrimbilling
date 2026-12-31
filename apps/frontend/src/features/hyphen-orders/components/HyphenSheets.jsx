@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Link as RouterLink } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import {
   Accordion,
   AccordionDetails,
@@ -22,6 +22,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import { alpha } from '@mui/material/styles'
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded'
 
@@ -41,6 +42,7 @@ import {
   groupSheets,
   lotWork,
   optionsToWrite,
+  ordersDone,
   suggestPhase,
 } from '../services/hyphenSheetProposal.js'
 import { listSheetOrders, relinkSheetOrders } from '../services/hyphenOrdersRepository.js'
@@ -65,11 +67,11 @@ function Filled({ on, children }) {
   )
 }
 
-function OptionList({ lot, writing }) {
+function OptionList({ lot, writing, newOnly }) {
   // What the order says, plus what only the Sheet has, so the person sees the Lot as it will be.
   const rows = lot.options.rows.filter((row) => row.description)
   if (rows.length === 0) {
-    return <Typography variant="body2" color="textSecondary">{lot.options.listed ? '—' : 'Not in this order'}</Typography>
+    return <Typography variant="body2" color="textSecondary">{lot.options.listed ? '—' : newOnly && !lot.plan.proposed ? 'After you add the Lot, its Options wait for you in Options' : 'Not in this order'}</Typography>
   }
   return (
     <Stack spacing={0.75}>
@@ -91,14 +93,14 @@ function OptionList({ lot, writing }) {
   )
 }
 
-function LotRow({ lot, plans, included, onInclude, planId, onPlan, reversed, onReverse }) {
+function LotRow({ lot, plans, newOnly, included, onInclude, planId, onPlan, reversed, onReverse }) {
   const work = lotWork(lot)
-  const writing = new Set((included ? optionsToWrite(lot, planId ?? null) : []).map((row) => row.key))
+  const writing = new Set((included || newOnly ? optionsToWrite(lot, planId ?? null) : []).map((row) => row.key))
   const plan = lot.isNew ? lot.plan.proposed : lot.plan.today
   const notes = attentionOf(lot)
 
   return (
-    <TableRow sx={{ '& > td': { verticalAlign: 'top' }, opacity: work !== 'DONE' && !included ? 0.5 : 1 }}>
+    <TableRow sx={{ '& > td': { verticalAlign: 'top' }, opacity: work !== 'DONE' && !included && !newOnly ? 0.5 : 1 }}>
       <TableCell padding="checkbox">
         {work !== 'DONE' && (
           <Checkbox
@@ -117,7 +119,7 @@ function LotRow({ lot, plans, included, onInclude, planId, onPlan, reversed, onR
         </Stack>
       </TableCell>
       <TableCell sx={{ minWidth: 130 }}>
-        {plan ? <Typography variant="body2"><Filled on={lot.isNew && included}>{planLabel(plan)}</Filled></Typography> : (
+        {plan ? <Typography variant="body2"><Filled on={lot.isNew && (included || newOnly)}>{planLabel(plan)}</Filled></Typography> : (
           <TextField
             select
             required
@@ -135,14 +137,14 @@ function LotRow({ lot, plans, included, onInclude, planId, onPlan, reversed, onR
         )}
       </TableCell>
       <TableCell>
-        <OptionList lot={lot} writing={writing} />
+        <OptionList lot={lot} writing={writing} newOnly={newOnly} />
         {notes.map((note) => (
-          <Typography key={note} variant="caption" color="warning" component="div" sx={{ mt: 0.5 }}>{note}</Typography>
+          <Typography key={note} variant="caption" color="warning" component="div" sx={{ mt: 0.5 }}>{note}{newOnly && ' You decide it next, in Options.'}</Typography>
         ))}
       </TableCell>
       <TableCell sx={{ minWidth: 150 }}>
         <Typography variant="body2">
-          <Filled on={lot.isNew && included && Boolean(lot.address.proposed)}>
+          <Filled on={lot.isNew && (included || newOnly) && Boolean(lot.address.proposed)}>
             {(lot.isNew ? lot.address.proposed : lot.address.today) ?? '—'}
           </Filled>
         </Typography>
@@ -196,18 +198,19 @@ function PhaseField({ phases, suggestion, value, onChange }) {
   )
 }
 
-/** One community, already filled in: the person looks at it and confirms. */
-function CommunityReview({ community, onSaved }) {
+/** One community, already filled in: the person looks at it and confirms. `newOnly`: only the Lots its Sheet does not
+ * have, for a person to tick; `onSkip(orderIds)` leaves the ticked ones out. */
+export function CommunityReview({ community, newOnly = false, onSaved, onSkip }) {
   const { saveSequenceSheetPhase, refreshJob } = useJobs()
   const { jobBillingSetupVersions } = useBuilderDrawSchedules()
   const { job, proposal: { lots } } = community
   const plans = job.sequenceSheet?.plans ?? []
   const phases = job.sequenceSheet?.phases ?? []
-  const pending = lots.filter((lot) => lotWork(lot) !== 'DONE')
+  const pending = lots.filter((lot) => (newOnly ? lot.isNew : lotWork(lot) !== 'DONE'))
   const done = lots.filter((lot) => lotWork(lot) === 'DONE')
   const suggestion = suggestPhase(lots, phases)
 
-  const [included, setIncluded] = useState(() => new Set(pending.map((lot) => lot.key)))
+  const [included, setIncluded] = useState(() => new Set(newOnly ? [] : pending.map((lot) => lot.key)))
   const [reversed, setReversed] = useState(() => new Set())
   const [planIds, setPlanIds] = useState({})
   const [phase, setPhase] = useState({
@@ -265,7 +268,11 @@ function CommunityReview({ community, onSaved }) {
       // Ties the orders to the new Lots, which also fills their addresses.
       await relinkSheetOrders(job.id)
       await refreshJob(job.id)
-      onSaved({ job, text: `Saved in Job ${job.code}: ${describeSheetWork(chosen, planIds)}.${calendarText}` })
+      const told = chosen.map((lot) => {
+        const options = optionsToWrite(lot, planIds[lot.key] ?? null).length
+        return `${job.community}, Lot ${lot.lotNumber}: added to the Sequence Sheet${options > 0 ? ` with ${plural(options, 'Option')}` : ''}${lot.address.proposed ? ', address saved' : ''}.`
+      })
+      onSaved({ job, orderIds: ordersDone(chosen, planIds), told: [...told, calendarText.trim()], text: `Saved in Job ${job.code}: ${describeSheetWork(chosen, planIds)}.${calendarText}` })
     } catch (saveError) {
       setSaving(false)
       if (saveError.changedMeanwhile) refreshJob(job.id).catch(() => {})
@@ -279,7 +286,7 @@ function CommunityReview({ community, onSaved }) {
     <Stack spacing={2}>
       <Box>
         <Typography sx={{ fontWeight: 600 }}>
-          Hyphen filled in {describeSheetWork(pending)}. Check that it is right and confirm.
+          Hyphen filled in {describeSheetWork(pending)}. {newOnly ? 'Tick what you want to add.' : 'Check that it is right and confirm.'}
         </Typography>
         <Typography variant="body2" color="textSecondary">
           <Filled on>Green</Filled> is what will be added.
@@ -287,7 +294,7 @@ function CommunityReview({ community, onSaved }) {
         </Typography>
       </Box>
 
-      {addsLots && <PhaseField phases={phases} suggestion={suggestion} value={phase} onChange={setPhase} />}
+      {(addsLots || newOnly) && <PhaseField phases={phases} suggestion={suggestion} value={phase} onChange={setPhase} />}
 
       <TableContainer sx={{ border: 1, borderColor: 'divider', borderRadius: 1 }}>
         <Table size="small" aria-label={`Sequence Sheet of ${community.name}, filled in by Hyphen`}>
@@ -307,6 +314,7 @@ function CommunityReview({ community, onSaved }) {
                 key={lot.key}
                 lot={lot}
                 plans={plans}
+                newOnly={newOnly}
                 included={included.has(lot.key)}
                 onInclude={() => toggle(setIncluded, lot.key)}
                 planId={planIds[lot.key]}
@@ -319,7 +327,7 @@ function CommunityReview({ community, onSaved }) {
         </Table>
       </TableContainer>
 
-      {done.length > 0 && (
+      {done.length > 0 && !newOnly && (
         <Link component="button" type="button" variant="body2" onClick={() => setShowDone((current) => !current)} sx={{ alignSelf: 'flex-start' }}>
           {showDone ? 'Hide' : 'Show'} {plural(done.length, 'Lot')} with nothing to add
         </Link>
@@ -327,10 +335,13 @@ function CommunityReview({ community, onSaved }) {
       {error && <Alert severity="error">{error}</Alert>}
       <Stack direction="row" spacing={2} sx={{ alignItems: 'center' }}>
         <Button variant="contained" size="large" disabled={saving || chosen.length === 0 || missing.length > 0} onClick={confirm}>
-          {saving ? 'Saving…' : 'Confirm and save'}
+          {saving ? 'Saving…' : newOnly ? `Add to the Sequence Sheet (${chosen.length})` : 'Confirm and save'}
         </Button>
+        {newOnly && (
+          <Button color="inherit" disabled={saving || chosen.length === 0} onClick={() => onSkip(chosen.flatMap((lot) => lot.orders.map((order) => order.orderId)))}>Do not add</Button>
+        )}
         <Typography variant="body2" color="textSecondary">
-          {missing.length > 0 ? `Choose ${missing.join(' and ')} to continue.` : 'Nothing is saved until you confirm.'}
+          {newOnly && chosen.length === 0 ? 'What is not ticked stays here.' : missing.length > 0 ? `Choose ${missing.join(' and ')} to continue.` : 'Nothing is saved until you confirm.'}
         </Typography>
       </Stack>
     </Stack>
@@ -355,7 +366,8 @@ export default function HyphenSheets({ version = 0, onSaved }) {
   const [orders, setOrders] = useState(null)
   const [error, setError] = useState(null)
   const [openKey, setOpenKey] = useState(undefined)
-  const [notice, setNotice] = useState(null)
+  const toast = useToast()
+  const navigate = useNavigate()
 
   useEffect(() => {
     let active = true
@@ -386,16 +398,6 @@ export default function HyphenSheets({ version = 0, onSaved }) {
 
   return (
     <Stack spacing={3}>
-      {notice && (
-        <Alert
-          severity="success"
-          onClose={() => setNotice(null)}
-        >
-          {notice.text}{' '}
-          <Link component={RouterLink} to={jobSequenceSheetPath(notice.job.builderId, notice.job.id)} color="inherit">Open the Sequence Sheet</Link>
-        </Alert>
-      )}
-
       <Section title={groups.ready.length > 0 ? `Ready to confirm (${groups.ready.length})` : 'Nothing to confirm'}>
         {groups.ready.length === 0 && (
           <Typography variant="body2" color="textSecondary">
@@ -425,7 +427,9 @@ export default function HyphenSheets({ version = 0, onSaved }) {
                 <CommunityReview
                   key={community.proposal.lots.map((lot) => `${lot.key}${lotWork(lot)}${optionsToWrite(lot).length}`).join()}
                   community={community}
-                  onSaved={(saved) => { setNotice(saved); setOpenKey(undefined); onSaved() }}
+                  onSaved={(saved) => {
+                    toast({ message: saved.text, action: { label: 'Open the Sequence Sheet', onClick: () => navigate(jobSequenceSheetPath(saved.job.builderId, saved.job.id)) } })
+                    setOpenKey(undefined); onSaved() }}
                 />
               </AccordionDetails>
             </Accordion>

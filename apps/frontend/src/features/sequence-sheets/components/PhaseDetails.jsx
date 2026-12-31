@@ -1,10 +1,12 @@
 import { useState } from 'react'
+import { Link as RouterLink } from 'react-router-dom'
 import {
   Alert,
   Box,
   Button,
   Chip,
   IconButton,
+  Link,
   Stack,
   Table,
   TableBody,
@@ -24,6 +26,8 @@ import {
   RowActionsMenu,
   catalogTableSx,
 } from '../../../components/common/CatalogPage'
+import { ADMIN_ROLES, canWork } from '../../auth/authorization/roleAccess.js'
+import { useAuth } from '../../auth/context/useAuth.js'
 import PhaseCalendarChip from '../../calendar/components/PhaseCalendarChip.jsx'
 import JobModuleNavigation from '../../jobs/components/JobModuleNavigation.jsx'
 import { builderJobsPath, jobPlansOptionsPath, jobSequenceSheetPath } from '../../jobs/utils/jobRoutes.js'
@@ -52,6 +56,8 @@ export default function PhaseDetails({
   onSchedule,
 }) {
   const [addressLot, setAddressLot] = useState(null)
+  // What the builder sent for a Lot is read by Admins only.
+  const canReadHyphen = canWork(useAuth().profile?.roles, ADMIN_ROLES)
   const phaseLabel = formatPhase(phase.name)
   const buildingLabel = formatBuilding(phase.building)
   const selectedOptionCount = getSelectedOptionCount(phase)
@@ -250,9 +256,15 @@ export default function PhaseDetails({
                                   <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
                                     {lot.address.text}
                                   </Typography>
-                                  <Typography variant="caption" color="textSecondary">
-                                    {lot.address.source === 'HYPHEN' ? 'From Hyphen' : 'Entered by hand'}
-                                  </Typography>
+                                  {lot.address.source === 'HYPHEN' && canReadHyphen ? (
+                                    <Link component={RouterLink} to={`/hyphen-orders?view=history&house=lot-${lot.id}`} variant="caption">
+                                      See what Hyphen sent
+                                    </Link>
+                                  ) : (
+                                    <Typography variant="caption" color="textSecondary">
+                                      {lot.address.source === 'HYPHEN' ? 'From Hyphen' : 'Entered by hand'}
+                                    </Typography>
+                                  )}
                                 </>
                               ) : (
                                 <Typography variant="body2" color="textDisabled">No address</Typography>

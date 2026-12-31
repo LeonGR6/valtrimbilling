@@ -21,9 +21,9 @@ export const AREAS = [
 ]
 
 export const PATHS = {
-  sheets: '/hyphen-orders?view=sheets',
-  extras: '/change-orders?section=pending',
-  dates: '/calendar?tab=HYPHEN',
+  sheets: '/hyphen-orders?view=options',
+  extras: '/hyphen-orders?view=extras',
+  dates: '/hyphen-orders?view=dates',
   jobs: '/jobs',
 }
 
@@ -191,6 +191,16 @@ export function buildToDo({ orders, sheetOrders = [], extras = null, changes = [
         }),
       })
     }
+  }
+
+  // An Option the builder took back and the Lot still has, when nothing above tells about it.
+  for (const change of changes) {
+    const left = (change.cancelledOptions ?? []).filter((option) => option.onLot)
+    if (left.length === 0 || change.seen.length > 0 || toldAsChange.has(change.orderId)) continue
+    add('options', {
+      id: `cancelled|${change.key}`, orderIds: [change.orderId], title: `Lot ${change.lotNumber}`, place: change.community, detail: describeChange(change, formatMoney),
+      to: jobSequenceSheetPath(change.builderId, change.jobId, change.phaseId), action: 'Open the Sequence Sheet',
+    })
   }
 
   for (const { draft, items } of dates) {

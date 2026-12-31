@@ -631,11 +631,6 @@ export default function PackageCatalog({
               {quickbooks.error}
             </Alert>
           )}
-          {quickbooks.notice && (
-            <Alert severity="success" onClose={quickbooks.dismissNotice}>
-              {quickbooks.notice}
-            </Alert>
-          )}
           <KbReadyPanel
             suggestions={kbReadySuggestions}
             waiting={kbReady.waiting}

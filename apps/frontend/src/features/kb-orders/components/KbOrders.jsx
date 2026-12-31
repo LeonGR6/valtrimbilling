@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import {
   Alert, Badge, Box, Button, CircularProgress, FormControlLabel, Stack, Switch, Tab, Tabs, Tooltip, Typography,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import SyncRoundedIcon from '@mui/icons-material/SyncRounded'
 
 import { CatalogPageHeader } from '../../../components/common/CatalogPage'
@@ -53,6 +54,7 @@ function LastReads({ divisions }) {
 
 /** The orders of the KB Home portal, and where they differ from Valtrim. Admins only (the database decides). */
 export default function KbOrders() {
+  const toast = useToast()
   const [overview, setOverview] = useState(null)
   const [lots, setLots] = useState(null)
   const [error, setError] = useState(null)
@@ -108,6 +110,7 @@ export default function KbOrders() {
   const changeSchedule = async (event) => {
     try {
       await setKbSchedule(event.target.checked)
+      toast(`Automatic reading is ${event.target.checked ? 'on' : 'off'}.`)
       reload()
     } catch (saveError) {
       setError(saveError.message)

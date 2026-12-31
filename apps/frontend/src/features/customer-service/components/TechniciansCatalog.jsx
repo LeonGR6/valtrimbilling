@@ -3,10 +3,11 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useForm } from 'react-hook-form'
 import {
   Alert, Box, Button, Chip, Dialog, DialogActions, DialogContent,
-  DialogTitle, InputAdornment, MenuItem, Snackbar, Stack, Table,
+  DialogTitle, InputAdornment, MenuItem, Stack, Table,
   TableBody, TableCell, TableContainer, TableHead, TableRow, TextField,
   Typography,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
 import ResponsiveCreateButton from '../../../components/common/ResponsiveCreateButton'
@@ -137,7 +138,7 @@ export default function TechniciansCatalog() {
   const [editing, setEditing] = useState(null)
   const [deactivateTarget, setDeactivateTarget] = useState(null)
   const [saving, setSaving] = useState(false)
-  const [notice, setNotice] = useState(null)
+  const toast = useToast()
 
   const refresh = useCallback(async () => {
     setLoading(true)
@@ -182,9 +183,9 @@ export default function TechniciansCatalog() {
       }
       setEditing(null)
       await refreshEverywhere()
-      setNotice({ severity: 'success', message: editing?.id ? 'Technician updated.' : 'Technician created.' })
+      toast({ severity: 'success', message: editing?.id ? 'Technician updated.' : 'Technician created.' })
     } catch (saveError) {
-      setNotice({ severity: 'error', message: saveError.message })
+      toast({ severity: 'error', message: saveError.message })
     } finally {
       setSaving(false)
     }
@@ -196,12 +197,12 @@ export default function TechniciansCatalog() {
       await updateTechnician(technician.id, { ...technician, isActive: !technician.isActive })
       await refreshEverywhere()
       setDeactivateTarget(null)
-      setNotice({
+      toast({
         severity: 'success',
         message: technician.isActive ? 'Technician deactivated.' : 'Technician reactivated.',
       })
     } catch (saveError) {
-      setNotice({ severity: 'error', message: saveError.message })
+      toast({ severity: 'error', message: saveError.message })
     } finally {
       setSaving(false)
     }
@@ -267,10 +268,6 @@ export default function TechniciansCatalog() {
         onClose={() => setEditing(null)} onSave={save} saving={saving} />}
       {deactivateTarget && <DeactivateDialog key={deactivateTarget.id} technician={deactivateTarget} saving={saving}
         onClose={() => setDeactivateTarget(null)} onConfirm={() => toggleActive(deactivateTarget)} />}
-      <Snackbar open={Boolean(notice)} autoHideDuration={4000} onClose={() => setNotice(null)}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}>
-        <Alert variant="filled" severity={notice?.severity ?? 'success'} onClose={() => setNotice(null)}>{notice?.message}</Alert>
-      </Snackbar>
     </Box>
   )
 }

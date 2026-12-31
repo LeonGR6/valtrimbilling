@@ -13,11 +13,11 @@ import {
   Divider,
   IconButton,
   InputAdornment,
-  Snackbar,
   Stack,
   TextField,
   Typography,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import PlaylistAddRoundedIcon from '@mui/icons-material/PlaylistAddRounded'
 import ClearRoundedIcon from '@mui/icons-material/ClearRounded'
@@ -97,7 +97,7 @@ export default function JobDetails({
   }
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [submitting, setSubmitting] = useState(false)
-  const [notice, setNotice] = useState(null)
+  const toast = useToast()
   const [query, setQuery] = useState('')
   const canManagePlans = canManageJobs && job.isActive
   const jobPlans = job.sequenceSheet?.plans
@@ -122,24 +122,24 @@ export default function JobDetails({
     try {
       if (planDialog?.plan) {
         await updateJobPlan(job.id, planDialog.plan.id, form)
-        setNotice({ severity: 'success', message: 'Plan updated.' })
+        toast({ severity: 'success', message: 'Plan updated.' })
       } else {
         const created = await createJobPlan(job.id, form)
         const restored = describeRestoredPlans(created.restored ? [created] : [])
         const severity = restored ? 'warning' : 'success'
         if (copiedOptions.length === 0) {
-          setNotice({ severity, message: `Plan added.${restored}` })
+          toast({ severity, message: `Plan added.${restored}` })
         } else {
           // The Plan exists by now: a failure here must not look like the Plan was not saved.
           try {
             await createPlanOptions(job.id, created.id, copiedOptions)
             revealPlan(created.id)
-            setNotice({
+            toast({
               severity,
               message: `Plan added with ${copiedOptions.length} ${copiedOptions.length === 1 ? 'option' : 'options'}.${restored}`,
             })
           } catch (copyError) {
-            setNotice({
+            toast({
               severity: 'warning',
               message: `Plan added, but its options could not be copied: ${copyError.message}${restored}`,
             })
@@ -148,7 +148,7 @@ export default function JobDetails({
       }
       setPlanDialog(null)
     } catch (saveError) {
-      setNotice({ severity: 'error', message: saveError.message })
+      toast({ severity: 'error', message: saveError.message })
     } finally {
       setSubmitting(false)
     }
@@ -161,14 +161,14 @@ export default function JobDetails({
       const touched = [...new Set([...result.plans.map(({ id }) => id), ...result.optionPlanIds])]
       if (touched.length <= 3) touched.forEach(revealPlan)
       const restored = describeRestoredPlans(restoredPlans(result, plans, result.savedPlans))
-      setNotice({
+      toast({
         severity: restored ? 'warning' : 'success',
         // The Options already there that the grid left out count with the ones the database skipped.
         message: `${describeBulkResult({ ...result, optionsSkipped: result.optionsSkipped + summary.optionsSkipped })}${restored}`,
       })
       setBulkOpen(false)
     } catch (bulkError) {
-      setNotice({ severity: 'error', message: bulkError.message })
+      toast({ severity: 'error', message: bulkError.message })
       throw bulkError
     }
   }
@@ -178,13 +178,13 @@ export default function JobDetails({
     try {
       await createPlanOptions(job.id, copyDialog.plan.id, options)
       revealPlan(copyDialog.plan.id)
-      setNotice({
+      toast({
         severity: 'success',
         message: `${options.length} ${options.length === 1 ? 'option' : 'options'} copied into Plan ${copyDialog.plan.code}.`,
       })
       setCopyDialog(null)
     } catch (copyError) {
-      setNotice({ severity: 'error', message: copyError.message })
+      toast({ severity: 'error', message: copyError.message })
     } finally {
       setSubmitting(false)
     }
@@ -193,8 +193,9 @@ export default function JobDetails({
   const handleReorder = async (planIds) => {
     try {
       await reorderJobPlans(job.id, planIds)
+      toast('Order of the Plans saved.')
     } catch (reorderError) {
-      setNotice({ severity: 'error', message: reorderError.message })
+      toast({ severity: 'error', message: reorderError.message })
     }
   }
 
@@ -208,13 +209,13 @@ export default function JobDetails({
         await createPlanOption(job.id, plan.id, form)
       }
       revealPlan(plan.id)
-      setNotice({
+      toast({
         severity: 'success',
         message: option ? 'Option updated.' : 'Option added.',
       })
       setOptionDialog(null)
     } catch (saveError) {
-      setNotice({ severity: 'error', message: saveError.message })
+      toast({ severity: 'error', message: saveError.message })
     } finally {
       setSubmitting(false)
     }
@@ -226,12 +227,12 @@ export default function JobDetails({
     setRemovingAliasId(entry.id)
     try {
       await removeCommunityAlias(job.id, entry.id)
-      setNotice({
+      toast({
         severity: 'success',
         message: `“${entry.alias}” removed. Emails that use it will need the Job chosen by hand.`,
       })
     } catch (removeError) {
-      setNotice({ severity: 'error', message: removeError.message })
+      toast({ severity: 'error', message: removeError.message })
     } finally {
       setRemovingAliasId(null)
     }
@@ -239,7 +240,7 @@ export default function JobDetails({
 
   const handleDelete = async () => {
     if (!deleteTarget || deletionBlocked) {
-      setNotice({
+      toast({
         severity: 'error',
         message: 'Reassign or remove the dependent lots before deleting this item.',
       })
@@ -250,18 +251,18 @@ export default function JobDetails({
     try {
       if (deleteTarget.type === 'plan') {
         await deactivateJobPlan(job.id, deleteTarget.plan.id)
-        setNotice({ severity: 'success', message: 'Plan deleted.' })
+        toast({ severity: 'success', message: 'Plan deleted.' })
       } else {
         await deactivatePlanOption(
           job.id,
           deleteTarget.plan.id,
           deleteTarget.option.id,
         )
-        setNotice({ severity: 'success', message: 'Option deleted.' })
+        toast({ severity: 'success', message: 'Option deleted.' })
       }
       setDeleteTarget(null)
     } catch (deleteError) {
-      setNotice({ severity: 'error', message: deleteError.message })
+      toast({ severity: 'error', message: deleteError.message })
     } finally {
       setSubmitting(false)
     }
@@ -659,21 +660,6 @@ export default function JobDetails({
         />
       )}
 
-      <Snackbar
-        open={Boolean(notice)}
-        // A warning asks to check something: it stays until it is closed.
-        autoHideDuration={notice?.severity === 'warning' ? null : 3000}
-        onClose={(_, reason) => (notice?.severity === 'warning' && reason === 'clickaway' ? undefined : setNotice(null))}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-      >
-        <Alert
-          severity={notice?.severity ?? 'success'}
-          onClose={() => setNotice(null)}
-          variant="filled"
-        >
-          {notice?.message}
-        </Alert>
-      </Snackbar>
     </Box>
   )
 }

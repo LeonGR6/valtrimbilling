@@ -15,11 +15,11 @@ import {
   Divider,
   IconButton,
   InputAdornment,
-  Snackbar,
   Stack,
   TextField,
   Typography,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import ApartmentRoundedIcon from '@mui/icons-material/ApartmentRounded'
 import AttachMoneyRoundedIcon from '@mui/icons-material/AttachMoneyRounded'
 import ClearRoundedIcon from '@mui/icons-material/ClearRounded'
@@ -78,7 +78,7 @@ export default function PlanPricing() {
   const { contacts: builderContacts } = useBuilderContacts()
   const [priceTarget, setPriceTarget] = useState(null)
   const [submitting, setSubmitting] = useState(false)
-  const [notice, setNotice] = useState(null)
+  const toast = useToast()
   // Phases created before a price change keep their price until someone moves them.
   const [phasePriceDialog, setPhasePriceDialog] = useState(null)
   const [importOpen, setImportOpen] = useState(false)
@@ -193,7 +193,7 @@ export default function PlanPricing() {
   const handleWorksheetSave = async () => {
     const { errors, changes } = worksheet.evaluation
     if (errors.size > 0) {
-      setNotice({
+      toast({
         severity: 'error',
         message: `Fix the ${errors.size === 1 ? 'price' : `${errors.size} prices`} marked in red before saving.`,
       })
@@ -212,7 +212,7 @@ export default function PlanPricing() {
       try {
         await saveJobPrices(job.id, changes)
       } catch (saveError) {
-        setNotice({
+        toast({
           severity: 'error',
           persist: true,
           message: `No price was saved. ${saveError.message} The prices are still here.`,
@@ -220,7 +220,7 @@ export default function PlanPricing() {
         return
       }
 
-      setNotice({
+      toast({
         severity: 'success',
         message: `${total} ${total === 1 ? 'price' : 'prices'} saved.`,
       })
@@ -255,7 +255,7 @@ export default function PlanPricing() {
         )
       }
 
-      setNotice({
+      toast({
         severity: 'success',
         message: priceTarget.type === 'hardware'
           ? 'Hardware price updated.'
@@ -265,7 +265,7 @@ export default function PlanPricing() {
       setPriceTarget(null)
       await offerExistingPhaseUpdate(savedTarget)
     } catch (saveError) {
-      setNotice({ severity: 'error', message: saveError.message })
+      toast({ severity: 'error', message: saveError.message })
     } finally {
       setSubmitting(false)
     }
@@ -653,7 +653,7 @@ export default function PlanPricing() {
             const regenerate = recalculated
               .filter((item) => item.documents_removed > 0)
               .map((item) => item.package_number)
-            setNotice({
+            toast({
               severity: 'success',
               message: [
                 `Updated ${result.lots} Plan ${result.lots === 1 ? 'price' : 'prices'} and ${result.options} Option ${result.options === 1 ? 'price' : 'prices'} in existing Phases.`,
@@ -673,20 +673,6 @@ export default function PlanPricing() {
         />
       )}
 
-      <Snackbar
-        open={Boolean(notice)}
-        autoHideDuration={notice?.persist ? null : 3000}
-        onClose={() => setNotice(null)}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-      >
-        <Alert
-          severity={notice?.severity ?? 'success'}
-          onClose={() => setNotice(null)}
-          variant="filled"
-        >
-          {notice?.message}
-        </Alert>
-      </Snackbar>
     </Box>
   )
 }

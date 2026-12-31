@@ -13,6 +13,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
+import { useToast } from '../../../../components/common/Toasts'
 import { invoicedEditLeftNothingSaved } from '../../services/drawInvoicePackageRecord.js'
 import { applyInvoiceDifference } from '../../services/quickbooksRepository.js'
 import { formatCurrency } from '../../utils/drawInvoiceFormatters.js'
@@ -44,6 +45,7 @@ const toInput = (difference, net) => ({
  * for the change to be sent again from its notice).
  */
 export default function InvoiceDifferenceDialog({ record, submissions = [], onClose, onChanged }) {
+  const toast = useToast()
   const current = record.invoiceDifference ?? null
   const net = record.persistedInvoice?.netAmount ?? null
   const limit = net == null ? null : differenceLimit(net)
@@ -66,6 +68,7 @@ export default function InvoiceDifferenceDialog({ record, submissions = [], onCl
     setFailure(null)
     try {
       const result = await applyInvoiceDifference(record.id, difference)
+      toast(`${record.packageNumber}: invoice difference saved.`)
       setDone({ difference, totalAmount: result?.totalAmount ?? null, warnings: result?.warnings ?? [] })
       await onChanged?.(result)
     } catch (error) {

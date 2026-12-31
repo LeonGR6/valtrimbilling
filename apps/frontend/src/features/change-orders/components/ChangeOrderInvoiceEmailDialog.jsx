@@ -16,6 +16,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 
 import { formatMoment } from '../../../utils/format.js'
 import { EmailStatusChip } from '../../purchasing/components/PurchasingEmails.jsx'
@@ -36,6 +37,7 @@ const KIND_LABELS = { WEEKLY: 'Automatic, to ', MANUAL: 'Sent by hand, to ', TES
  * last ones sent. Both ways use the same recipients.
  */
 export default function ChangeOrderInvoiceEmailDialog({ onClose }) {
+  const toast = useToast()
   const [settings, setSettings] = useState(null)
   // null = as saved.
   const [draft, setDraft] = useState(null)
@@ -98,6 +100,7 @@ export default function ChangeOrderInvoiceEmailDialog({ onClose }) {
     await saveInvoiceEmailSettings({ enabled: form.enabled, recipients, weekday: form.weekday })
     setSettings(await getInvoiceEmailSettings())
     setDraft(null)
+    toast('Weekly email settings saved.')
     setMessage({
       severity: 'success',
       text: form.enabled
@@ -109,6 +112,7 @@ export default function ChangeOrderInvoiceEmailDialog({ onClose }) {
     setConfirming(false)
     try {
       const result = await sendInvoiceEmailNow(recipients)
+      toast(`Email sent to ${result.recipients.join(', ')}.`)
       setMessage({ severity: 'success', text: `Sent to ${result.recipients.join(', ')}.` })
     } finally {
       // Sent or not, it is in the list below; and the recipients were saved. The switch and the day still wait for Save.

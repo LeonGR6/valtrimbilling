@@ -21,6 +21,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded'
 import ClearRoundedIcon from '@mui/icons-material/ClearRounded'
@@ -66,7 +67,6 @@ import { phaseKeptMessage } from '../utils/mergePhaseForm.js'
 import PhaseDetails from './PhaseDetails.jsx'
 import PhaseDialog from './PhaseDialog.jsx'
 import PhaseDeleteDialog from './PhaseDeleteDialog.jsx'
-import NoticeSnackbar from './NoticeSnackbar.jsx'
 
 export default function SequenceSheets() {
   const navigate = useNavigate()
@@ -105,7 +105,7 @@ export default function SequenceSheets() {
   // and the Job Coordinator, one after the other (empty = none).
   const [optionEmails, setOptionEmails] = useState([])
   const optionEmail = optionEmails[0] ?? null
-  const [notice, setNotice] = useState(null)
+  const toast = useToast()
 
   const legacyJobId = searchParams.get('job')
   const legacyPhaseId = searchParams.get('phase')
@@ -223,7 +223,7 @@ export default function SequenceSheets() {
       await refreshJobPhases(dialogJobId)
       setDialogOpening((current) => current + 1)
     } catch (reloadError) {
-      setNotice({ severity: 'error', message: reloadError.message })
+      toast({ severity: 'error', message: reloadError.message })
     }
   }
 
@@ -246,7 +246,7 @@ export default function SequenceSheets() {
         else counts.lots += 1
         return counts
       }, { lots: 0, utility: 0 })
-      setNotice({
+      toast({
         severity: 'success',
         message: `${formatPhaseBuilding(form.phaseName, form.building)} ${isEditing ? 'updated' : 'created'} with ${rowCounts.lots} lot${rowCounts.lots === 1 ? '' : 's'}${rowCounts.utility > 0 ? ` and ${rowCounts.utility} Utility ${rowCounts.utility === 1 ? 'row' : 'rows'}` : ''}. Total Lots updated.${calendarChangeMessage(calendar)}${phaseKeptMessage(kept)}`,
       })
@@ -265,7 +265,7 @@ export default function SequenceSheets() {
       }
     } catch (saveError) {
       if (saveError.onCalendar || saveError.changedMeanwhile) return saveError
-      setNotice({ severity: 'error', message: saveError.message })
+      toast({ severity: 'error', message: saveError.message })
     }
     return null
   }
@@ -289,13 +289,13 @@ export default function SequenceSheets() {
           { replace: true },
         )
       }
-      setNotice({
+      toast({
         severity: 'success',
         message: `${formatPhaseBuilding(deleteTarget.phase.name, deleteTarget.phase.building)} deleted. Total Lots updated.`,
       })
       setDeleteTarget(null)
     } catch (deleteError) {
-      setNotice({ severity: 'error', message: deleteError.message })
+      toast({ severity: 'error', message: deleteError.message })
     } finally {
       setDeleting(false)
     }
@@ -319,7 +319,7 @@ export default function SequenceSheets() {
           onEmail={() => openEmail(focusedJob, detailPhase)}
           onSaveLotAddress={async (lot, address) => {
             const saved = await saveLotAddress(focusedJob.id, detailPhase.id, lot.id, address)
-            setNotice({
+            toast({
               severity: 'success',
               message: saved ? `Address of Lot ${lot.lotNumber} saved.` : `Address of Lot ${lot.lotNumber} removed.`,
             })
@@ -353,7 +353,7 @@ export default function SequenceSheets() {
             onClose={() => setEmailTarget(null)}
             onSent={(results) => {
               setEmailTarget(null)
-              setNotice({
+              toast({
                 severity: 'success',
                 message: describeSequenceSheetEmailsSent(results),
               })
@@ -369,11 +369,10 @@ export default function SequenceSheets() {
             onClose={() => setOptionEmails((current) => current.slice(1))}
             onSent={(message) => {
               setOptionEmails((current) => current.slice(1))
-              setNotice({ severity: 'success', message })
+              toast({ severity: 'success', message })
             }}
           />
         )}
-        <NoticeSnackbar notice={notice} onClose={() => setNotice(null)} />
       </>
     )
   }
@@ -830,7 +829,7 @@ export default function SequenceSheets() {
           onClose={() => setEmailTarget(null)}
           onSent={(results) => {
             setEmailTarget(null)
-            setNotice({
+            toast({
               severity: 'success',
               message: describeSequenceSheetEmailsSent(results),
             })
@@ -846,11 +845,10 @@ export default function SequenceSheets() {
           onClose={() => setOptionEmails((current) => current.slice(1))}
           onSent={(message) => {
             setOptionEmails((current) => current.slice(1))
-            setNotice({ severity: 'success', message })
+            toast({ severity: 'success', message })
           }}
         />
       )}
-      <NoticeSnackbar notice={notice} onClose={() => setNotice(null)} />
     </Box>
   )
 }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useToast } from '../../../components/common/Toasts'
 import { useAuth } from '../../auth/context/useAuth.js'
 import { DRAW_INVOICE_ROLES, canWork } from '../../auth/authorization/roleAccess.js'
 import {
@@ -13,9 +14,11 @@ import {
   transferDrawPackageCells as transferDrawPackageCellsRecord,
   updateDrawInvoicePackageStatus as updateDrawInvoicePackageStatusRecord,
 } from '../services/drawInvoicePackagesRepository.js'
+import { drawPackageStatusLabel } from '../utils/packageStatus.js'
 import { DrawInvoicePackagesContext } from './drawInvoicePackagesContext.js'
 
 export function DrawInvoicePackagesProvider({ children }) {
+  const toast = useToast()
   const { profile } = useAuth()
   const [drawInvoicePackages, setDrawInvoicePackages] = useState([])
   const [loading, setLoading] = useState(false)
@@ -130,6 +133,7 @@ export function DrawInvoicePackagesProvider({ children }) {
       )
       setDrawInvoicePackages(packages)
       setError(null)
+      toast(`${updated.packageNumber} is now ${drawPackageStatusLabel(updated.status, 'changed')}.`)
       return updated
     } catch (saveError) {
       setError(saveError.message)
@@ -137,14 +141,15 @@ export function DrawInvoicePackagesProvider({ children }) {
     } finally {
       setSaving(false)
     }
-  }, [])
+  }, [toast])
 
-  const runCorrection = useCallback(async (operation) => {
+  const runCorrection = useCallback(async (operation, said) => {
     setSaving(true)
     try {
       const { updated, packages } = await operation()
       setDrawInvoicePackages(packages)
       setError(null)
+      toast(updated?.packageNumber ? `${updated.packageNumber}: ${said}.` : `Package: ${said}.`)
       return updated
     } catch (saveError) {
       setError(saveError.message)
@@ -152,19 +157,20 @@ export function DrawInvoicePackagesProvider({ children }) {
     } finally {
       setSaving(false)
     }
-  }, [])
+  }, [toast])
 
   const editDrawInvoicePackage = useCallback(
-    (input) => runCorrection(() => editDrawInvoicePackageRecord(input)),
+    (input) => runCorrection(() => editDrawInvoicePackageRecord(input), 'changes saved'),
     [runCorrection],
   )
   const transferDrawPackageCells = useCallback(
-    (input) => runCorrection(() => transferDrawPackageCellsRecord(input)),
+    (input) => runCorrection(() => transferDrawPackageCellsRecord(input), 'Lots and Draws moved'),
     [runCorrection],
   )
   const cancelDrawInvoicePackage = useCallback(
     (packageId, reason) => runCorrection(
       () => cancelDrawInvoicePackageRecord(packageId, reason),
+      'cancelled',
     ),
     [runCorrection],
   )
@@ -173,10 +179,11 @@ export function DrawInvoicePackagesProvider({ children }) {
   // only the notes of that Package are replaced.
   const addDrawPackageNote = useCallback(async (packageId, body) => {
     const noteEntries = await addDrawPackageNoteRecord(packageId, body)
+    toast('Note added to the Package.')
     setDrawInvoicePackages((current) => current.map((record) => (
       String(record.id) === String(packageId) ? { ...record, noteEntries } : record
     )))
-  }, [])
+  }, [toast])
 
   const value = useMemo(
     () => ({

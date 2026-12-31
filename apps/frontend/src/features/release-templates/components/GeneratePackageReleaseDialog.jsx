@@ -21,6 +21,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded'
 import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded'
@@ -112,6 +113,7 @@ export default function GeneratePackageReleaseDialog({
   onReadyChange = null,
   onClose,
 }) {
+  const toast = useToast()
   const [attempt, setAttempt] = useState(0)
   const [data, setData] = useState(null)
   const [loadError, setLoadError] = useState(null)
@@ -353,6 +355,7 @@ export default function GeneratePackageReleaseDialog({
       })
       if (download) saveToDisk(new Blob([bytes], { type: 'application/pdf' }), fileName)
 
+      toast(`Release saved: ${fileName}.`)
       setSaved({ fileName, skipped, downloaded: download })
       listPackageReleases(packageRecord.id)
         .then((releases) => setData((current) => ({ ...current, releases })))

@@ -3,6 +3,7 @@ import {
   Alert, Box, Button, Dialog, DialogContent, DialogTitle, IconButton, LinearProgress, List, ListItemButton,
   Stack, TextField, ToggleButton, ToggleButtonGroup, Typography,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import { alpha } from '@mui/material/styles'
 import CheckCircleOutlineRoundedIcon from '@mui/icons-material/CheckCircleOutlineRounded'
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded'
@@ -211,6 +212,7 @@ function GroupHeader({ icon, title, subtitle = '', status = '', tone = 'neutral'
 // { failedId } of a failed one to try again (H-17); otherwise one that did not go out, or the
 // first that can go out again. request: { id, requestNumber, contactEmail }. onChanged runs after a resend.
 export default function RequestEmailsDialog({ request, focus = null, onClose, onChanged }) {
+  const toast = useToast()
   const { automationHealth, refreshEmailAutomation, reloadRequests, testMode } = useCustomerServicePrototype()
   const { ready, emails, error, reload } = useRequestEmails(request.id)
   const failed = failedEmailsOfRequest(automationHealth?.failedEmails, request.id)
@@ -230,6 +232,7 @@ export default function RequestEmailsDialog({ request, focus = null, onClose, on
   const showEarlier = earlierOpen ?? selectedInEarlier
 
   const finish = async (result, next) => {
+    toast({ severity: result.severity, message: result.text })
     setNotice(result)
     await Promise.all([reload(), refreshEmailAutomation?.()])
     setChosen(next)

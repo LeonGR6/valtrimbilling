@@ -12,7 +12,6 @@ import {
   IconButton,
   InputAdornment,
   Link,
-  Snackbar,
   Stack,
   Table,
   TableBody,
@@ -24,6 +23,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded'
 import BlockRoundedIcon from '@mui/icons-material/BlockRounded'
 import ClearRoundedIcon from '@mui/icons-material/ClearRounded'
@@ -90,7 +90,7 @@ export default function JobsCatalog() {
   const [editTarget, setEditTarget] = useState(null)
   const [deactivateTarget, setDeactivateTarget] = useState(null)
   const [submitting, setSubmitting] = useState(false)
-  const [notice, setNotice] = useState(null)
+  const toast = useToast()
   const [fromDocumentsOpen, setFromDocumentsOpen] = useState(false)
   const supervisors = useMemo(
     () => people.filter((person) => person.types.includes('SUPERVISOR')),
@@ -254,16 +254,16 @@ export default function JobsCatalog() {
 
       if (editTarget) {
         await updateJob(editTarget.id, mutation)
-        setNotice({ severity: 'success', message: 'Job updated.' })
+        toast({ severity: 'success', message: 'Job updated.' })
       } else {
         await createJob(mutation)
         setPage(0)
-        setNotice({ severity: 'success', message: 'Job created.' })
+        toast({ severity: 'success', message: 'Job created.' })
       }
 
       closeDialog()
     } catch (saveError) {
-      setNotice({ severity: 'error', message: saveError.message })
+      toast({ severity: 'error', message: saveError.message })
     } finally {
       setSubmitting(false)
     }
@@ -277,9 +277,9 @@ export default function JobsCatalog() {
       await deactivateJob(deactivateTarget.id)
       setDeactivateTarget(null)
       setPage(0)
-      setNotice({ severity: 'success', message: 'Job deactivated.' })
+      toast({ severity: 'success', message: 'Job deactivated.' })
     } catch (deactivateError) {
-      setNotice({ severity: 'error', message: deactivateError.message })
+      toast({ severity: 'error', message: deactivateError.message })
     } finally {
       setSubmitting(false)
     }
@@ -675,20 +675,6 @@ export default function JobsCatalog() {
         </DialogActions>
       </Dialog>
 
-      <Snackbar
-        open={Boolean(notice)}
-        autoHideDuration={3000}
-        onClose={() => setNotice(null)}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-      >
-        <Alert
-          severity={notice?.severity ?? 'success'}
-          onClose={() => setNotice(null)}
-          variant="filled"
-        >
-          {notice?.message}
-        </Alert>
-      </Snackbar>
     </Box>
   )
 }

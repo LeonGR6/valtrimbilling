@@ -1,9 +1,10 @@
 import { Link as RouterLink, useNavigate } from 'react-router-dom'
 import { Button } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 
 import { useAuth } from '../../auth/context/useAuth.js'
 import { DELETE_MOVE, useChangeOrderMoves } from '../hooks/useChangeOrderMoves.jsx'
-import { changeOrderActions } from '../services/changeOrderRecord.js'
+import { changeOrderActions, changeOrderMoveNotice } from '../services/changeOrderRecord.js'
 
 /**
  * What can be done with an Extra / CO from its page: edit it and move it between statuses. Only what the
@@ -12,6 +13,7 @@ import { changeOrderActions } from '../services/changeOrderRecord.js'
  * that was made straight from a button.
  */
 export default function ChangeOrderActions({ order, onChanged, onError }) {
+  const toast = useToast()
   const { profile } = useAuth()
   const navigate = useNavigate()
   const { canEdit, canDelete, moves: allMoves } = changeOrderActions(order.status, profile?.roles)
@@ -19,7 +21,11 @@ export default function ChangeOrderActions({ order, onChanged, onError }) {
   const moves = order.status === 'APPROVED' && order.invoicePackageId ? [] : allMoves
   // Once deleted there is no page to stay on: back to the list.
   const { busy, startMove, dialog } = useChangeOrderMoves({
-    onChanged: (target, move) => (move?.remove ? navigate('/change-orders') : onChanged(target, move)),
+    onChanged: (target, move) => {
+      if (!move?.remove) return onChanged(target, move)
+      toast(changeOrderMoveNotice(target.number, move.to))
+      return navigate('/change-orders')
+    },
     onError,
   })
 

@@ -9,7 +9,6 @@ import {
   DialogTitle,
   IconButton,
   InputAdornment,
-  Snackbar,
   Stack,
   Table,
   TableBody,
@@ -22,6 +21,7 @@ import {
   Link,
   Typography,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import BusinessRoundedIcon from '@mui/icons-material/BusinessRounded'
 import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded'
 import BlockRoundedIcon from '@mui/icons-material/BlockRounded'
@@ -76,7 +76,7 @@ export default function BuildersCatalog({
   const [dialogState, setDialogState] = useState(null)
   const [deactivateTarget, setDeactivateTarget] = useState(null)
   const [submitting, setSubmitting] = useState(false)
-  const [notice, setNotice] = useState(null)
+  const toast = useToast()
 
   const searchedBuilders = useMemo(() => {
     const query = search.trim().toLowerCase()
@@ -135,7 +135,7 @@ export default function BuildersCatalog({
         if (previousBuilder.name !== updated.name) {
           onBuilderRenamed?.(previousBuilder.name, updated.name)
         }
-        setNotice({ severity: 'success', message: 'Builder updated.' })
+        toast({ severity: 'success', message: 'Builder updated.' })
       } else {
         const { contacts: newContacts, ...builderFields } = form
         const created = await createBuilder(builderFields)
@@ -156,7 +156,7 @@ export default function BuildersCatalog({
             failed.push(contact.name)
           }
         }
-        setNotice(
+        toast(
           failed.length === 0
             ? { severity: 'success', message: 'Builder created.' }
             : {
@@ -168,7 +168,7 @@ export default function BuildersCatalog({
 
       setDialogState(null)
     } catch (saveError) {
-      setNotice({ severity: 'error', message: saveError.message })
+      toast({ severity: 'error', message: saveError.message })
     } finally {
       setSubmitting(false)
     }
@@ -180,9 +180,9 @@ export default function BuildersCatalog({
       await deactivateBuilder(deactivateTarget.id)
       setDeactivateTarget(null)
       setPage(0)
-      setNotice({ severity: 'success', message: 'Builder deactivated.' })
+      toast({ severity: 'success', message: 'Builder deactivated.' })
     } catch (deactivateError) {
-      setNotice({ severity: 'error', message: deactivateError.message })
+      toast({ severity: 'error', message: deactivateError.message })
     } finally {
       setSubmitting(false)
     }
@@ -547,20 +547,6 @@ export default function BuildersCatalog({
         </DialogActions>
       </Dialog>
 
-      <Snackbar
-        open={Boolean(notice)}
-        autoHideDuration={3000}
-        onClose={() => setNotice(null)}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-      >
-        <Alert
-          severity={notice?.severity ?? 'success'}
-          onClose={() => setNotice(null)}
-          variant="filled"
-        >
-          {notice?.message}
-        </Alert>
-      </Snackbar>
     </Box>
   )
 }

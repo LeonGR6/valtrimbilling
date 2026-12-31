@@ -8,7 +8,6 @@ import {
   IconButton,
   InputAdornment,
   Link,
-  Snackbar,
   Stack,
   Tab,
   Table,
@@ -21,6 +20,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import ClearRoundedIcon from '@mui/icons-material/ClearRounded'
 import FolderOpenRoundedIcon from '@mui/icons-material/FolderOpenRounded'
 import PendingActionsRoundedIcon from '@mui/icons-material/PendingActionsRounded'
@@ -77,13 +77,13 @@ export default function ChangeOrdersList() {
   const { orders, loading, error, reload, refresh } = useChangeOrders()
   // What went wrong with a move made from the menu, and what was done once it worked.
   const [actionError, setActionError] = useState('')
-  const [notice, setNotice] = useState('')
+  const toast = useToast()
   // The Extra / CO just approved from its row: the email to the team and its events are asked right here.
   const [approvedId, setApprovedId] = useState(null)
   const { startMove, dialog } = useChangeOrderMoves({
     onChanged: async (order, move) => {
       await refresh()
-      if (move) setNotice(changeOrderMoveNotice(order.number, move.to))
+      if (move) toast(changeOrderMoveNotice(order.number, move.to))
       if (move?.to === 'APPROVED') setApprovedId(order.id)
     },
     onError: setActionError,
@@ -203,8 +203,8 @@ export default function ChangeOrdersList() {
                 groups={hyphen.groups}
                 onChanged={(message) => {
                   hyphen.reload()
+                  toast(message || 'Saved: it is not an Extra / CO, or it is back on the list.')
                   if (!message) return
-                  setNotice(message)
                   refresh()
                 }}
               />
@@ -423,20 +423,10 @@ export default function ChangeOrdersList() {
           changeOrderId={approvedId}
           onFinished={(said) => {
             setApprovedId(null)
-            if (said.length > 0) setNotice(said.join(' '))
+            for (const text of said) toast(text)
           }}
         />
       )}
-      <Snackbar
-        open={Boolean(notice)}
-        autoHideDuration={notice.length > 80 ? 8000 : 4000}
-        onClose={(_, reason) => reason !== 'clickaway' && setNotice('')}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-      >
-        <Alert severity="success" onClose={() => setNotice('')} sx={{ width: '100%' }}>
-          {notice}
-        </Alert>
-      </Snackbar>
     </Box>
   )
 }

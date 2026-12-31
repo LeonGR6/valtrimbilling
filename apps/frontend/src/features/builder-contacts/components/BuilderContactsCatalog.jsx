@@ -17,7 +17,6 @@ import {
   Menu,
   MenuItem,
   Select,
-  Snackbar,
   Stack,
   Table,
   TableBody,
@@ -28,6 +27,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import BlockRoundedIcon from '@mui/icons-material/BlockRounded'
 import CheckCircleOutlineRoundedIcon from '@mui/icons-material/CheckCircleOutlineRounded'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
@@ -76,7 +76,7 @@ export default function BuilderContactsCatalog() {
   const [dialogState, setDialogState] = useState(null)
   const [statusTarget, setStatusTarget] = useState(null)
   const [submitting, setSubmitting] = useState(false)
-  const [notice, setNotice] = useState(null)
+  const toast = useToast()
   const typeNames = useMemo(() => contactTypeNames(contactTypes), [contactTypes])
   const buildersById = useMemo(
     () => new Map(builders.map((builder) => [builder.id, builder])),
@@ -151,15 +151,15 @@ export default function BuilderContactsCatalog() {
           throw new Error(`${contact.name} has ${part.jobs.length} active ${part.jobs.length === 1 ? 'Job' : 'Jobs'}. Use Deactivate in the menu of the list to choose who takes them.`)
         }
         await updateContact(dialogState.contact.id, form)
-        setNotice({ severity: 'success', message: 'Contact updated.' })
+        toast({ severity: 'success', message: 'Contact updated.' })
       } else {
         await createContact(form)
-        setNotice({ severity: 'success', message: 'Contact created.' })
+        toast({ severity: 'success', message: 'Contact created.' })
       }
 
       setDialogState(null)
     } catch (saveError) {
-      setNotice({ severity: 'error', message: saveError.message })
+      toast({ severity: 'error', message: saveError.message })
     } finally {
       setSubmitting(false)
     }
@@ -178,14 +178,14 @@ export default function BuilderContactsCatalog() {
           replaceJobContact(statusTarget.id, { [part.field]: replacementId })
           refreshActivitiesOlderThan(0)
         }
-        setNotice({ severity: 'success', message: 'Contact deactivated.' })
+        toast({ severity: 'success', message: 'Contact deactivated.' })
       } else {
         await reactivateContact(statusTarget.id)
-        setNotice({ severity: 'success', message: 'Contact reactivated.' })
+        toast({ severity: 'success', message: 'Contact reactivated.' })
       }
       setStatusTarget(null)
     } catch (statusError) {
-      setNotice({ severity: 'error', message: statusError.message })
+      toast({ severity: 'error', message: statusError.message })
     } finally {
       setSubmitting(false)
     }
@@ -558,20 +558,6 @@ export default function BuilderContactsCatalog() {
         </DialogActions>
       </Dialog>
 
-      <Snackbar
-        open={Boolean(notice)}
-        autoHideDuration={3000}
-        onClose={() => setNotice(null)}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-      >
-        <Alert
-          severity={notice?.severity ?? 'success'}
-          onClose={() => setNotice(null)}
-          variant="filled"
-        >
-          {notice?.message}
-        </Alert>
-      </Snackbar>
     </Box>
   )
 }

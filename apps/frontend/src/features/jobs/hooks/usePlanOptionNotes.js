@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useToast } from '../../../components/common/Toasts'
 import { addPlanOptionNote, listPlanOptionNotes } from '../services/planOptionNotesRepository.js'
 
 const NONE = []
@@ -8,6 +9,7 @@ const NONE = []
  * and keeps the notes the database returns; it throws, with a message to show, when the note could not be saved.
  */
 export function usePlanOptionNotes(jobId) {
+  const toast = useToast()
   const [state, setState] = useState({ jobId: null, notes: NONE, error: '' })
   const [reads, setReads] = useState(0)
 
@@ -30,8 +32,9 @@ export function usePlanOptionNotes(jobId) {
 
   const add = useCallback(async (kind, body) => {
     const notes = await addPlanOptionNote(jobId, kind, body)
+    toast('Note added.')
     setState({ jobId, notes, error: '' })
-  }, [jobId])
+  }, [jobId, toast])
 
   const reload = useCallback(() => {
     setState({ jobId: null, notes: NONE, error: '' })

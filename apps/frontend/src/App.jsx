@@ -1,4 +1,5 @@
 import { RouterProvider } from 'react-router-dom'
+import { ToastsProvider } from './components/common/Toasts'
 import { appRouter } from './routes/AppRoutes.jsx'
 import { JobsProvider } from './features/jobs/context/JobsContext.jsx'
 import { BuilderDrawSchedulesProvider } from './features/builder-draw-schedules/context/BuilderDrawSchedulesContext.jsx'
@@ -13,23 +14,26 @@ import { ProductionActivitiesProvider } from './features/calendar/context/Produc
 export default function App() {
   return (
     <AuthProvider>
-      <BuildersProvider>
-        <PeopleProvider>
-          <BuilderContactsProvider>
-            <JobsProvider>
-              <ProductionActivitiesProvider>
-                <BuilderDrawSchedulesProvider>
-                  <DrawInvoicePackagesProvider>
-                    <CustomerServiceCalendarProvider>
-                      <RouterProvider router={appRouter} />
-                    </CustomerServiceCalendarProvider>
-                  </DrawInvoicePackagesProvider>
-                </BuilderDrawSchedulesProvider>
-              </ProductionActivitiesProvider>
-            </JobsProvider>
-          </BuilderContactsProvider>
-        </PeopleProvider>
-      </BuildersProvider>
+      {/* Over every other provider: they tell what they save. */}
+      <ToastsProvider>
+        <BuildersProvider>
+          <PeopleProvider>
+            <BuilderContactsProvider>
+              <JobsProvider>
+                <ProductionActivitiesProvider>
+                  <BuilderDrawSchedulesProvider>
+                    <DrawInvoicePackagesProvider>
+                      <CustomerServiceCalendarProvider>
+                        <RouterProvider router={appRouter} />
+                      </CustomerServiceCalendarProvider>
+                    </DrawInvoicePackagesProvider>
+                  </BuilderDrawSchedulesProvider>
+                </ProductionActivitiesProvider>
+              </JobsProvider>
+            </BuilderContactsProvider>
+          </PeopleProvider>
+        </BuildersProvider>
+      </ToastsProvider>
     </AuthProvider>
   )
 }

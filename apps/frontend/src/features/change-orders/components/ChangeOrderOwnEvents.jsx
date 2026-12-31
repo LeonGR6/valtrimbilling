@@ -13,6 +13,7 @@ import {
   Stack,
   Typography,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import EventRoundedIcon from '@mui/icons-material/EventRounded'
 
@@ -87,7 +88,7 @@ export default function ChangeOrderOwnEvents({ order, events, loading, error, on
   const [createdId, setCreatedId] = useState(null)
   const created = createdId ? events.find((item) => item.id === createdId) ?? { id: createdId } : null
   const setCreated = setCreatedId
-  const [notice, setNotice] = useState('')
+  const toast = useToast()
   const [removing, setRemoving] = useState(false)
   const [removeError, setRemoveError] = useState('')
 
@@ -104,13 +105,13 @@ export default function ChangeOrderOwnEvents({ order, events, loading, error, on
     if (kind === 'create' && count > 1) {
       // One event for each line: there is no single event to point at.
       setCreated(null)
-      setNotice(eventsCreatedNotice(count))
+      toast(eventsCreatedNotice(count))
     } else if (kind === 'create') {
-      setNotice('')
       setCreated(eventId)
+      toast(eventsCreatedNotice(1))
     } else {
       setCreated(null)
-      setNotice('The event was changed.')
+      toast('The event was changed.')
     }
   }
 
@@ -122,7 +123,7 @@ export default function ChangeOrderOwnEvents({ order, events, loading, error, on
       setRemoving(false)
       setDialog(null)
       setCreated(null)
-      setNotice('The event was removed. What was in it needs an event again.')
+      toast('The event was removed. What was in it needs an event again.')
       onChanged()
     } catch (failure) {
       setRemoving(false)
@@ -150,7 +151,6 @@ export default function ChangeOrderOwnEvents({ order, events, loading, error, on
             disableElevation
             startIcon={<AddRoundedIcon />}
             onClick={() => {
-              setNotice('')
               setDialog({ kind: 'create' })
             }}
             sx={{ flexShrink: 0 }}
@@ -182,9 +182,6 @@ export default function ChangeOrderOwnEvents({ order, events, loading, error, on
           {created.date ? eventCreatedNotice(created) : 'The CO event was created. It is on the Production Calendar.'}
         </Alert>
       )}
-      {notice && (
-        <Alert severity="success" onClose={() => setNotice('')} sx={{ mb: 1.5 }}>{notice}</Alert>
-      )}
       {error && <Alert severity="warning" sx={{ mb: 1.5 }}>{error}</Alert>}
 
       {loading ? (
@@ -200,7 +197,6 @@ export default function ChangeOrderOwnEvents({ order, events, loading, error, on
                   canWrite={canWrite}
                   canOpenCalendar={canOpenCalendar}
                   onEdit={() => {
-                    setNotice('')
                     setDialog({ kind: 'edit', event })
                   }}
                   onRemove={() => setDialog({ kind: 'remove', event })}

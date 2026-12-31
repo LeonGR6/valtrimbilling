@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Alert, Box, Button, MenuItem, Stack, TextField } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import { useBuilders } from '../../builders/context/useBuilders.js'
 import { useBuilderContacts } from '../../builder-contacts/context/useBuilderContacts.js'
 import { formatDate } from '../../draw-invoice/utils/drawInvoiceFormatters.js'
@@ -53,6 +54,7 @@ function CommunityNotice({ community, jobs, busy, onCreate, onLink, onDismiss })
  * `builderId` leaves only the ones of that Builder.
  */
 export default function NewJobsFromHyphen({ builderId = null }) {
+  const toast = useToast()
   const navigate = useNavigate()
   const { jobs, createJob } = useJobs()
   const { builders } = useBuilders()
@@ -93,6 +95,7 @@ export default function NewJobsFromHyphen({ builderId = null }) {
   const create = (form) => run(async () => {
     await addMissingTypes(form)
     const job = await createJob({ ...form, builderId: builderIdsByName.get(form.builder) })
+    toast(`Job ${job.code} created.`)
     // The Job exists from here on: a failure to tie it leaves the notice, where it can be chosen.
     setOpen(null)
     await linkHyphenCommunity(open, job.id)
@@ -111,8 +114,8 @@ export default function NewJobsFromHyphen({ builderId = null }) {
             jobs={jobs}
             busy={busy}
             onCreate={() => { setError(''); setOpen(community) }}
-            onLink={(jobId) => run(async () => { await linkHyphenCommunity(community, jobId); reload() })}
-            onDismiss={() => run(async () => { await acknowledgeHyphen('COMMUNITY', [community.key]); reload() })}
+            onLink={(jobId) => run(async () => { await linkHyphenCommunity(community, jobId); toast(`${community.subdivision} is tied to its Job.`); reload() })}
+            onDismiss={() => run(async () => { await acknowledgeHyphen('COMMUNITY', [community.key]); toast(`${community.subdivision}: marked as not needed.`); reload() })}
           />
         ))}
       </Stack>

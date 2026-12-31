@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Link as RouterLink } from 'react-router-dom'
 import { Alert, Box, Button, Link, MenuItem, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 
 import { catalogTableSx } from '../../../components/common/CatalogPage/catalogStyles.js'
 import { setChangeOrder } from '../services/arRepository.js'
@@ -11,6 +12,7 @@ const TREATMENTS = [{ value: 'EXTRA', label: 'Extra work' }, { value: 'DIFFERENC
 
 /** The approved Extras / COs of a Job: whether each one is more work, or the payment of what the Draws came short. */
 export default function ArJobOrders({ ledger, job, canWork, onChanged }) {
+  const toast = useToast()
   const [saving, setSaving] = useState(null)
   const [error, setError] = useState(null)
   const orders = [...ledger.orderById.values()].filter((order) => order.jobId === job.id)
@@ -22,6 +24,7 @@ export default function ArJobOrders({ ledger, job, canWork, onChanged }) {
     setError(null)
     try {
       await setChangeOrder(order.id, { treatment: order.treatment, phaseId: order.phaseId ?? null, ...change })
+      toast(`${order.number} saved.`)
       onChanged()
     } catch (failure) {
       setError(failure.message)

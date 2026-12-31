@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import {
   Alert, Button, MenuItem, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 
 import { CatalogEmptyState, CatalogSkeletonRows } from '../../../components/common/CatalogPage'
 import { catalogTableSx } from '../../../components/common/CatalogPage/catalogStyles.js'
@@ -12,6 +13,7 @@ import { setKbCommunityJob } from '../services/kbOrdersRepository.js'
 const NO_JOB = 'none'
 
 function JobCell({ community, jobs, onSaved, onError }) {
+  const toast = useToast()
   const [saving, setSaving] = useState(false)
   const value = community.jobId === null ? NO_JOB : String(community.jobId)
 
@@ -19,6 +21,7 @@ function JobCell({ community, jobs, onSaved, onError }) {
     setSaving(true)
     try {
       await setKbCommunityJob(community, event.target.value === NO_JOB ? null : Number(event.target.value))
+      toast('The Job of the community is saved.')
       onSaved()
     } catch (saveError) {
       onError(saveError.message)

@@ -20,6 +20,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 
 import { CatalogSkeletonRows } from '../../../components/common/CatalogPage'
 import {
@@ -49,7 +50,7 @@ export default function PurchasingAutomation({ runs, onChanged }) {
   const [settings, setSettings] = useState(null)
   const [changes, setChanges] = useState(null)
   const [error, setError] = useState(null)
-  const [notice, setNotice] = useState(null)
+  const toast = useToast()
   const [confirm, setConfirm] = useState(null)
   const [saving, setSaving] = useState(false)
   const [time, setTime] = useState('')
@@ -77,7 +78,7 @@ export default function PurchasingAutomation({ runs, onChanged }) {
     setError(null)
     try {
       await setPurchasingSwitch(confirm.item.key, confirm.enabled)
-      setNotice(`${confirm.item.label} turned ${confirm.enabled ? 'on' : 'off'}.`)
+      toast(`${confirm.item.label} turned ${confirm.enabled ? 'on' : 'off'}.`)
       setConfirm(null)
       await load()
     } catch (saveError) {
@@ -93,7 +94,7 @@ export default function PurchasingAutomation({ runs, onChanged }) {
     setError(null)
     try {
       await setPurchasingRunTime(time)
-      setNotice(`The scheduled run is at ${formatRunTime(time)} (California) from now on.`)
+      toast(`The scheduled run is at ${formatRunTime(time)} (California) from now on.`)
       await load()
     } catch (saveError) {
       setError(saveError.message)
@@ -113,7 +114,6 @@ export default function PurchasingAutomation({ runs, onChanged }) {
         then turn Calendar writes and Report emails on. Turning them off again hands everything back.
       </Alert>
       {error && <Alert severity="error" onClose={() => setError(null)}>{error}</Alert>}
-      {notice && <Alert severity="success" onClose={() => setNotice(null)}>{notice}</Alert>}
 
       <Box sx={boxSx}>
         {AUTOMATION_SWITCHES.map((item, index) => {

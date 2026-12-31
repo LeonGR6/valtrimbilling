@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import { Alert, Box, Button, Stack, Typography } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import {
   emailAutomationDispatchErrors, emailAutomationMessage, emailSyncCursorExpired,
 } from '../services/customerServiceEmailAutomation.js'
 
 export default function EmailAutomationStatus({ status, error, onRefresh, onResetCursor }) {
+  const toast = useToast()
   const [resetting, setResetting] = useState(false)
   const [resetError, setResetError] = useState(null)
   const message = error ? { severity: 'warning', text: error } : emailAutomationMessage(status)
@@ -19,6 +21,7 @@ export default function EmailAutomationStatus({ status, error, onRefresh, onRese
     setResetError(null)
     try {
       await onResetCursor()
+      toast('Outlook sync restarted.')
     } catch {
       setResetError('The sync cursor could not be restarted. Try again in a moment.')
     } finally {

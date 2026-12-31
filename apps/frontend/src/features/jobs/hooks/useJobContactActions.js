@@ -1,3 +1,4 @@
+import { useToast } from '../../../components/common/Toasts'
 import { contactTypeLabels, emptyContact } from '../../builder-contacts'
 import { useBuilderContacts } from '../../builder-contacts/context/useBuilderContacts.js'
 import { useBuilders } from '../../builders/context/useBuilders.js'
@@ -11,6 +12,7 @@ import { contactTypesToAdd } from '../utils/jobAssignments.js'
  * person may not change them. `addMissingTypes(form)` runs before the Job is saved.
  */
 export function useJobContactActions() {
+  const toast = useToast()
   const { builders } = useBuilders()
   const { people, canManageContacts, createContact, updateContact } = usePeople()
   const {
@@ -24,30 +26,39 @@ export function useJobContactActions() {
     const builderId = builders.find((builder) => builder.name === builderName)?.id
     if (!builderId) throw new Error('Select a persisted Builder before adding a contact.')
 
-    return createBuilderContact({
+    const created = await createBuilderContact({
       ...emptyContact,
       ...draft,
       typeName: contactTypeLabels[type],
       builderId,
       isActive: true,
     })
+    toast('Contact created.')
+    return created
   }
 
-  const onUpdateContact = (contactId, draft) => {
+  const onUpdateContact = async (contactId, draft) => {
     const existing = contacts.find((contact) => contact.id === contactId)
     if (!existing) throw new Error('That contact no longer exists.')
 
-    return updateBuilderContact(contactId, { ...existing, ...draft })
+    const updated = await updateBuilderContact(contactId, { ...existing, ...draft })
+    toast('Contact updated.')
+    return updated
   }
 
-  const onCreateCompanyContact = (draft, type) =>
-    createContact({ ...emptyPerson, ...draft, types: [type], isActive: true })
+  const onCreateCompanyContact = async (draft, type) => {
+    const created = await createContact({ ...emptyPerson, ...draft, types: [type], isActive: true })
+    toast('Contact created.')
+    return created
+  }
 
-  const onUpdateCompanyContact = (contactId, draft) => {
+  const onUpdateCompanyContact = async (contactId, draft) => {
     const existing = people.find((person) => person.id === contactId)
     if (!existing) throw new Error('That contact no longer exists.')
 
-    return updateContact(contactId, { ...existing, ...draft })
+    const updated = await updateContact(contactId, { ...existing, ...draft })
+    toast('Contact updated.')
+    return updated
   }
 
   // A person picked for a role they do not have yet gets that type first, because the Job only

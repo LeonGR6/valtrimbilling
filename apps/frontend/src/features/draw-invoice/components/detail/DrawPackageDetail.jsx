@@ -11,11 +11,11 @@ import {
   Tooltip,
   MenuItem,
   Paper,
-  Snackbar,
   Stack,
   TextField,
   Typography,
 } from '@mui/material'
+import { useToast } from '../../../../components/common/Toasts'
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded'
 import SyncRoundedIcon from '@mui/icons-material/SyncRounded'
 import MarkEmailReadRoundedIcon from '@mui/icons-material/MarkEmailReadRounded'
@@ -179,7 +179,7 @@ export default function DrawPackageDetail() {
     if (arrivedToGenerate) navigate('.', { replace: true, state: null })
   }, [arrivedToGenerate, navigate])
   const [quickbooksDialogOpen, setQuickbooksDialogOpen] = useState(false)
-  const [createNotice, setCreateNotice] = useState(null)
+  const toast = useToast()
   const { profile } = useAuth()
   const focusedPackageRecord = drawInvoicePackages.find(
     (record) =>
@@ -260,7 +260,7 @@ export default function DrawPackageDetail() {
     const [first] = result.created
     const job = jobs.find((candidate) => String(candidate.id) === String(first.jobId))
     setCreateDialogOpen(false)
-    setCreateNotice(describeCreatedPackages(result))
+    toast(describeCreatedPackages(result))
     navigate(
       jobDrawInvoicePath(
         getJobBuilderId(job),
@@ -1171,16 +1171,6 @@ export default function DrawPackageDetail() {
           onCancel={cancelDrawInvoicePackage}
         />
       )}
-      <Snackbar
-        open={Boolean(createNotice)}
-        autoHideDuration={createNotice?.severity === 'error' ? 12000 : 6000}
-        onClose={() => setCreateNotice(null)}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-      >
-        <Alert severity={createNotice?.severity ?? 'success'} onClose={() => setCreateNotice(null)} variant="filled">
-          {createNotice?.message}
-        </Alert>
-      </Snackbar>
     </Box>
   )
 }

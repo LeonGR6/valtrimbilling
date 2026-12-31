@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Alert, Box, Button, Stack } from '@mui/material'
+import { useToast } from '../../../../components/common/Toasts'
 import { DRAW_INVOICE_ROLES, canWork } from '../../../auth/authorization/roleAccess.js'
 import { useQuickbooksInvoicePdf } from '../../hooks/useQuickbooksInvoicePdf.js'
 import {
@@ -35,6 +36,7 @@ export default function QuickbooksPackageNotice({
   onSend,
   onChanged,
 }) {
+  const toast = useToast()
   const { pdf, loading, reload } = useQuickbooksInvoicePdf(record)
   const [savingPdf, setSavingPdf] = useState(false)
   const [pdfError, setPdfError] = useState('')
@@ -83,6 +85,7 @@ export default function QuickbooksPackageNotice({
     setPdfError('')
     try {
       await saveQuickbooksInvoicePdf(record.id)
+      toast('Invoice PDF saved on the Package.')
       reload()
     } catch (failure) {
       setPdfError(failure.message)

@@ -17,6 +17,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
+import { useToast } from '../../../../components/common/Toasts'
 import AttachFileRoundedIcon from '@mui/icons-material/AttachFileRounded'
 import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded'
 import PrintRoundedIcon from '@mui/icons-material/PrintRounded'
@@ -115,6 +116,7 @@ function RecipientsField({ recipients, onChange, disabled, problem }) {
 }
 
 function EmailSubmission({ destination, bundle, packageRecord, job, scope, scopeLoading, submissions, onSent }) {
+  const toast = useToast()
   const { profile } = useAuth()
   const canOpenBuilderSetup = canOpenPage(profile?.roles, 'billing')
   const context = {
@@ -165,6 +167,7 @@ function EmailSubmission({ destination, bundle, packageRecord, job, scope, scope
         requestId: requestId.current,
       })
       setSent(result)
+      toast('Package email sent.')
       onSent?.()
     } catch (sendError) {
       if (sendError instanceof ExternalRecipientsError) setExternal(sendError.emails)
@@ -325,6 +328,7 @@ function EmailSubmission({ destination, bundle, packageRecord, job, scope, scope
  * downloading it for the portal) also moves it to Awaiting payment.
  */
 function useSubmitAction(packageRecord, onSent) {
+  const toast = useToast()
   const [working, setWorking] = useState(false)
   const [status, setStatus] = useState(null)
   const [error, setError] = useState(null)
@@ -335,6 +339,7 @@ function useSubmitAction(packageRecord, onSent) {
     try {
       await action()
       setStatus(await markPackageSubmitted(packageRecord.id))
+      toast(`${packageRecord.packageNumber} marked as submitted.`)
       onSent?.()
     } catch (actionError) {
       setError(actionError.message)

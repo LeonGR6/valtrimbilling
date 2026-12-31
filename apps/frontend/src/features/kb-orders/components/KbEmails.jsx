@@ -3,6 +3,7 @@ import {
   Alert, Box, Button, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Stack,
   Switch, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 
 import { CatalogEmptyState, CatalogSkeletonRows } from '../../../components/common/CatalogPage'
 import { catalogTableSx } from '../../../components/common/CatalogPage/catalogStyles.js'
@@ -16,6 +17,7 @@ const MOST = 10
 
 /** Who is told by email what each automatic read brought, how it looks, and the emails already sent. */
 export default function KbEmails({ scheduledReads }) {
+  const toast = useToast()
   const [settings, setSettings] = useState(null)
   // null = as saved; a text = being edited.
   const [draft, setDraft] = useState(null)
@@ -52,6 +54,7 @@ export default function KbEmails({ scheduledReads }) {
 
   const save = (enabled, addresses) => act('save', async () => {
     await setKbNotices(enabled, addresses)
+    toast(`Saved. The emails are ${enabled ? 'on' : 'off'}.`)
     setDraft(null)
     setVersion((value) => value + 1)
   })

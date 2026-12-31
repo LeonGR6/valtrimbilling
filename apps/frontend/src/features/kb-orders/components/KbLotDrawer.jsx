@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link as RouterLink } from 'react-router-dom'
 import { Alert, Box, Button, Drawer, IconButton, Link, Skeleton, Stack, TextField, Tooltip, Typography } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import ErrorRoundedIcon from '@mui/icons-material/ErrorRounded'
@@ -57,6 +58,7 @@ function Fact({ label, value, wide = false, children }) {
 
 /** What the PDF says of the house, and what of it can be filled in the Lot. */
 function House({ target, pdf, onFilled }) {
+  const toast = useToast()
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(null)
   const wanted = fillable({ pdf })
@@ -72,6 +74,7 @@ function House({ target, pdf, onFilled }) {
     setError(null)
     try {
       await fillKbHouses([{ ...target, ...fields }])
+      toast('Filled in Valtrim.')
       onFilled()
     } catch (fillError) {
       setError(fillError.message)
@@ -105,6 +108,7 @@ function House({ target, pdf, onFilled }) {
 
 /** What a person can close here, always in sight: the difference they looked into, and the orders they saw. */
 function Actions({ lot, draft, pending, onSaved }) {
+  const toast = useToast()
   const [note, setNote] = useState(draft ?? lot?.note ?? '')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(null)
@@ -116,6 +120,7 @@ function Actions({ lot, draft, pending, onSaved }) {
     setError(null)
     try {
       await work()
+      toast('Saved.')
       onSaved()
     } catch (saveError) {
       setError(saveError.message)

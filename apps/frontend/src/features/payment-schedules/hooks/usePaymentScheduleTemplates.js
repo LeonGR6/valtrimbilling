@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useToast } from '../../../components/common/Toasts'
 import { useAuth } from '../../auth/context/useAuth.js'
 import {
   analyzePaymentSchedule,
@@ -14,6 +15,7 @@ const NO_TEMPLATES = {}
  * is deleted with it by the database.
  */
 export function usePaymentScheduleTemplates(documentIds) {
+  const toast = useToast()
   const { profile } = useAuth()
   const [loadedTemplates, setLoadedTemplates] = useState(NO_TEMPLATES)
   const [analyzingDocumentId, setAnalyzingDocumentId] = useState(null)
@@ -63,8 +65,9 @@ export function usePaymentScheduleTemplates(documentIds) {
 
   const confirm = useCallback(async (input) => {
     await confirmPaymentSchedule(input)
+    toast('Payment Schedule confirmed.')
     await refresh().catch(() => {})
-  }, [refresh])
+  }, [refresh, toast])
 
   const templatesByDocumentId = userId ? loadedTemplates : NO_TEMPLATES
 

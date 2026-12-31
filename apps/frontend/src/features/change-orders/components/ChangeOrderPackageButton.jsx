@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { Alert, Backdrop, Button, CircularProgress, Snackbar, Tooltip } from '@mui/material'
+import { Backdrop, Button, CircularProgress, Tooltip } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import PictureAsPdfOutlinedIcon from '@mui/icons-material/PictureAsPdfOutlined'
 import TaskAltRoundedIcon from '@mui/icons-material/TaskAltRounded'
 
@@ -40,8 +41,7 @@ export default function ChangeOrderPackageButton({ order, onChanged, startOpen =
   const [releaseVersion, setReleaseVersion] = useState(0)
   const [open, setOpen] = useState(false)
   const [creating, setCreating] = useState(false)
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
+  const toast = useToast()
   // The Package this button made, while nothing was done on it: undone when the dialog closes.
   const madeHere = useRef(null)
   const record = packageId == null ? null : drawInvoicePackages.find((item) => item.id === packageId) ?? null
@@ -62,7 +62,6 @@ export default function ChangeOrderPackageButton({ order, onChanged, startOpen =
 
   // Opens the dialog; with no Package yet it is made first.
   const start = useCallback(async () => {
-    setError('')
     if (packageId != null) {
       setOpen(true)
       return
@@ -75,11 +74,11 @@ export default function ChangeOrderPackageButton({ order, onChanged, startOpen =
       await refreshDrawInvoicePackages()
       setOpen(true)
     } catch (failure) {
-      setError(failure.message)
+      toast(failure.message, 'error')
     } finally {
       setCreating(false)
     }
-  }, [orderId, packageId, refreshDrawInvoicePackages])
+  }, [orderId, packageId, refreshDrawInvoicePackages, toast])
 
   // Sent here to generate it: it starts once the Job is known, as if the button was clicked.
   const started = useRef(false)
@@ -125,10 +124,10 @@ export default function ChangeOrderPackageButton({ order, onChanged, startOpen =
         // The database keeps it when something was done on it after all.
         if (await undoUnusedChangeOrderPackage(made)) {
           setCreatedId(null)
-          setNotice(`Nothing was generated, so no Package was kept for ${order.number}.`)
+          toast(`Nothing was generated, so no Package was kept for ${order.number}.`, 'info')
         }
       } catch (failure) {
-        setError(failure.message)
+        toast(failure.message, 'error')
       }
     }
     await refresh()
@@ -198,22 +197,6 @@ export default function ChangeOrderPackageButton({ order, onChanged, startOpen =
         </Suspense>
       )}
 
-      <Snackbar
-        open={Boolean(error)}
-        autoHideDuration={8000}
-        onClose={() => setError('')}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-      >
-        <Alert severity="error" variant="filled" onClose={() => setError('')}>{error}</Alert>
-      </Snackbar>
-      <Snackbar
-        open={Boolean(notice)}
-        autoHideDuration={6000}
-        onClose={() => setNotice('')}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-      >
-        <Alert severity="info" variant="filled" onClose={() => setNotice('')}>{notice}</Alert>
-      </Snackbar>
     </>
   )
 }

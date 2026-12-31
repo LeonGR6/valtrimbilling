@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useToast } from '../../../components/common/Toasts'
 import {
   createQuickbooksInvoice,
   getQuickbooksInvoiceSync,
@@ -52,6 +53,7 @@ const MAX_NUMBER_ADVANCES = 20
  * waits until the person ticks that they looked at it.
  */
 export function useQuickbooksInvoiceDraft(record, { enabled = true, onSettled = null, hyphen = null, kb = null } = {}) {
+  const toast = useToast()
   // The invoice is dated with the Package's cut off date, or the day it is created
   // when the Builder bills any date. The person can still change it.
   const [suggestedDate] = useState(() => quickbooksInvoiceDate(record, localDateKey(new Date())))
@@ -188,6 +190,7 @@ export function useQuickbooksInvoiceDraft(record, { enabled = true, onSettled = 
         printPoNumbers,
       })
       setResult(created)
+      toast(`Invoice ${created.invoiceNumber || created.docNumber || created.invoiceId} created in QuickBooks.`)
       return created
     } catch (error) {
       setSubmitError(error.message)

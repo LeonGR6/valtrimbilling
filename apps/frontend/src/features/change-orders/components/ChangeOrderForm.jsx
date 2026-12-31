@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { Alert, Box, Button, Dialog, Stack, useMediaQuery } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import PictureAsPdfOutlinedIcon from '@mui/icons-material/PictureAsPdfOutlined'
 
 import { formatCurrency } from '../../draw-invoice/utils/drawInvoiceFormatters.js'
@@ -76,6 +77,7 @@ export default function ChangeOrderForm({
   number = '',
   initialValues = emptyChangeOrder,
 }) {
+  const toast = useToast()
   const navigate = useNavigate()
   // A Draft just created from the builder's PO opens here with what to look at: { fileName, notes }.
   const fromPo = useLocation().state?.fromPo ?? null
@@ -301,6 +303,7 @@ export default function ChangeOrderForm({
         )
       }
 
+      toast(editing ? 'Extra / CO saved.' : 'Extra / CO created.')
       const path = `/change-orders/${savedId}`
       // Created already approved: its page asks what follows an approval (the email to the Job Coordinator
       // and Scheduling, the events of its own), which takes the place of the question below.
@@ -566,7 +569,7 @@ export default function ChangeOrderForm({
         <SchedulingEmailDialog
           changeOrderId={emailOffer.id}
           onClose={() => navigate(emailOffer.path)}
-          onSent={(notice) => navigate(emailOffer.path, { state: { notice } })}
+          onSent={(message) => { toast(message); navigate(emailOffer.path) }}
         />
       )}
     </Box>

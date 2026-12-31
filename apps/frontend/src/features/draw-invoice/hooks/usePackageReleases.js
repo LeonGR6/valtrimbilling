@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useToast } from '../../../components/common/Toasts'
 import {
   deletePackageRelease,
   listPackageReleases,
@@ -13,6 +14,7 @@ import {
  * and removing them one by one. Each has a `kind`: 'release' or 'payment_schedule'.
  */
 export function usePackageReleases(packageId) {
+  const toast = useToast()
   const [releases, setReleases] = useState([])
   const [loading, setLoading] = useState(true)
   const [removingId, setRemovingId] = useState(null)
@@ -47,12 +49,13 @@ export function usePackageReleases(packageId) {
       if (item?.kind === 'payment_schedule') await deletePackagePaymentSchedule(documentId)
       else await deletePackageRelease(documentId)
       setReleases((current) => current.filter(({ id }) => id !== documentId))
+      toast('Document removed from the Package.')
     } catch (removeError) {
       setError(removeError.message)
     } finally {
       setRemovingId(null)
     }
-  }, [releases])
+  }, [releases, toast])
 
   return { releases, loading, removingId, error, remove }
 }

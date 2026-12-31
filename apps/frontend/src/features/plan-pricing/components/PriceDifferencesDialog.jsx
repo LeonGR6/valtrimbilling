@@ -23,6 +23,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded'
 import { useDrawInvoicePackages } from '../../draw-invoice/context/useDrawInvoicePackages.js'
 import {
@@ -143,6 +144,7 @@ function PackageRows({ item, checked, disabled, onToggle }) {
  * invoiced.
  */
 export default function PriceDifferencesDialog({ job, onClose }) {
+  const toast = useToast()
   const navigate = useNavigate()
   const { createPriceAdjustmentPackage } = useDrawInvoicePackages()
   const [state, setState] = useState({ status: 'loading', groups: null, error: null })
@@ -197,6 +199,7 @@ export default function PriceDifferencesDialog({ job, onClose }) {
         sourcePackageIds: selected,
         notes,
       })
+      toast(`Created ${record.packageNumber}.`)
       const phaseId = record.phaseId ?? job.sequenceSheet?.phases?.[0]?.id ?? null
       onClose()
       navigate(jobDrawInvoicePath(getJobBuilderId(job), job.id, phaseId, record.id))

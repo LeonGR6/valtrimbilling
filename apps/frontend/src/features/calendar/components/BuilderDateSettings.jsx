@@ -6,11 +6,11 @@ import {
   Chip,
   InputAdornment,
   Paper,
-  Snackbar,
   Stack,
   TextField,
   Typography,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded'
 import BusinessRoundedIcon from '@mui/icons-material/BusinessRounded'
 import CalendarMonthRoundedIcon from '@mui/icons-material/CalendarMonthRounded'
@@ -56,7 +56,7 @@ export default function BuilderDateSettings() {
   } = useBuilders()
   const [drafts, setDrafts] = useState(() => createDrafts(builders))
   const [savingBuilderId, setSavingBuilderId] = useState(null)
-  const [notice, setNotice] = useState(null)
+  const toast = useToast()
 
   const changeDraft = (builderId, field, value) => {
     setDrafts((current) => ({
@@ -81,12 +81,12 @@ export default function BuilderDateSettings() {
     try {
       await updateBuilderDateConfiguration(builder.id, configuration)
       setDrafts((current) => ({ ...current, [builder.id]: configuration }))
-      setNotice({
+      toast({
         severity: 'success',
         message: `${builder.name} date configuration saved.`,
       })
     } catch (saveError) {
-      setNotice({ severity: 'error', message: saveError.message })
+      toast({ severity: 'error', message: saveError.message })
     } finally {
       setSavingBuilderId(null)
     }
@@ -98,12 +98,12 @@ export default function BuilderDateSettings() {
     try {
       await updateBuilderDateConfiguration(builder.id, configuration)
       setDrafts((current) => ({ ...current, [builder.id]: configuration }))
-      setNotice({
+      toast({
         severity: 'success',
         message: `${builder.name} restored to the default spacing.`,
       })
     } catch (saveError) {
-      setNotice({ severity: 'error', message: saveError.message })
+      toast({ severity: 'error', message: saveError.message })
     } finally {
       setSavingBuilderId(null)
     }
@@ -262,19 +262,6 @@ export default function BuilderDateSettings() {
         })}
       </Box>
 
-      <Snackbar
-        open={Boolean(notice)}
-        autoHideDuration={3000}
-        onClose={() => setNotice(null)}
-      >
-        <Alert
-          severity={notice?.severity ?? 'success'}
-          onClose={() => setNotice(null)}
-          variant="filled"
-        >
-          {notice?.message}
-        </Alert>
-      </Snackbar>
     </Box>
   )
 }

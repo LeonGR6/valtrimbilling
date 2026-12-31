@@ -23,6 +23,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded'
 import EmailRoundedIcon from '@mui/icons-material/EmailRounded'
 import ExpandLessRoundedIcon from '@mui/icons-material/ExpandLessRounded'
@@ -147,7 +148,7 @@ export default function BuilderFollowUpQueue({ canManage = false, canConfigure =
   const [loading, setLoading] = useState(true)
   const [workingId, setWorkingId] = useState(null)
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
+  const toast = useToast()
   const [preview, setPreview] = useState(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [responsesOpen, setResponsesOpen] = useState(false)
@@ -222,7 +223,7 @@ export default function BuilderFollowUpQueue({ canManage = false, canConfigure =
       if (result.preview) {
         setPreview(result)
       } else {
-        setNotice(result.alreadySent
+        toast(result.alreadySent
           ? 'This follow-up email had already been sent.'
           : `Follow-up email sent to ${item.recipientEmail}.`)
         await load()
@@ -257,7 +258,7 @@ export default function BuilderFollowUpQueue({ canManage = false, canConfigure =
       if (result.preview) {
         setPreview(result)
       } else {
-        setNotice(result.alreadySent
+        toast(result.alreadySent
           ? 'This internal no-response alert had already been sent.'
           : `Internal alert sent to ${item.recipientEmails.join(', ')}.`)
         await load()
@@ -274,7 +275,7 @@ export default function BuilderFollowUpQueue({ canManage = false, canConfigure =
     setError('')
     try {
       await recordBuilderFollowUpStatus(item.scheduleId, status)
-      setNotice(status === 'CONFIRMED'
+      toast(status === 'CONFIRMED'
         ? `${item.stageType} marked confirmed for ${formatDate(item.workDate)}.`
         : 'No response recorded. Remaining checkpoints stay active.')
       await load()
@@ -290,7 +291,7 @@ export default function BuilderFollowUpQueue({ canManage = false, canConfigure =
     setError('')
     try {
       const result = await sendDueBuilderFollowUpEmails(25)
-      setNotice(
+      toast(
         `Due email run finished: ${result.sent} sent, ${result.failed} failed `
         + `(${result.responseNotifications ?? 0} response confirmation${result.responseNotifications === 1 ? '' : 's'}, `
         + `${result.escalations ?? 0} internal alert${result.escalations === 1 ? '' : 's'} processed).`,
@@ -320,7 +321,7 @@ export default function BuilderFollowUpQueue({ canManage = false, canConfigure =
         reviewNote || null,
       )
       setReviewRequest(null)
-      setNotice(reviewDecision === 'APPROVED'
+      toast(reviewDecision === 'APPROVED'
         ? `${reviewRequest.stageType} moved to ${formatDate(reviewRequest.proposedWorkDate)}.`
         : 'The current date was kept and the follow-up was placed on hold for direct contact.')
       await load()
@@ -354,7 +355,7 @@ export default function BuilderFollowUpQueue({ canManage = false, canConfigure =
         recipientEmails,
       })
       setSettingsOpen(false)
-      setNotice('No-response escalation settings saved.')
+      toast('No-response escalation settings saved.')
       await load()
     } catch (settingsError) {
       setError(settingsError.message)
@@ -432,7 +433,6 @@ export default function BuilderFollowUpQueue({ canManage = false, canConfigure =
         </Alert>
       )}
       {error && <Alert severity="error" onClose={() => setError('')}>{error}</Alert>}
-      {notice && <Alert severity="success" onClose={() => setNotice('')}>{notice}</Alert>}
 
       {!loading && responseItems.length > 0 && (
         <Paper

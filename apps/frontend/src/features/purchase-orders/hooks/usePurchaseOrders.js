@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useToast } from '../../../components/common/Toasts'
 import { useAuth } from '../../auth/context/useAuth.js'
 import {
   adoptPurchaseOrderPrice,
@@ -24,6 +25,7 @@ const NO_ANALYSES = {}
  * a comparison on screen knows to load again.
  */
 export function usePurchaseOrders(documentIds) {
+  const toast = useToast()
   const { profile } = useAuth()
   const [loaded, setLoaded] = useState(NO_ANALYSES)
   const [analyzingDocumentId, setAnalyzingDocumentId] = useState(null)
@@ -75,13 +77,15 @@ export function usePurchaseOrders(documentIds) {
 
   const rematch = useCallback(async (document) => {
     await rematchPurchaseOrders(document.id)
+    toast('Purchase Order compared again.')
     setRevision((current) => current + 1)
-  }, [])
+  }, [toast])
 
   const confirmHeader = useCallback(async ({ document, workOrderNo }) => {
     await confirmPurchaseOrderHeader({ documentId: document.id, workOrderNo })
+    toast('Purchase Order saved.')
     setRevision((current) => current + 1)
-  }, [])
+  }, [toast])
 
   const importOptions = useCallback(async (lineIds) => {
     try {

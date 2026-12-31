@@ -17,6 +17,7 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import { alpha } from '@mui/material/styles'
 import PlayArrowRoundedIcon from '@mui/icons-material/PlayArrowRounded'
 
@@ -162,7 +163,7 @@ export default function PurchasingControl() {
   const [settings, setSettings] = useState(null)
   const [emails, setEmails] = useState(null)
   const [error, setError] = useState(null)
-  const [notice, setNotice] = useState(null)
+  const toast = useToast()
   const [running, setRunning] = useState(false)
   const [openId, setOpenId] = useState(null)
   const [approval, setApproval] = useState(null)
@@ -217,10 +218,9 @@ export default function PurchasingControl() {
   // removed is applied at once by this run (it only reads the Purchasing Log and Google).
   const runCheck = async (done) => {
     setRunning(true)
-    setNotice(null)
     try {
       const answer = await runPurchasingCheck()
-      setNotice(answer.status === 'SUCCESS' ? done : null)
+      toast(answer.status === 'SUCCESS' ? done : null)
     } catch (runError) {
       setError(runError.message)
     } finally {
@@ -321,7 +321,6 @@ export default function PurchasingControl() {
             </Alert>
           )}
           {error && <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError(null)}>{error}</Alert>}
-          {notice && <Alert severity="success" sx={{ mb: 2 }} onClose={() => setNotice(null)}>{notice}</Alert>}
 
           {runs === null && <CircularProgress size={24} />}
 

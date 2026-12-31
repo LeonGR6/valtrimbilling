@@ -21,6 +21,7 @@ import {
   Typography,
   useMediaQuery,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded'
@@ -230,7 +231,7 @@ export default function PriceListImportDialog({ job, initialImport = null, onClo
   const [comparison, setComparison] = useState({ key: null, id: null, data: null, error: null, rows: new Map() })
   const [busy, setBusy] = useState(null)
   const [error, setError] = useState(null)
-  const [notice, setNotice] = useState(null)
+  const toast = useToast()
   const [confirming, setConfirming] = useState(false)
 
   // The dialog is mounted when it opens, so every open starts clean.
@@ -309,7 +310,6 @@ export default function PriceListImportDialog({ job, initialImport = null, onClo
   const run = async (label, action) => {
     setBusy(label)
     setError(null)
-    setNotice(null)
     try {
       await action()
     } catch (caught) {
@@ -331,7 +331,7 @@ export default function PriceListImportDialog({ job, initialImport = null, onClo
 
   const saveSettingsOnly = () => run('settings', async () => {
     await saveSettingsIfChanged()
-    setNotice('Job settings saved. They apply from the next read.')
+    toast('Job settings saved. They apply from the next read.')
   })
 
   const discard = () => run('discarding', async () => {
@@ -349,7 +349,7 @@ export default function PriceListImportDialog({ job, initialImport = null, onClo
     setFiles([])
     setPasteText('')
     setImports(await listPriceListImports(jobId))
-    setNotice(`Applied: ${describeImportCounts(result?.counts)}.`)
+    toast(`Applied: ${describeImportCounts(result?.counts)}.`)
   })
 
   const canRead = !busy && !renameProblem && !fileProblem && (pasteMode ? pasteText.trim().length > 0 : files.length > 0)
@@ -377,7 +377,6 @@ export default function PriceListImportDialog({ job, initialImport = null, onClo
       <DialogContent dividers sx={{ display: 'flex', flexDirection: 'column' }}>
         <Stack spacing={2} sx={{ flex: 1, minHeight: { md: current ? 0 : undefined } }}>
           {error && <Alert severity="error" onClose={() => setError(null)}>{error}</Alert>}
-          {notice && <Alert severity="success" onClose={() => setNotice(null)}>{notice}</Alert>}
           {renameProblem && <Alert severity="warning">{renameProblem}</Alert>}
           {busy === 'reading' && (
             <Alert severity="info" icon={<CircularProgress size={18} />}>

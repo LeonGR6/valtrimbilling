@@ -14,6 +14,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import CheckRoundedIcon from '@mui/icons-material/CheckRounded'
 import LayersRoundedIcon from '@mui/icons-material/LayersRounded'
@@ -83,6 +84,7 @@ export function EditDrawPackageDialog({
   onClose,
   onSave,
 }) {
+  const toast = useToast()
   const isInvoiced = record.quickbooksStatus === 'CREATED'
   const releases = usePackageReleases(record.id)
   const availablePhases = sortPhasesForPicking(job.sequenceSheet?.phases ?? [])
@@ -357,6 +359,7 @@ export function EditDrawPackageDialog({
     setError(null)
     try {
       setDone(await onSaveInvoiced(invoicedRequest()))
+      toast('Package and invoice saved.')
     } catch (saveError) {
       setError(saveError.message)
       // Past the checks the Package is already saved: the page says it is waiting for QuickBooks.

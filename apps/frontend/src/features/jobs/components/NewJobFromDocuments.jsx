@@ -11,6 +11,7 @@ import {
   Stack,
   Typography,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import { formatMoment } from '../../../utils/format.js'
 import { useBuilderContacts } from '../../builder-contacts/context/useBuilderContacts.js'
 import { useBuilders } from '../../builders/context/useBuilders.js'
@@ -38,6 +39,7 @@ import JobDraftSummary from './JobDraftSummary.jsx'
  * saved before "Create job", and no price before "Apply to the Job". Mounted when it opens.
  */
 export default function NewJobFromDocuments({ pageBuilder = null, onClose }) {
+  const toast = useToast()
   const navigate = useNavigate()
   const { jobs, createJob, refreshJob } = useJobs()
   const { builders } = useBuilders()
@@ -102,12 +104,15 @@ export default function NewJobFromDocuments({ pageBuilder = null, onClose }) {
 
   const setAside = (draftItem) => run('discarding', async () => {
     await discardPriceListImport(draftItem.id)
+    toast('Price list set aside.')
     setEarlier((current) => current.filter((entry) => entry.id !== draftItem.id))
   })
 
   const create = (form) => run('creating', async () => {
     await addMissingTypes(form)
-    await attachTo(await createJob({ ...form, builderId: builderIdsByName.get(form.builder) }))
+    const created = await createJob({ ...form, builderId: builderIdsByName.get(form.builder) })
+    toast(`Job ${created.code} created.`)
+    await attachTo(created)
   })
 
   if (target && attached) {

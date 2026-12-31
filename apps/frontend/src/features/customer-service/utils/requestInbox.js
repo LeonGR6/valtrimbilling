@@ -423,15 +423,10 @@ export function scheduleErrorNotice({ view, scheduleError, scheduleReady, reques
   }
 }
 
-// Where a notice shows. What was just saved in a request says so inside its window, at the top,
-// while that window is open (15 Dec 2026): at the bottom it waited until the window closed, and
-// over the window it would cover its buttons. Any other notice waits for the windows to close,
-// except an error or one about the window itself (overWindow).
-export function noticePlacement({ notice, openRequestId, windowOpen }) {
-  if (!notice) return null
-  if (notice.requestId != null && openRequestId != null && String(notice.requestId) === String(openRequestId)) return 'WINDOW'
-  return !windowOpen || notice.severity === 'error' || notice.overWindow ? 'PAGE' : null
-}
+// If a notice is about the request whose window is open: the window says it too, at its top (15 Dec 2026).
+export const noticeIsOf = (notice, openRequestId) => (
+  notice?.requestId != null && openRequestId != null && String(notice.requestId) === String(openRequestId)
+)
 
 const requestPhones = (request) => [request.contactPhone, ...(request.additionalContacts ?? []).map((contact) => contact.phone)]
   .map(formatPhoneNumber).filter(Boolean)

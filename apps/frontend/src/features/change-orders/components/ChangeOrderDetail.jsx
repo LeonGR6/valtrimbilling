@@ -21,6 +21,7 @@ import {
   Typography,
   useMediaQuery,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import PictureAsPdfOutlinedIcon from '@mui/icons-material/PictureAsPdfOutlined'
 import TableRowsOutlinedIcon from '@mui/icons-material/TableRowsOutlined'
 import ViewAgendaOutlinedIcon from '@mui/icons-material/ViewAgendaOutlined'
@@ -55,6 +56,7 @@ import {
 import {
   canEditChangeOrders,
   canSetPoCoNumber,
+  changeOrderMoveNotice,
   groupDetailEvents,
   groupDetailLines,
   groupLinesByPlan,
@@ -399,7 +401,7 @@ function EventCard({ order }) {
   const canSend = hasDates && canEditChangeOrders(profile?.roles) && canTellScheduling(order.status)
   const { emails, refresh: refreshEmails } = useSchedulingEmails(order.id, hasDates)
   const [asking, setAsking] = useState(false)
-  const [sentMessage, setSentMessage] = useState('')
+  const toast = useToast()
   if (!hasTies && !needsOwn) return null
 
   const history = describeEmailHistory(emails, formatDateTime)
@@ -441,7 +443,6 @@ function EventCard({ order }) {
             onChanged={refreshOwnEvents}
             onEmailScheduling={canSend || (canEditChangeOrders(profile?.roles) && canTellScheduling(order.status))
               ? () => {
-                setSentMessage('')
                 setAsking(true)
               }
               : undefined}
@@ -468,7 +469,6 @@ function EventCard({ order }) {
                 variant="outlined"
                 startIcon={<EmailOutlinedIcon />}
                 onClick={() => {
-                  setSentMessage('')
                   setAsking(true)
                 }}
                 sx={{ flexShrink: 0 }}
@@ -477,11 +477,6 @@ function EventCard({ order }) {
               </Button>
             )}
           </Stack>
-          {sentMessage && (
-            <Alert severity="success" onClose={() => setSentMessage('')} sx={{ mt: 1.5 }}>
-              {sentMessage}
-            </Alert>
-          )}
         </Box>
       )}
 
@@ -491,7 +486,7 @@ function EventCard({ order }) {
           onClose={() => setAsking(false)}
           onSent={(message) => {
             setAsking(false)
-            setSentMessage(message)
+            toast(message)
             refreshEmails()
           }}
         />
@@ -799,7 +794,7 @@ function ApprovalNoticeCard({ order }) {
   const { profile } = useAuth()
   const { emails, refresh } = useApprovalEmails(order.id)
   const [asking, setAsking] = useState(false)
-  const [sentMessage, setSentMessage] = useState('')
+  const toast = useToast()
   const history = describeApprovalEmailHistory(emails, formatDateTime)
 
   return (
@@ -816,7 +811,6 @@ function ApprovalNoticeCard({ order }) {
           variant="outlined"
           startIcon={<EmailOutlinedIcon />}
           onClick={() => {
-            setSentMessage('')
             setAsking(true)
           }}
           sx={{ mt: 1.5 }}
@@ -824,18 +818,13 @@ function ApprovalNoticeCard({ order }) {
           {emails.length > 0 ? 'Email the team again' : 'Email the team'}
         </Button>
       )}
-      {sentMessage && (
-        <Alert severity="success" onClose={() => setSentMessage('')} sx={{ mt: 1.5 }}>
-          {sentMessage}
-        </Alert>
-      )}
       {asking && (
         <ApprovedEmailDialog
           changeOrderId={order.id}
           onClose={() => setAsking(false)}
           onSent={(message) => {
             setAsking(false)
-            setSentMessage(message)
+            toast(message)
             refresh()
           }}
         />
@@ -933,10 +922,9 @@ export default function ChangeOrderDetail() {
   const { order, loading, error, reload, refresh } = useChangeOrder(changeOrderId)
   // What went wrong with a move made from a button (someone else may have moved it first).
   const [actionError, setActionError] = useState('')
-  // What the page that sent here wants said (the email to Scheduling went out), once.
   const location = useLocation()
   const navigate = useNavigate()
-  const [notice, setNotice] = useState(location.state?.notice ?? '')
+  const toast = useToast()
   // What follows an approval (the email to the team, the events of its own): asked right after approving
   // here, or when the form saved it already approved. Asked once: going back does not ask again.
   const arrivedApproved = Boolean(location.state?.approved)
@@ -1108,6 +1096,7 @@ export default function ChangeOrderDetail() {
             <ChangeOrderActions
               order={order}
               onChanged={async (target, move) => {
+                if (move && !move.remove) toast(changeOrderMoveNotice(target.number, move.to))
                 await refresh()
                 if (move?.to === 'APPROVED') setApprovalSteps(true)
               }}
@@ -1123,7 +1112,7 @@ export default function ChangeOrderDetail() {
           onFinished={(said) => {
             setApprovalSteps(false)
             setStepsDone((count) => count + 1)
-            if (said.length > 0) setNotice(said.join(' '))
+            for (const text of said) toast(text)
             refresh()
           }}
         />
@@ -1136,18 +1125,15 @@ export default function ChangeOrderDetail() {
           onSaved={async (message) => {
             setEditingPoCo(false)
             setActionError('')
-            setNotice(message)
+            toast(message)
             await refresh()
           }}
         />
       )}
 
       <Box sx={{ p: { xs: 2.5, md: 4 } }}>
-        {(notice || actionError || order.status === 'CANCELLED') && (
+        {(actionError || order.status === 'CANCELLED') && (
           <Stack spacing={2} sx={{ mb: 3 }}>
-            {notice && (
-              <Alert severity="success" onClose={() => setNotice('')}>{notice}</Alert>
-            )}
             {actionError && (
               <Alert severity="error" onClose={() => setActionError('')}>{actionError}</Alert>
             )}

@@ -22,7 +22,6 @@ import {
   Menu,
   MenuItem,
   Select,
-  Snackbar,
   Stack,
   Table,
   TableBody,
@@ -33,6 +32,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import CheckCircleOutlineRoundedIcon from '@mui/icons-material/CheckCircleOutlineRounded'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import FilterListRoundedIcon from '@mui/icons-material/FilterListRounded'
@@ -93,7 +93,7 @@ export default function UsersCatalog() {
   const [dialogState, setDialogState] = useState(null)
   const [statusTarget, setStatusTarget] = useState(null)
   const [resendTarget, setResendTarget] = useState(null)
-  const [notice, setNotice] = useState(null)
+  const toast = useToast()
   const canManageUsers = profile?.role === 'ADMIN'
 
   const projectLabels = useMemo(() => Object.fromEntries(
@@ -224,11 +224,11 @@ export default function UsersCatalog() {
           user.id === updated.id ? updated : user
         )))
         if (updated.id === profile.id) await refreshProfile()
-        setNotice({ severity: 'success', message: 'User updated.' })
+        toast({ severity: 'success', message: 'User updated.' })
       } else {
         const invited = await inviteUser(form)
         setUsers((current) => [invited, ...current])
-        setNotice({
+        toast({
           severity: 'success',
           message: `Invitation sent to ${invited.email}.`,
         })
@@ -236,7 +236,7 @@ export default function UsersCatalog() {
 
       setDialogState(null)
     } catch (error) {
-      setNotice({ severity: 'error', message: error.message })
+      toast({ severity: 'error', message: error.message })
     } finally {
       setSaving(false)
     }
@@ -252,13 +252,13 @@ export default function UsersCatalog() {
         user.id === updated.id ? updated : user
       )))
       setStatusTarget(null)
-      setNotice({
+      toast({
         severity: 'success',
         message: updated.isActive ? 'User reactivated.' : 'User deactivated.',
       })
       if (updated.id === profile.id) await refreshProfile()
     } catch (error) {
-      setNotice({ severity: 'error', message: error.message })
+      toast({ severity: 'error', message: error.message })
     } finally {
       setSaving(false)
     }
@@ -274,12 +274,12 @@ export default function UsersCatalog() {
         user.id === updated.id ? updated : user
       )))
       setResendTarget(null)
-      setNotice({
+      toast({
         severity: 'success',
         message: `Invitation resent to ${updated.email}.`,
       })
     } catch (error) {
-      setNotice({ severity: 'error', message: error.message })
+      toast({ severity: 'error', message: error.message })
     } finally {
       setSaving(false)
     }
@@ -718,20 +718,6 @@ export default function UsersCatalog() {
         </DialogActions>
       </Dialog>
 
-      <Snackbar
-        open={Boolean(notice)}
-        autoHideDuration={3000}
-        onClose={() => setNotice(null)}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-      >
-        <Alert
-          severity={notice?.severity ?? 'success'}
-          onClose={() => setNotice(null)}
-          variant="filled"
-        >
-          {notice?.message}
-        </Alert>
-      </Snackbar>
     </Box>
   )
 }

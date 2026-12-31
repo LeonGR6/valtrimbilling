@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link as RouterLink } from 'react-router-dom'
 import { Alert, Box, Button, Link, Stack } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import { formatUsd } from '../../../utils/format.js'
 import { formatDate } from '../../draw-invoice/utils/drawInvoiceFormatters.js'
 import { jobDrawInvoicePath } from '../../jobs/utils/jobRoutes.js'
@@ -11,6 +12,7 @@ import { describeChange, packagesLead } from '../services/hyphenChanges.js'
  * sentence each. Nothing is changed from here: the person decides and marks it as seen. From `useHyphenChanges`.
  */
 export default function HyphenChanges({ area, changes, error = '', markSeen }) {
+  const toast = useToast()
   const [busyKey, setBusyKey] = useState(null)
   const [failure, setFailure] = useState('')
   if (changes.length === 0 && !error && !failure) return null
@@ -20,6 +22,7 @@ export default function HyphenChanges({ area, changes, error = '', markSeen }) {
     setFailure('')
     try {
       await markSeen(change)
+      toast(`Lot ${change.lotNumber}: change marked as seen.`)
     } catch (seenError) {
       setFailure(seenError.message)
     } finally {

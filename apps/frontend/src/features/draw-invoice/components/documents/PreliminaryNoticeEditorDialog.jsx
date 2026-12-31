@@ -17,6 +17,7 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material'
+import { useToast } from '../../../../components/common/Toasts'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded'
@@ -66,6 +67,7 @@ const newEntryId = () => {
  * can also be placed anywhere on the pages like in a simple PDF editor.
  */
 export default function PreliminaryNoticeEditorDialog({ job, canManage = true, onClose, onSaved }) {
+  const toast = useToast()
   const [source, setSource] = useState(null)
   const [opening, setOpening] = useState(true)
   const [loadAttempt, setLoadAttempt] = useState(0)
@@ -189,6 +191,7 @@ export default function PreliminaryNoticeEditorDialog({ job, canManage = true, o
         // The save button is only enabled once every required blank has text.
         isComplete: true,
       })
+      toast('Preliminary Notice saved in the Documents of the Job.')
       notifyJobDocumentsChanged()
       onSaved?.()
       onClose()

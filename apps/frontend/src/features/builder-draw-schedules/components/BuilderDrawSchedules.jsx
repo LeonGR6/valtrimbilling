@@ -9,10 +9,10 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
-  Snackbar,
   Stack,
   Typography,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 import BusinessRoundedIcon from '@mui/icons-material/BusinessRounded'
 import ResponsiveCreateButton from '../../../components/common/ResponsiveCreateButton'
@@ -82,7 +82,7 @@ export default function BuilderDrawSchedules() {
   const focusBuilderId = searchParams.get('builder')
   const [dialogState, setDialogState] = useState(null)
   const [deactivateTarget, setDeactivateTarget] = useState(null)
-  const [notice, setNotice] = useState(null)
+  const toast = useToast()
   // Why the last save was refused. It stays in the dialog, with the form, until it is fixed or closed.
   const [saveError, setSaveError] = useState(null)
   const [submitting, setSubmitting] = useState(false)
@@ -96,7 +96,7 @@ export default function BuilderDrawSchedules() {
     setSaveError(null)
     try {
       await saveBuilderBillingSetup(form)
-      setNotice({
+      toast({
         severity: 'success',
         message: dialogState?.mode === 'edit'
           ? 'Builder setup updated with a new active version.'
@@ -117,12 +117,12 @@ export default function BuilderDrawSchedules() {
     try {
       await deactivateBuilderBillingSetup(deactivateTarget.builderId)
       setDeactivateTarget(null)
-      setNotice({
+      toast({
         severity: 'success',
         message: 'Builder setup deactivated. Its history was preserved.',
       })
     } catch (deactivateError) {
-      setNotice({ severity: 'error', message: deactivateError.message })
+      toast({ severity: 'error', message: deactivateError.message })
     } finally {
       setSubmitting(false)
     }
@@ -248,20 +248,6 @@ export default function BuilderDrawSchedules() {
         submitting={submitting}
       />
 
-      <Snackbar
-        open={Boolean(notice)}
-        autoHideDuration={3200}
-        onClose={() => setNotice(null)}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-      >
-        <Alert
-          severity={notice?.severity ?? 'success'}
-          onClose={() => setNotice(null)}
-          variant="filled"
-        >
-          {notice?.message}
-        </Alert>
-      </Snackbar>
     </Box>
   )
 }

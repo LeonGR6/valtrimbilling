@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Button, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Typography } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import SendRoundedIcon from '@mui/icons-material/SendRounded'
 import { useCustomerServicePrototype } from '../context/customerServicePrototypeContext.js'
 import { resendCustomerServiceEmail } from '../services/customerServiceAppointmentsRepository.js'
@@ -13,6 +14,7 @@ import { resendCustomerServiceEmail } from '../services/customerServiceAppointme
 export default function SendEmailNowButton({
   target, label, to = '', question, detail, confirmLabel = 'Send', waitReason = '', onDone,
 }) {
+  const toast = useToast()
   const { refreshEmailAutomation, testMode } = useCustomerServicePrototype()
   const [open, setOpen] = useState(false)
   const [sending, setSending] = useState(false)
@@ -26,6 +28,7 @@ export default function SendEmailNowButton({
     } catch (failure) {
       result = { severity: 'error', message: failure.message }
     }
+    toast(result)
     setSending(false)
     setOpen(false)
     await onDone?.(result)

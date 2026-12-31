@@ -16,6 +16,7 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material'
+import { useToast } from '../../../../components/common/Toasts'
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import CloudDownloadRoundedIcon from '@mui/icons-material/CloudDownloadRounded'
@@ -145,6 +146,7 @@ export default function GeneratePackageDialog({
   onGenerated = null,
   onClose,
 }) {
+  const toast = useToast()
   const navigate = useNavigate()
   // The Package that invoices an Extra / CO: Release first, then the invoice and its POs; no Payment Schedule.
   const isChangeOrderPackage = packageRecord.packageType === 'CHANGE_ORDER'
@@ -520,6 +522,7 @@ export default function GeneratePackageDialog({
       }
 
       succeeded = true
+      toast(`Package generated: ${bundleFileName}.`)
       setDone({
         fileName: bundleFileName,
         pageCount,

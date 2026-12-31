@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useToast } from '../../../components/common/Toasts'
 import { addJobNote, listJobNotes } from '../services/jobNotesRepository.js'
 
 const NONE = []
@@ -8,6 +9,7 @@ const NONE = []
  * database returns; it throws, with a message to show, when the note could not be saved.
  */
 export function useJobNotes(jobId) {
+  const toast = useToast()
   const [state, setState] = useState({ jobId: null, notes: NONE, error: '' })
   const [reads, setReads] = useState(0)
 
@@ -30,8 +32,9 @@ export function useJobNotes(jobId) {
 
   const add = useCallback(async (body) => {
     const notes = await addJobNote(jobId, body)
+    toast('Note added.')
     setState({ jobId, notes, error: '' })
-  }, [jobId])
+  }, [jobId, toast])
 
   const reload = useCallback(() => {
     setState({ jobId: null, notes: NONE, error: '' })

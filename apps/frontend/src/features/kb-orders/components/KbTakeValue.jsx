@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Typography } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 
 import { takeKbHouseValue } from '../services/kbOrdersRepository.js'
 
@@ -13,6 +14,7 @@ const FIELD = {
  * are shown before. Nothing for an Elevation that is part of the Plan: there, the Plan is what may be wrong.
  */
 export default function KbTakeValue({ target, field, value, onDone }) {
+  const toast = useToast()
   const [open, setOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(null)
@@ -24,6 +26,7 @@ export default function KbTakeValue({ target, field, value, onDone }) {
     setError(null)
     try {
       await takeKbHouseValue(target, field, value)
+      toast(`Lot ${target.lotKey}: ${name} saved from KB Home.`)
       setOpen(false)
       onDone()
     } catch (saveError) {

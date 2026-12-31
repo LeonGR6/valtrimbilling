@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Alert, Box, Button, Tab, Tabs } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 
 import { CatalogPageHeader } from '../../../components/common/CatalogPage'
@@ -18,6 +19,7 @@ const VIEWS = [{ value: 'checks', label: 'Checks' }, { value: 'lots', label: 'By
 
 /** The checks of the Builders, and what every Lot and Phase still owes. */
 export default function Ar() {
+  const toast = useToast()
   const { ledger, checks, error, reload } = useArData()
   const canWork = useCanWorkAr()
   const navigate = useNavigate()
@@ -70,7 +72,7 @@ export default function Ar() {
       {removing && (
         <ReasonDialog
           title="Remove the difference" confirm="Remove difference" onClose={() => setRemoving(null)}
-          onConfirm={async (reason) => { await removeDifferences(differenceItems(removing), reason); reload() }}
+          onConfirm={async (reason) => { await removeDifferences(differenceItems(removing), reason); toast('Difference removed. You can put it back from the Lot.'); reload() }}
         >
           {removing.lots ? `Phase ${removing.code}` : `Lot ${removing.number}`} came {formatUsd(Math.abs(removing.difference) / 100)} {removing.difference > 0 ? 'short' : 'over'}.
           It will no longer count as {removing.difference > 0 ? 'missing' : 'paid over'}. Nothing changes in QuickBooks, and you can put it back from the Lot.

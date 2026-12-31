@@ -11,6 +11,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import AutoAwesomeRoundedIcon from '@mui/icons-material/AutoAwesomeRounded'
 import UploadFileRoundedIcon from '@mui/icons-material/UploadFileRounded'
 
@@ -38,6 +39,7 @@ const orderLabel = (order) => [
  * PDF, as the Documents tab opens it. Filling is optional: the form works the same without it.
  */
 export default function ChangeOrderPoPrefill({ job, onApply, onOrderApplied = () => {}, startFileId = '', startOrderId = '' }) {
+  const toast = useToast()
   const inputRef = useRef(null)
   // Each run gets a number: a reading the person walked away from ("Fill by hand") is ignored.
   const runRef = useRef(0)
@@ -135,6 +137,7 @@ export default function ChangeOrderPoPrefill({ job, onApply, onOrderApplied = ()
     let id
     try {
       id = await uploadPoFile(job.id, picked)
+      toast(`${picked.name} saved in the Documents of the Job.`)
     } catch (uploadError) {
       if (run !== runRef.current) return
       setBusy('')

@@ -20,6 +20,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 
 import { CatalogEmptyState, CatalogSkeletonRows } from '../../../components/common/CatalogPage'
 import { EMAIL_STATUS, dash, invalidRecipients, parseRecipients } from '../services/purchasingRecord.js'
@@ -162,6 +163,7 @@ function outcomeText(report, answer, test) {
  * on) the real send, once a day unless sent again on purpose.
  */
 export function ReportEmailBar({ runId, report, rowCount, settings, lastEmail, onSent }) {
+  const toast = useToast()
   const [busy, setBusy] = useState(null)
   const [preview, setPreview] = useState(null)
   const [resend, setResend] = useState(false)
@@ -184,6 +186,7 @@ export function ReportEmailBar({ runId, report, rowCount, settings, lastEmail, o
   const sendNow = (again) => act('send', async () => {
     const answer = await sendReport(runId, report.key, { again })
     setResend(false)
+    toast(outcomeText(report, answer, false), answer.status === 'SENT' ? 'success' : 'info')
     setMessage({ severity: answer.status === 'SENT' ? 'success' : 'info', text: outcomeText(report, answer, false) })
     onSent?.()
   })

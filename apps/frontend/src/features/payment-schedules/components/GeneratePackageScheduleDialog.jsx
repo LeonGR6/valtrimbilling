@@ -23,6 +23,7 @@ import {
   Tooltip,
   Typography,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded'
 import VisibilityRoundedIcon from '@mui/icons-material/VisibilityRounded'
 import TaskAltRoundedIcon from '@mui/icons-material/TaskAltRounded'
@@ -108,6 +109,7 @@ export default function GeneratePackageScheduleDialog({
   onReadyChange = null,
   onClose,
 }) {
+  const toast = useToast()
   const [attempt, setAttempt] = useState(0)
   const [data, setData] = useState(null)
   const [loadError, setLoadError] = useState(null)
@@ -258,6 +260,7 @@ export default function GeneratePackageScheduleDialog({
       await savePackagePaymentSchedule({ packageId: packageRecord.id, fileName, bytes, timer })
       if (download) saveToDisk(new Blob([bytes], { type: 'application/pdf' }), fileName)
 
+      toast(`Payment Schedule saved: ${fileName}.`)
       setSaved({ fileName, highlighted, filled, replaced, downloaded: download })
       listPackagePaymentSchedules(packageRecord.id)
         .then((next) => setData((current) => ({ ...current, existing: next })))

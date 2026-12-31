@@ -3,12 +3,14 @@ import {
   Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Table, TableBody, TableCell,
   TableContainer, TableHead, TableRow, Typography,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 
 import { LAYOUT_FIELDS } from '../services/kbOrderRecord.js'
 import { getKbChangedPage, proposeKbLayout, saveKbLayout } from '../services/kbOrdersRepository.js'
 
 /** KB Home changed the columns of its list: the AI proposes how to read them, and an Admin approves it. */
 export default function KbChangedPage({ onApproved }) {
+  const toast = useToast()
   const [proposal, setProposal] = useState(null)
   const [working, setWorking] = useState(false)
   const [error, setError] = useState(null)
@@ -31,6 +33,7 @@ export default function KbChangedPage({ onApproved }) {
   })
   const approve = () => run(async () => {
     await saveKbLayout(proposal.sampleId, proposal.fields)
+    toast('The new way to read KB Home is saved.')
     setProposal(null)
     onApproved()
   })

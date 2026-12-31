@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useToast } from '../../../components/common/Toasts'
 
 import { useAuth } from '../../auth/context/useAuth.js'
 import { useJobs } from '../../jobs/context/useJobs.js'
@@ -45,6 +46,7 @@ let nextKey = 0
  * 'failed' ({ error, notes }).
  */
 export function usePoImport({ enabled = true, days = 14 } = {}) {
+  const toast = useToast()
   const { profile } = useAuth()
   const { jobs, loading: jobsLoading } = useJobs()
   const canManage = canEditChangeOrders(profile?.roles)
@@ -114,6 +116,7 @@ export function usePoImport({ enabled = true, days = 14 } = {}) {
       try {
         const changeOrderId = await createChangeOrder(step.draft.rpc)
         createdIds.push(changeOrderId)
+        toast(`Extra / CO Draft created${order.number ? ` for PO ${order.number}` : ''}.`)
         outcomes[order.id] = { state: 'created', changeOrderId, number: '', notes: step.notes, total: step.draft.total, lines: step.draft.lines }
         // The next order of the same PDF with the same number, or the same Lots for the same amounts, is the
         // same work: not created twice.
@@ -146,7 +149,7 @@ export function usePoImport({ enabled = true, days = 14 } = {}) {
       }
     }
     return outcomes
-  }, [setOutcome])
+  }, [setOutcome, toast])
 
   // The PDFs waiting for a Job and the ones of the last days, as they were left.
   const reload = useCallback(async () => {
@@ -339,6 +342,7 @@ export function usePoImport({ enabled = true, days = 14 } = {}) {
     setOutcome(key, orderId, { ...outcome, writing: true, error: '' })
     try {
       await setChangeOrderPoCoNumber(toSetPoCoNumberRpc(target.id, order.number))
+      toast(`PO ${order.number} added to ${target.number || 'its Extra / CO'}.`)
       setOutcome(key, orderId, {
         state: 'exists',
         changeOrders: [{ ...target, poCoNumber: order.number }],
@@ -347,7 +351,7 @@ export function usePoImport({ enabled = true, days = 14 } = {}) {
     } catch (writeError) {
       setOutcome(key, orderId, { ...outcome, writing: false, error: writeError.message })
     }
-  }, [items, setOutcome])
+  }, [items, setOutcome, toast])
 
   /** Reads a PDF again (a reading that failed, or one to refresh). */
   const readAgain = useCallback(async (key) => {

@@ -14,20 +14,18 @@ import {
   DialogContentText,
   DialogTitle,
   FormControl,
-  IconButton,
   InputAdornment,
   MenuItem,
   Popover,
   Select,
-  Snackbar,
   Stack,
   Tab,
   Tabs,
   TextField,
   Typography,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import CalendarMonthRoundedIcon from '@mui/icons-material/CalendarMonthRounded'
-import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import EventNoteRoundedIcon from '@mui/icons-material/EventNoteRounded'
 import FilterListRoundedIcon from '@mui/icons-material/FilterListRounded'
 import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded'
@@ -53,7 +51,7 @@ import {
   inboxSortOptions,
   paginateRequestInbox,
   proposalWorkspacePath,
-  noticePlacement,
+  noticeIsOf,
   requestHomeView,
   requestsForView,
   scheduleErrorNotice,
@@ -166,7 +164,9 @@ export default function CustomerServiceCatalog() {
   const [page, setPage] = useState(0)
   const [rowsPerPage, setRowsPerPage] = useState(10)
   const [filtersAnchor, setFiltersAnchor] = useState(null)
-  const [notice, setNotice] = useState(null)
+  const toast = useToast()
+  // What was just saved in the request that is open: its window says it too, at its top.
+  const [windowNotice, setWindowNotice] = useState(null)
   // Close request (decision D2, Reschedule block): the request whose closing dialog is open.
   const [closingRequest, setClosingRequest] = useState(null)
   // "Close as duplicate" from the possible duplicate warning opens it with the reason and the
@@ -185,15 +185,15 @@ export default function CustomerServiceCatalog() {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- forgets a window nothing shows
     if (strandedViewId != null) setViewRequest(null)
   }, [strandedViewId])
-  const requestWindowOpen = viewRequest != null && Boolean(visibleRequest)
-  const noticePlace = noticePlacement({
-    notice, openRequestId: visibleRequest?.id, windowOpen: requestWindowOpen || Boolean(requestDialog),
-  })
-  // Its own notice was read inside the window, so it does not show again at the bottom.
   const closeRequestWindow = () => {
     setViewRequest(null)
     setEmailRequestId(null)
-    setNotice((current) => (current?.requestId == null ? current : null))
+    setWindowNotice(null)
+  }
+  /** Tells what happened, over whatever is open. `open`: the request it is about, with a button that goes to it. */
+  const setNotice = (notice) => {
+    toast({ ...notice, action: notice.open && { label: `Open in ${customerServiceViewNames[notice.open.view]}`, onClick: () => openNoticeRequest(notice.open) } })
+    setWindowNotice(notice.requestId == null ? null : notice)
   }
   const editCandidate = findRequestForView(requests, requestDialog?.request?.id, activeView)
   // Keep the record/version opened by the user. A later provider refresh must
@@ -419,7 +419,6 @@ export default function CustomerServiceCatalog() {
 
   // "Open in Requests" on a notice: the request's tab, with its window open there.
   const openNoticeRequest = ({ view, requestId }) => {
-    setNotice(null)
     if (view === 'PROPOSALS') {
       changeView('PROPOSALS', requestId)
       return
@@ -435,7 +434,7 @@ export default function CustomerServiceCatalog() {
       // review starts over: the notice says why (finding H-08, 14 Dec 2026).
       if (isVersionConflict(error)) {
         setNotice({
-          severity: 'warning', overWindow: true,
+          severity: 'warning',
           message: `${request.requestNumber} changed after you opened it, so it was not approved. Its latest version is shown now: review it and approve it again.`,
         })
       }
@@ -871,8 +870,8 @@ export default function CustomerServiceCatalog() {
           request={visibleRequest}
           requests={requests}
           currentUserName={currentUserName}
-          savedNotice={noticePlace === 'WINDOW' ? notice : null}
-          onDismissSavedNotice={() => setNotice(null)}
+          savedNotice={noticeIsOf(windowNotice, visibleRequest.id) ? windowNotice : null}
+          onDismissSavedNotice={() => setWindowNotice(null)}
           onClose={closeRequestWindow}
           onMarkReady={markReadyToPropose}
           onViewSource={setPdfPreviewRequest}
@@ -969,33 +968,6 @@ export default function CustomerServiceCatalog() {
         </DialogActions>
       </Dialog>
 
-      <Snackbar
-        // overWindow: about the request window that is open (a refused approval, finding H-08).
-        open={noticePlace === 'PAGE'}
-        // A warning (for example a confirmation email that failed) or a notice with a button
-        // stays long enough to read.
-        autoHideDuration={notice?.severity === 'success' && !notice.open ? 3500 : 10000}
-        onClose={() => setNotice(null)}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-      >
-        <Alert
-          severity={notice?.severity ?? 'info'}
-          variant="filled"
-          onClose={() => setNotice(null)}
-          action={notice?.open ? (
-            <>
-              <Button color="inherit" size="small" onClick={() => openNoticeRequest(notice.open)}>
-                Open in {customerServiceViewNames[notice.open.view]}
-              </Button>
-              <IconButton color="inherit" size="small" aria-label="Close" onClick={() => setNotice(null)}>
-                <CloseRoundedIcon fontSize="small" />
-              </IconButton>
-            </>
-          ) : undefined}
-        >
-          {notice?.message}
-        </Alert>
-      </Snackbar>
     </Box>
   )
 }

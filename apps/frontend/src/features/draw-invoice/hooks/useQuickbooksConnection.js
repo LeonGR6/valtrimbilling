@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useToast } from '../../../components/common/Toasts'
 import { useAuth } from '../../auth/context/useAuth.js'
 import {
   canManageQuickbooksCustomers,
@@ -28,7 +29,7 @@ export function useQuickbooksConnection() {
   const [loading, setLoading] = useState(true)
   const [switching, setSwitching] = useState(false)
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
+  const toast = useToast()
   const canConnect = profile?.role === 'ADMIN'
   const canSwitch = canSwitchQuickbooksMode(profile?.roles)
   const canManageCustomers = canManageQuickbooksCustomers(profile?.roles)
@@ -85,10 +86,10 @@ export function useQuickbooksConnection() {
 
     if (result === 'connected') {
       const label = quickbooksEnvironmentLabel(currentUrl.searchParams.get('environment'))
+      toast(label ? `QuickBooks ${label} connected.` : 'QuickBooks connected.')
+    } else {
       // OAuth is an external navigation result synchronized into local UI state.
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setNotice(label ? `QuickBooks ${label} connected.` : 'QuickBooks connected.')
-    } else {
       setError(quickbooksOAuthReturnMessage(currentUrl.searchParams.get('reason')))
     }
 
@@ -96,7 +97,7 @@ export function useQuickbooksConnection() {
     currentUrl.searchParams.delete('reason')
     currentUrl.searchParams.delete('environment')
     window.history.replaceState({}, '', currentUrl)
-  }, [])
+  }, [toast])
 
   // Connects (or reconnects) one environment through Intuit; the page is left.
   const connect = useCallback(async (environment = activeEnvironment) => {
@@ -133,13 +134,13 @@ export function useQuickbooksConnection() {
     try {
       await setQuickbooksActiveEnvironment(environment)
       apply(await fetchAll())
-      setNotice(`New invoices now go to QuickBooks ${quickbooksEnvironmentLabel(environment)}.`)
+      toast(`New invoices now go to QuickBooks ${quickbooksEnvironmentLabel(environment)}.`)
     } catch (switchError) {
       setError(switchError.message)
     } finally {
       setSwitching(false)
     }
-  }, [canSwitch, canConnect, activeEnvironment, connections, connect, apply, fetchAll])
+  }, [canSwitch, canConnect, activeEnvironment, connections, connect, apply, fetchAll, toast])
 
   return {
     connection,
@@ -149,7 +150,6 @@ export function useQuickbooksConnection() {
     loading,
     switching,
     error,
-    notice,
     canConnect,
     canSwitch,
     canManageCustomers,
@@ -157,6 +157,5 @@ export function useQuickbooksConnection() {
     connectEnvironment: connect,
     switchMode,
     dismissError: () => setError(''),
-    dismissNotice: () => setNotice(''),
   }
 }

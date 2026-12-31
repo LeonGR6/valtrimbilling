@@ -10,6 +10,7 @@ import {
   Stack,
   Typography,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import AutoAwesomeRoundedIcon from '@mui/icons-material/AutoAwesomeRounded'
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded'
 import TaskAltRoundedIcon from '@mui/icons-material/TaskAltRounded'
@@ -47,6 +48,7 @@ export default function PaymentScheduleEditor({
   onForgetLayout,
   onClose,
 }) {
+  const toast = useToast()
   const [printedCells] = useState(() => initialCells(template))
   // Lots the PDF names in its own way ("001 ADU" for Lot 1.1), and what the reviewer answered: null, 'yes' or 'no'.
   const lotNames = useMemo(() => suggestLotNames(printedCells, jobLots), [jobLots, printedCells])
@@ -176,6 +178,7 @@ export default function PaymentScheduleEditor({
     setForgetState({ status: 'working', message: null })
     try {
       await onForgetLayout(aiReading.recipeId)
+      toast('Layout forgotten. The next schedules like this one need the AI again.')
       setForgetState({
         status: 'done',
         message: 'Forgotten. The next schedules with this layout need the AI again.',

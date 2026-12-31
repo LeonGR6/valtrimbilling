@@ -17,6 +17,7 @@ import {
   Typography,
   useMediaQuery,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import ChevronRightRoundedIcon from '@mui/icons-material/ChevronRightRounded'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import CompareArrowsRoundedIcon from '@mui/icons-material/CompareArrowsRounded'
@@ -158,6 +159,7 @@ export default function PurchaseOrderReviewDialog({
   const [importing, setImporting] = useState(false)
   const [importError, setImportError] = useState(null)
   const [importResult, setImportResult] = useState(null)
+  const toast = useToast()
   // After options were added to the Sequence Sheet: the email that offers to tell
   // Purchasing and the Job Coordinator (null = closed), and what happened to it.
   const [emailTarget, setEmailTarget] = useState(null)
@@ -253,6 +255,7 @@ export default function PurchaseOrderReviewDialog({
     try {
       const result = await purchaseOrders.importOptions(lineIds)
       setImportResult(result)
+      toast(describeImportResult(result))
       setImportTarget(null)
       setEmailNotice(null)
       // The people who order and coordinate the options should know about the change.
@@ -274,14 +277,13 @@ export default function PurchaseOrderReviewDialog({
     setPriceError(null)
     try {
       const result = await purchaseOrders.adoptPrice(input)
-      setPriceResult({
-        ...describePriceResult(result, {
-          optionCode: priceTarget.optionCode,
-          planCode: priceTarget.planCode,
-          formatMoney: formatCurrency,
-        }),
-        skipped: result.skipped,
+      const said = describePriceResult(result, {
+        optionCode: priceTarget.optionCode,
+        planCode: priceTarget.planCode,
+        formatMoney: formatCurrency,
       })
+      toast(said)
+      setPriceResult({ ...said, skipped: result.skipped })
       setPriceTarget(null)
     } catch (priceFailure) {
       // Draft Packages with a generated Release or Payment Schedule need an explicit yes.
@@ -505,6 +507,7 @@ export default function PurchaseOrderReviewDialog({
             changes={emailTarget.additions}
             onClose={() => setEmailTarget(null)}
             onSent={(message) => {
+              toast(message)
               setEmailNotice(message)
               setEmailTarget(null)
             }}

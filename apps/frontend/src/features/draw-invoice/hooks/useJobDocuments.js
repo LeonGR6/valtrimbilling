@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useToast } from '../../../components/common/Toasts'
 import { useAuth } from '../../auth/context/useAuth.js'
 import { DRAW_INVOICE_ROLES, canWork } from '../../auth/authorization/roleAccess.js'
 import { findJobDocuments } from '../services/jobDocumentRecord.js'
@@ -16,6 +17,7 @@ const emptyLibrary = {
 }
 
 export function useJobDocuments(jobs) {
+  const toast = useToast()
   const { profile } = useAuth()
   const [library, setLibrary] = useState(emptyLibrary)
   const [initialized, setInitialized] = useState(false)
@@ -96,6 +98,7 @@ export function useJobDocuments(jobs) {
       setLibrary(nextLibrary)
       setError(null)
       notifyChanged()
+      toast(`${uploadedIds.length} ${uploadedIds.length === 1 ? 'document' : 'documents'} saved in Job ${job.code}.`)
       // The documents that were just added, so the screen can open them.
       return findJobDocuments(nextLibrary.documentsByJob, job.id, uploadedIds)
     } catch (uploadError) {
@@ -112,7 +115,7 @@ export function useJobDocuments(jobs) {
     } finally {
       setUploading(false)
     }
-  }, [jobs, notifyChanged])
+  }, [jobs, notifyChanged, toast])
 
   const openJobDocument = useCallback(async (document) => {
     const previewWindow = window.open('', '_blank')
@@ -138,6 +141,7 @@ export function useJobDocuments(jobs) {
     setDeletingDocumentId(document.id)
     try {
       await deleteJobDocument(document)
+      toast('Document deleted.')
       const nextLibrary = await listJobDocumentLibrary(jobs)
       setLibrary(nextLibrary)
       setError(null)
@@ -156,7 +160,7 @@ export function useJobDocuments(jobs) {
     } finally {
       setDeletingDocumentId(null)
     }
-  }, [jobs, notifyChanged])
+  }, [jobs, notifyChanged, toast])
 
   return useMemo(() => ({
     ...library,

@@ -3,6 +3,7 @@ import {
   Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, IconButton, LinearProgress, List, ListItem,
   ListItemText, Radio, RadioGroup, Typography,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 import UploadFileRoundedIcon from '@mui/icons-material/UploadFileRounded'
 
@@ -14,6 +15,7 @@ import { ACCEPTED_FILES, createCheck, readCheck } from '../services/arRepository
  * `onDone(ids)` gets every check that was made; `onChanged` runs as soon as there is something new to list.
  */
 export default function ReceiveCheckDialog({ onDone, onChanged, onClose }) {
+  const toast = useToast()
   const [files, setFiles] = useState([])
   const [together, setTogether] = useState(false)
   const [step, setStep] = useState(null)
@@ -39,6 +41,7 @@ export default function ReceiveCheckDialog({ onDone, onChanged, onClose }) {
       try {
         setStep(`Saving check${of}…`)
         const id = await createCheck(group)
+        toast(groups.length > 1 ? `Check ${index + 1} of ${groups.length} saved.` : 'Check saved.')
         onChanged()
         setStep(`Reading check${of} with AI. It can take a minute…`)
         // A check that could not be read stays in the list, to read it again or type it in.
@@ -56,7 +59,9 @@ export default function ReceiveCheckDialog({ onDone, onChanged, onClose }) {
   const byHand = async () => {
     setStep('Opening a new check…')
     try {
-      onDone([await createCheck()])
+      const id = await createCheck()
+      toast('New check started.')
+      onDone([id])
     } catch (error) {
       setErrors([error.message])
       setStep(null)

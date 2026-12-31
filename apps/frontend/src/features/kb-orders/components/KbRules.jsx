@@ -3,6 +3,7 @@ import {
   Alert, Box, Button, Chip, CircularProgress, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow,
   TextField, Typography,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import AutoAwesomeRoundedIcon from '@mui/icons-material/AutoAwesomeRounded'
 
 import { CatalogEmptyState, CatalogSkeletonRows } from '../../../components/common/CatalogPage'
@@ -46,6 +47,7 @@ function Proposal({ proposal, overview, saving, onSave, onDiscard }) {
 
 /** Instructions in plain words. The AI turns them into rules; each one works only after a person saves it. */
 export default function KbRules({ overview, onChanged }) {
+  const toast = useToast()
   const [rules, setRules] = useState(null)
   const [instruction, setInstruction] = useState('')
   // What was asked, with its proposals: the box may be changed meanwhile.
@@ -78,11 +80,12 @@ export default function KbRules({ overview, onChanged }) {
     }
   }
 
-  const change = async (work) => {
+  const change = async (work, said) => {
     setSaving(true)
     setError(null)
     try {
       await work()
+      toast(said)
       setVersion((value) => value + 1)
       onChanged()
       return true
@@ -95,7 +98,7 @@ export default function KbRules({ overview, onChanged }) {
   }
   const remove = (proposal) => setAnswer((current) => ({ ...current, proposals: current.proposals.filter((item) => item !== proposal) }))
   const save = async (proposal) => {
-    if (await change(() => saveKbRule(answer.asked, proposal.rule))) {
+    if (await change(() => saveKbRule(answer.asked, proposal.rule), 'Rule saved.')) {
       remove(proposal)
       setInstruction('')
     }
@@ -167,7 +170,7 @@ export default function KbRules({ overview, onChanged }) {
                     <Typography variant="caption" color="textSecondary">{item.createdBy}</Typography>
                   </TableCell>
                   <TableCell align="right">
-                    <Button size="small" disabled={saving} onClick={() => change(() => stopKbRule(item.id))}>Stop</Button>
+                    <Button size="small" disabled={saving} onClick={() => change(() => stopKbRule(item.id), 'Rule stopped.')}>Stop</Button>
                   </TableCell>
                 </TableRow>
               )

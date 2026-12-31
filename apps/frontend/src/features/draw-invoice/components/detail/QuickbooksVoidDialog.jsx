@@ -9,6 +9,7 @@ import {
   Stack,
   Typography,
 } from '@mui/material'
+import { useToast } from '../../../../components/common/Toasts'
 import { voidQuickbooksInvoice } from '../../services/quickbooksRepository.js'
 
 const OUTCOMES = {
@@ -19,6 +20,7 @@ const OUTCOMES = {
 
 /** Confirms and voids the QuickBooks invoice of a Package. */
 export default function QuickbooksVoidDialog({ record, onClose, onVoided }) {
+  const toast = useToast()
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [outcome, setOutcome] = useState(null)
@@ -29,6 +31,7 @@ export default function QuickbooksVoidDialog({ record, onClose, onVoided }) {
     try {
       const result = await voidQuickbooksInvoice(record.id)
       setOutcome(result.quickbooks)
+      toast(OUTCOMES[result.quickbooks] ?? OUTCOMES.voided)
       await Promise.resolve(onVoided?.()).catch(() => {})
     } catch (failure) {
       setError(failure.message)

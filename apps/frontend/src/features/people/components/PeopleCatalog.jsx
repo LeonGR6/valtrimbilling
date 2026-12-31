@@ -12,7 +12,6 @@ import {
   Menu,
   MenuItem,
   Select,
-  Snackbar,
   Stack,
   Table,
   TableBody,
@@ -23,6 +22,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import BlockRoundedIcon from '@mui/icons-material/BlockRounded'
 import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import FilterListRoundedIcon from '@mui/icons-material/FilterListRounded'
@@ -59,7 +59,7 @@ export default function PeopleCatalog() {
   const [dialogState, setDialogState] = useState(null)
   const [deactivateTarget, setDeactivateTarget] = useState(null)
   const [submitting, setSubmitting] = useState(false)
-  const [notice, setNotice] = useState(null)
+  const toast = useToast()
 
   const filteredPeople = useMemo(() => {
     const query = search.trim().toLowerCase()
@@ -111,15 +111,15 @@ export default function PeopleCatalog() {
     try {
       if (dialogState?.mode === 'edit') {
         await updateContact(dialogState.person.id, form)
-        setNotice({ severity: 'success', message: 'Contact updated.' })
+        toast({ severity: 'success', message: 'Contact updated.' })
       } else {
         await createContact(form)
-        setNotice({ severity: 'success', message: 'Contact created.' })
+        toast({ severity: 'success', message: 'Contact created.' })
       }
 
       setDialogState(null)
     } catch (saveError) {
-      setNotice({ severity: 'error', message: saveError.message })
+      toast({ severity: 'error', message: saveError.message })
     } finally {
       setSubmitting(false)
     }
@@ -135,9 +135,9 @@ export default function PeopleCatalog() {
         refreshActivitiesOlderThan(0)
       }
       setDeactivateTarget(null)
-      setNotice({ severity: 'success', message: 'Contact deactivated.' })
+      toast({ severity: 'success', message: 'Contact deactivated.' })
     } catch (deactivateError) {
-      setNotice({ severity: 'error', message: deactivateError.message })
+      toast({ severity: 'error', message: deactivateError.message })
     } finally {
       setSubmitting(false)
     }
@@ -442,20 +442,6 @@ export default function PeopleCatalog() {
         />
       )}
 
-      <Snackbar
-        open={Boolean(notice)}
-        autoHideDuration={3000}
-        onClose={() => setNotice(null)}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-      >
-        <Alert
-          severity={notice?.severity ?? 'success'}
-          onClose={() => setNotice(null)}
-          variant="filled"
-        >
-          {notice?.message}
-        </Alert>
-      </Snackbar>
     </Box>
   )
 }

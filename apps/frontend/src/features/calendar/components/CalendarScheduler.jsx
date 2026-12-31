@@ -11,8 +11,8 @@ import {
   DialogTitle,
   Drawer,
   LinearProgress,
-  Snackbar,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import { useColorScheme } from '@mui/material/styles'
 import { usePersistentState } from '../../../hooks/usePersistentState.js'
 import { useAuth } from '../../auth/context/useAuth.js'
@@ -226,7 +226,7 @@ export default function CalendarScheduler() {
   const [dateMove, setDateMove] = useState(null)
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
-  const [notice, setNotice] = useState('')
+  const toast = useToast()
   const [googleCalendarConnection, setGoogleCalendarConnection] = useState(null)
   const [googleCalendarLoading, setGoogleCalendarLoading] = useState(true)
   const [googleCalendarSyncing, setGoogleCalendarSyncing] = useState(false)
@@ -272,10 +272,10 @@ export default function CalendarScheduler() {
     if (!googleResult) return
 
     if (googleResult === 'connected') {
+      toast('Google Calendar connected.')
+    } else {
       // OAuth is an external navigation result synchronized into local UI state.
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setNotice('Google Calendar connected.')
-    } else {
       setGoogleCalendarError(googleOAuthReturnMessage(
         currentUrl.searchParams.get('reason'),
       ))
@@ -284,7 +284,7 @@ export default function CalendarScheduler() {
     currentUrl.searchParams.delete('google')
     currentUrl.searchParams.delete('reason')
     window.history.replaceState({}, '', currentUrl)
-  }, [])
+  }, [toast])
 
   const [storedBuilder, setStoredBuilder] = useState('ALL')
   const [storedCommunity, setStoredCommunity] = useState('ALL')
@@ -466,7 +466,7 @@ export default function CalendarScheduler() {
     next.delete('coEvent')
     setSearchParams(next, { replace: true })
     if (!found) {
-      setNotice('That Extra / CO event is no longer on the Calendar.')
+      toast('That Extra / CO event is no longer on the Calendar.', 'info')
       return
     }
     setActiveTab('SCHEDULE')
@@ -613,17 +613,16 @@ export default function CalendarScheduler() {
       setDrawerMode(nextSelectedEvent ? 'detail' : null)
       setValidationShown(false)
       setServerFailure(null)
-      // The detail shows the result at its top; with no detail to go to the drawer closes, and
-      // the message is the toast.
+      // The detail also shows the result at its top.
       if (nextSelectedEvent) setDrawerNotice(savedMessage)
-      else setNotice(savedMessage)
+      toast(savedMessage)
     } catch (saveError) {
       if (saveError.saved) {
         // It is in: what failed was loading the calendar again. Staying on the form would invite
         // saving it twice, so the drawer closes and the calendar loads again (a failure of that
         // shows with its own Retry above the calendar).
         closeDrawer()
-        setNotice('Production activity saved. Reloading the calendar…')
+        toast('Production activity saved. Reloading the calendar…')
         refreshProductionActivities().catch(() => {})
         return
       }
@@ -669,7 +668,7 @@ export default function CalendarScheduler() {
 
       setSelectedId(mainEvent?.id ?? null)
       setDrawerMode(mainEvent ? 'detail' : null)
-      setNotice(`${label} removed.`)
+      toast(`${label} removed.`)
     } finally {
       setDeleting(false)
     }
@@ -685,7 +684,7 @@ export default function CalendarScheduler() {
     try {
       await cancelProductionActivity(activityId)
       closeDrawer()
-      setNotice('Production activity deleted from Calendar.')
+      toast('Production activity deleted from Calendar.')
     } finally {
       setDeleting(false)
     }
@@ -752,7 +751,7 @@ export default function CalendarScheduler() {
       if (result.failed > 0 || result.remaining > 0) {
         setGoogleCalendarError(googleSyncSummary(result))
       } else {
-        setNotice(googleSyncSummary(result))
+        toast(googleSyncSummary(result))
       }
     } catch (syncError) {
       setGoogleCalendarError(syncError.message)
@@ -797,13 +796,13 @@ export default function CalendarScheduler() {
           changes={hyphenChanges}
           onSaveActivity={saveProductionActivity}
           onSaved={(message) => {
-            setNotice(message)
+            toast(message)
             hyphenDates.reload()
           }}
           onReload={hyphenDates.reload}
           notices={dateNotices.notices}
           onNoticeSent={(message) => {
-            if (message) setNotice(message)
+            if (message) toast(message)
             dateNotices.reload()
           }}
         />
@@ -835,7 +834,7 @@ export default function CalendarScheduler() {
           canSchedule={canScheduleChangeOrderEvents(profile?.roles)}
           canOpenOrders={canOpenPage(profile?.roles, 'changeOrders')}
           onScheduled={(message) => {
-            setNotice(message)
+            toast(message)
             unscheduledChangeOrders.refresh()
             refreshChangeOrderEvents()
           }}
@@ -956,7 +955,7 @@ export default function CalendarScheduler() {
           <CustomerServiceCalendarDetail
             event={selectedEvent}
             onClose={closeDrawer}
-            onEdit={() => setNotice('Visit editing is visual-only in this frontend prototype.')}
+            onEdit={() => toast('Visit editing is visual-only in this frontend prototype.', 'info')}
           />
         ) : drawerMode === 'change-order' ? (
           <ChangeOrderEventPanel
@@ -964,7 +963,7 @@ export default function CalendarScheduler() {
             onClose={closeDrawer}
             onChanged={async (message, { closed = false } = {}) => {
               if (closed) closeDrawer()
-              setNotice(message)
+              toast(message)
               refreshChangeOrderEvents()
               // An event removed leaves its lines waiting again.
               unscheduledChangeOrders.refresh()
@@ -1044,7 +1043,6 @@ export default function CalendarScheduler() {
         </DialogActions>
       </Dialog>
 
-      <Snackbar open={Boolean(notice)} autoHideDuration={3200} onClose={() => setNotice('')} message={notice} />
     </Box>
   )
 }

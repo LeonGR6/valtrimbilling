@@ -12,6 +12,7 @@ import {
   Tabs,
   useMediaQuery,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import { getCustomerServiceSourcePdfUrls } from '../services/customerServiceSourcePdf.js'
 import OriginalEmailSource from './OriginalEmailSource.jsx'
 import SourceFilePreview, { SessionSourceFilePreview } from './SourceFilePreview.jsx'
@@ -42,6 +43,7 @@ function ReferenceText({ children }) {
 }
 
 export default function SourcePdfPreviewDialog({ request, onClose, canRetryPdf = false, onRetryPdf }) {
+  const toast = useToast()
   const fullScreen = useMediaQuery((theme) => theme.breakpoints.down('sm'))
   // A request that came by email opens on its Builder PDF; the email text is one tab away
   // (decided 1 Dec 2026). Without a stored PDF it opens on the email.
@@ -94,7 +96,7 @@ export default function SourcePdfPreviewDialog({ request, onClose, canRetryPdf =
             <Button color="inherit" disabled={retrying} onClick={async () => {
               setRetrying(true)
               setRetryError('')
-              try { await onRetryPdf() } catch (error) { setRetryError(error.message) }
+              try { await onRetryPdf(); toast('The original PDF is saved.') } catch (error) { setRetryError(error.message) }
               finally { setRetrying(false) }
             }}>{retrying ? 'Retrying…' : 'Retry PDF'}</Button>
           )}>

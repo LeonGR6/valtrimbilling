@@ -4,6 +4,7 @@ import {
   Alert, Box, Button, Checkbox, Chip, CircularProgress, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, FormControlLabel,
   LinearProgress, MenuItem, Stack, TextField, Typography,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 
 import DateField from '../../../components/common/DateField.jsx'
 import { CatalogEmptyState, CatalogPageHeader } from '../../../components/common/CatalogPage'
@@ -28,6 +29,7 @@ const formOf = (check) => ({
 
 /** One check: its file, what was read on it, and what it pays. */
 export default function ArCheckReview({ checkId }) {
+  const toast = useToast()
   const { ledger, error: loadError, reload: reloadLedger } = useArData({ withChecks: false })
   const canWork = useCanWorkAr()
   const navigate = useNavigate()
@@ -112,12 +114,13 @@ export default function ArCheckReview({ checkId }) {
     }
   }
   const save = () => saveCheck(check.id, { ...form, builderId: form.builderId || null, amount }, numbers, check.updatedAt)
-  const saveDraft = () => run('save', async () => { await save(); setSaved(true); reload() })
+  const saveDraft = () => run('save', async () => { await save(); setSaved(true); toast('Check saved as a draft.'); reload() })
   const apply = (acceptUnassigned) => run('apply', async () => {
     setAsking(null)
     const updatedAt = await save()
     try {
       await applyCheck(check.id, { acceptUnassigned, updatedAt })
+      toast(`Check #${form.checkNumber} applied.`)
     } finally {
       // Saved, even when it could not be applied: what is on screen has to be of that version.
       reload()
@@ -138,7 +141,7 @@ export default function ArCheckReview({ checkId }) {
         actions={canWork && (
           <>
             {check.status === 'DRAFT' && <Button color="error" disabled={Boolean(busy) || reading} onClick={() => setAsking('delete')}>Delete</Button>}
-            {check.status !== 'DRAFT' && <Button disabled={Boolean(busy)} onClick={() => run('reopen', async () => { await reopenCheck(check.id); reload() })}>Open again to correct</Button>}
+            {check.status !== 'DRAFT' && <Button disabled={Boolean(busy)} onClick={() => run('reopen', async () => { await reopenCheck(check.id); toast(`Check #${check.checkNumber} is open again to correct.`); reload() })}>Open again to correct</Button>}
             {check.status === 'APPLIED' && <Button color="error" disabled={Boolean(busy)} onClick={() => setAsking('void')}>Void…</Button>}
           </>
         )}
@@ -223,7 +226,7 @@ export default function ArCheckReview({ checkId }) {
         />
       )}
       {asking === 'void' && (
-        <ReasonDialog title="Void this check" confirm="Void check" color="error" onClose={() => setAsking(null)} onConfirm={async (reason) => { await voidCheck(check.id, reason); reload() }}>
+        <ReasonDialog title="Void this check" confirm="Void check" color="error" onClose={() => setAsking(null)} onConfirm={async (reason) => { await voidCheck(check.id, reason); toast(`Check #${check.checkNumber} voided.`); reload() }}>
           For a check that bounced or was never cashed. It stays in the list and no longer pays anything.
         </ReasonDialog>
       )}
@@ -237,7 +240,7 @@ export default function ArCheckReview({ checkId }) {
         <DialogActions>
           <Button onClick={() => setAsking(null)}>Cancel</Button>
           {asking === 'delete'
-            ? <Button variant="contained" color="error" onClick={() => run('delete', async () => { setAsking(null); await deleteCheck(check.id); navigate('/ar') })}>Delete check</Button>
+            ? <Button variant="contained" color="error" onClick={() => run('delete', async () => { setAsking(null); await deleteCheck(check.id); toast('Check deleted.'); navigate('/ar') })}>Delete check</Button>
             : <Button variant="contained" onClick={() => apply(true)}>Apply anyway</Button>}
         </DialogActions>
       </Dialog>

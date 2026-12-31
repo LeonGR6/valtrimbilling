@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { Alert, Button, CircularProgress, Snackbar } from '@mui/material'
+import { Button, CircularProgress } from '@mui/material'
+import { useToast } from '../../../../components/common/Toasts'
 import VisibilityRoundedIcon from '@mui/icons-material/VisibilityRounded'
 import {
   buildPackageBundleFileName,
@@ -30,7 +31,7 @@ export default function ViewGeneratedPackageButton({ packageRecord, job, optionR
   const [found, setFound] = useState({ lookup: null, documents: null })
   const [opening, setOpening] = useState(false)
   const [bundle, setBundle] = useState(null)
-  const [error, setError] = useState(null)
+  const toast = useToast()
 
   useEffect(() => {
     let cancelled = false
@@ -52,7 +53,6 @@ export default function ViewGeneratedPackageButton({ packageRecord, job, optionR
 
   const open = async () => {
     setOpening(true)
-    setError(null)
     try {
       // The Purchase Orders are an addition: if they cannot be looked up, the saved documents still open.
       // The Package of an Extra / CO has the builder's POs of its lines, and its Release goes first.
@@ -77,7 +77,7 @@ export default function ViewGeneratedPackageButton({ packageRecord, job, optionR
         }),
       })
     } catch (openError) {
-      setError(openError.message || 'The generated Package could not be opened.')
+      toast(openError.message || 'The generated Package could not be opened.', 'error')
     } finally {
       setOpening(false)
     }
@@ -108,14 +108,6 @@ export default function ViewGeneratedPackageButton({ packageRecord, job, optionR
         </Suspense>
       )}
 
-      <Snackbar
-        open={Boolean(error)}
-        autoHideDuration={6000}
-        onClose={() => setError(null)}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-      >
-        <Alert severity="error" variant="filled" onClose={() => setError(null)}>{error}</Alert>
-      </Snackbar>
     </>
   )
 }

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import {
   Alert, Box, Button, Checkbox, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import TaskAltRoundedIcon from '@mui/icons-material/TaskAltRounded'
 
 import { CatalogEmptyState, CatalogSkeletonRows } from '../../../components/common/CatalogPage'
@@ -36,6 +37,7 @@ function Happened({ order }) {
 
 /** The orders: what is new, changed or gone since the last look, or all of them. */
 export default function KbOrderList({ toReview, total, problems, version, neverRead, onOpen, onOpenPdf, onSeeProblems, onChanged }) {
+  const toast = useToast()
   const [view, setView] = useState('REVIEW')
   const [search, setSearch] = useState('')
   const [words, setWords] = useState('')
@@ -64,6 +66,7 @@ export default function KbOrderList({ toReview, total, problems, version, neverR
     setSaving(true)
     try {
       await reviewKbOrders(selected)
+      toast(`${selected.length} ${selected.length === 1 ? 'order' : 'orders'} marked as reviewed.`)
       onChanged()
     } catch (reviewError) {
       setError(reviewError.message)

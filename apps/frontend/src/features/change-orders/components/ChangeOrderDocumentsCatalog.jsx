@@ -19,11 +19,11 @@ import {
   List,
   ListItemButton,
   MenuItem,
-  Snackbar,
   Stack,
   TextField,
   Typography,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import CloudUploadRoundedIcon from '@mui/icons-material/CloudUploadRounded'
 import DeleteOutlineRoundedIcon from '@mui/icons-material/DeleteOutlineRounded'
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded'
@@ -84,7 +84,7 @@ export default function ChangeOrderDocumentsCatalog({ orders, loading: ordersLoa
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState('')
-  const [notice, setNotice] = useState('')
+  const toast = useToast()
 
   const loading = ordersLoading || poFiles.loading
   const jobs = useMemo(
@@ -113,7 +113,7 @@ export default function ChangeOrderDocumentsCatalog({ orders, loading: ordersLoa
     const result = await poFiles.upload(jobId, files)
     if (result.uploaded.length > 0) {
       setExpandedJobId(jobId)
-      setNotice(`${count(result.uploaded.length, 'PDF', 'PDFs')} uploaded${readAfter ? '; reading the orders in them…' : '.'}`)
+      toast(`${count(result.uploaded.length, 'PDF', 'PDFs')} uploaded${readAfter ? '; reading the orders in them…' : '.'}`)
       if (readAfter) poFiles.read(result.uploadedIds)
     }
     return result
@@ -124,7 +124,7 @@ export default function ChangeOrderDocumentsCatalog({ orders, loading: ordersLoa
     setDeleteError('')
     try {
       await poFiles.remove(deleteTarget)
-      setNotice(`${deleteTarget.name} deleted.`)
+      toast(`${deleteTarget.name} deleted.`)
       setDeleteTarget(null)
     } catch (error) {
       setDeleteError(error.message)
@@ -423,14 +423,6 @@ export default function ChangeOrderDocumentsCatalog({ orders, loading: ordersLoa
         </Dialog>
       )}
 
-      <Snackbar
-        open={Boolean(notice)}
-        autoHideDuration={4000}
-        onClose={(_, reason) => reason !== 'clickaway' && setNotice('')}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-      >
-        <Alert severity="success" onClose={() => setNotice('')} sx={{ width: '100%' }}>{notice}</Alert>
-      </Snackbar>
     </Box>
   )
 }

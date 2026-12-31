@@ -10,6 +10,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import EmailRoundedIcon from '@mui/icons-material/EmailRounded'
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded'
 import { listDmReminders } from '../services/dmReminderRepository.js'
@@ -38,7 +39,7 @@ export default function DmReminders() {
   // makes the screen "loading" until its answer arrives.
   const [loaded, setLoaded] = useState({ key: null, data: null, error: '' })
   const [reloads, setReloads] = useState(0)
-  const [notice, setNotice] = useState('')
+  const toast = useToast()
   const [dismissedError, setDismissedError] = useState(null)
   const [reviewing, setReviewing] = useState(null)
   const requestKey = `${date}:${reloads}`
@@ -104,7 +105,6 @@ export default function DmReminders() {
       </Box>
 
       {error && <Alert severity="error" onClose={() => setDismissedError(loaded.key)}>{error}</Alert>}
-      {notice && <Alert severity="success" onClose={() => setNotice('')}>{notice}</Alert>}
 
       {loading && (
         <Box className="builder-follow-up-queue__loading">
@@ -199,7 +199,7 @@ export default function DmReminders() {
           onClose={() => setReviewing(null)}
           onSent={(message) => {
             setReviewing(null)
-            setNotice(message)
+            toast(message)
             refresh()
           }}
         />

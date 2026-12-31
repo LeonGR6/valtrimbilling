@@ -9,6 +9,7 @@ import {
   Stack,
   Typography,
 } from '@mui/material'
+import { useToast } from '../../../../components/common/Toasts'
 import { resetQuickbooksTestInvoice } from '../../services/quickbooksRepository.js'
 
 /**
@@ -16,6 +17,7 @@ import { resetQuickbooksTestInvoice } from '../../services/quickbooksRepository.
  * so it can be sent to Production. Nothing in the real QuickBooks is touched.
  */
 export default function QuickbooksResetDialog({ record, onClose, onReset }) {
+  const toast = useToast()
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
   const [done, setDone] = useState(false)
@@ -26,6 +28,7 @@ export default function QuickbooksResetDialog({ record, onClose, onReset }) {
     try {
       await resetQuickbooksTestInvoice(record.id)
       setDone(true)
+      toast('QuickBooks test invoice reset.')
       await Promise.resolve(onReset?.()).catch(() => {})
     } catch (failure) {
       setError(failure.message)

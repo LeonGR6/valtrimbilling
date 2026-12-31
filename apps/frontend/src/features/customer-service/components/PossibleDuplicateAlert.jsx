@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Alert, Box, Button, Stack, Typography } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import { useCustomerServicePrototype } from '../context/customerServicePrototypeContext.js'
 import { canCloseRequest } from '../utils/customerServiceVisitChanges.js'
 import { duplicateReasonLabels } from '../utils/possibleDuplicates.js'
@@ -17,6 +18,7 @@ function isNewerThan(request, other) {
 //   request of the pair, while it can still close), or mark the pair Not a duplicate.
 // - On a New request draft: the open requests that match, before it is saved.
 export default function PossibleDuplicateAlert({ request = null, draft = null, onViewRequest, onCloseAsDuplicate, sx }) {
+  const toast = useToast()
   const { possibleDuplicates, findPossibleDuplicates, markNotDuplicate } = useCustomerServicePrototype()
   const [savingId, setSavingId] = useState(null)
   const [error, setError] = useState('')
@@ -28,6 +30,7 @@ export default function PossibleDuplicateAlert({ request = null, draft = null, o
     setError('')
     try {
       await markNotDuplicate(request.id, other.id)
+      toast(`${request.requestNumber} and ${other.requestNumber} are not duplicates: saved.`)
     } catch (markError) {
       setError(markError.message)
     } finally {

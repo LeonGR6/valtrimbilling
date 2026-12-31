@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Alert, Snackbar } from '@mui/material'
+import { useToast } from '../../../../components/common/Toasts'
 import { useBuilderDrawSchedules } from '../../../builder-draw-schedules/context/useBuilderDrawSchedules.js'
 import { useProductionActivities } from '../../../calendar/context/useProductionActivities.js'
 import { useAuth } from '../../../auth/context/useAuth.js'
@@ -76,10 +76,11 @@ export default function DrawInvoiceCatalog() {
   }, [canCheckPayments, refreshDrawInvoicePackages])
   const [createDialogContext, setCreateDialogContext] = useState(null)
   const [retentionSuggestion, setRetentionSuggestion] = useState(null)
-  const [notice, setNotice] = useState(null)
+  const toast = useToast()
 
   const handleCreate = async (input) => {
     const record = await createDrawInvoicePackage(input)
+    toast(`Created ${record.packageNumber}.`)
     const job = jobs.find((candidate) => String(candidate.id) === String(record.jobId))
     setCreateDialogContext(null)
     navigate(
@@ -103,11 +104,12 @@ export default function DrawInvoiceCatalog() {
     )
 
     setCreateDialogContext(null)
-    setNotice(describeCreatedPackages(result))
+    toast(describeCreatedPackages(result))
   }
 
   const handleCreateRetention = async (input) => {
     const record = await createRetentionReleasePackage(input)
+    toast(`Created ${record.packageNumber}.`)
     const job = jobs.find((candidate) => String(candidate.id) === String(record.jobId))
     const phaseId = record.phaseId
       ?? retentionSuggestion?.phaseId
@@ -202,16 +204,6 @@ export default function DrawInvoiceCatalog() {
           onCreate={handleCreateRetention}
         />
       )}
-      <Snackbar
-        open={Boolean(notice)}
-        autoHideDuration={notice?.severity === 'error' ? 12000 : 6000}
-        onClose={() => setNotice(null)}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-      >
-        <Alert severity={notice?.severity ?? 'success'} onClose={() => setNotice(null)} variant="filled">
-          {notice?.message}
-        </Alert>
-      </Snackbar>
     </>
   )
 }

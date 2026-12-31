@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Link as RouterLink } from 'react-router-dom'
 import { Alert, Box, Button, Divider, Drawer, IconButton, Link, Stack, Tooltip, Typography } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import CloseRoundedIcon from '@mui/icons-material/CloseRounded'
 
 import { formatDay } from '../../../utils/format.js'
@@ -27,6 +28,7 @@ function MoneyLine({ entry, ledger }) {
 
 /** One Lot: what each Draw, Options, Hardware… is worth, what paid it and what is missing. */
 export default function ArLotDrawer({ ledger, lotId, canWork, onRemove, onChanged, onClose }) {
+  const toast = useToast()
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
   const lot = ledger.lotById.get(lotId)
@@ -37,6 +39,7 @@ export default function ArLotDrawer({ ledger, lotId, canWork, onRemove, onChange
     setError(null)
     try {
       await undoAdjustment(id)
+      toast(`Lot ${lot.number}: the difference counts again.`)
       onChanged()
     } catch (failure) {
       setError(failure.message)

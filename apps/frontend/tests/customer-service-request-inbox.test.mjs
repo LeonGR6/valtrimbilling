@@ -27,7 +27,7 @@ import {
   proposalQueueOf,
   proposalSelectionNotice,
   proposalWorkspacePath,
-  noticePlacement,
+  noticeIsOf,
   requestLocationLabel,
   requestPropertyLabel,
   scheduleErrorNotice,
@@ -374,21 +374,13 @@ test('Requests says when the customer answers could not be read; the other tabs 
 
 test('what was just saved shows inside the window of its request, never in another one (15 Dec 2026)', () => {
   const saved = { severity: 'success', message: 'CS-2003 changes saved.', requestId: 3 }
-  const place = (notice, openRequestId = null, windowOpen = openRequestId != null) => noticePlacement({ notice, openRequestId, windowOpen })
-  assert.equal(place(null, 3), null)
-  assert.equal(place(saved, 3), 'WINDOW')
-  assert.equal(place({ ...saved, severity: 'warning' }, '3'), 'WINDOW', 'a name that was not remembered, too')
-  // Opened by id from Calendar or History: that window does not count as open for the rest.
-  assert.equal(place(saved, 3, false), 'WINDOW')
-  assert.equal(place(saved, 4), null)
-  assert.equal(place(saved), 'PAGE')
-  // Every other notice stays as it was.
-  const closed = { severity: 'success', message: 'CS-2003 was closed.' }
-  assert.equal(place(closed), 'PAGE')
-  assert.equal(place(closed, 3), null)
-  assert.equal(place(closed, null, true), null, 'New request or Edit is open')
-  assert.equal(place({ ...closed, severity: 'error' }, 3), 'PAGE')
-  assert.equal(place({ ...closed, severity: 'warning', overWindow: true }, 3), 'PAGE')
+  assert.equal(noticeIsOf(null, 3), false)
+  assert.equal(noticeIsOf(saved, 3), true)
+  assert.equal(noticeIsOf({ ...saved, severity: 'warning' }, '3'), true, 'a name that was not remembered, too')
+  assert.equal(noticeIsOf(saved, 4), false)
+  assert.equal(noticeIsOf(saved, null), false)
+  // One about no request is only told over the page.
+  assert.equal(noticeIsOf({ severity: 'success', message: 'CS-2003 was closed.' }, 3), false)
 })
 
 test('a request just typed in with an older Reported on is first in the order the list goes back to (15 Dec 2026)', () => {

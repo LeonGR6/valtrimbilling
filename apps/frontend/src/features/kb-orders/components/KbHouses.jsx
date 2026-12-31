@@ -3,6 +3,7 @@ import {
   Alert, AlertTitle, Box, Button, Checkbox, Chip, CircularProgress, FormControlLabel, Stack, Switch, Table, TableBody, TableCell, TableContainer,
   TableHead, TableRow, Tooltip, Typography,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import DownloadRoundedIcon from '@mui/icons-material/DownloadRounded'
 
 import { CatalogEmptyState, CatalogSkeletonRows } from '../../../components/common/CatalogPage'
@@ -77,13 +78,13 @@ function Choose({ keys, left, onChange, label, ...props }) {
 
 /** The houses as the PDFs of KB Home describe them: what can be filled in Valtrim, and what is not the same. */
 export default function KbHouses({ lots: compared, choices, buildings, scope, onScope, houses, onOpenLot, onOpenPdf, onChanged }) {
+  const toast = useToast()
   const [view, setView] = useState('fill')
   const [search, setSearch] = useState('')
   // The values taken out, by fillKeys.
   const [left, setLeft] = useState([])
   const [filling, setFilling] = useState(false)
   const [rereading, setRereading] = useState(false)
-  const [message, setMessage] = useState(null)
   const [error, setError] = useState(null)
   const { data, error: loadError, reload } = houses
   const files = useKbFiles(reload)
@@ -123,10 +124,9 @@ export default function KbHouses({ lots: compared, choices, buildings, scope, on
 
   const fill = async () => {
     setFilling(true)
-    setMessage(null)
     try {
       const done = await fillKbHouses(chosen)
-      setMessage(`Filled ${describeFill(done) || 'nothing'}.${
+      toast(`Filled ${describeFill(done) || 'nothing'}.${
         done.skipped ? ` ${done.skipped} already had a value and stayed as they were.` : ''}`)
       reload()
       onChanged()
@@ -141,11 +141,10 @@ export default function KbHouses({ lots: compared, choices, buildings, scope, on
 
   const reread = async () => {
     setRereading(true)
-    setMessage(null)
     setError(null)
     try {
       const read = await rereadKbFiles()
-      setMessage(read ? `${read} ${read === 1 ? 'PDF' : 'PDFs'} read well now.` : 'They still cannot be read well. Their numbers are not used.')
+      toast(read ? `${read} ${read === 1 ? 'PDF' : 'PDFs'} read well now.` : 'They still cannot be read well. Their numbers are not used.', read ? 'success' : 'info')
       taken()
     } catch (rereadError) {
       setError(rereadError.message)
@@ -157,6 +156,7 @@ export default function KbHouses({ lots: compared, choices, buildings, scope, on
   const changeSchedule = async (event) => {
     try {
       await setKbFilesSchedule(event.target.checked)
+      toast(`Automatic PDFs are ${event.target.checked ? 'on' : 'off'}.`)
       reload()
     } catch (saveError) {
       setError(saveError.message)
@@ -169,7 +169,7 @@ export default function KbHouses({ lots: compared, choices, buildings, scope, on
       {!files.error && !files.downloading && data?.problems.map((problem) => (
         <Alert key={problem.division} severity="warning" sx={{ mb: 2 }}>{problem.name}: the last download stopped. {problem.error}</Alert>
       ))}
-      {[message, files.message].filter(Boolean).map((text) => <Alert key={text} severity="success" sx={{ mb: 2 }}>{text}</Alert>)}
+      {files.message && <Alert severity="success" sx={{ mb: 2 }}>{files.message}</Alert>}
 
       <Stack direction={{ xs: 'column', lg: 'row' }} spacing={1.5} useFlexGap sx={{ mb: 1.5, alignItems: { lg: 'center' }, justifyContent: 'space-between', flexWrap: { lg: 'wrap' } }}>
         <KbFilter

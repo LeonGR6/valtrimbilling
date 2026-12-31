@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Button, Stack, Typography } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import { useCustomerServicePrototype } from '../context/customerServicePrototypeContext.js'
 import { resendCustomerServiceReminder } from '../services/customerServiceAppointmentsRepository.js'
 
@@ -9,6 +10,7 @@ import { resendCustomerServiceReminder } from '../services/customerServiceAppoin
 // the visit moved, the day was approved; M1, 7 Dec 2026), the next status check takes it
 // off the failed list.
 export default function ResendReminderButton({ deliveryId }) {
+  const toast = useToast()
   const { refreshEmailAutomation } = useCustomerServicePrototype()
   const [state, setState] = useState({ sending: false, failed: false, message: '' })
 
@@ -16,6 +18,7 @@ export default function ResendReminderButton({ deliveryId }) {
     setState({ sending: true, failed: false, message: '' })
     try {
       const result = await resendCustomerServiceReminder(deliveryId)
+      toast(result?.message, ['SENT', 'SKIPPED'].includes(result?.status) ? 'success' : 'warning')
       setState({ sending: false, failed: !['SENT', 'SKIPPED'].includes(result?.status), message: result?.message ?? '' })
     } catch (error) {
       setState({ sending: false, failed: true, message: error.message })

@@ -17,6 +17,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import GoogleGIcon from '../../../components/common/GoogleGIcon'
 import { personTypeLabels } from '../../people/data/people.js'
 import JobBillingSetupBlock from './JobBillingSetupBlock.jsx'
@@ -59,6 +60,7 @@ export default function JobDialog({
   suggestSetup,
   error = null,
 }) {
+  const toast = useToast()
 
   const schema = useMemo(
     () => createJobSchema(jobs, job?.id),
@@ -142,6 +144,7 @@ export default function JobDialog({
     setSetupEditor((current) => ({ ...current, saving: true, error: null }))
     try {
       await saveBuilderBillingSetup(form)
+      toast('Builder setup saved.')
       setSetupEditor(null)
     } catch (failure) {
       setSetupEditor((current) => ({ ...current, saving: false, error: { message: failure.message } }))

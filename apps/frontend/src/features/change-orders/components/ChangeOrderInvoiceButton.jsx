@@ -18,6 +18,7 @@ import {
   TableRow,
   Typography,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 
 import { useAuth } from '../../auth/context/useAuth.js'
 import { DRAW_INVOICE_ROLES, canOpenPage, canWork } from '../../auth/authorization/roleAccess.js'
@@ -43,6 +44,7 @@ const money = { fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }
  * was not sent yet; or open it in QuickBooks once it exists there.
  */
 export default function ChangeOrderInvoiceButton({ order, onChanged, startOpen = false }) {
+  const toast = useToast()
   const { profile } = useAuth()
   const { jobs } = useJobs()
   const { drawInvoicePackages, refreshDrawInvoicePackages } = useDrawInvoicePackages()
@@ -93,6 +95,7 @@ export default function ChangeOrderInvoiceButton({ order, onChanged, startOpen =
     setCreateError('')
     try {
       const packageId = await createChangeOrderPackage(order.id)
+      toast(`Package created for ${order.number}.`)
       const packages = await refreshDrawInvoicePackages()
       await onChanged?.()
       const created = packages?.find((item) => item.id === packageId)

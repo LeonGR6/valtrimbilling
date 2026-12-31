@@ -6,11 +6,11 @@ import {
   Alert,
   Button,
   Chip,
-  Snackbar,
   Stack,
   Tooltip,
   Typography,
 } from '@mui/material'
+import { useToast } from '../../../components/common/Toasts'
 import ExpandMoreRoundedIcon from '@mui/icons-material/ExpandMoreRounded'
 import LockRoundedIcon from '@mui/icons-material/LockRounded'
 import SwapHorizRoundedIcon from '@mui/icons-material/SwapHorizRounded'
@@ -41,7 +41,7 @@ export default function JobBillingSetupCard({ job }) {
   const [state, setState] = useState(null)
   const [reloads, setReloads] = useState(0)
   const [dialogOpen, setDialogOpen] = useState(false)
-  const [notice, setNotice] = useState('')
+  const toast = useToast()
   const { setup, newerBuilderSetup } = resolveJobSetup({
     job,
     builderId: job.builderId,
@@ -66,12 +66,12 @@ export default function JobBillingSetupCard({ job }) {
 
   const handleChanged = useCallback(async (message) => {
     setDialogOpen(false)
-    setNotice(message)
+    toast(message)
     setState(null)
     setReloads((current) => current + 1)
     // Only this Job changed: read it again, not the Plans and Options of every Job.
     await refreshJob(job.id).catch(() => {})
-  }, [job.id, refreshJob])
+  }, [job.id, refreshJob, toast])
 
   if (!setup) return null
 
@@ -142,12 +142,6 @@ export default function JobBillingSetupCard({ job }) {
           onChanged={handleChanged}
         />
       )}
-      <Snackbar
-        open={Boolean(notice)}
-        autoHideDuration={6000}
-        onClose={() => setNotice('')}
-        message={notice}
-      />
     </>
   )
 }

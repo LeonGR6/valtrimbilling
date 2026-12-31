@@ -151,3 +151,27 @@ test('each Lot tells what changed on it, and what was only seen is told by Lot o
   assert.deepEqual(describeSeen([item('1'), item('1'), item('2')]), ['SAMPLE, Lot 1: approved, marked as seen.', 'SAMPLE, Lot 2: approved, marked as seen.'])
   assert.deepEqual(describeSeen(['1', '2', '3', '4'].map((lot) => item(lot))), ['SAMPLE: 4 approved, marked as seen.'])
 })
+
+test('a community without a Job has one line for each order, with what a person needs to know it', () => {
+  const alone = { subdivision: 'Sample Landing', lot_id: null, lot_number: null, job_id: null, job_code: null, job_community: null, link_status: 'NO_JOB', status: 'COMPLETE' }
+  const orders = [
+    order(1, { ...alone, po_number: '77_002', lot: '100354', plan: '01SAM (1)', address: '12 Sample Dr, Townsville, CA 90000', order_total: 713.1 }),
+    order(2, { ...alone, po_number: '77_001', lot: '100353', plan: '03SAM (3)', address: '10 Sample Dr, Townsville, CA 90000', order_total: 850.5 }),
+  ]
+  const messages = orders.flatMap((row) => [message(row.orderId * 2, row.orderId, 'ORDER', [work('Base Model, C/O #1: PO Price Update', row.orderTotal)]), message(row.orderId * 2 + 1, row.orderId, 'GOODS_RECEIPT')])
+  const [item, ...others] = build({ orders, messages, sheetOrders: [{ orderId: 1, elevation: 'A' }, { orderId: 2, elevation: 'C' }] }).items
+  assert.deepEqual([item.kind, item.section, others.length], ['job', 'orders', 0])
+  assert.deepEqual(item.lines.map((line) => [line.poNumber, line.lot, line.plan, line.street, line.state, line.total]), [
+    ['77_001', '100353', '3, Elev. C', '10 Sample Dr', 'RECEIVED', 850.5], ['77_002', '100354', '1, Elev. A', '12 Sample Dr', 'RECEIVED', 713.1],
+  ])
+})
+
+test('the line of an order takes the Plan of its Lot, and says nothing it does not know', () => {
+  const lineOf = (more, elevation) => build({ orders: [order(1, more)], messages: [message(1, 1, 'ORDER', [work('Base', 100)])], sheetOrders: [{ orderId: 1, elevation }] }).items[0].lines[0]
+  assert.deepEqual([lineOf({}, 'A').lot, lineOf({}, 'A').plan, lineOf({}).total], ['9', '2A', 100])
+  const receipt = lineOf({ has_original: false, status: 'COMPLETE' })
+  assert.deepEqual([receipt.total, receipt.onlyReceipt], [null, true])
+  const gone = { lot_id: null, lot_number: null, lot: '0077', link_status: 'NO_LOT' }
+  const plan = (value, elevation) => lineOf({ ...gone, plan: value }, elevation).plan
+  assert.deepEqual([plan('0002', 'A'), plan('1-3193 (1-3193 G)', 'G'), plan('1-1815 (Plan 1-1815)', 'See Start'), plan('AD7 Tula', '38'), plan(null, null)], ['2, Elev. A', '1-3193, Elev. G', '1-1815', 'AD7 Tula, Elev. 38', ''])
+})

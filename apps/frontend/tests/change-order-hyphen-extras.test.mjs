@@ -29,6 +29,8 @@ test('only extra work is offered: not the contract, not a warranty visit at $0',
   assert.equal(contract('Finish Carpentry - Lot: 0025 Pln: AD7  Ele: 38 - POWDERRM'), null)
   assert.equal(contract('Int Millwork & Fin Hdw - Lot: 0048'), null)
   assert.equal(contract('Base Model'), null)
+  // The contract with a new price: the Change Order it names only tells why. Its Draw bills it.
+  assert.equal(contract('Base Model, CarpFin, Install Ext Frames, C/O #1:  Purchasing - Trade/Price Chang-PO Price Update'), null)
   // A receipt alone has no amount.
   assert.equal(extraKind(extra({ has_original: false, order_total: null })), null)
 })

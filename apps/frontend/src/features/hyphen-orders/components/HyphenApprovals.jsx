@@ -1,18 +1,17 @@
 import { useState } from 'react'
 import { Link as RouterLink } from 'react-router-dom'
-import { Box, Button, Checkbox, Chip, Link, Paper, Skeleton, Stack, Tooltip, Typography } from '@mui/material'
+import { Box, Button, Checkbox, Link, Paper, Skeleton, Stack, Typography } from '@mui/material'
 import CheckCircleRoundedIcon from '@mui/icons-material/CheckCircleRounded'
-import CheckRoundedIcon from '@mui/icons-material/CheckRounded'
-import ErrorOutlineRoundedIcon from '@mui/icons-material/ErrorOutlineRounded'
 
 import { CatalogEmptyState, focusRingSx } from '../../../components/common/CatalogPage'
 import { useToast } from '../../../components/common/Toasts'
 import { formatMoney } from '../../../utils/format.js'
 import DateNoticeDialog from '../../calendar/components/DateNoticeDialog.jsx'
 import { SIGN } from '../services/hyphenActivity.js'
-import { ORDER_STATE, lotsInSheet } from '../services/hyphenApprovals.js'
+import { ORDER_STATE, choiceOf, isReady } from '../services/hyphenApprovals.js'
 import { SignMark } from './HyphenLedger.jsx'
-import { JobPicker, LotPicker } from './HyphenPlacePicker.jsx'
+import { SheetMark, StateChip } from './HyphenBits.jsx'
+import HyphenOrderTable from './HyphenOrderTable.jsx'
 import { CommunityReview } from './HyphenSheets.jsx'
 import { ledgerSx } from './hyphenListStyles.js'
 
@@ -20,77 +19,36 @@ const WIDE = '@container ledger (min-width: 640px)'
 // The line of one item: its tick, its sign, what the builder sent, how much, and what approving saves.
 const LINE = { display: 'grid', columnGap: 1, alignItems: 'start', gridTemplateColumns: '24px 22px minmax(0, 1fr) auto', [WIDE]: { gridTemplateColumns: '24px 22px minmax(0, 1fr) 92px 230px' } }
 
-function StateChip({ state }) {
-  const { label, color, help } = ORDER_STATE[state]
-  return <Tooltip title={help}><Chip size="small" variant="outlined" color={color} label={label} sx={{ height: 20, mr: 0.75, fontWeight: 600 }} /></Tooltip>
-}
-
-/** If the Lot is in the Sequence Sheet: what a person has to know before approving. */
-function SheetMark({ sheet }) {
-  const Icon = sheet.in ? CheckRoundedIcon : ErrorOutlineRoundedIcon
-  return (
-    <Stack direction="row" spacing={0.5} sx={{ alignItems: 'flex-start', color: sheet.in ? 'success.main' : 'warning.main' }}>
-      <Icon sx={{ fontSize: 16, mt: '2px' }} aria-hidden />
-      <Typography variant="body2" color="inherit">{sheet.label}</Typography>
-    </Stack>
-  )
-}
-
-const list = (keys) => `Lot${keys.length === 1 ? '' : 's'} ${keys.join(', ')}`
-
-/** What tying a community to a Job does, once it is chosen. */
-function JobAnswer({ item, job }) {
-  const { inSheet, missing } = lotsInSheet(job, item.lots)
-  return (
-    <>
-      {inSheet.length > 0 && <SheetMark sheet={{ in: true, label: `${list(inSheet)}: in the Sequence Sheet of Job ${job.code}. Their addresses are saved.` }} />}
-      {missing.length > 0 && <SheetMark sheet={{ in: false, label: `${list(missing)}: not in the Sequence Sheet. You add ${missing.length === 1 ? 'it' : 'them'} next, here.` }} />}
-    </>
-  )
-}
-
-const choiceOf = (item, choices) => choices[item.id] ?? { jobId: item.suggested?.jobId ?? null, lot: null }
-const isReady = (item, choices) => !item.needs || (item.needs === 'job' ? Boolean(choiceOf(item, choices).jobId) : Boolean(choiceOf(item, choices).lot))
-
-function Item({ item, ticked, choice, jobs, busy, onTick, onChoose }) {
+function Item({ item, ticked, busy, onTick }) {
   const gone = item.sign === SIGN.CANCELLED && item.strike !== false
-  const ready = isReady(item, { [item.id]: choice })
   const label = [item.code, item.name].filter(Boolean).join(' ')
   return (
     <Box component="li" sx={{ ...LINE, py: 0.5 }}>
       {item.tick === null ? <span /> : (
-        <Checkbox size="small" checked={ticked} disabled={busy || !ready} onChange={onTick} slotProps={{ input: { 'aria-label': `Approve ${label}` } }} sx={{ p: 0, width: 24, height: 22 }} />
+        <Checkbox size="small" checked={ticked} disabled={busy} onChange={onTick} slotProps={{ input: { 'aria-label': `Approve ${label}` } }} sx={{ p: 0, width: 24, height: 22 }} />
       )}
       {item.sign ? <SignMark sign={item.sign} /> : <span />}
       <Box sx={{ typography: 'body2', minWidth: 0, overflowWrap: 'anywhere', ...(!item.sign && { ml: '-30px' }) }}>
         <Typography variant="body2" component="span" color={gone ? 'textSecondary' : 'textPrimary'} sx={{ textDecoration: gone ? 'line-through' : 'none' }}>
-          {item.state && <StateChip state={item.state} />}
           {item.code && <Box component="span" sx={{ fontWeight: 600 }}>{item.code} </Box>}{item.name}
         </Typography>
         {item.note && <Typography variant="body2" component="span" color="textSecondary"> {item.note}</Typography>}
         {item.after && <Typography variant="body2" color="textSecondary">{item.after}</Typography>}
-        {item.needs && (
-          <Box sx={{ mt: 1, mb: 0.5 }}>
-            {item.needs === 'job'
-              ? <JobPicker jobs={jobs} builderId={item.save.builderId} jobId={choice.jobId} disabled={busy} onChange={onChoose} />
-              : <LotPicker jobs={jobs} address={item.save.address} builderId={item.save.builderId} choice={choice} disabled={busy} onChange={onChoose} />}
-          </Box>
-        )}
-        {item.needs === 'job' && choice.jobId && <JobAnswer item={item} job={jobs.find((job) => job.id === choice.jobId)} />}
       </Box>
       <Typography variant="body2" color={(item.amount ?? 0) < 0 ? 'error' : 'textPrimary'} sx={{ textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
         {item.amount === null ? '' : formatMoney(item.amount)}
       </Typography>
       <Box sx={{ typography: 'body2', gridColumn: '3 / -1', [WIDE]: { gridColumn: 'auto' } }}>
-        <Typography variant="body2" component="span" color={item.tone === 'default' ? 'textSecondary' : item.tone} sx={{ fontWeight: item.tone === 'default' ? 400 : 600 }}>{item.needs === 'job' && choice.jobId ? 'Approve ties the community to this Job' : item.effect}</Typography>
+        <Typography variant="body2" component="span" color={item.tone === 'default' ? 'textSecondary' : item.tone} sx={{ fontWeight: item.tone === 'default' ? 400 : 600 }}>{item.effect}</Typography>
         {item.link && <Link component={RouterLink} to={item.link.to} variant="body2" sx={{ ...focusRingSx, display: 'block', width: 'fit-content' }}>{item.link.label}</Link>}
       </Box>
     </Box>
   )
 }
 
-function Group({ group, isTicked, choices, jobs, busy, onTick, onChoose, onSkip, onOpenHouse }) {
-  const items = group.rows.flatMap((row) => row.items).filter((item) => item.tick !== null && isReady(item, choices))
+/** A Job with its Lots: what the builder sent for each, and what approving saves. */
+function Group({ group, isTicked, busy, onTick, onSkip, onOpenHouse }) {
+  const items = group.rows.flatMap((row) => row.items).filter((item) => item.tick !== null)
   const ticked = items.filter(isTicked).length
   // The tick of the Job takes what is clear; what asks for a decision is ticked one by one.
   const clear = items.filter((item) => item.clear)
@@ -120,8 +78,6 @@ function Group({ group, isTicked, choices, jobs, busy, onTick, onChoose, onSkip,
                 <Link component="button" type="button" underline="hover" variant="body2" onClick={() => onOpenHouse(row.house)} sx={{ ...focusRingSx, fontWeight: 700, textAlign: 'left' }}>{row.title}</Link>
               ) : <Typography variant="body2" sx={{ fontWeight: 700 }}>{row.title}</Typography>}
               {row.facts.length > 0 && <Typography variant="body2" color="textSecondary">{row.facts.join(', ')}</Typography>}
-              {row.sheet && <SheetMark sheet={row.sheet} />}
-              {row.address && <SheetMark sheet={row.address} />}
               {(skips.length > 0 || options.length > 0) && (
                 <Link component="button" type="button" variant="body2" color="textSecondary" disabled={busy} onClick={() => onSkip(options.length > 0 ? options : skips)} sx={{ ...focusRingSx, display: 'block', mt: 0.25 }}>
                   {options.length > 0 ? 'Do not save' : skips[0].skip}
@@ -132,8 +88,7 @@ function Group({ group, isTicked, choices, jobs, busy, onTick, onChoose, onSkip,
               <Stack component="ul" sx={{ listStyle: 'none', m: 0, p: 0 }}>
                 {row.items.map((item) => (
                   <Item
-                    key={item.id} item={item} ticked={isTicked(item)} choice={choiceOf(item, choices)} jobs={jobs} busy={busy}
-                    onTick={() => onTick([item], !isTicked(item))} onChoose={(choice) => onChoose(item, choice)}
+                    key={item.id} item={item} ticked={isTicked(item)} busy={busy} onTick={() => onTick([item], !isTicked(item))}
                   />
                 ))}
               </Stack>
@@ -171,6 +126,14 @@ export default function HyphenApprovals({ section, newLots, jobs, loading, appro
   const run = async (work) => {
     setNotice(await work())
   }
+  const tickAll = (list, on) => setTicks((current) => ({ ...current, ...Object.fromEntries(list.map((item) => [item.id, on])) }))
+  const choose = (item, choice) => {
+    // The other houses of its street are of the same Job.
+    const street = items.filter((other) => item.needs === 'lot' && other.needs === 'lot' && other.id !== item.id && other.save.street === item.save.street && !choiceOf(other, choices).jobId)
+    setChoices((current) => ({ ...current, ...Object.fromEntries(street.map((other) => [other.id, { jobId: choice.jobId, lot: null }])), [item.id]: choice }))
+    // Choosing it is already saying yes.
+    setTicks((current) => ({ ...current, [item.id]: item.needs === 'job' ? Boolean(choice.jobId) : Boolean(choice.lot) }))
+  }
 
   return (
     <Box>
@@ -204,20 +167,12 @@ export default function HyphenApprovals({ section, newLots, jobs, loading, appro
             />
           </Paper>
         ))}
-        {section.groups.map((group) => (
-          <Group
-            key={group.key} group={group} isTicked={isTicked} choices={choices} jobs={jobs} busy={busy} onOpenHouse={onOpenHouse}
-            onTick={(list, on) => setTicks((current) => ({ ...current, ...Object.fromEntries(list.map((item) => [item.id, on])) }))}
-            onChoose={(item, choice) => {
-              // The other houses of its street are of the same Job.
-              const street = items.filter((other) => item.needs === 'lot' && other.needs === 'lot' && other.id !== item.id && other.save.street === item.save.street && !choiceOf(other, choices).jobId)
-              setChoices((current) => ({ ...current, ...Object.fromEntries(street.map((other) => [other.id, { jobId: choice.jobId, lot: null }])), [item.id]: choice }))
-              // Choosing it is already saying yes.
-              setTicks((current) => ({ ...current, [item.id]: item.needs === 'job' ? Boolean(choice.jobId) : Boolean(choice.lot) }))
-            }}
-            onSkip={(list) => run(() => skip(list))}
-          />
-        ))}
+        {section.groups.map((group) => {
+          const shared = { group, isTicked, busy, onOpenHouse, onTick: tickAll, onSkip: (list) => run(() => skip(list)) }
+          return section.key === 'orders'
+            ? <HyphenOrderTable key={group.key} {...shared} choices={choices} jobs={jobs} onChoose={choose} />
+            : <Group key={group.key} {...shared} />
+        })}
       </Stack>
 
       {items.length > 0 && (

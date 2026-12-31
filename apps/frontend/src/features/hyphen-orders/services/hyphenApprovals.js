@@ -20,7 +20,7 @@ export const SECTIONS = [
   { key: 'extras', label: 'Extras', help: 'Extras and back charges with their PO. Approving saves them as approved Extras / COs.' },
   { key: 'dates', label: 'Dates', help: 'Dates the builders moved. Approving moves the event on the Calendar.' },
   { key: 'warranty', label: 'Warranty', help: 'Visits the builders ask for, and back charges they announce. Approving keeps them as seen.' },
-  { key: 'orders', label: 'Orders and receipts', help: 'Contract orders and what the builders received. Each line says if its Lot is in the Sequence Sheet and what approving does.' },
+  { key: 'orders', label: 'Orders and receipts', help: 'Contract orders and what the builders received. Approving only marks an order as seen, unless its line says something else.' },
 ]
 
 /** What the builder did with an order, in the words the page uses. */
@@ -236,11 +236,48 @@ function sheetOf(order, house, jobs) {
   }
 }
 
+/** "03LIN (3)" → "3", "0002" → "2", "1-3193 (1-3193 G)" → "1-3193": the Plan as a person says it. */
+function planOf(value) {
+  const [, code, inside] = text(value).match(/^([^(]*)(?:\(([^)]*)\))?/u)
+  const short = text(inside).replace(/^plan\s+/iu, '')
+  return (/^[0-9]+$/u.test(short) ? short : text(code)).replace(/^0+(?=[0-9]+$)/u, '')
+}
+
+/** What a person reads of an order in its table: { orderId, house, poNumber, task, lot, plan, street, city, total }. */
+function lineOf(order, house, elevation) {
+  const place = house.jobPlace
+  const [street = '', city = ''] = text(order.address || place?.lot?.address?.text).split(',').map(text)
+  // "See Start" and "**N/A" are how Hyphen says that there is none.
+  const letter = /^[0-9A-Z]{1,3}$/iu.test(text(elevation)) ? text(elevation).toUpperCase() : ''
+  return {
+    orderId: order.orderId, house: house.key, poNumber: order.poNumber ?? '', task: cleanTask(order.taskName),
+    lot: house.onlyAddress ? '' : text(house.title).replace(/^Lot /u, ''),
+    // The Plan of its Lot in Valtrim already carries the elevation ("1G").
+    plan: place?.plan?.code ?? [planOf(order.plan), letter && `Elev. ${letter}`].filter(Boolean).join(', '),
+    street, city, total: order.hasOriginal ? order.orderTotal : null,
+  }
+}
+
+/** Ordered, Received or Cancelled, with its day: { state, when, late }. */
+function stateOf(order, house, today, isContract) {
+  const state = order.status === 'CANCELLED' ? 'CANCELLED' : order.status === 'COMPLETE' ? 'RECEIVED' : 'ORDERED'
+  const [last] = house.events.filter((event) => event.orderId === order.orderId)
+  const work = dayRange(order.startDate, order.endDate)
+  const late = order.status === 'OPEN' && isContract ? daysLate(order, today) : 0
+  return { state, when: state === 'ORDERED' ? work && `For ${work}` : last ? formatMomentDay(last.at, { style: 'monthDay' }) : '', late, onlyReceipt: !order.hasOriginal }
+}
+
 const streetOf = (address) => text(address).split(',')[0].toUpperCase().replace(/^[0-9]+\s+/u, '')
 
-function orderItems({ orders, activity, waiting, claimed, linesOf, jobs, changes, today }) {
+function orderItems({ orders, activity, waiting, claimed, linesOf, jobs, changes, today, sheetOrders }) {
   const items = []
   const houseOf = new Map([...activity.houses.values()].flatMap((house) => house.orders.map((order) => [order.orderId, house])))
+  const elevations = new Map(sheetOrders.map((order) => [order.orderId, order.elevation]))
+  const lineFor = (order) => {
+    const house = houseOf.get(order.orderId)
+    return { ...lineOf(order, house, elevations.get(order.orderId)), ...stateOf(order, house, today, workKind(order, linesOf(order.orderId)) === 'PO') }
+  }
+  const inOrder = (mine) => mine.map(lineFor).sort((left, right) => byNumber(left.lot, right.lot) || byNumber(left.poNumber, right.poNumber))
   const billing = new Map(changesFor('billing', changes, today).map((change) => [change.orderId, change]))
   const communities = new Map()
   const addresses = new Map()
@@ -272,11 +309,11 @@ function orderItems({ orders, activity, waiting, claimed, linesOf, jobs, changes
     }
     const change = billing.get(order.orderId)
     const [last] = house.events.filter((event) => event.orderId === order.orderId)
-    const state = order.status === 'CANCELLED' ? 'CANCELLED' : order.status === 'COMPLETE' ? 'RECEIVED' : 'ORDERED'
     const place = sheetOf(order, house, jobs)
-    const late = order.status === 'OPEN' && kind === 'PO' ? daysLate(order, today) : 0
+    const line = lineFor(order)
+    const { state, late } = line
     items.push({
-      ...base, id: `order|${order.orderId}`, section: 'orders', state, row: { ...row, sheet: place.sheet, address: place.address },
+      ...base, id: `order|${order.orderId}`, section: 'orders', state, lines: [line], changed: Boolean(change), onlySeen: !change && place.effect === SEEN, row: { ...row, sheet: place.sheet, address: place.address },
       name: change ? describeChange(change, formatMoney) : cleanTask(order.taskName) || `Order ${order.orderId}`,
       note: [
         base.note, last && `${state === 'ORDERED' ? 'sent' : ORDER_STATE[state].label.toLowerCase()} ${formatMomentDay(last.at, { style: 'monthDay' })}`,
@@ -297,7 +334,7 @@ function orderItems({ orders, activity, waiting, claimed, linesOf, jobs, changes
       id: `job|${key}`, section: 'orders', kind: 'job', orderIds: mine.map((entry) => entry.orderId), changes: [], group: orderGroup(order),
       row: { key, title: `${mine.length} ${mine.length === 1 ? 'order' : 'orders'}`, facts: [] }, sign: null, code: '',
       name: `Lots ${[...new Set(mine.map((entry) => lotName(entry).replace(/^Lot /u, '')))].sort(byNumber).join(', ')}`, note: '',
-      amount: mine.reduce((sum, entry) => sum + (entry.orderTotal ?? 0), 0), effect: 'Choose its Job', tone: 'warning', tick: false, needs: 'job', lots: mine.map((entry) => entry.lot),
+      amount: mine.reduce((sum, entry) => sum + (entry.orderTotal ?? 0), 0), effect: 'Choose its Job', tone: 'warning', tick: false, needs: 'job', lines: inOrder(mine), lots: mine.map((entry) => entry.lot),
       suggested: { jobId: jobs.filter((job) => job.isActive !== false).find((job) => communityName(job.community) === name)?.id ?? null },
       save: { accountNumber: order.accountNumber, subdivision: order.subdivision, builderId: order.builderId, otherJobs: orders.some((other) => other.accountNumber === order.accountNumber && other.jobId !== null) },
       link: { to: '/jobs', label: 'Create the Job' },
@@ -310,7 +347,7 @@ function orderItems({ orders, activity, waiting, claimed, linesOf, jobs, changes
       id: `address|${key}`, section: 'orders', kind: 'lot', orderIds: mine.map((entry) => entry.orderId), changes: [], group: orderGroup(order),
       row: { key, title: text(order.address).split(',')[0], facts: [text(order.address).split(',')[1]?.trim()].filter(Boolean), house: key }, sign: null, code: '',
       name: mine.length > 1 ? `${mine.length} orders` : '1 order', note: [...new Set(mine.map((entry) => entry.poNumber).filter(Boolean))].map((po) => `PO ${po}`).join(', '),
-      amount: null, state: 'RECEIVED', effect: 'Choose its Lot. Approve saves this address on it', tone: 'default', tick: false, needs: 'lot', suggested: { jobId: suggested?.id ?? jobOfPo(order, orders) },
+      amount: null, state: 'RECEIVED', effect: 'Choose its Lot. Approve saves this address on it', tone: 'default', tick: false, needs: 'lot', lines: inOrder(mine), suggested: { jobId: suggested?.id ?? jobOfPo(order, orders) },
       save: { address: order.address, builderId: order.builderId, street: streetOf(order.address) }, skip: 'Approve without a Lot',
     })
   }
@@ -322,7 +359,7 @@ function orderItems({ orders, activity, waiting, claimed, linesOf, jobs, changes
  * items, newLots, messageIdsOf }. An item: { id, kind, orderIds, sign, code, name, note, amount, effect, tone, tick, clear,
  * needs, link, skip, save }. `tick` is how it starts: false, or null when there is nothing to choose. `clear`: it asks for no
  * decision, so ticking its whole Job ticks it; what is not clear is ticked one by one. `needs`: 'job' or 'lot', to choose
- * before it can be approved. `follows(group, item)` are the events that move with a date. `newLots` are the communities (groupSheets) with Lots to add to their Sheet.
+ * before it can be approved. `lines`: the orders of an item of Orders and receipts, one row of its table each. `follows(group, item)` are the events that move with a date. `newLots` are the communities (groupSheets) with Lots to add to their Sheet.
  */
 export function buildApprovals({ orders, activity, sent, sheetOrders = [], extras = null, changes = [], dates = [], jobs = [], today, follows = () => [] }) {
   const messagesOf = new Map()
@@ -343,7 +380,7 @@ export function buildApprovals({ orders, activity, sent, sheetOrders = [], extra
     ...extraItems({ extras, byId, waiting, claim }),
     ...dateItems({ dates, orders, changes, today, claim, byId, waiting, follows }),
   ]
-  found.push(...orderItems({ orders, activity, waiting, claimed, linesOf, jobs, changes, today }))
+  found.push(...orderItems({ orders, activity, waiting, claimed, linesOf, jobs, changes, today, sheetOrders }))
   // Nothing comes ticked: a person ticks what they approve. `clear` is what the tick of a whole Job takes.
   const items = found.map((item) => ({ ...item, tick: item.tick === null ? null : false, clear: item.tick === true }))
 
@@ -363,6 +400,10 @@ export function buildApprovals({ orders, activity, sent, sheetOrders = [], extra
   })
   return { sections, items, newLots, messageIdsOf }
 }
+
+/** What a person chose for an item that needs a Job or a Lot, or what is suggested. */
+export const choiceOf = (item, choices) => choices[item.id] ?? { jobId: item.suggested?.jobId ?? null, lot: null }
+export const isReady = (item, choices) => !item.needs || Boolean(choiceOf(item, choices)[item.needs === 'job' ? 'jobId' : 'lot'])
 
 /** The orders with nothing left to approve once these items are: the ones that leave the list. */
 export function finishedOrders(items, approvedIds) {

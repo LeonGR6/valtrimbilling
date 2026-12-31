@@ -3,16 +3,18 @@
 //
 // - "ExtraPO" with an amount: extra work, or a back charge when it is negative. At $0 it is a warranty visit.
 // - "PurchaseOrder": the contract itself, paid through Draw Packages. It is only extra work when a line says so
-//   ("(2) Spring Hinges - CO 3"): some builders send their Change Orders this way.
+//   ("(2) Spring Hinges - CO 3"): some builders send their Change Orders this way. A line of the base house is the
+//   contract even when it names one ("Base Model, ..., C/O #1: PO Price Update"): that only tells why its price changed.
 
 const text = (value) => String(value ?? '').trim()
 const SAYS_EXTRA = /\bC\/?O\s*#?\s*[0-9]|\bchange\s+order\b|\bback\s*charge\b|\bEPO\b/iu
+const BASE_HOUSE = /^[\s_]*(?:CONTRACT\s+)?_*\s*base\s+model\b/iu
 
 /** 'EXTRA', 'BACK_CHARGE', or null when the order is not extra work. */
 export function extraKind(order) {
   const total = Number(order.total)
   if (!order.hasOriginal || !Number.isFinite(total) || total === 0) return null
-  const extra = order.type === 'ExtraPO' || order.lines.some((line) => SAYS_EXTRA.test(line))
+  const extra = order.type === 'ExtraPO' || order.lines.some((line) => SAYS_EXTRA.test(line) && !BASE_HOUSE.test(line))
   if (!extra) return null
   return total < 0 ? 'BACK_CHARGE' : 'EXTRA'
 }

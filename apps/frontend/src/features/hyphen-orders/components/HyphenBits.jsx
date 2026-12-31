@@ -1,8 +1,11 @@
-import { Box, ButtonBase, Chip, IconButton, InputAdornment, MenuItem, Stack, TextField, Tooltip } from '@mui/material'
+import { Box, ButtonBase, Chip, IconButton, InputAdornment, MenuItem, Stack, TextField, Tooltip, Typography } from '@mui/material'
+import CheckRoundedIcon from '@mui/icons-material/CheckRounded'
 import ClearRoundedIcon from '@mui/icons-material/ClearRounded'
+import ErrorOutlineRoundedIcon from '@mui/icons-material/ErrorOutlineRounded'
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
 
 import { focusRingSx } from '../../../components/common/CatalogPage'
+import { ORDER_STATE } from '../services/hyphenApprovals.js'
 import { NO_BUILDER, kindHelp } from '../services/hyphenOrderRecord.js'
 
 // Small pieces the views of Hyphen Orders share.
@@ -80,6 +83,23 @@ export function Filters({ builder, onBuilder, choices, search, onSearch }) {
         {choices.unassigned > 0 && <MenuItem value={NO_BUILDER}>No Valtrim Builder ({choices.unassigned})</MenuItem>}
       </TextField>
       <HyphenSearch value={search} onChange={onSearch} placeholder="Community, Lot, PO, order…" />
+    </Stack>
+  )
+}
+
+/** Ordered, Received or Cancelled. */
+export function StateChip({ state }) {
+  const { label, color, help } = ORDER_STATE[state]
+  return <Tooltip title={help}><Chip size="small" variant="outlined" color={color} label={label} sx={{ height: 20, mr: 0.75, fontWeight: 600 }} /></Tooltip>
+}
+
+/** If the Lot is in the Sequence Sheet: what a person has to know before approving. */
+export function SheetMark({ sheet }) {
+  const Icon = sheet.in ? CheckRoundedIcon : ErrorOutlineRoundedIcon
+  return (
+    <Stack direction="row" spacing={0.5} sx={{ alignItems: 'flex-start', color: sheet.in ? 'success.main' : 'warning.main' }}>
+      <Icon sx={{ fontSize: 16, mt: '2px' }} aria-hidden />
+      <Typography variant="body2" color="inherit">{sheet.label}</Typography>
     </Stack>
   )
 }

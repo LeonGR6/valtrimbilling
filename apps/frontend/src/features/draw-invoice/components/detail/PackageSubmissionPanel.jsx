@@ -2,7 +2,6 @@ import { useRef, useState } from 'react'
 import { Link as RouterLink } from 'react-router-dom'
 import {
   Alert,
-  Autocomplete,
   Box,
   Button,
   Chip,
@@ -34,19 +33,18 @@ import {
 import {
   MAX_MESSAGE_LENGTH,
   MAX_SUBJECT_LENGTH,
-  addRecipients,
   defaultSubmissionMessage,
   defaultSubmissionSubject,
   describeSentPackage,
   describeSubmission,
   fitsAsAttachment,
-  isValidRecipient,
   newSubmissionRequestId,
   recipientsProblem,
   splitRecipientText,
 } from '../../services/packageSubmissionRecord.js'
 import { formatFileSize } from '../documents/jobDocumentTypes.js'
 import { displayInvoiceNumber } from '../../utils/packageInvoiceLabel.js'
+import { ExternalRecipientsDialog, RecipientsField } from '../shared/EmailRecipients.jsx'
 
 function formatStamp(value) {
   return new Date(value).toLocaleString('en-US', {
@@ -56,63 +54,6 @@ function formatStamp(value) {
     hour: 'numeric',
     minute: '2-digit',
   })
-}
-
-/**
- * The people the email goes to, as chips. The Builder's saved address starts
- * here, and can be removed; more are added by typing them separated by commas
- * (or pressing Enter).
- */
-function RecipientsField({ recipients, onChange, disabled, problem }) {
-  const [text, setText] = useState('')
-
-  const commit = (raw) => {
-    if (!raw.trim()) return
-    onChange(addRecipients(recipients, raw))
-    setText('')
-  }
-
-  return (
-    <Autocomplete
-      multiple
-      freeSolo
-      disableClearable
-      options={[]}
-      value={recipients}
-      inputValue={text}
-      disabled={disabled}
-      onInputChange={(_, next, reason) => {
-        if (reason === 'input' && /[,;]/u.test(next)) commit(next)
-        else setText(next)
-      }}
-      onChange={(_, next) => onChange(
-        [...new Set(next.flatMap((item) => splitRecipientText(item)))],
-      )}
-      renderValue={(value, getItemProps) => value.map((email, index) => {
-        const { key, ...itemProps } = getItemProps({ index })
-        return (
-          <Chip
-            key={key}
-            size="small"
-            label={email}
-            color={isValidRecipient(email) ? 'default' : 'error'}
-            {...itemProps}
-          />
-        )
-      })}
-      renderInput={(params) => (
-        <TextField
-          {...params}
-          label="To"
-          size="small"
-          placeholder={recipients.length === 0 ? 'name@builder.com, other@builder.com' : ''}
-          error={Boolean(problem)}
-          helperText={problem || 'Type an address and a comma (or Enter) to add it. Remove one with its x.'}
-          onBlur={() => commit(text)}
-        />
-      )}
-    />
-  )
 }
 
 function EmailSubmission({ destination, bundle, packageRecord, job, scope, scopeLoading, submissions, onSent }) {
@@ -296,29 +237,11 @@ function EmailSubmission({ destination, bundle, packageRecord, job, scope, scope
         </DialogActions>
       </Dialog>
 
-      <Dialog open={external !== null} onClose={() => setExternal(null)} maxWidth="xs" fullWidth>
-        <DialogTitle>Send outside the Builder's contacts?</DialogTitle>
-        <DialogContent>
-          <DialogContentText>
-            Nothing was sent yet. {external?.length === 1 ? 'This address is' : 'These addresses are'} not in the
-            Builder's setup or contacts, nor in the company:
-          </DialogContentText>
-          <Box component="ul" sx={{ my: 1.5, pl: 3 }}>
-            {(external ?? []).map((email) => (
-              <Typography key={email} component="li" sx={{ fontWeight: 700, overflowWrap: 'anywhere' }}>{email}</Typography>
-            ))}
-          </Box>
-          <DialogContentText>
-            Check the spelling. If you send it, the administrators get an email about it.
-          </DialogContentText>
-        </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 2 }}>
-          <Button color="inherit" onClick={() => setExternal(null)}>Cancel</Button>
-          <Button variant="contained" color="warning" disableElevation onClick={() => send(external)}>
-            Send anyway
-          </Button>
-        </DialogActions>
-      </Dialog>
+      <ExternalRecipientsDialog
+        emails={external}
+        onCancel={() => setExternal(null)}
+        onConfirm={() => send(external)}
+      />
     </Stack>
   )
 }

@@ -1,6 +1,7 @@
 import { Fragment, useState } from 'react'
 import {
   Box,
+  Button,
   ButtonBase,
   Table,
   TableBody,
@@ -105,7 +106,7 @@ function InvoiceRow({ invoice, depth }) {
   )
 }
 
-function GroupRows({ group, depth, expanded, onToggle, onDrill }) {
+function GroupRows({ group, depth, expanded, onToggle, onDrill, onRemind = null }) {
   const rowKey = `${group.level}:${group.key}`
   const open = expanded.has(rowKey)
   const name = group.level === 'job' ? jobWithCommunity(group.jobName, group.community) : group.builderName
@@ -169,6 +170,11 @@ function GroupRows({ group, depth, expanded, onToggle, onDrill }) {
           <Typography variant="body2" color="textSecondary" sx={{ overflowWrap: 'anywhere' }}>
             {detail}
           </Typography>
+          {onRemind && (
+            <Button size="small" onClick={() => onRemind(group.key)} sx={{ ml: -0.75, py: 0 }}>
+              Send reminder
+            </Button>
+          )}
         </TableCell>
         <BucketAmounts buckets={group.buckets} target={target} onDrill={onDrill} />
         <TableCell align="right" sx={{ fontWeight: 850, fontVariantNumeric: 'tabular-nums' }}>
@@ -183,6 +189,7 @@ function GroupRows({ group, depth, expanded, onToggle, onDrill }) {
 /**
  * One row per Job or per Builder with what it owes in each bucket. A row opens to what
  * makes it up (a Builder's Jobs, a Job's Invoices), and an amount lists its invoices.
+ * A Builder in `remindable` (overdueBuilders') has a button to email it a payment reminder.
  */
 export default function ReceivablesGroupTable({
   level,
@@ -190,6 +197,8 @@ export default function ReceivablesGroupTable({
   sort,
   onSort,
   onDrill,
+  remindable = [],
+  onRemind,
 }) {
   const [expanded, setExpanded] = useState(() => new Set())
   const toggle = (rowKey) => setExpanded((current) => {
@@ -225,6 +234,7 @@ export default function ReceivablesGroupTable({
               expanded={expanded}
               onToggle={toggle}
               onDrill={onDrill}
+              onRemind={level === 'builder' && remindable.some(({ id }) => id === group.key) ? onRemind : null}
             />
           ))}
         </TableBody>

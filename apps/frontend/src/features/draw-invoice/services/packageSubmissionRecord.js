@@ -201,7 +201,7 @@ export function recipientsProblem(recipients) {
     return `Fix or remove: ${invalid.join(', ')}.`
   }
   if (recipients.length > MAX_RECIPIENTS) {
-    return `A Package email can have up to ${MAX_RECIPIENTS} recipients.`
+    return `An email can have up to ${MAX_RECIPIENTS} recipients.`
   }
   return ''
 }

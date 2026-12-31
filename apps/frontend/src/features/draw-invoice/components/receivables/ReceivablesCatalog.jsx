@@ -13,11 +13,13 @@ import {
   ToggleButtonGroup,
   Typography,
 } from '@mui/material'
+import ForwardToInboxRoundedIcon from '@mui/icons-material/ForwardToInboxRounded'
 import RefreshRoundedIcon from '@mui/icons-material/RefreshRounded'
 import SearchRoundedIcon from '@mui/icons-material/SearchRounded'
 import { useCurrentDate } from '../../../../hooks/useCurrentDate.js'
 import { usePersistentState } from '../../../../hooks/usePersistentState.js'
 import { useReceivables } from '../../hooks/useReceivables.js'
+import { overdueBuilders } from '../../services/paymentReminderRecord.js'
 import { quickbooksLastInvoiceLabel } from '../../services/quickbooksRecord.js'
 import { formatLongDate } from '../../utils/drawInvoiceFormatters.js'
 import {
@@ -38,6 +40,7 @@ import {
   totalReceivables,
 } from '../../utils/receivablesAging.js'
 import PartiallyPaidFilter from '../shared/PartiallyPaidFilter.jsx'
+import PaymentReminderDialog from './PaymentReminderDialog.jsx'
 import ReceivablesGroupTable from './ReceivablesGroupTable.jsx'
 import ReceivablesInvoiceTable from './ReceivablesInvoiceTable.jsx'
 import ReceivablesSummary from './ReceivablesSummary.jsx'
@@ -69,6 +72,8 @@ export default function ReceivablesCatalog({ jobs }) {
   const [partiallyPaidOnly, setPartiallyPaidOnly] = useState(false)
   const [invoiceSort, setInvoiceSort] = useState(DEFAULT_INVOICE_SORT)
   const [groupSort, setGroupSort] = useState(DEFAULT_GROUP_SORT)
+  // The Builder whose payment reminder is open.
+  const [reminderFor, setReminderFor] = useState(null)
 
   // Only today's balances are known, so a report date is today or later.
   const dateProblem = pickedDate != null && !isReportDateAllowed(pickedDate, today)
@@ -85,6 +90,15 @@ export default function ReceivablesCatalog({ jobs }) {
     : 'ALL'
   const jobOptions = useMemo(() => receivableJobOptions(invoices, builderId), [invoices, builderId])
   const jobId = jobFilter === 'ALL' || jobOptions.some(({ id }) => id === jobFilter) ? jobFilter : 'ALL'
+
+  // Who can be reminded is as of today, whatever day the report is aged to. The roles that check payments send it.
+  const reminderBuilders = useMemo(
+    () => (receivables.canCheckPayments
+      ? overdueBuilders(buildReceivableInvoices(receivables.records, { reportDate: today, jobs }))
+      : []),
+    [receivables.canCheckPayments, receivables.records, today, jobs],
+  )
+  const firstReminder = reminderBuilders.find(({ id }) => id === builderId) ?? reminderBuilders[0]
 
   const inScope = useMemo(
     () => filterReceivables(invoices, { builderId, jobId, search }),
@@ -181,6 +195,16 @@ export default function ReceivablesCatalog({ jobs }) {
               ? `QuickBooks balances read ${checkedLabel}`
               : 'QuickBooks Production invoices'}
           </Typography>
+          {firstReminder && (
+            <Button
+              size="small"
+              variant="outlined"
+              onClick={() => setReminderFor(firstReminder.id)}
+              startIcon={<ForwardToInboxRoundedIcon />}
+            >
+              Payment reminder
+            </Button>
+          )}
           {receivables.canCheckPayments && (
             <Button
               size="small"
@@ -328,6 +352,8 @@ export default function ReceivablesCatalog({ jobs }) {
             sort={groupSort}
             onSort={sortBy(setGroupSort)}
             onDrill={drill}
+            remindable={reminderBuilders}
+            onRemind={setReminderFor}
           />
         )}
       </Box>
@@ -336,6 +362,14 @@ export default function ReceivablesCatalog({ jobs }) {
         <Typography variant="caption" color="textSecondary">
           Aged as of {formatLongDate(reportDate)}. Balances are today’s, so this shows how they will age if nothing is paid.
         </Typography>
+      )}
+
+      {reminderFor && (
+        <PaymentReminderDialog
+          builders={reminderBuilders}
+          initialBuilderId={reminderFor}
+          onClose={() => setReminderFor(null)}
+        />
       )}
     </Stack>
   )

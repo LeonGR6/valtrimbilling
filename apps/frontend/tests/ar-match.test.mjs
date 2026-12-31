@@ -123,7 +123,21 @@ test('the address of a house is its Lot, and the first Lot of a building can sta
   assert.deepEqual([all.length, all.reduce((sum, item) => sum + item.amount, 0), all[0].reason],
     [5, 2075, 'Only Draw 1 + Draw 2 + Options of Phase 2 of Job 1300 adds up to this amount. It only names Lot 011'])
   const [other] = run([{ text: '4410011-20 Example St', amount: 1900 }], { facts: housed })
+  // Draw 1 + Draw 2 is $120 away and with the Options $175: too alike to choose one.
   assert.deepEqual([other.kind, other.phaseId, other.reason], ['PHASE', 20, 'Phase 2: it names Lot 011, but it is more than that Lot owes'])
+})
+
+test('a building paid at another price is the Draw that comes closest, with the difference to see', () => {
+  const lots = facts().lots.map((lot) => (lot.id === 111 ? { ...lot, address: '20 Example Street, Sampletown, CA' } : lot))
+  const priced = (one, two) => ({ lots, unbilled: [...draws(111, one, two), ...draws(112, one, two)] })
+  const pay = (amount, one, two) => run([{ text: '4410011-20 Example St', amount }], { facts: priced(one, two) })
+  const more = pay(1060, 500, 300)
+  assert.deepEqual(brief(more), [['DRAW', 111, 1, 530, 'CHECK'], ['DRAW', 112, 1, 530, 'CHECK']])
+  assert.equal(more[0].reason, 'Draw 1 of Phase 2 of Job 1300 is the closest, and the check pays $60.00 more. It only names Lot 011')
+  assert.match(pay(940, 500, 100)[0].reason, /^Draw 1 of Phase 2 .* the check pays \$60\.00 less/)
+  // More than 15% away, nothing is proposed. Without a Lot of the Phase on the line, neither.
+  assert.equal(pay(1300, 500, 300)[0].kind, 'PHASE')
+  assert.equal(run([{ text: 'Trim work', amount: 1060 }], { facts: priced(500, 300) })[0].kind, 'UNASSIGNED')
 })
 
 test('a whole check can be one invoice, also one that was already paid', () => {

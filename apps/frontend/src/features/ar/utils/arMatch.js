@@ -89,6 +89,8 @@ const groupOf = (part) => `${part.kind}|${part.draw ?? ''}|${part.event ?? ''}|$
 const GROUP_LIMIT = 10
 // Builders and Valtrim round the percentages of a Draw in another way.
 const ROUNDING = 100
+// How far the price of Valtrim can be from what is paid and still be the same work, as part of the amount.
+const CLOSE = 0.15
 
 /** "20 Example Lane" and "20 EXAMPLE LN" are the same house: its number and the first word of its street. */
 const addressKeys = (text) => [...words(text).matchAll(/\b(\d{1,6}) (?:(?:n|s|e|w|north|south|east|west) )?([a-z]{3,})/g)].map((match) => `${match[1]} ${match[2]}`)
@@ -116,7 +118,7 @@ function chooseParts(parts, amount, open) {
     exact = exact.sort((a, b) => a.size - b.size)
     return { parts: exact[0].parts, amounts: exact.length === 1 || exact[0].size < exact[1].size ? 'same' : 'several' }
   }
-  if (near.off <= amount * 0.15) return { parts: near.parts, amounts: 'near', off: near.off }
+  if (near.off <= amount * CLOSE) return { parts: near.parts, amounts: 'near', off: near.off }
   // In the order the Lot is billed, until the money ends.
   const filled = []
   let rest = amount
@@ -329,11 +331,13 @@ export function proposeLines({ ledger, reading, references = [], builderId = nul
     if (several) return several.flatMap(({ item, amount: owed }) => toInvoice(item, owed, []).map((line) => ({ ...line, level: 'CHECK', reason: `Invoices that add up to the amount: ${item.invoiceNumber}` })))
     return byPhase(amount) ?? paidInvoice(amount)
   }
-  // Draws and Options of a whole Phase that add up to the amount, when only one Phase and one way does.
+  // Draws and Options of a whole Phase that add up to the amount, when only one Phase and one way does. For a Phase the
+  // check names (`only`), also the ones that come closest: the Builder can pay it at another price.
   const byPhase = (amount, only = null) => {
     if (!builderId) return null
     const exact = []
     const near = []
+    const apart = []
     for (const job of jobs) {
       for (const phase of job.phases.filter((item) => !only || item.id === only.id)) {
         const groups = new Map()
@@ -345,13 +349,20 @@ export function proposeLines({ ledger, reading, references = [], builderId = nul
           const found = { job, phase, off, parts: chosen.flatMap(({ parts }) => parts) }
           if (off === 0) exact.push(found)
           else if (Math.abs(off) <= ROUNDING && amount >= 100 * ROUNDING) near.push(found)
+          else if (only) apart.push(found)
         }
       }
     }
-    const list = exact.length > 0 ? exact : near
+    let list = exact.length > 0 ? exact : near
+    if (list.length === 0) {
+      const [best, second] = apart.sort((a, b) => Math.abs(a.off) - Math.abs(b.off))
+      // Only when nothing else comes nearly as close: at least twice as far.
+      if (best && Math.abs(best.off) <= amount * CLOSE && (!second || Math.abs(second.off) >= 2 * Math.abs(best.off))) list = [best]
+    }
     if (list.length !== 1) return null
     const [{ job, phase, parts, off }] = list
     const names = [...new Set(parts.map((part) => part.label))].join(' + ')
+    if (Math.abs(off) > ROUNDING) return answer(spread(parts, amount), 'CHECK', `${names} of Phase ${phase.code} of Job ${job.code} is the closest, and the check pays ${usd(off)} ${off < 0 ? 'less' : 'more'}`)
     return answer(spread(parts, amount), 'CHECK', off === 0
       ? `Only ${names} of Phase ${phase.code} of Job ${job.code} adds up to this amount`
       : `${names} of Phase ${phase.code} of Job ${job.code} is ${usd(off)} ${off < 0 ? 'more' : 'less'}: it can be the rounding`)

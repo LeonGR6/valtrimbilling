@@ -69,9 +69,9 @@ export function daysLate(order, today) {
   return Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${end}T00:00:00Z`)) / 86_400_000)
 }
 
-/** RECEIPT (its order never came), WARRANTY, ANNOUNCED (a back charge with no amount), EXTRA, BACK_CHARGE or PO. */
+/** RECEIPT or CHANGE (its order never came, only its receipt or a change to it), WARRANTY, ANNOUNCED (a back charge with no amount), EXTRA, BACK_CHARGE or PO. */
 export function workKind(order, lines = []) {
-  if (!order.hasOriginal) return 'RECEIPT'
+  if (!order.hasOriginal) return order.status === 'COMPLETE' ? 'RECEIPT' : 'CHANGE'
   const said = lines.map((line) => text(line.description))
   if ((order.orderTotal ?? 0) === 0) {
     if ([order.taskName, ...said].some((value) => /\bback\s*charge/iu.test(text(value)))) return 'ANNOUNCED'
@@ -82,7 +82,7 @@ export function workKind(order, lines = []) {
 }
 
 export const WORK_LABELS = {
-  RECEIPT: 'Receipt only', WARRANTY: 'Warranty', ANNOUNCED: 'Back charge notice', EXTRA: 'Extra', BACK_CHARGE: 'Back charge', PO: 'Purchase order',
+  RECEIPT: 'Receipt only', CHANGE: 'Change only', WARRANTY: 'Warranty', ANNOUNCED: 'Back charge notice', EXTRA: 'Extra', BACK_CHARGE: 'Back charge', PO: 'Purchase order',
 }
 
 /** What the builder wrote, in one sentence. */
@@ -104,6 +104,9 @@ export function buildToDo({ orders, sheetOrders = [], extras = null, changes = [
   const add = (key, row) => rows[key].push({ late: 0, amount: null, date: null, detail: '', to: null, ...row })
   const about = (order) => ({ id: `${order.orderId}`, orderIds: [order.orderId], title: lotName(order), place: placeName(order), date: order.startDate })
 
+  const changeOf = new Map(changes.map((change) => [change.orderId, change]))
+  const toldAsChange = new Set(['calendar', 'billing'].flatMap((area) => changesFor(area, changes, today)).map((change) => change.orderId))
+
   const accounts = new Map()
   for (const order of orders) {
     const lines = linesOf.get(order.orderId) ?? []
@@ -112,12 +115,16 @@ export function buildToDo({ orders, sheetOrders = [], extras = null, changes = [
     const late = daysLate(order, today)
 
     if (order.accountNumber && order.builderId === null) accounts.set(order.accountNumber, [...(accounts.get(order.accountNumber) ?? []), order])
-    if (unseen && order.needsReview) add('review', { ...about(order), detail: order.reviewReasons.join(' ') })
+    // A change whose order never came: there is nothing wrong to read, so its change is what is told.
+    const onlyChanged = kind === 'CHANGE' && order.reviewReasons.length < 2 ? changeOf.get(order.orderId) : null
+    if (unseen && order.needsReview && !(onlyChanged && toldAsChange.has(order.orderId))) {
+      add('review', { ...about(order), detail: onlyChanged ? describeChange(onlyChanged, formatMoney) : order.reviewReasons.join(' ') })
+    }
     if (unseen && kind === 'ANNOUNCED' && order.status !== 'CANCELLED') add('announced', { ...about(order), detail: whatItSays(lines) || cleanTask(order.taskName) })
     if (order.status !== 'OPEN') continue
     if (kind === 'WARRANTY') {
       if (unseen) add('warranty', { ...about(order), detail: whatItSays(lines) || cleanTask(order.taskName), late })
-    } else if (unseen && late > 0 && kind !== 'ANNOUNCED') {
+    } else if (unseen && late > 0 && kind !== 'ANNOUNCED' && kind !== 'CHANGE') {
       add('late', { ...about(order), detail: cleanTask(order.taskName), amount: order.orderTotal, late })
     }
     if (order.linkStatus === 'SEVERAL_LOTS') {
@@ -317,6 +324,9 @@ export function orderVerdict(order, steps = [], lines = []) {
   if (order.status === 'CANCELLED') return { tone: 'info', title: 'The builder cancelled this order', detail: ['Nothing of it is scheduled or billed here.'] }
   if (kind === 'RECEIPT') {
     return { tone: 'success', title: 'The builder received this work', detail: ['Its order was sent before Valtrim was connected to Hyphen, so only the receipt is here.'] }
+  }
+  if (kind === 'CHANGE') {
+    return { tone: 'info', title: 'The builder changed this order', detail: ['The order was sent before Valtrim was connected to Hyphen, so only its change is here.'] }
   }
   if (order.status === 'COMPLETE') return { tone: 'success', title: 'The builder received this work', detail: ['There is nothing left to do here.'] }
   if (isBuildingOrder(order)) return { tone: 'info', title: 'This order is for a whole building', detail: ['It is not tied to one Lot. Nothing is compared with Valtrim.'] }

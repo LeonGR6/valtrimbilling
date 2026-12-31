@@ -136,6 +136,24 @@ test('a change is told to the area it touches, and goes away when that area saw 
   assert.equal(orderVerdict(cancelled).title, 'The builder cancelled this order')
 })
 
+test('a change whose order never came is told once, as a change, and never as late or received', () => {
+  const only = order({ hasOriginal: false, orderTotal: 0, endDate: '2027-01-02', needsReview: true, reviewReasons: ['Change Order or Cancellation without the original Order.'] })
+  const change = {
+    key: '1|9', orderId: 1, poNumber: 'PO-1', cancelled: false, eventType: 'DM', total: 0, originalTotal: null, cancelledOptions: [{ name: 'Covered Patio', onLot: false }],
+    builderId: 7, jobId: 5, jobCode: '900', community: 'OAK', lotNumber: '12', phaseId: 30, dates: [], packages: [{ id: 4, number: 'DP-1', phaseId: 30 }], seen: [],
+  }
+  assert.equal(workKind(only), 'CHANGE')
+  assert.equal(workKind({ ...only, status: 'COMPLETE' }), 'RECEIPT')
+  const toDo = build([only], { changes: [change] })
+  assert.deepEqual(keys(toDo), ['billing'])
+  assert.match(toDo.groups[0].rows[0].detail, /^The builder cancelled Covered Patio on PO PO-1\./u)
+  // Nothing billed or scheduled: it is still told, with what changed.
+  const untouched = build([only], { changes: [{ ...change, packages: [] }] })
+  assert.deepEqual([keys(untouched), untouched.groups[0].rows[0].detail], [['review'], 'The builder cancelled Covered Patio on PO PO-1. The PO total is now $0.00.'])
+  assert.deepEqual(keys(build([only])), ['review'])
+  assert.equal(orderVerdict(only).title, 'The builder changed this order')
+})
+
 test('a date the builder wants to move is one row, tied to its orders', () => {
   const dates = [{ draft: { jobId: 5, phaseId: 30, community: 'OAK', lotStart: '12', lotEnd: '12' }, items: [{ key: '1|2027-02-01', eventType: 'DM', from: '2027-02-04', to: '2027-02-01', reason: 'partial', coveredCount: 1, lotCount: 4 }] }]
   const toDo = build([order(), order({ id: 2, orderId: 2, orderTotal: 0 }), order({ id: 3, orderId: 3, taskName: 'Hardware' })], { dates })

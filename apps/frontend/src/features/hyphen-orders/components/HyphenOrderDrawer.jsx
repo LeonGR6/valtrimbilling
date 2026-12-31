@@ -190,7 +190,7 @@ function OrderContent({ row, orders, toDo, jobs, onOpenOrder, onOpenMessage, onC
   return (
     <>
       <Box sx={{ flex: 1, minHeight: 0, overflowY: 'auto', px: PADDING, pb: 3 }}>
-        <Typography variant="body2">{[row.hasOriginal && placeName(row), row.address].filter(Boolean).join(', ')}</Typography>
+        <Typography variant="body2">{[kind !== 'RECEIPT' && placeName(row), row.address].filter(Boolean).join(', ')}</Typography>
         <Stack direction="row" spacing={2} useFlexGap sx={{ flexWrap: 'wrap', color: 'text.secondary', typography: 'body2' }}>
           {(row.valtrimBuilderName ?? row.builderName) && <span>{row.valtrimBuilderName ?? row.builderName}</span>}
           {row.jobCode && <span>Job {row.jobCode}</span>}

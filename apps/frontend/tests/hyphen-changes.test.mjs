@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { changesFor, describeChange, toOrderChange } from '../src/features/hyphen-orders/services/hyphenChanges.js'
+import { changesFor, describeChange, optionName, packagesLead, toOrderChange } from '../src/features/hyphen-orders/services/hyphenChanges.js'
 import { communityName, jobDraftFromHyphen, toHyphenCommunity } from '../src/features/jobs/utils/hyphenCommunities.js'
 
 const today = '2026-12-21'
@@ -34,6 +34,40 @@ test('the change is told in one sentence', () => {
   assert.equal(describeChange(change(), money), 'The builder changed PO PO-1 from $100.00 to $120.00.')
   assert.equal(describeChange(change({ status: 'CANCELLED', order_total: 0 }), money), 'The builder cancelled PO PO-1.')
   assert.match(describeChange(change({ order_total: 100 }), money), /changed the lines of PO PO-1\. The total is the same/)
+})
+
+test('an Option the builder cancelled is told by its name, and whether the Lot still has it', () => {
+  const door = { description: 'DOOR-UPG2_DOOR-UPG2: Door Hardware  Upg 2', on_lot: true, packages: [] }
+  const patio = { description: 'Covered Patio', on_lot: false, packages: [] }
+  assert.equal(optionName(door.description), 'Door Hardware Upg 2')
+  assert.equal(optionName('A_B: Patio'), 'A_B: Patio')
+  assert.equal(describeChange(change({ cancelled_options: [door], order_total: 100 }), money),
+    'The builder cancelled Door Hardware Upg 2 on PO PO-1. The PO total is still $100.00. It is still on this Lot in Valtrim.')
+  assert.equal(describeChange(change({ cancelled_options: [door, patio], order_total: 80 }), money),
+    'The builder cancelled Door Hardware Upg 2 and Covered Patio on PO PO-1. The PO total went from $100.00 to $80.00. Door Hardware Upg 2 is still on this Lot in Valtrim.')
+})
+
+test('a change to an order that never came does not invent what it was worth', () => {
+  assert.equal(describeChange(change({ original_total: null }), money), 'The builder changed the lines of PO PO-1. Its total is now $120.00.')
+  assert.equal(describeChange(change({ original_total: null, cancelled_options: [{ description: 'Covered Patio' }] }), money),
+    'The builder cancelled Covered Patio on PO PO-1. The PO total is now $120.00.')
+})
+
+test('a cancelled Option points to the Packages that billed it, once each', () => {
+  const billed = { id: 8, number: 'DP-8', status: 'PAID_CLOSED', phase_id: 10 }
+  const read = change({ cancelled_options: [{ description: 'A', packages: [billed] }, { description: 'B', packages: [billed] }] })
+  assert.deepEqual(read.packages, [{ id: 8, number: 'DP-8', status: 'PAID_CLOSED', phaseId: 10 }])
+  assert.deepEqual(change({ cancelled_options: [{ description: 'A', packages: [] }] }).packages.map((entry) => entry.number), ['DP-3'])
+})
+
+test('an Option that was never billed does not read as if it was', () => {
+  const packages = [{ id: 8, number: 'DP-8' }]
+  const lead = (...options) => packagesLead(change({ cancelled_options: options }))
+  assert.equal(packagesLead(change()), 'It is already on')
+  assert.equal(lead({ code: 'A', description: 'Door', packages }), 'Billed on')
+  assert.equal(lead({ code: 'B', description: 'Patio', packages: [] }), 'Not billed as an Option. The work of this order is on')
+  assert.equal(lead({ code: null, description: 'Patio' }), 'The work of this order is on')
+  assert.equal(lead({ code: 'A', description: 'Door', packages }, { code: 'B', description: 'Patio', packages: [] }), 'Door billed on')
 })
 
 test('a community opens the Job form with its Builder and name', () => {

@@ -75,7 +75,7 @@ export default function HyphenOrderList({ rows, toDo, linesByOrder, openOrderId,
                     >
                       {lotName(row)}
                     </Link>
-                    <Typography variant="body2" color="textSecondary">{row.hasOriginal ? placeName(row) : 'Receipt only'}</Typography>
+                    <Typography variant="body2" color="textSecondary">{kind === 'RECEIPT' ? 'Receipt only' : placeName(row)}</Typography>
                   </TableCell>
                   <TableCell sx={roomy}>
                     <Typography variant="body2">{cleanTask(row.taskName) || '—'}</Typography>
@@ -83,7 +83,7 @@ export default function HyphenOrderList({ rows, toDo, linesByOrder, openOrderId,
                   </TableCell>
                   <TableCell sx={{ ...medium, whiteSpace: 'nowrap' }}>{dayRange(row.startDate, row.endDate) || '—'}</TableCell>
                   <TableCell align="right" sx={{ whiteSpace: 'nowrap', color: (row.orderTotal ?? 0) < 0 ? 'error.main' : undefined }}>
-                    {row.hasOriginal ? formatMoney(row.orderTotal) : '—'}
+                    {kind === 'RECEIPT' ? '—' : formatMoney(row.orderTotal)}
                   </TableCell>
                   <TableCell sx={wide}>
                     {row.jobCode && row.linkStatus === 'LINKED' ? `Job ${row.jobCode}` : (

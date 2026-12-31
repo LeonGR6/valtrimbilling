@@ -4,7 +4,7 @@ import { Alert, Box, Button, Link, Stack } from '@mui/material'
 import { formatUsd } from '../../../utils/format.js'
 import { formatDate } from '../../draw-invoice/utils/drawInvoiceFormatters.js'
 import { jobDrawInvoicePath } from '../../jobs/utils/jobRoutes.js'
-import { describeChange } from '../services/hyphenChanges.js'
+import { describeChange, packagesLead } from '../services/hyphenChanges.js'
 
 /**
  * Orders the builder changed or cancelled that are already scheduled ('calendar') or on a Package ('billing'), one
@@ -42,7 +42,7 @@ export default function HyphenChanges({ area, changes, error = '', markSeen }) {
             <>Its {change.eventType} is scheduled for {change.dates.map(formatDate).join(' and ')}.</>
           ) : (
             <Box component="span">
-              It is already on{' '}
+              {packagesLead(change)}{' '}
               {change.packages.map((entry, index) => (
                 <span key={entry.id}>
                   {index > 0 && ', '}

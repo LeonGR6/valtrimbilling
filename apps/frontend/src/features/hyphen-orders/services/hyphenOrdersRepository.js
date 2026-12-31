@@ -101,6 +101,40 @@ export async function approveHyphenMessages(ids) {
   if (error) throw new Error(error.message || 'It could not be marked as approved.')
 }
 
+/**
+ * Admin and Scheduling: the orders of a Lot with what their messages said, for the page Options (migration
+ * 20270108137620): { orders, sent }.
+ */
+export async function readOptionOrders({ environment = 'PROD' } = {}) {
+  const client = await requireSupabase()
+  const { data, error } = await client.rpc('spconnect_option_orders', { p_environment: environment })
+  if (error) throw new Error(error.message || 'What the builders sent could not be loaded.')
+  const { orders, ...sent } = data
+  return { orders: orders.map(toOrderRow), sent }
+}
+
+/** Like approveHyphenMessages, for who only reads the orders of a Lot. */
+export async function approveOptionMessages(ids) {
+  if (ids.length === 0) return
+  const client = await requireSupabase()
+  const { error } = await client.rpc('spconnect_option_orders_approve', { p_ids: ids })
+  if (error) throw new Error(error.message || 'It could not be marked as approved.')
+}
+
+/**
+ * The price of the builder for these Options of one Job, as if it was changed by hand in Plan Pricing (migration
+ * 20270108137640). Answers { packages, differences, kept: [{ lot_id, option_id }] }.
+ */
+export async function takeBuilderPrices(items) {
+  const client = await requireSupabase()
+  const { data, error } = await client.rpc('use_builder_option_price', {
+    p_items: items.map(({ lotId, optionId, price, from }) => ({ lot_id: Number(lotId), option_id: Number(optionId), price, ...(from !== null && { from }) })),
+    p_reason: 'Price of the builder, accepted when its Option was approved',
+  })
+  if (error) throw new Error(error.message || 'The price of the builder could not be saved.')
+  return data
+}
+
 /** Admin: what every message said, line by line, and the Options already billed (migration 20270108137600). */
 export async function readHyphenActivity({ environment = 'PROD' } = {}) {
   const client = await requireSupabase()

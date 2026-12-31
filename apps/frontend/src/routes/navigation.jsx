@@ -13,6 +13,7 @@ import {
   HyphenOrdersPage,
   JobsPage,
   KbOrdersPage,
+  OptionsPage,
   DrawAndInvoicePage,
   PeoplePage,
   PricingPage,
@@ -40,6 +41,10 @@ const {
   customerService: customerServicePage,
   admin: adminPage,
 } = PAGE_ROLES
+// Scheduling opens the Plans of a Job and a Package from the page Options, to see them: what is edited there asks for the
+// roles of each area.
+const jobPlansPage = [...new Set([...planningPage, ...SCHEDULING_ROLES])]
+const onePackagePage = [...new Set([...drawInvoicePage, ...SCHEDULING_ROLES])]
 
 // Single source of truth for the app's navigable routes.
 // Both AppRoutes and the Sidebar read from here.
@@ -135,6 +140,14 @@ export const navigationRoutes = [
     element: <UsersPage />,
     allowedRoles: ADMIN_ROLES,
   },
+  // The Options of both portals in one place, for Admins and Scheduling (private.require_option_reviewer).
+  {
+    path: '/options',
+    label: 'Options',
+    icon: 'options',
+    element: <OptionsPage />,
+    allowedRoles: SCHEDULING_ROLES,
+  },
   // Hyphen SupplyPro orders. Admins see it all (private.can_read_spconnect); Scheduling only the Sequence Sheets
   // part (private.can_use_spconnect_sheets). The page shows each one its own.
   {
@@ -210,7 +223,7 @@ export const contextualRoutes = [
   {
     path: '/jobs/builder/:builderId/job/:jobId/plans-options',
     element: <JobsPage />,
-    allowedRoles: planningPage,
+    allowedRoles: jobPlansPage,
   },
   {
     path: '/sequence-sheets/builder/:builderId/job/:jobId',
@@ -240,6 +253,6 @@ export const contextualRoutes = [
   {
     path: '/draw-invoice/builder/:builderId/job/:jobId/phase/:phaseId/package/:packageId',
     element: <DrawAndInvoicePage />,
-    allowedRoles: drawInvoicePage,
+    allowedRoles: onePackagePage,
   },
 ]

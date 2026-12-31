@@ -214,6 +214,19 @@ export async function createPlanOption(planId, option) {
   return toPlanOption(data)
 }
 
+/**
+ * Adds to a Plan, with its price, an Option a builder sent (migration 20270108137630). Scheduling does this too, and it
+ * never changes an Option that is there. Answers its id.
+ */
+export async function addReviewedPlanOption(planId, { code, description, price }) {
+  const client = await requireSupabase()
+  const { data, error } = await client.rpc('add_reviewed_plan_option', {
+    p_plan_id: Number(planId), p_code: code, p_name: description, p_price: price,
+  })
+  throwRepositoryError(error)
+  return data
+}
+
 /** Creates several Options of a Plan at once (used when copying from another Plan). */
 export async function createPlanOptions(planId, options) {
   if (options.length === 0) return []

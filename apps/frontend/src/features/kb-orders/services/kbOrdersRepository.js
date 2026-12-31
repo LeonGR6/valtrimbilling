@@ -181,3 +181,15 @@ export async function loadKbPdf(path) {
   if (error || !data) throw new Error('The PDF could not be loaded.')
   return data.type === 'application/pdf' ? data : new Blob([data], { type: 'application/pdf' })
 }
+
+// The Options of KB Home for the page Options (migration 20270108137610).
+
+/** One entry per Lot: { division, communityId, lotKey, lotId, state, options, before, billed, optionsPackage, seen }. */
+export const getKbOptionReview = () => call('kb_portal_option_review', {}, 'The KB Home Options could not be loaded.')
+
+/** Leaves these as they are, or asks for them again. `items`: [{ division, communityId, lotKey, code, said }]. */
+export const setKbOptionsSeen = (items, seen = true) => call(
+  'set_kb_portal_options_seen',
+  { p_items: items, p_seen: seen },
+  'The decision could not be saved.',
+)

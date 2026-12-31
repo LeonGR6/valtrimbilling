@@ -38,6 +38,8 @@ import {
   getPlanLotDependencies,
 } from '../data/jobs.js'
 import PriceListImportDialog from '../../plan-pricing/components/PriceListImportDialog.jsx'
+import { canOpenPage } from '../../auth/authorization/roleAccess.js'
+import { useAuth } from '../../auth/context/useAuth.js'
 import { useJobs } from '../context/useJobs.js'
 import { builderJobsPath } from '../utils/jobRoutes.js'
 import JobModuleNavigation from './JobModuleNavigation.jsx'
@@ -52,7 +54,8 @@ import JobBillingSetupCard from './JobBillingSetupCard.jsx'
 import JobPurchaseOrders from './JobPurchaseOrders.jsx'
 import OptionsBillingNotice from './OptionsBillingNotice.jsx'
 import PlanOptionNotes from './PlanOptionNotes.jsx'
-import { filterPlansByQuery } from '../utils/planSearch.js'
+import { usePlanSearch } from '../hooks/usePlanSearch.js'
+import PlanSearchMore from './PlanSearchMore.jsx'
 import BulkPlanOptionsMode from './bulk-edit/BulkPlanOptionsMode.jsx'
 import { describeBulkResult, describeRestoredPlans, restoredPlans } from '../utils/bulkPlanOptions.js'
 import { getJobPlanUsage } from '../utils/planUsage.js'
@@ -65,6 +68,7 @@ export default function JobDetails({
   job,
   contacts,
 }) {
+  const { profile } = useAuth()
   const {
     canManageJobs,
     refreshJob,
@@ -98,7 +102,6 @@ export default function JobDetails({
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [submitting, setSubmitting] = useState(false)
   const toast = useToast()
-  const [query, setQuery] = useState('')
   const canManagePlans = canManageJobs && job.isActive
   const jobPlans = job.sequenceSheet?.plans
   const plans = useMemo(() => jobPlans ?? [], [jobPlans])
@@ -106,7 +109,8 @@ export default function JobDetails({
   const bulkUsage = useMemo(() => getJobPlanUsage(job), [job])
   // While searching, a plan shows when it matches or when some of its options
   // do; then only the matching options are listed under it.
-  const visiblePlans = useMemo(() => filterPlansByQuery(plans, query), [plans, query])
+  const search = usePlanSearch(plans)
+  const { query, setQuery } = search
   const deleteDependencies = deleteTarget
     ? deleteTarget.type === 'plan'
       ? getPlanLotDependencies(job, deleteTarget.plan.id)
@@ -272,9 +276,10 @@ export default function JobDetails({
     <Box sx={{ minHeight: '100%', bgcolor: 'background.default' }}>
       <CatalogPageHeader
         borderless
+        // Scheduling comes from the page Options, and does not open the list of Jobs.
         breadcrumbs={[
-          { label: 'Jobs', to: '/jobs' },
-          { label: job.builder, to: builderJobsPath(builderId) },
+          ...(canOpenPage(profile?.roles, 'planning')
+            ? [{ label: 'Jobs', to: '/jobs' }, { label: job.builder, to: builderJobsPath(builderId) }] : [{ label: 'Options', to: '/options' }]),
           { label: `Job ${job.code}` },
         ]}
         title={`Job ${job.code}`}
@@ -510,7 +515,7 @@ export default function JobDetails({
                   </Stack>
                 )}
               </Box>
-            ) : visiblePlans.length === 0 ? (
+            ) : search.matches.length === 0 ? (
               <CatalogEmptyState
                 title="No plans or options found"
                 description={`Nothing in Job ${job.code} matches “${query.trim()}”.`}
@@ -522,14 +527,14 @@ export default function JobDetails({
               />
             ) : (
               <PlansOptionsSheet
-                plans={visiblePlans}
+                plans={search.plans}
                 canManage={canManagePlans}
                 // A filtered list hides Plans, so the order only changes without a search.
                 reorderable={canManagePlans && !query.trim() && plans.length > 1}
                 onReorder={handleReorder}
                 openPlanIds={openPlanIds}
                 onOpenPlanIdsChange={setOpenPlanIds}
-                searching={Boolean(query.trim())}
+                searching={search.searching}
                 onAddPlan={() => setPlanDialog({ plan: null })}
                 onAddOption={(plan) => setOptionDialog({ plan, option: null })}
                 copySourcePlans={plans}
@@ -542,6 +547,7 @@ export default function JobDetails({
                 }
               />
             )}
+            <PlanSearchMore search={search} />
           </Box>
         )}
       </Box>

@@ -115,17 +115,17 @@ select ok(
 );
 
 select ok(
-  pg_get_functiondef('valtrim.apply_phase_price_changes(bigint,bigint[],jsonb,text,boolean)'::regprocedure)
+  pg_get_functiondef('private.move_to_todays_prices(bigint,bigint[],jsonb,text,boolean)'::regprocedure)
     like '%private.record_package_price_differences%'
-  and pg_get_functiondef('valtrim.apply_phase_price_changes(bigint,bigint[],jsonb,text,boolean)'::regprocedure)
+  and pg_get_functiondef('private.move_to_todays_prices(bigint,bigint[],jsonb,text,boolean)'::regprocedure)
     like '%private.recalculate_draft_package%',
   'A Package that cannot change keeps its amount: its difference is recorded, never rewritten'
 );
 
 select ok(
-  pg_get_functiondef('valtrim.apply_phase_price_changes(bigint,bigint[],jsonb,text,boolean)'::regprocedure)
+  pg_get_functiondef('private.move_to_todays_prices(bigint,bigint[],jsonb,text,boolean)'::regprocedure)
     like '%for update%'
-  and pg_get_functiondef('valtrim.apply_phase_price_changes(bigint,bigint[],jsonb,text,boolean)'::regprocedure)
+  and pg_get_functiondef('private.move_to_todays_prices(bigint,bigint[],jsonb,text,boolean)'::regprocedure)
     like '%Prices or Packages changed since this list was loaded%',
   'An update locks the Job and changes nothing when the list is out of date'
 );

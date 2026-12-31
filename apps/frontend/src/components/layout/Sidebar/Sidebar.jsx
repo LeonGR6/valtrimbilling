@@ -45,6 +45,7 @@ import PostAddRoundedIcon from '@mui/icons-material/PostAddRounded'
 import HistoryRoundedIcon from '@mui/icons-material/HistoryRounded'
 import AutoAwesomeRoundedIcon from '@mui/icons-material/AutoAwesomeRounded'
 import MoveToInboxRoundedIcon from '@mui/icons-material/MoveToInboxRounded'
+import PlaylistAddCheckRoundedIcon from '@mui/icons-material/PlaylistAddCheckRounded'
 import FactCheckRoundedIcon from '@mui/icons-material/FactCheckRounded'
 
 import valtrimLogoDark from '../../../assets/icons/Valtrim-White-Transparent.png'
@@ -84,6 +85,7 @@ const navigationSections = [
       { path: '/jobs', icon: HolidayVillageRoundedIcon },
       { path: '/sequence-sheets', icon: TableChartRoundedIcon },
       { path: '/calendar', icon: CalendarMonthRoundedIcon },
+      { path: '/options', icon: PlaylistAddCheckRoundedIcon },
       { path: '/hyphen-orders', icon: HyphenIcon },
       { path: '/kb-orders', icon: KbIcon },
       { path: '/purchasing', icon: FactCheckRoundedIcon },

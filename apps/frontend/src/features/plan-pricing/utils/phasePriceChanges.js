@@ -6,6 +6,7 @@
 // difference is recorded as pending to collect. The server enforces the same rules.
 
 import { sortOptionsByCode } from '../../../utils/optionOrder.js'
+import { formatSignedMoney } from './priceDifferences.js'
 
 function money(value) {
   return value == null ? null : Number(value)
@@ -214,4 +215,24 @@ export function groupOptionChanges(phase) {
   })
 
   return sortOptionsByCode([...groups.values()])
+}
+
+/** What moving some prices did to the Packages, in sentences. `result`: what the server answered. */
+export function describePriceMoves({ packages = [], differences = [] }) {
+  const regenerate = packages.filter((item) => item.documents_removed > 0).map((item) => item.package_number)
+  const net = differences.reduce((total, item) => total + Number(item.delta_net), 0)
+  return [
+    packages.length > 0 && `Recalculated ${packages.map((item) => item.package_number).join(', ')}.`,
+    regenerate.length > 0 && `Generate the Release and Payment Schedule again for ${regenerate.join(', ')}.`,
+    differences.length > 0 && `${differences.map((item) => item.package_number).join(', ')} ${differences.length === 1 ? 'keeps its' : 'keep their'} amount; pending to collect ${formatSignedMoney(Math.round(net * 100) / 100)} net.`,
+  ].filter(Boolean)
+}
+
+/** The Lots of a Job that have an Option at another price than `price`, without the ones in `except`: their numbers. */
+export function lotsAtAnotherPrice(job, optionId, price, except = []) {
+  const skip = new Set(except.map(String))
+  return (job?.sequenceSheet?.phases ?? []).flatMap((phase) => phase.lots ?? []).filter((lot) => {
+    const own = lot.optionPrices?.[optionId]?.price
+    return !skip.has(String(lot.id)) && (lot.optionIds ?? []).some((id) => String(id) === String(optionId)) && own !== undefined && own !== price
+  }).map((lot) => lot.lotNumber)
 }

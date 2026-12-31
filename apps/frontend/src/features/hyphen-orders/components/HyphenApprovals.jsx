@@ -8,10 +8,11 @@ import { useToast } from '../../../components/common/Toasts'
 import { formatMoney } from '../../../utils/format.js'
 import DateNoticeDialog from '../../calendar/components/DateNoticeDialog.jsx'
 import { SIGN } from '../services/hyphenActivity.js'
-import { ORDER_STATE, choiceOf, isReady } from '../services/hyphenApprovals.js'
+import { ORDER_STATE, choiceOf, isReady, withPrices } from '../services/hyphenApprovals.js'
 import { SignMark } from './HyphenLedger.jsx'
 import { SheetMark, StateChip } from './HyphenBits.jsx'
 import HyphenOrderTable from './HyphenOrderTable.jsx'
+import PriceChoiceDialog from './PriceChoiceDialog.jsx'
 import { CommunityReview } from './HyphenSheets.jsx'
 import { ledgerSx } from './hyphenListStyles.js'
 
@@ -106,6 +107,8 @@ export default function HyphenApprovals({ section, newLots, jobs, loading, appro
   const [choices, setChoices] = useState({})
   const toast = useToast()
   const [notice, setNotice] = useState(null)
+  // The items waiting for somebody to say which price stays.
+  const [asking, setAsking] = useState(null)
   const { approve, skip, busy } = approval
 
   if (!section && loading) {
@@ -134,6 +137,11 @@ export default function HyphenApprovals({ section, newLots, jobs, loading, appro
     // Choosing it is already saying yes.
     setTicks((current) => ({ ...current, [item.id]: item.needs === 'job' ? Boolean(choice.jobId) : Boolean(choice.lot) }))
   }
+  const save = (list) => run(() => approve(list, Object.fromEntries(list.map((item) => [item.id, choiceOf(item, choices)]))))
+  const questions = chosen.filter((item) => item.save?.prices).map((item) => ({
+    id: item.id, place: [item.group.title, item.row.title, item.row.facts.find((fact) => fact.startsWith('Plan '))].filter(Boolean).join(', '), code: item.code, name: item.name, quantity: item.save.quantity, prices: item.save.prices, billedOn: item.save.billedOn,
+    builder: jobs.find((job) => job.id === item.save.jobId)?.builder || 'the builder',
+  }))
 
   return (
     <Box>
@@ -182,7 +190,7 @@ export default function HyphenApprovals({ section, newLots, jobs, loading, appro
         >
           <Button
             variant="contained" size="large" disableElevation disabled={busy || chosen.length === 0}
-            onClick={() => run(() => approve(chosen, Object.fromEntries(chosen.map((item) => [item.id, choiceOf(item, choices)]))))}
+            onClick={() => (questions.length > 0 ? setAsking({ list: chosen, questions }) : save(chosen))}
           >
             {busy ? 'Saving…' : savesNothing ? `Approve (${chosen.length})` : `Approve and save (${chosen.length})`}
           </Button>
@@ -190,6 +198,12 @@ export default function HyphenApprovals({ section, newLots, jobs, loading, appro
             {chosen.length === 0 ? 'Tick what you approve.' : 'What is not ticked stays here.'}
           </Typography>
         </Stack>
+      )}
+      {asking && (
+        <PriceChoiceDialog
+          questions={asking.questions} onCancel={() => setAsking(null)}
+          onConfirm={(picked) => { setAsking(null); save(withPrices(asking.list, picked)) }}
+        />
       )}
       {notice && <DateNoticeDialog notice={notice} onClose={() => setNotice(null)} onSent={(message) => { toast(message); setNotice(null) }} />}
     </Box>

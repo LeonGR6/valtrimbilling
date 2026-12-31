@@ -181,6 +181,8 @@ export default function DrawPackageDetail() {
   const [quickbooksDialogOpen, setQuickbooksDialogOpen] = useState(false)
   const toast = useToast()
   const { profile } = useAuth()
+  // Scheduling comes from the page Options, and does not open the list of Packages.
+  const back = canOpenPage(profile?.roles, 'drawInvoice') ? { to: '/draw-invoice', label: 'All packages' } : { to: '/options', label: 'Options' }
   const focusedPackageRecord = drawInvoicePackages.find(
     (record) =>
       String(record.id) === String(packageId) &&
@@ -283,7 +285,7 @@ export default function DrawPackageDetail() {
   const error = jobsError || packagesError || billingSetupsError
 
   if (loading && (jobs.length === 0 || drawInvoicePackages.length === 0)) {
-    return <DrawPackageDetailSkeleton onBack={() => navigate('/draw-invoice')} />
+    return <DrawPackageDetailSkeleton onBack={() => navigate(back.to)} />
   }
 
   const focusedJob = jobs.find(
@@ -296,7 +298,7 @@ export default function DrawPackageDetail() {
       <Box sx={{ p: { xs: 2.5, md: 4 } }}>
         <Alert
           severity="error"
-          action={<Button color="inherit" onClick={() => navigate('/draw-invoice')}>All packages</Button>}
+          action={<Button color="inherit" onClick={() => navigate(back.to)}>{back.label}</Button>}
         >
           This Job does not exist or does not belong to the selected builder.
         </Alert>
@@ -473,10 +475,10 @@ export default function DrawPackageDetail() {
           color="inherit"
           size="small"
           startIcon={<ArrowBackRoundedIcon />}
-          onClick={() => navigate('/draw-invoice')}
+          onClick={() => navigate(back.to)}
           sx={{ ml: -1, mb: 1, color: 'text.secondary' }}
         >
-          All packages
+          {back.label}
         </Button>
         <Stack
           direction={{ xs: 'column', md: 'row' }}
@@ -984,7 +986,8 @@ export default function DrawPackageDetail() {
               </Alert>
             )}
 
-            {!hasNoDrawCells && !isMultiPhase && (
+            {/* Another Phase is another page: only for who opens the Draws of the whole Job. */}
+            {!hasNoDrawCells && !isMultiPhase && canOpenPage(profile?.roles, 'drawInvoice') && (
               <Stack
                 direction={{ xs: 'column', sm: 'row' }}
                 spacing={1.5}

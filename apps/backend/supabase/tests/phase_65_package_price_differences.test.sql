@@ -129,9 +129,9 @@ select ok(
 );
 
 select ok(
-  pg_get_functiondef('valtrim.apply_phase_price_changes(bigint,bigint[],jsonb,text,boolean)'::regprocedure)
+  pg_get_functiondef('private.move_to_todays_prices(bigint,bigint[],jsonb,text,boolean)'::regprocedure)
     like '%private.record_package_price_differences%'
-  and pg_get_functiondef('valtrim.apply_phase_price_changes(bigint,bigint[],jsonb,text,boolean)'::regprocedure)
+  and pg_get_functiondef('private.move_to_todays_prices(bigint,bigint[],jsonb,text,boolean)'::regprocedure)
     like '%package_id = any (v_draft_ids)%',
   'Differences are recorded for issued Packages and cleared for Draft ones'
 );

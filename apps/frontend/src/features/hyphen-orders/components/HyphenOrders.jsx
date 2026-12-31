@@ -8,6 +8,7 @@ import { useToast } from '../../../components/common/Toasts'
 import { ADMIN_ROLES, canWork } from '../../auth/authorization/roleAccess.js'
 import { useAuth } from '../../auth/context/useAuth.js'
 import { useJobs } from '../../jobs/context/useJobs.js'
+import { useOlderPhasesOffer } from '../../plan-pricing/hooks/useOlderPhasesOffer.jsx'
 import { useHyphenToDo } from '../hooks/useHyphenToDo.js'
 import { useHyphenApproval } from '../hooks/useHyphenApproval.js'
 import { SECTIONS } from '../services/hyphenApprovals.js'
@@ -62,7 +63,8 @@ function AdminHyphenOrders() {
   const { orders, messages, toDo, activity, approvals, today, jobs, loading, errors, reload } = useHyphenToDo()
   const toast = useToast()
   const changed = () => { toast('Saved.'); reload() }
-  const approval = useHyphenApproval({ approvals, jobs, today, reload })
+  const olderPhases = useOlderPhasesOffer({ onMoved: reload })
+  const approval = useHyphenApproval({ approvals, jobs, today, reload, onPriced: olderPhases.offer })
   const [searchParams, setSearchParams] = useSearchParams()
   const sections = approvals?.sections ?? []
   const asked = OLD_VIEWS[searchParams.get('view')] ?? searchParams.get('view')
@@ -126,6 +128,7 @@ function AdminHyphenOrders() {
         )}
       </Box>
 
+      {olderPhases.dialog}
       {house && !loading && (
         <HyphenHouseDrawer
           key={house.key} house={house} jobs={jobs} today={today} onSaveLotAddress={saveLotAddress}

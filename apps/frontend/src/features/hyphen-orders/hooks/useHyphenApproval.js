@@ -1,6 +1,5 @@
 import { useState } from 'react'
 
-import { useBuilderDrawSchedules } from '../../builder-draw-schedules/context/useBuilderDrawSchedules.js'
 import { getBuilderDateConfiguration } from '../../builders/data/builders.js'
 import { useBuilders } from '../../builders/context/useBuilders.js'
 import { findJobBuilder } from '../../calendar/components/calendarSchedulerUtils.js'
@@ -13,73 +12,30 @@ import { setChangeOrderStatus } from '../../change-orders/services/changeOrderRe
 import { createHyphenExtras, dismissHyphenExtra } from '../../change-orders/services/hyphenExtrasRepository.js'
 import { toCreateExtrasPayload } from '../../change-orders/utils/hyphenExtras.js'
 import { useJobs } from '../../jobs/context/useJobs.js'
-import { createPhaseByLotSchema } from '../../sequence-sheets/schemas/phaseByLotSchema.js'
-import { calendarChangeMessage } from '../../sequence-sheets/utils/lotsOnCalendar.js'
 import { useToast } from '../../../components/common/Toasts'
 import { formatDay } from '../../../utils/format.js'
-import { ACTION } from '../services/hyphenActivity.js'
-import { describeOptionChanges, describeSeen, finishedOrders, optionForms } from '../services/hyphenApprovals.js'
+import { changesLot, describeSeen, finishedOrders } from '../services/hyphenApprovals.js'
 import { CHANGE_KINDS } from '../services/hyphenChanges.js'
 import { acknowledgeHyphen } from '../services/hyphenOperationRepository.js'
-import { approveHyphenMessages, assignHyphenAccount, assignHyphenSubdivisionJob, relinkSheetOrders } from '../services/hyphenOrdersRepository.js'
+import { approveHyphenMessages, approveOptionMessages, assignHyphenAccount, assignHyphenSubdivisionJob, relinkSheetOrders } from '../services/hyphenOrdersRepository.js'
+import { useSaveLotOptions } from './useSaveLotOptions.js'
 
 const groupBy = (rows, key) => rows.reduce((groups, row) => groups.set(key(row), [...(groups.get(key(row)) ?? []), row]), new Map())
 
 /**
  * Saves what a person approved, each kind with the function its own screen uses. What fails stays on the list with its
  * reason, and does not stop the rest. Each thing saved is told in its own notice, as it is saved. `approve(items, choices)`
- * and `skip(items)` return the email a new date asks for, or null.
+ * and `skip(items)` return the email a new date asks for, or null. `onlyLots`: the person is not an Admin (Scheduling,
+ * from the page Options), so what a change means for a Package stays with who bills it.
  */
-export function useHyphenApproval({ approvals, jobs, today, reload }) {
-  const { saveSequenceSheetPhase, saveLotAddress, createPlanOption, savePlanOptionPrice, refreshJob } = useJobs()
+export function useHyphenApproval({ approvals, jobs, today, reload, onlyLots = false, onPriced }) {
+  const approveMessages = onlyLots ? approveOptionMessages : approveHyphenMessages
+  const { saveLotAddress } = useJobs()
+  const saveOptions = useSaveLotOptions(jobs, onPriced)
   const { saveProductionActivity } = useProductionActivities()
-  const { jobBillingSetupVersions } = useBuilderDrawSchedules()
   const { builders } = useBuilders()
   const toast = useToast()
   const [busy, setBusy] = useState(false)
-
-  const saveOptions = async (jobId, items) => {
-    let job = jobs.find((candidate) => candidate.id === jobId)
-    const edits = []
-    const created = new Map()
-    try {
-      for (const { save } of items) {
-        if (save.action !== ACTION.CREATE) {
-          edits.push(save)
-          continue
-        }
-        const key = `${save.planId}|${save.code}`
-        let option = created.get(key)
-        if (option && Math.round(option.price * 100) !== Math.round(save.price * 100)) {
-          throw new Error(`${save.code} comes with two prices for the same Plan. Approve one Lot first.`)
-        }
-        if (!option) {
-          const { id } = await createPlanOption(jobId, save.planId, { code: save.code, description: save.name || save.code })
-          option = { id, code: save.code, description: save.name, isActive: true, price: save.price }
-          created.set(key, option)
-          await savePlanOptionPrice(jobId, save.planId, id, save.price)
-          job = { ...job, sequenceSheet: { ...job.sequenceSheet, plans: job.sequenceSheet.plans.map((plan) => (plan.id === save.planId ? { ...plan, options: [...(plan.options ?? []), option] } : plan)) } }
-        }
-        edits.push({ ...save, optionId: option.id })
-      }
-      const utilityRequired = Boolean(jobBillingSetupVersions.find((version) => String(version.id) === String(job.billingSetupVersionId))?.utilityBuilding)
-      // Every Phase is checked before the first one is saved, with the rules of the Phase form.
-      const checked = optionForms(job.sequenceSheet.phases, edits).map(({ phase, form }) => {
-        const result = createPhaseByLotSchema(job, phase.id, utilityRequired).safeParse(form)
-        if (!result.success) throw new Error(result.error.issues[0].message)
-        return { phase, form: result.data }
-      })
-      for (const { phase, form } of checked) {
-        const saved = await saveSequenceSheetPhase(job.id, phase.id, form, { openedPhase: phase, calendarConfirmed: true })
-        // Told Phase by Phase: if the next one fails, this one is saved all the same.
-        const inPhase = new Set(phase.lots.map((lot) => String(lot.id)))
-        for (const text of describeOptionChanges(items.filter((item) => inPhase.has(String(item.save.lotId))))) toast(text)
-        toast(calendarChangeMessage(saved.calendar).trim())
-      }
-    } finally {
-      await refreshJob(jobId).catch(() => {})
-    }
-  }
 
   const saveJob = async ({ save, group }, { jobId }) => {
     const job = jobs.find((candidate) => candidate.id === jobId)
@@ -115,8 +71,9 @@ export function useHyphenApproval({ approvals, jobs, today, reload }) {
     const changes = done.flatMap((item) => item.changes ?? []).filter((change) => orderIds.includes(change.orderId))
     const keys = (kind) => [...new Set(changes.filter((change) => !change.seen.includes(kind)
       && (kind === CHANGE_KINDS.billing ? change.packages.length > 0 : change.dates.some((date) => date >= today))).map((change) => change.key))]
-    for (const kind of Object.values(CHANGE_KINDS)) if (keys(kind).length > 0) await acknowledgeHyphen(kind, keys(kind))
-    await approveHyphenMessages(orderIds.flatMap(approvals.messageIdsOf))
+    const kinds = Object.values(CHANGE_KINDS).filter((kind) => !onlyLots || kind !== CHANGE_KINDS.billing)
+    for (const kind of kinds) if (keys(kind).length > 0) await acknowledgeHyphen(kind, keys(kind))
+    await approveMessages(orderIds.flatMap(approvals.messageIdsOf))
   }
 
   const run = async (units) => {
@@ -152,7 +109,7 @@ export function useHyphenApproval({ approvals, jobs, today, reload }) {
   const approve = async (items, choices = {}) => {
     const of = (kind) => items.filter((item) => item.kind === kind)
     const units = []
-    const changing = of('option').filter((item) => ![ACTION.NONE, ACTION.LOOK].includes(item.save.action))
+    const changing = of('option').filter(changesLot)
     for (const [jobId, mine] of groupBy(changing, (item) => item.save.jobId)) units.push({ items: mine, work: () => saveOptions(jobId, mine) })
     for (const item of of('extra')) {
       units.push({

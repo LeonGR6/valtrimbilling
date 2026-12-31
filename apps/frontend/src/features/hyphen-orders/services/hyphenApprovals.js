@@ -41,6 +41,7 @@ const EFFECT = {
   [ACTION.SET]: (row) => `Change to ${row.quantity}: ${row.state.text}`,
   [ACTION.REMOVE]: () => 'Take off the Lot. It is not billed yet',
   [ACTION.CREATE]: (row, plan) => `Add to Plan ${plan.code} and to the Lot`,
+  [ACTION.PRICE]: (row) => row.state.text,
   [ACTION.LOOK]: (row) => `${row.state.text}. It stays as it is`,
   [ACTION.NONE]: (row) => row.state.text,
 }
@@ -69,20 +70,22 @@ function optionItems({ activity, waiting, claim, changes }) {
       const action = blocked ? ACTION.LOOK : row.state.action
       const state = blocked ? { ...row.state, text: `${row.state.text}, and its Options are already billed` } : row.state
       const { bill } = row.state
+      // Which price stays is asked when it is approved.
+      const prices = blocked ? null : row.state.prices ?? null
       const orderIds = ordersOf.get(row.key)
       claim(orderIds)
       mine.push({
         id: `option|${house.key}|${row.key}`, section: 'options', kind: 'option', orderIds, changes: seenBy(changes, orderIds),
         group: jobGroup(place.job.code, place.job.community),
         row: { key: house.key, title: house.title, facts: house.facts, house: house.key },
-        sign: row.builder.cancelled ? SIGN.CANCELLED : action === ACTION.SET ? SIGN.CHANGED : SIGN.ADDED,
+        sign: row.builder.cancelled ? SIGN.CANCELLED : [ACTION.SET, ACTION.PRICE].includes(action) ? SIGN.CHANGED : SIGN.ADDED,
         code: row.code, name: row.name, note: [row.quantity !== 1 && `${row.quantity} units`, row.locations.join(', '), row.builder.cancelled && `cancelled ${formatMomentDay(row.builder.at, { style: 'monthDay' })}`].filter(Boolean).join('; '),
         amount: row.builder.cancelled ? (row.builder.total === 0 ? null : -row.builder.total) : row.builder.total,
-        effect: EFFECT[action]({ ...row, state }, place.plan), tone: action === ACTION.LOOK ? state.tone : 'default',
+        effect: `${EFFECT[action]({ ...row, state }, place.plan)}${prices ? '. You choose the price' : ''}`, tone: action === ACTION.LOOK || action === ACTION.PRICE ? state.tone : 'default',
         // With nothing to save there is nothing to choose: it is approved with the rest of its Lot.
-        tick: action === ACTION.NONE ? null : action !== ACTION.LOOK && action !== ACTION.CREATE,
+        tick: action === ACTION.NONE ? null : action !== ACTION.LOOK && action !== ACTION.CREATE && !prices,
         ...(bill && { link: { to: jobDrawInvoicePath(place.job.builderId, place.job.id, bill.phase_id, bill.package_id), label: `Open ${withShortPackageNumbers(bill.number)}` } }),
-        save: { action, jobId: place.job.id, phaseId: place.phase.id, lotId: place.lot.id, lotNumber: house.title, planId: place.plan?.id ?? null, optionId: row.state.optionId ?? null, code: row.code, name: row.name, quantity: row.quantity, locations: row.locations, price: row.builder.total / Math.max(1, row.quantity) },
+        save: { action, jobId: place.job.id, phaseId: place.phase.id, lotId: place.lot.id, lotNumber: house.title, planId: place.plan?.id ?? null, optionId: row.state.optionId ?? null, code: row.code, name: row.name, quantity: row.quantity, locations: row.locations, price: row.builder.total / Math.max(1, row.quantity), prices, billedOn: prices && bill ? withShortPackageNumbers(bill.number) : null },
       })
     }
     // An order that asks for no change at all is still seen and approved.
@@ -410,6 +413,17 @@ export function finishedOrders(items, approvedIds) {
   const left = new Set(items.filter((item) => item.tick !== null && !approvedIds.has(item.id)).flatMap((item) => item.orderIds))
   return [...new Set(items.filter((item) => approvedIds.has(item.id) && item.kind !== 'job').flatMap((item) => item.orderIds))].filter((id) => !left.has(id))
 }
+
+/** What to do with the price of an Option when both sides do not say the same. */
+export const PRICE = { VALTRIM: 'VALTRIM', BUILDER: 'BUILDER' }
+
+/** The items with the price each person chose: { item id: PRICE.… }. The builder's is saved on the Lot and its Plan (`takePrice`). */
+export const withPrices = (items, picked) => items.map((item) => (
+  item.save?.prices ? { ...item, save: { ...item.save, takePrice: picked[item.id] === PRICE.BUILDER } } : item
+))
+
+/** Whether approving it changes something in the Lot. Keeping the price of Valtrim changes nothing. */
+export const changesLot = ({ save }) => SAVES.has(save.action) || save.action === ACTION.REMOVE || Boolean(save.takePrice)
 
 const codes = (rows) => (rows.length > 3 ? `${rows.length} Options` : rows.map((item) => item.code).join(', '))
 const DONE = [

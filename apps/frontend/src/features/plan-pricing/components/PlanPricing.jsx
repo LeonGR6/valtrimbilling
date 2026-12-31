@@ -33,11 +33,13 @@ import { useBuilderDrawSchedules } from '../../builder-draw-schedules/context/us
 import { useBuilderContacts } from '../../builder-contacts/context/useBuilderContacts.js'
 import JobModuleNavigation from '../../jobs/components/JobModuleNavigation.jsx'
 import PlanOptionNotes from '../../jobs/components/PlanOptionNotes.jsx'
-import { filterPlansByQuery } from '../../jobs/utils/planSearch.js'
+import PlanSearchMore from '../../jobs/components/PlanSearchMore.jsx'
+import { usePlanSearch } from '../../jobs/hooks/usePlanSearch.js'
 import { CatalogEmptyState } from '../../../components/common/CatalogPage'
 import { previewPhasePriceChanges, previewPhasePriceChangesFor } from '../services/phasePriceRepository.js'
 import { listPendingPriceDifferences } from '../services/priceDifferencesRepository.js'
 import { formatSignedMoney, groupPriceDifferences } from '../utils/priceDifferences.js'
+import { describePriceMoves } from '../utils/phasePriceChanges.js'
 import JobPricingSelector from './JobPricingSelector.jsx'
 import usePriceWorksheet from '../hooks/usePriceWorksheet.js'
 import { changedPriceCount } from '../utils/priceWorksheet.js'
@@ -132,9 +134,8 @@ export default function PlanPricing() {
   const worksheet = usePriceWorksheet(plans, { separateHardwarePrice })
   // The search only narrows what is listed: the worksheet keeps every price typed in the Plans and
   // Options that are out of sight, and saves them all.
-  const [query, setQuery] = useState('')
-  const visiblePlans = filterPlansByQuery(plans, query)
-  const searching = Boolean(query.trim())
+  const search = usePlanSearch(plans)
+  const { query, setQuery, searching } = search
   const hasUnsavedChanges = worksheet.editing && worksheet.evaluation.changeCount > 0
   useEffect(() => {
     if (!hasUnsavedChanges) return undefined
@@ -560,7 +561,7 @@ export default function PlanPricing() {
             </Stack>
           </Box>
 
-          {plans.length > 0 && visiblePlans.length === 0 ? (
+          {plans.length > 0 && search.matches.length === 0 ? (
             <CatalogEmptyState
               title="No plans or options found"
               description={`Nothing in Job ${job.code} matches “${query.trim()}”.`}
@@ -574,7 +575,7 @@ export default function PlanPricing() {
             <PlanPricingSheet
               builderId={resolvedBuilderId}
               jobId={job.id}
-              plans={visiblePlans}
+              plans={search.plans}
               searching={searching}
               canManage={canManagePricing}
               submitting={submitting}
@@ -602,6 +603,7 @@ export default function PlanPricing() {
               </Button>
             </Box>
           )}
+          <PlanSearchMore search={search} />
         </Box>
       </Box>
 
@@ -647,27 +649,13 @@ export default function PlanPricing() {
               refreshDrawInvoicePackages().catch(() => {}),
             ])
             setDifferenceRefresh((count) => count + 1)
-            const recalculated = result.packages ?? []
-            const owed = result.differences ?? []
-            const owedNet = owed.reduce((total, item) => total + Number(item.delta_net), 0)
-            const regenerate = recalculated
-              .filter((item) => item.documents_removed > 0)
-              .map((item) => item.package_number)
             toast({
               severity: 'success',
               message: [
                 `Updated ${result.lots} Plan ${result.lots === 1 ? 'price' : 'prices'} and ${result.options} Option ${result.options === 1 ? 'price' : 'prices'} in existing Phases.`,
-                recalculated.length > 0
-                  ? `Recalculated ${recalculated.map((item) => item.package_number).join(', ')}.`
-                  : null,
-                regenerate.length > 0
-                  ? `Generate the Release and Payment Schedule again for ${regenerate.join(', ')}.`
-                  : null,
-                owed.length > 0
-                  ? `${owed.map((item) => item.package_number).join(', ')} keep their amount; pending to collect ${formatSignedMoney(Math.round(owedNet * 100) / 100)} net.`
-                  : null,
-              ].filter(Boolean).join(' '),
-              persist: regenerate.length > 0 || owed.length > 0,
+                ...describePriceMoves(result),
+              ].join(' '),
+              persist: (result.packages ?? []).some((item) => item.documents_removed > 0) || (result.differences ?? []).length > 0,
             })
           }}
         />

@@ -37,6 +37,9 @@ export function placeOf(order, jobs) {
   return null
 }
 
+/** The price of an Option for this Lot: the one it was saved with, or the one of its Plan while it does not have it. */
+export const priceFor = (place, option) => place.lot.optionPrices?.[option.id]?.price ?? option.price ?? null
+
 /** The Options the lines name, each with its state against the Lot: [{ key, code, description, total, price, state }]. */
 export function compareCodedOptions(lines, place) {
   return (lines ?? []).flatMap((line, index) => {
@@ -54,8 +57,8 @@ export function compareCodedOptions(lines, place) {
     if (other) return [{ ...row, other: other.code, state: CODED_STATE.OTHER }]
     const option = options.find((candidate) => candidate.isActive !== false && upper(candidate.code) === coded.code)
     if (!option) return [{ ...row, state: isStandard ? CODED_STATE.STANDARD : CODED_STATE.NOT_IN_PLAN }]
-    const price = option.price ?? null
     const selected = onLot.includes(option)
+    const price = selected ? priceFor(place, option) : option.price ?? null
     let state = CODED_STATE.SAME
     if (price !== null && cents(price * units) !== cents(total)) state = CODED_STATE.PRICE
     else if (!selected) state = isStandard ? CODED_STATE.STANDARD : CODED_STATE.MISSING

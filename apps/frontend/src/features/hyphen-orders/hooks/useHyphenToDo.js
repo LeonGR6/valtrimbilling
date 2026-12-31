@@ -15,23 +15,23 @@ import { buildActivity } from '../services/hyphenActivity.js'
 import { buildApprovals } from '../services/hyphenApprovals.js'
 import { toOrderChange } from '../services/hyphenChanges.js'
 import { listCommunitiesWithoutJob, listOrderChanges } from '../services/hyphenOperationRepository.js'
-import { listHyphenMessages, listHyphenOrders, listSheetOrders, readHyphenActivity, relinkSheetOrders } from '../services/hyphenOrdersRepository.js'
+import { listHyphenMessages, listHyphenOrders, listSheetOrders, readHyphenActivity, readOptionOrders, relinkSheetOrders } from '../services/hyphenOrdersRepository.js'
 import { buildToDo } from '../services/hyphenToDo.js'
 
 const NOTHING = { orders: null, messages: null, sheetOrders: [], extras: null, changes: [], communities: [], sent: null, errors: [] }
 
 /** Orders that arrived before their Job or Lot was in Valtrim are tied to it now, so nobody has to ask for it. */
-async function tieOrders() {
+async function tieOrders(listOrders) {
   await relinkSheetOrders()
-  const jobIds = new Set((await listHyphenOrders()).filter((order) => order.linkStatus === 'NO_LOT').map((order) => order.jobId))
+  const jobIds = new Set((await listOrders()).filter((order) => order.linkStatus === 'NO_LOT').map((order) => order.jobId))
   await Promise.all([...jobIds].filter((jobId) => jobId !== null).map((jobId) => relinkSheetOrders(jobId)))
 }
 
 /**
  * Everything Hyphen Orders shows an Admin: the orders, the messages, what each one asks for (`buildToDo`) and what was
- * sent, house by house (`buildActivity`).
+ * sent, house by house (`buildActivity`). `onlyLots`: for Scheduling, who reads the orders of a Lot and nothing else.
  */
-export function useHyphenToDo() {
+export function useHyphenToDo({ onlyLots = false } = {}) {
   const { jobs, loading: jobsLoading } = useJobs()
   const { builders } = useBuilders()
   const { activities, loading: activitiesLoading } = useProductionActivities()
@@ -45,22 +45,23 @@ export function useHyphenToDo() {
     const load = async () => {
       // A list with an order not tied yet is still a list: it is shown, and the reason is told.
       const errors = []
-      await tieOrders().catch((error) => errors.push(error.message))
+      await tieOrders(onlyLots ? async () => (await readOptionOrders()).orders : listHyphenOrders).catch((error) => errors.push(error.message))
       const read = (work, fallback) => work.catch((error) => { errors.push(error.message); return fallback })
+      const ofLots = onlyLots ? read(readOptionOrders(), { orders: [], sent: null }) : null
       const [orders, messages, sheetOrders, extras, changes, communities, sent] = await Promise.all([
-        read(listHyphenOrders(), []),
-        read(listHyphenMessages(), []),
+        ofLots ? ofLots.then((answer) => answer.orders) : read(listHyphenOrders(), []),
+        ofLots ? [] : read(listHyphenMessages(), []),
         read(listSheetOrders(), []),
         read(listHyphenExtras().then(groupHyphenExtras), null),
         read(listOrderChanges().then((rows) => rows.map(toOrderChange)), []),
-        read(listCommunitiesWithoutJob().then((rows) => rows.map(toHyphenCommunity)), []),
-        read(readHyphenActivity(), null),
+        ofLots ? [] : read(listCommunitiesWithoutJob().then((rows) => rows.map(toHyphenCommunity)), []),
+        ofLots ? ofLots.then((answer) => answer.sent) : read(readHyphenActivity(), null),
       ])
       if (active) setState({ orders, messages, sheetOrders, extras, changes, communities, sent, errors: [...new Set(errors)] })
     }
     load()
     return () => { active = false }
-  }, [version])
+  }, [version, onlyLots])
 
   const { orders, messages, errors, ...rest } = state
   const { sheetOrders, extras, changes, communities, sent } = rest

@@ -81,19 +81,21 @@ function ItemRow({ item }) {
   )
 }
 
-/** One thing the builder did, with what it brought. Its name opens the order. */
+/** One thing the builder did, with what it brought. Its name opens the order, for who can open it. */
 export function EventBlock({ event, onOpenOrder }) {
   const when = event.dates && dayRange(event.dates.start, event.dates.end)
   return (
     <Box sx={{ py: 0.75 }}>
       <Box sx={ROW}>
         <Box sx={{ gridColumn: '1 / 3', minWidth: 0 }}>
-          <Link
-            component="button" type="button" underline="hover" color="textPrimary" variant="body2" onClick={() => onOpenOrder(event.orderId)}
-            sx={{ ...focusRingSx, fontWeight: 700, textAlign: 'left', verticalAlign: 'baseline' }}
-          >
-            {event.verb}{event.task && `: ${event.task}`}
-          </Link>
+          {onOpenOrder ? (
+            <Link
+              component="button" type="button" underline="hover" color="textPrimary" variant="body2" onClick={() => onOpenOrder(event.orderId)}
+              sx={{ ...focusRingSx, fontWeight: 700, textAlign: 'left', verticalAlign: 'baseline' }}
+            >
+              {event.verb}{event.task && `: ${event.task}`}
+            </Link>
+          ) : <Typography variant="body2" component="span" sx={{ fontWeight: 700 }}>{event.verb}{event.task && `: ${event.task}`}</Typography>}
           {' '}
           <Typography variant="body2" component="span" color="textSecondary" sx={{ overflowWrap: 'anywhere' }}>
             {[event.poNumber && `PO\u00a0${event.poNumber}`, when && `for ${when}`].filter(Boolean).join(', ')}

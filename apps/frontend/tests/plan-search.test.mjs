@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { filterPlansByQuery } from '../src/features/jobs/utils/planSearch.js'
+import { filterPlansByQuery, limitPlanOptions } from '../src/features/jobs/utils/planSearch.js'
 
 const option = (id, code, description) => ({ id, code, description })
 const plans = [
@@ -59,4 +59,26 @@ test('an Option is found by its code or by its description, in several Plans', (
 test('a search with no match lists nothing, and a Plan without Options is found by its code', () => {
   assert.deepEqual(filterPlansByQuery(plans, 'zzz'), [])
   assert.deepEqual(codes(filterPlansByQuery(plans, '4c')), ['4C'])
+})
+
+test('a search that finds too many Options draws the first ones, and says how many there are', () => {
+  const found = limitPlanOptions(filterPlansByQuery(plans, 'b'), 3)
+  assert.deepEqual([found.shown, found.total], [3, 4])
+  // "Birch" is found by its name, so it goes first; of the other Plan there is room for one.
+  assert.deepEqual(found.plans.map((plan) => [plan.code, plan.options.map(({ code }) => code)]), [['3B', ['BB110', 'BD355']], ['2A', ['BB110']]])
+  // The cut Plan still knows everything it has.
+  assert.deepEqual([found.plans[1].optionCount, found.plans[1].allOptions.length], [3, 3])
+})
+
+test('a Plan found by its code goes first and whole, before the Options that also have those letters', () => {
+  const many = [{ id: 1, code: '1A', name: '', options: [option(1, 'X2E', 'One'), option(2, 'Y2E', 'Two')] }, { id: 2, code: '2E', name: '', options: [option(3, 'A', 'a'), option(4, 'B', 'b'), option(5, 'C', 'c')] }]
+  const found = limitPlanOptions(filterPlansByQuery(many, '2e'), 2)
+  assert.deepEqual(found.plans.map((plan) => [plan.code, plan.options.length]), [['2E', 3]])
+  assert.deepEqual([found.shown, found.total], [3, 5])
+})
+
+test('a search that fits is left as it is', () => {
+  const { plans: same, shown, total } = limitPlanOptions(plans, 5)
+  assert.equal(same, plans)
+  assert.deepEqual([shown, total], [5, 5])
 })

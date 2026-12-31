@@ -207,7 +207,7 @@ test('every page except Home says who may open it', () => {
   assert.equal(guarded, pages - 1, 'a page was added without allowedRoles')
 })
 
-test('every Draw & Invoice route answers to the Draw & Invoice roles, and Builder Setup does not', () => {
+test('every Draw & Invoice route answers to the Draw & Invoice roles, but one Package, and Builder Setup does not', () => {
   const source = readFileSync(new URL('../src/routes/navigation.jsx', import.meta.url), 'utf8')
   const accessOf = new Map(
     [...source.matchAll(/path: '(\/[^']*)'[\s\S]*?allowedRoles: (\w+)/g)].map(([, path, roles]) => [path, roles]),
@@ -215,7 +215,10 @@ test('every Draw & Invoice route answers to the Draw & Invoice roles, and Builde
   const drawInvoicePaths = [...accessOf.keys()].filter((path) => path.startsWith('/draw-invoice'))
 
   assert.equal(drawInvoicePaths.length, 4, 'the page and its three contextual routes')
-  for (const path of drawInvoicePaths) assert.equal(accessOf.get(path), 'drawInvoicePage', path)
+  // Scheduling opens one Package, from the page Options, and none of the lists.
+  const onePackage = (path) => path.endsWith('/package/:packageId')
+  for (const path of drawInvoicePaths) assert.equal(accessOf.get(path), onePackage(path) ? 'onePackagePage' : 'drawInvoicePage', path)
+  assert.match(source, /const onePackagePage = \[\.\.\.new Set\(\[\.\.\.drawInvoicePage, \.\.\.SCHEDULING_ROLES\]\)\]/)
   assert.equal(accessOf.get('/builder-draw-schedules'), 'billingPage')
 })
 

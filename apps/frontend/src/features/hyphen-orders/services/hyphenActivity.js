@@ -6,7 +6,7 @@
 import { formatDay, formatMoney, formatMomentDay } from '../../../utils/format.js'
 import { detailOf } from '../../sequence-sheets/utils/optionDetails.js'
 import { withShortPackageNumbers } from '../../draw-invoice/utils/packageNumber.js'
-import { CODED_STATE, compareCodedOptions, describeCoded, needsAPerson, placeOf, readCodedLine } from './hyphenCodedOptions.js'
+import { CODED_STATE, compareCodedOptions, describeCoded, needsAPerson, placeOf, priceFor, readCodedLine } from './hyphenCodedOptions.js'
 import { lotKey, matchOption, orderOptions } from './hyphenSheetProposal.js'
 import { cleanTask, dayRange, lotName, nextStep, placeName, whatItSays, workKind } from './hyphenToDo.js'
 
@@ -35,9 +35,12 @@ function groupBy(rows, key) {
 }
 const QUIET = { tone: 'default', text: '' }
 
-/** What approving an Option does. LOOK: it cannot be saved from here, a person only sees it. NONE: nothing to change. */
-export const ACTION = { ADD: 'ADD', SET: 'SET', REMOVE: 'REMOVE', CREATE: 'CREATE', LOOK: 'LOOK', NONE: 'NONE' }
-const CODED_ACTION = { MISSING: ACTION.ADD, NOT_IN_PLAN: ACTION.CREATE, PRICE: ACTION.LOOK, OTHER: ACTION.LOOK }
+/**
+ * What approving an Option does. PRICE: the Lot has it at another price, and the person says which one stays. LOOK: it
+ * cannot be saved from here, a person only sees it. NONE: nothing to change.
+ */
+export const ACTION = { ADD: 'ADD', PRICE: 'PRICE', SET: 'SET', REMOVE: 'REMOVE', CREATE: 'CREATE', LOOK: 'LOOK', NONE: 'NONE' }
+const CODED_ACTION = { MISSING: ACTION.ADD, NOT_IN_PLAN: ACTION.CREATE, OTHER: ACTION.LOOK }
 
 /** The Option a line is about: { code, name, words, preferences, locations }, or null for the work itself. */
 export function readOption(line) {
@@ -177,14 +180,32 @@ export function tellOrder(messages) {
   return { story, inForce }
 }
 
+/** Both prices of one unit, when they are not the same: { valtrim, builder }. */
+function pricesOf(price, item) {
+  if (price === null || price === undefined || cents(price * item.quantity) === cents(item.total)) return null
+  return { valtrim: price, builder: Math.round((item.total / Math.max(1, item.quantity)) * 100) / 100 }
+}
+
+/** The Lot has the Option at another price: a person chooses. A Package that charges it does what Plan Pricing always did. */
+function stateOfPrice(text, optionId, prices, bill) {
+  return { tone: 'warning', text: bill ? `${text}, billed on ${withShortPackageNumbers(bill.number)}` : text, action: ACTION.PRICE, optionId, prices, bill }
+}
+
 /** What Valtrim has today for an Option the builder ordered. */
-function stateOfOrdered(item, place) {
+function stateOfOrdered(item, place, billed) {
   if (!place?.plan) return { tone: 'default', text: 'No Lot to compare with', action: ACTION.NONE }
   const units = (id) => detailOf(place.lot.optionDetails, id).quantity
+  const billOf = (code) => billed.find((row) => upper(row.code) === upper(code)) ?? null
   if (item.option.coded) {
     const [row] = compareCodedOptions([{ description: `${item.option.code}_${item.option.code}: ${item.name || item.option.code}`, total: item.total, quantity: item.quantity }], place)
     if (row.state === CODED_STATE.SAME && units(row.optionId) !== item.quantity) {
       return { tone: 'warning', text: `${units(row.optionId)} on the Lot`, action: ACTION.SET, optionId: row.optionId }
+    }
+    if (row.state === CODED_STATE.PRICE) {
+      const prices = pricesOf(row.price, item)
+      if (!row.selected) return { tone: 'warning', text: describeCoded(row, formatMoney), action: ACTION.ADD, optionId: row.optionId, prices }
+      if (units(row.optionId) !== item.quantity) return { tone: 'warning', text: `${units(row.optionId)} on the Lot, and ${describeCoded(row, formatMoney)}`, action: ACTION.SET, optionId: row.optionId, prices }
+      return stateOfPrice(`${formatMoney(row.price * item.quantity)} in Valtrim`, row.optionId, prices, billOf(row.code))
     }
     return {
       tone: needsAPerson(row) ? 'warning' : row.state === CODED_STATE.SAME ? 'success' : 'default', text: describeCoded(row, formatMoney),
@@ -194,11 +215,12 @@ function stateOfOrdered(item, place) {
   const { option } = matchOption(item.option, (place.plan.options ?? []).filter((candidate) => candidate.isActive !== false))
   // It comes by its code alone: without its name it cannot be written in the Plan.
   if (!option) return { tone: 'warning', text: 'Not an Option of its Plan', action: ACTION.LOOK }
-  if (!hasOption(place, option.id)) return { tone: 'warning', text: 'Not on the Lot', action: ACTION.ADD, optionId: option.id }
-  if (units(option.id) !== item.quantity) return { tone: 'warning', text: `${units(option.id)} on the Lot`, action: ACTION.SET, optionId: option.id }
-  if (option.price !== null && option.price !== undefined && cents(option.price * item.quantity) !== cents(item.total)) {
-    return { tone: 'warning', text: `${formatMoney(option.price * item.quantity)} in Valtrim`, action: ACTION.LOOK }
-  }
+  const onLot = hasOption(place, option.id)
+  const price = onLot ? priceFor(place, option) : option.price
+  const prices = pricesOf(price, item)
+  if (!onLot) return { tone: 'warning', text: 'Not on the Lot', action: ACTION.ADD, optionId: option.id, prices }
+  if (units(option.id) !== item.quantity) return { tone: 'warning', text: `${units(option.id)} on the Lot`, action: ACTION.SET, optionId: option.id, prices }
+  if (prices) return stateOfPrice(`${formatMoney(price * item.quantity)} in Valtrim`, option.id, prices, billOf(option.code))
   return { tone: 'success', text: 'On the Lot', action: ACTION.NONE }
 }
 
@@ -309,7 +331,7 @@ export function buildActivity({ orders, activity, jobs = [], toDo = null }) {
         if (!item.option) return { ...item, name, state: QUIET }
         const now = current.get(house.key).get(item.key)
         if (item.sign === SIGN.CANCELLED) return { ...item, name, state: stateOfCancelled(item, place, billed, Boolean(now)) }
-        return { ...item, name, state: now ? stateOfOrdered(now, place) : { tone: 'default', text: 'Cancelled later', action: ACTION.NONE } }
+        return { ...item, name, state: now ? stateOfOrdered(now, place, billed) : { tone: 'default', text: 'Cancelled later', action: ACTION.NONE } }
       })
       const options = items.filter((item) => item.option)
       const special = entry.kind === 'ORDER' && kind !== 'PO'

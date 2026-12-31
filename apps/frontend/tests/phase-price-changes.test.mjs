@@ -9,6 +9,8 @@ import {
   phaseEligibleChanges,
   summarizePhasePriceRequest,
   toPhasePriceChanges,
+  describePriceMoves,
+  lotsAtAnotherPrice,
 } from '../src/features/plan-pricing/utils/phasePriceChanges.js'
 
 const draftPackage = {
@@ -358,4 +360,18 @@ test('Option price changes of a Phase are grouped by Option, so equal changes re
     groups.map(({ code, fromPrice, toPrice, lotCount }) => [code, fromPrice, toPrice, lotCount]),
     [['OPT-10', 300, 350, 2], ['OPT-10', 320, 350, 1], ['OPT-11', 50, 60, 1]],
   )
+})
+
+test('what a change of price did to the Packages is told: Drafts again, invoiced ones owe the difference', () => {
+  assert.deepEqual(describePriceMoves({}), [])
+  assert.deepEqual(describePriceMoves({
+    packages: [{ package_number: 'DP-1', documents_removed: 0 }, { package_number: 'DP-2', documents_removed: 1 }],
+    differences: [{ package_number: 'DP-3', delta_net: '2.93' }],
+  }), ['Recalculated DP-1, DP-2.', 'Generate the Release and Payment Schedule again for DP-2.', 'DP-3 keeps its amount; pending to collect +$2.93 net.'])
+})
+
+test('the Lots left at another price are the ones that have the Option and did not move', () => {
+  const lot = (id, price, optionIds = [7]) => ({ id, lotNumber: `L${id}`, optionIds, optionPrices: price === null ? undefined : { 7: { price } } })
+  const job = { sequenceSheet: { phases: [{ lots: [lot(1, 10), lot(2, 10), lot(3, 12)] }, { lots: [lot(4, 10, []), lot(5, null)] }] } }
+  assert.deepEqual(lotsAtAnotherPrice(job, 7, 12, [1]), ['L2'])
 })

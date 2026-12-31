@@ -13,6 +13,8 @@ const theme = createTheme({
         background: { default: '#F8FAFC', paper: '#FFFFFF' },
         divider: '#E2E8F0',
         sidebar: { bg: '#F8FAFC', hover: '#F1F5F9' },
+        // Dashboard urgency: due soon / overdue (text-safe on the panel)
+        urgency: { soon: '#C2410C', late: '#DC2626' },
         sequence: {
           header: '#E8F1FB',
           plan: '#B8D2EE',
@@ -22,6 +24,14 @@ const theme = createTheme({
           muted: '#466681',
           action: '#31536F',
         },
+        // Nearby-visit distance bands (Near, Medium, Far, Very far). Always shown with text.
+        proximity: { near: '#15803D', medium: '#A16207', far: '#C2410C', veryFar: '#B91C1C' },
+        // Customer Service: a customer who answered and waits for Valtrim (1 Dec 2026). Teal, so
+        // it stands apart from the green of New and Confirmed and the blue of Ready to propose.
+        answered: { main: '#0D9488', light: '#2DD4BF', dark: '#0F766E', contrastText: '#FFFFFF' },
+        // Customer Service: due today or the next business day (At risk, 3 Dec 2026). A deeper
+        // orange than the amber of Needs review, which it sits next to.
+        atRisk: { main: '#C2410C', light: '#FB923C', dark: '#9A3412', contrastText: '#FFFFFF' },
       },
     },
     dark: {
@@ -33,6 +43,7 @@ const theme = createTheme({
         background: { default: '#0F172A', paper: '#1E293B' },
         divider: '#334155',
         sidebar: { bg: '#0F172A', hover: '#334155' },
+        urgency: { soon: '#FB923C', late: '#F87171' },
         sequence: {
           header: '#172D43',
           plan: '#1D3B57',
@@ -42,6 +53,9 @@ const theme = createTheme({
           muted: '#B8CCDE',
           action: '#D9E9F7',
         },
+        proximity: { near: '#4ADE80', medium: '#FACC15', far: '#FB923C', veryFar: '#F87171' },
+        answered: { main: '#2DD4BF', light: '#5EEAD4', dark: '#14B8A6', contrastText: '#042F2E' },
+        atRisk: { main: '#F97316', light: '#FDBA74', dark: '#EA580C', contrastText: '#431407' },
       },
     },
   },

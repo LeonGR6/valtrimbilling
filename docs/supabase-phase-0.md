@@ -28,7 +28,7 @@ repository migrations on September 8, 2026, and the remote migration history
 now matches the filenames in this repository.
 
 The `health` and `users-admin` Edge Functions are also deployed. `health` is
-public but returns only reachability and a row count; `users-admin` requires a
+public but returns only reachability and whether a JWT arrived; `users-admin` requires a
 valid JWT and performs its own administrator check.
 
 For a new environment, link it and inspect the dry run before pushing:
@@ -58,11 +58,12 @@ pgrst.db_schemas;` and reload PostgREST's configuration.
 
 After the Phase 0 migration is installed, create the first identity in the
 Supabase Authentication dashboard. The trigger creates its `app_users` profile
-as `READ_ONLY`. Promote exactly that account in the SQL editor:
+as `READ_ONLY` and inactive. Promote and activate exactly that account in the
+SQL editor:
 
 ```sql
 update valtrim.app_users
-set role = 'ADMIN'
+set role = 'ADMIN', is_active = true
 where email = lower('ADMIN_EMAIL');
 ```
 

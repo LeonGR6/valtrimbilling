@@ -8,13 +8,15 @@ import {
   establishCapturedPasswordFlow,
 } from '../reset-password/services/passwordFlow.js'
 import { AuthContext } from './authContext.js'
+import { profileRoles } from '../authorization/roleAccess.js'
+
+const PROFILE_COLUMNS = 'id, name, email, phone, role, all_projects, is_active, last_login_at, last_password_login_at'
 
 async function fetchProfile(client, userId) {
-  const { data, error } = await client
-    .from('app_users')
-    .select('id, name, email, phone, role, all_projects, is_active, last_login_at, last_password_login_at')
-    .eq('id', userId)
-    .maybeSingle()
+  const read = (columns) => client.from('app_users').select(columns).eq('id', userId).maybeSingle()
+  let { data, error } = await read(`${PROFILE_COLUMNS}, extra_roles, customer_service_access`)
+  // A database from before extra roles (the app may be published first): sign in with the main role only.
+  if (error?.code === '42703') ({ data, error } = await read(PROFILE_COLUMNS))
 
   if (error) throw error
   if (!data) {
@@ -26,9 +28,19 @@ async function fetchProfile(client, userId) {
     name: data.name,
     email: data.email,
     phone: data.phone ?? '',
+    // The main role (start page, Home) and the other roles the person also works as. Permission
+    // checks read `roles`, all of them, the main one first, with CUSTOMER_SERVICE when the
+    // personal access counts.
     role: data.role,
+    extraRoles: data.extra_roles ?? [],
+    roles: profileRoles({
+      role: data.role,
+      extraRoles: data.extra_roles,
+      customerServiceAccess: data.customer_service_access === true,
+    }),
     allProjects: data.all_projects,
     isActive: data.is_active,
+    customerServiceAccess: data.customer_service_access === true,
     lastLoginAt: data.last_login_at,
     lastPasswordLoginAt: data.last_password_login_at,
   }

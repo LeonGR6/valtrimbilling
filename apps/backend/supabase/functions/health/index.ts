@@ -7,8 +7,9 @@
 // by users-admin, which writes for a reason.
 //
 // verify_jwt is off for this one (see config.toml) so it answers without a
-// signed-in user. That is only acceptable because it exposes no data. Any
-// function that touches real records leaves verify_jwt at its default.
+// signed-in user. That is only acceptable because it exposes no data: no row
+// count, no email, and no database error text (those are logged, not returned).
+// Any function that touches real records leaves verify_jwt at its default.
 
 import { handlePreflight, json } from '../_shared/cors.ts'
 import { serviceClient, userClient } from '../_shared/supabase.ts'
@@ -18,27 +19,27 @@ Deno.serve(async (req) => {
   if (preflight) return preflight
 
   try {
-    // Who is calling, if anyone. An anonymous call reports caller: null; the
-    // point is to show the JWT does arrive when the app sends one.
+    // Whether a signed-in user's JWT reached the function; who it is stays out of the answer.
     const {
       data: { user },
     } = await userClient(req).auth.getUser()
 
-    // A head count touches the table without returning any row, which keeps
-    // this endpoint from leaking anything while still proving the connection.
-    const { count, error } = await serviceClient()
+    // A head query touches the table without returning any row or count, which keeps this endpoint from leaking
+    // anything while still proving the connection.
+    const { error } = await serviceClient()
       .from('app_users')
-      .select('id', { count: 'exact', head: true })
+      .select('id', { head: true })
+      .limit(1)
 
     if (error) throw error
 
     return json({
       ok: true,
       database: 'reachable',
-      userCount: count ?? 0,
-      caller: user ? { id: user.id, email: user.email } : null,
+      signedIn: Boolean(user),
     })
   } catch (error) {
-    return json({ ok: false, error: (error as Error).message }, 500)
+    console.error('health check failed:', (error as Error)?.name ?? 'Error')
+    return json({ ok: false, error: 'The database could not be reached.' }, 500)
   }
 })
